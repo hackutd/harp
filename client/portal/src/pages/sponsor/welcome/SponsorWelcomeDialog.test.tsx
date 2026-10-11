@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { createMemoryRouter, RouterProvider } from "react-router";
+import { createMemoryRouter, Outlet, RouterProvider } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useUserStore } from "@/shared/stores";
@@ -35,8 +35,20 @@ function config(overrides: Partial<SponsorConfig> = {}): SponsorConfig {
 function renderAt(path: string) {
   const router = createMemoryRouter(
     [
-      { path: "/sponsor", element: <SponsorWelcomeDialog /> },
-      { path: "/sponsor/grade", element: <p>grade page</p> },
+      // Mounted in the layout, like SponsorLayout, so it outlives navigation.
+      {
+        path: "/sponsor",
+        element: (
+          <>
+            <SponsorWelcomeDialog />
+            <Outlet />
+          </>
+        ),
+        children: [
+          { index: true, element: <div data-tour="filters">filters</div> },
+          { path: "profile", element: <p>profile</p> },
+        ],
+      },
     ],
     { initialEntries: [path] },
   );
@@ -61,34 +73,35 @@ beforeEach(() => {
 });
 
 describe("SponsorWelcomeDialog", () => {
-  it("walks a first-time sponsor into the review queue", async () => {
-    const user = userEvent.setup();
-    const router = renderAt("/sponsor");
+  it("thanks a first-time sponsor once", async () => {
+    renderAt("/sponsor");
 
     expect(await screen.findByText("Thank you, Acme!")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Show me around" }));
-    await user.click(screen.getByRole("button", { name: /Review here/ }));
-    await user.click(screen.getByRole("button", { name: "Start reviewing" }));
-
-    expect(router.state.location.pathname).toBe("/sponsor/grade");
-    expect(router.state.location.search).toBe("?viewed=false");
+    expect(screen.getByText("Shared with your whole team")).toBeInTheDocument();
     expect(localStorage.getItem("harp-sponsor-welcome:u1")).toBe("true");
   });
 
-  it("explains the export path and lets them back out", async () => {
+  it("tours the applicants page from Show me around", async () => {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: Element) {
+        return this.matches("[data-tour]")
+          ? new DOMRect(10, 10, 100, 20)
+          : new DOMRect();
+      },
+    );
+    Element.prototype.scrollIntoView = vi.fn();
     const user = userEvent.setup();
-    renderAt("/sponsor");
+    const router = renderAt("/sponsor/profile?welcome");
 
     await user.click(
       await screen.findByRole("button", { name: "Show me around" }),
     );
-    await user.click(screen.getByRole("button", { name: /Export everything/ }));
-    expect(screen.getByText("Download resumes")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Back" }));
+    expect(router.state.location.pathname).toBe("/sponsor");
     expect(
-      screen.getByText("How would you like to use the portal?"),
+      await screen.findByRole("dialog", { name: "Find the right people" }),
     ).toBeInTheDocument();
+    vi.restoreAllMocks();
   });
 
   it("stays closed once seen", async () => {
