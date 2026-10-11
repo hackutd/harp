@@ -32,11 +32,10 @@ interface TravelCard {
   linkTo?: string;
 }
 
-// Travel reimbursement card copy, shown only when the hacker opted in. Travel
-// is decided independently of the application, so the outcome is only shown
-// once the application itself is decided — an approval a waitlisted applicant
-// can't act on (or a travel rejection they'd read as their decision) is worse
-// than saying nothing. Once travel is approved, the card follows the travel
+// Travel reimbursement card copy, shown only to accepted hackers who opted in.
+// Travel is decided independently of the application, so before acceptance
+// (including on the waitlist) any travel status — even "under review" — is
+// worse than saying nothing. Once travel is approved, the card follows the travel
 // RSVP (proof of travel) state.
 function travelCardContent(application: Application): TravelCard | null {
   if (application.travel_status === "not_requested") {
@@ -50,11 +49,8 @@ function travelCardContent(application: Application): TravelCard | null {
       "We're reviewing your travel reimbursement request. You'll see the decision here once it's made.",
   };
 
-  if (application.status === "rejected") {
-    return null;
-  }
   if (application.status !== "accepted") {
-    return underReview;
+    return null;
   }
 
   switch (application.travel_status) {

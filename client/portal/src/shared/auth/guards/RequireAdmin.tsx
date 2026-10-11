@@ -44,7 +44,8 @@ function AdminLoadingSkeleton() {
 
 export default function RequireAdmin({ children }: RequireAdminProps) {
   const session = useSessionContext();
-  const { user, loading, fetchUser } = useUserStore();
+  const { user, loading, authError, fetchUser, clearAuthError } =
+    useUserStore();
   const fetchInitiated = useRef(false);
 
   useEffect(() => {
@@ -61,6 +62,10 @@ export default function RequireAdmin({ children }: RequireAdminProps) {
     }
   }, [session, user, loading, fetchUser]);
 
+  // Drop a failure once its error page replaces this guard, so a remount
+  // (Go back / Go home) fetches again instead of rethrowing it.
+  useEffect(() => clearAuthError, [clearAuthError]);
+
   // session loading or fetching user data
   if (session.loading || loading) {
     return <AdminLoadingSkeleton />;
@@ -69,6 +74,11 @@ export default function RequireAdmin({ children }: RequireAdminProps) {
   // No session
   if (!session.doesSessionExist) {
     return <Navigate to="/" replace />;
+  }
+
+  // The /auth/me fetch failed: show the router error page, not an endless loader.
+  if (authError) {
+    throw new Error(authError.message);
   }
 
   // Session exists but no user data - show loading while fetch happens
