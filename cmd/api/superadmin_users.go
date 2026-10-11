@@ -27,7 +27,7 @@ type AdminUserListResponse struct {
 }
 
 type UpdateRolePayload struct {
-	Role store.UserRole `json:"role" validate:"required,oneof=hacker admin super_admin"`
+	Role store.UserRole `json:"role" validate:"required,oneof=hacker admin super_admin sponsor"`
 }
 
 type UpdateRoleResponse struct {
@@ -113,6 +113,7 @@ func (app *application) listUsersByRole(w http.ResponseWriter, r *http.Request, 
 		"admin":       store.RoleAdmin,
 		"super_admin": store.RoleSuperAdmin,
 		"hacker":      store.RoleHacker,
+		"sponsor":     store.RoleSponsor,
 	}
 
 	roles := make([]store.UserRole, 0, len(roleParams))

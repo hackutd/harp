@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 
+import { PaginationControls } from "@/components/PaginationControls";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -22,7 +23,6 @@ import { ApplicationsOverview } from "./components/ApplicationsOverview";
 import { ApplicationsTable } from "./components/ApplicationsTable";
 import { AttendanceFilterTabs } from "./components/AttendanceFilterTabs";
 import { FilterModeToggle } from "./components/FilterModeToggle";
-import { PaginationControls } from "./components/PaginationControls";
 import { StatusFilterTabs } from "./components/StatusFilterTabs";
 import { useApplicationDetail } from "./hooks/useApplicationDetail";
 import { useApplicationTimeline } from "./hooks/useApplicationTimeline";

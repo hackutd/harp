@@ -88,21 +88,6 @@ export function ErrorPage() {
     <main className="zero-login relative isolate flex min-h-svh flex-col overflow-hidden bg-black text-white">
       <SkyBackdrop />
 
-      {/* HUD rail — atmosphere only, never the carrier of meaning. */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-x-5 top-5 z-30 flex items-center justify-between font-mono text-[9px] tracking-[0.28em] text-white/55 uppercase sm:inset-x-8 sm:text-[10px] lg:inset-x-12"
-      >
-        <span>HackUTD // Secure portal</span>
-        <span>MMXXVI</span>
-      </div>
-      <div
-        aria-hidden
-        className="pointer-events-none absolute top-1/2 left-4 z-30 hidden -translate-y-1/2 font-mono text-[9px] tracking-[0.4em] text-white/40 uppercase [writing-mode:vertical-rl] lg:block"
-      >
-        HACKUTD // ZERO DAY
-      </div>
-
       <div className="relative z-10 flex flex-1 items-center justify-center px-5 py-20 sm:px-8">
         <div className="zero-login-panel relative w-full max-w-[560px] p-px">
           <div className="zero-login-panel-inner px-5 py-6 sm:px-8 sm:py-9">

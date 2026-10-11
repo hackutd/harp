@@ -5,6 +5,7 @@ import {
   GradingActionButtons,
   ReviewerNotesList,
   SectionHeader,
+  useTabToFocusNotes,
 } from "@/pages/admin/_shared/grading";
 import type { AIAssessment } from "@/types";
 
@@ -12,7 +13,6 @@ import { AIAssessmentField } from "../../components/AIAssessmentField";
 import { NotesTextarea } from "../../components/NotesTextarea";
 import { TravelVoteButtons } from "../../components/TravelVoteButtons";
 import { VoteBadge } from "../../components/VoteBadge";
-import { useTabToFocusNotes } from "../../hooks/useTabToFocusNotes";
 import type { Review, ReviewNote, ReviewVote } from "../../types";
 
 interface CompletedReviewPanelProps {

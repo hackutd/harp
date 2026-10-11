@@ -34,7 +34,9 @@ export default function AuthCallback() {
           // admins signing in on a small screen land in the hacker app.
           const isAdmin = user.role === "admin" || user.role === "super_admin";
 
-          if (isAdmin && !isMobileViewport()) {
+          if (user.role === "sponsor") {
+            navigate("/sponsor", { replace: true });
+          } else if (isAdmin && !isMobileViewport()) {
             navigate("/admin/all-applicants", { replace: true });
           } else {
             navigate("/app", { replace: true });

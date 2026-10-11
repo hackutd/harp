@@ -1,0 +1,657 @@
+package main
+
+import (
+	"archive/zip"
+	"encoding/csv"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/hackutd/harp/internal/store"
+)
+
+const (
+	// maxSponsorExportRows caps one CSV or resume zip.
+	maxSponsorExportRows  = 5000
+	maxSponsorFilters     = 20
+	maxSponsorValues      = 50
+	maxSponsorValueLen    = 200
+	maxSponsorSearchTerms = 10
+	// maxSponsorSelection caps a bulk selection's ids, which ride in the URL.
+	maxSponsorSelection = 200
+	// sponsorZipWriteTimeout replaces the server's 30s WriteTimeout for the
+	// resume zip, which streams one object per applicant.
+	sponsorZipWriteTimeout = 10 * time.Minute
+)
+
+// sponsorView is what the sponsor portal settings let sponsors see: the
+// consent field that admits an applicant, and the schema fields shown.
+type sponsorView struct {
+	consentField string
+	fields       []store.ApplicationSchemaField
+	byID         map[string]store.ApplicationSchemaField
+}
+
+func (app *application) loadSponsorView(r *http.Request) (*sponsorView, error) {
+	settings, err := app.store.Settings.GetSponsorPortal(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	schema, err := app.store.Settings.GetApplicationSchema(r.Context())
+	if err != nil {
+		return nil, err
+	}
+
+	want := make(map[string]bool, len(settings.VisibleFields))
+	for _, id := range settings.VisibleFields {
+		want[id] = true
+	}
+	view := &sponsorView{
+		consentField: settings.ConsentField,
+		fields:       []store.ApplicationSchemaField{},
+		byID:         map[string]store.ApplicationSchemaField{},
+	}
+	for _, f := range schema {
+		if want[f.ID] {
+			view.fields = append(view.fields, f)
+			view.byID[f.ID] = f
+		}
+	}
+	return view, nil
+}
+
+// strip drops every answer the sponsor may not see.
+func (v *sponsorView) strip(a *store.SponsorApplicant) {
+	visible := make(map[string]any, len(v.fields))
+	for _, f := range v.fields {
+		if value, ok := a.Responses[f.ID]; ok {
+			visible[f.ID] = value
+		}
+	}
+	a.Responses = visible
+}
+
+// sponsorFilterOp is the only operator each field type accepts.
+var sponsorFilterOp = map[string]string{
+	"select":       store.SponsorOpIn,
+	"multi_select": store.SponsorOpAny,
+	"text":         store.SponsorOpContains,
+	"textarea":     store.SponsorOpContains,
+	"phone":        store.SponsorOpContains,
+	"number":       store.SponsorOpRange,
+	"checkbox":     store.SponsorOpChecked,
+}
+
+// parseSponsorQuery reads search, checked_in, and the JSON filters param, and
+// rejects any filter on a field the sponsor cannot see or with the wrong shape.
+func (v *sponsorView) parseSponsorQuery(r *http.Request) (store.SponsorApplicantQuery, error) {
+	query := r.URL.Query()
+	q := store.SponsorApplicantQuery{ConsentField: v.consentField, SponsorID: sponsorIDFromContext(r.Context())}
+
+	if search := strings.TrimSpace(query.Get("search")); search != "" {
+		if len(search) > maxSponsorValueLen {
+			return q, errors.New("search is too long")
+		}
+		q.Search = strings.Fields(search)
+		if len(q.Search) > maxSponsorSearchTerms {
+			return q, errors.New("search has too many words")
+		}
+		// Only answers the sponsor can see, or search would reveal hidden ones.
+		// Checkboxes are left out: their "true" would match every word "true".
+		for _, f := range v.fields {
+			if op, ok := sponsorFilterOp[f.Type]; ok && op != store.SponsorOpChecked {
+				q.SearchFields = append(q.SearchFields, f.ID)
+			}
+		}
+	}
+	if value := query.Get("starred"); value != "" {
+		starred, err := strconv.ParseBool(value)
+		if err != nil {
+			return q, errors.New("starred must be true or false")
+		}
+		q.StarredOnly = starred
+	}
+	if value := query.Get("viewed"); value != "" {
+		viewed, err := strconv.ParseBool(value)
+		if err != nil {
+			return q, errors.New("viewed must be true or false")
+		}
+		q.Viewed = &viewed
+	}
+	if value := query.Get("ids"); value != "" {
+		q.IDs = strings.Split(value, ",")
+		if len(q.IDs) > maxSponsorSelection {
+			return q, fmt.Errorf("select at most %d applicants", maxSponsorSelection)
+		}
+		for _, id := range q.IDs {
+			if err := Validate.Var(id, "uuid"); err != nil {
+				return q, errors.New("ids must be application IDs")
+			}
+		}
+	}
+	if value := query.Get("checked_in"); value != "" {
+		checkedIn, err := strconv.ParseBool(value)
+		if err != nil {
+			return q, errors.New("checked_in must be true or false")
+		}
+		q.CheckedIn = &checkedIn
+	}
+
+	raw := query.Get("filters")
+	if raw == "" {
+		return q, nil
+	}
+	if err := json.Unmarshal([]byte(raw), &q.Filters); err != nil {
+		return q, errors.New("filters must be a JSON array")
+	}
+	if len(q.Filters) > maxSponsorFilters {
+		return q, fmt.Errorf("at most %d filters are allowed", maxSponsorFilters)
+	}
+	for _, f := range q.Filters {
+		field, ok := v.byID[f.Field]
+		if !ok {
+			return q, fmt.Errorf("cannot filter on field %q", f.Field)
+		}
+		if op := sponsorFilterOp[field.Type]; op == "" || f.Op != op {
+			return q, fmt.Errorf("field %q needs the %q operator", f.Field, sponsorFilterOp[field.Type])
+		}
+		if len(f.Values) > maxSponsorValues {
+			return q, fmt.Errorf("field %q has too many values", f.Field)
+		}
+		for _, value := range f.Values {
+			if value == "" || len(value) > maxSponsorValueLen {
+				return q, fmt.Errorf("field %q has an empty or too long value", f.Field)
+			}
+		}
+		switch f.Op {
+		case store.SponsorOpIn, store.SponsorOpAny:
+			if len(f.Values) == 0 {
+				return q, fmt.Errorf("field %q needs at least one value", f.Field)
+			}
+		case store.SponsorOpContains:
+			if len(f.Values) != 1 {
+				return q, fmt.Errorf("field %q needs exactly one value", f.Field)
+			}
+		case store.SponsorOpChecked:
+			if len(f.Values) != 1 || (f.Values[0] != "true" && f.Values[0] != "false") {
+				return q, fmt.Errorf("field %q needs a true or false value", f.Field)
+			}
+		case store.SponsorOpRange:
+			if f.Min == nil && f.Max == nil {
+				return q, fmt.Errorf("field %q needs a min or max", f.Field)
+			}
+		}
+	}
+	return q, nil
+}
+
+type SponsorConfigResponse struct {
+	// SponsorName is empty for a super admin previewing the portal.
+	SponsorName string `json:"sponsor_name"`
+	// SponsorID and SponsorTier are empty for a super admin previewing the portal.
+	SponsorID   string `json:"sponsor_id"`
+	SponsorTier string `json:"sponsor_tier"`
+	// ExpiresAt is nil for a super admin previewing the portal.
+	ExpiresAt *time.Time `json:"expires_at"`
+	// AccessEmail is set when only this exact address was granted access;
+	// AccessDomain when anyone with an address on the domain may sign in.
+	// Exactly one is set for a sponsor, neither for a super admin preview.
+	AccessEmail       string                         `json:"access_email"`
+	AccessDomain      string                         `json:"access_domain"`
+	ConsentConfigured bool                           `json:"consent_configured"`
+	Fields            []store.ApplicationSchemaField `json:"fields"`
+}
+
+// getSponsorConfigHandler returns the fields a sponsor can see and filter on.
+//
+//	@Summary		Get sponsor portal config (Sponsor)
+//	@Description	Returns the sponsor's name, ID and tier, when their access expires, whether it was granted to their email or their whole domain, and the application fields they can see and filter on
+//	@Tags			sponsor
+//	@Produce		json
+//	@Success		200	{object}	SponsorConfigResponse
+//	@Failure		401	{object}	object{error=string}
+//	@Failure		403	{object}	object{error=string}
+//	@Failure		500	{object}	object{error=string}
+//	@Security		CookieAuth
+//	@Router			/sponsor/config [get]
+func (app *application) getSponsorConfigHandler(w http.ResponseWriter, r *http.Request) {
+	view, err := app.loadSponsorView(r)
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
+
+	resp := SponsorConfigResponse{
+		ConsentConfigured: view.consentField != "",
+		Fields:            view.fields,
+	}
+	if access := getSponsorAccessFromContext(r.Context()); access != nil {
+		resp.SponsorName = access.SponsorName
+		resp.SponsorID = access.SponsorID
+		resp.SponsorTier = access.SponsorTier
+		resp.ExpiresAt = &access.ExpiresAt
+		resp.AccessEmail = deref(access.Email)
+		resp.AccessDomain = deref(access.Domain)
+	}
+
+	if err := app.jsonResponse(w, http.StatusOK, resp); err != nil {
+		app.internalServerError(w, r, err)
+	}
+}
+
+// listSponsorApplicantsHandler pages through consented applicants.
+//
+//	@Summary		List applicants (Sponsor)
+//	@Description	Lists submitted applicants who agreed to share their information with sponsors, newest first. Only the fields chosen in the sponsor portal settings are returned.
+//	@Tags			sponsor
+//	@Produce		json
+//	@Param			cursor		query		string	false	"Pagination cursor"
+//	@Param			direction	query		string	false	"Pagination direction: forward (default) or backward"
+//	@Param			search		query		string	false	"Words to match against name, email and the visible answers; every word must match"
+//	@Param			checked_in	query		bool	false	"Only applicants who have (or have not) checked in"
+//	@Param			filters		query		string	false	"JSON array of {field, op, values, min, max}"
+//	@Param			starred		query		bool	false	"Only applicants the sponsor's team starred"
+//	@Param			viewed		query		bool	false	"Only applicants the sponsor's team has (or has not) marked viewed"
+//	@Param			ids			query		string	false	"Comma-separated application IDs to narrow to (at most 200)"
+//	@Success		200			{object}	store.SponsorApplicantListResult
+//	@Failure		400			{object}	object{error=string}
+//	@Failure		401			{object}	object{error=string}
+//	@Failure		403			{object}	object{error=string}
+//	@Failure		500			{object}	object{error=string}
+//	@Security		CookieAuth
+//	@Router			/sponsor/applicants [get]
+func (app *application) listSponsorApplicantsHandler(w http.ResponseWriter, r *http.Request) {
+	view, err := app.loadSponsorView(r)
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
+	q, err := view.parseSponsorQuery(r)
+	if err != nil {
+		app.badRequestResponse(w, r, err)
+		return
+	}
+
+	query := r.URL.Query()
+	var cursor *store.ApplicationCursor
+	if cursorStr := query.Get("cursor"); cursorStr != "" {
+		cursor, err = store.DecodeCursor(cursorStr)
+		if err != nil {
+			app.badRequestResponse(w, r, errors.New("invalid cursor"))
+			return
+		}
+	}
+	direction := store.DirectionForward
+	if dirStr := query.Get("direction"); dirStr != "" {
+		switch store.PaginationDirection(dirStr) {
+		case store.DirectionForward, store.DirectionBackward:
+			direction = store.PaginationDirection(dirStr)
+		default:
+			app.badRequestResponse(w, r, errors.New("direction must be 'forward' or 'backward'"))
+			return
+		}
+	}
+
+	result, err := app.store.Application.ListForSponsor(r.Context(), q, cursor, direction, 50)
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
+	for i := range result.Applicants {
+		view.strip(&result.Applicants[i])
+	}
+
+	if err := app.jsonResponse(w, http.StatusOK, result); err != nil {
+		app.internalServerError(w, r, err)
+	}
+}
+
+// getSponsorApplicantStatsHandler counts the consented pool for the overview.
+//
+//	@Summary		Get applicant stats (Sponsor)
+//	@Description	Counts every applicant who agreed to share their information with sponsors, how many uploaded a resume, and how many the signed-in sponsor's team has starred and marked viewed
+//	@Tags			sponsor
+//	@Produce		json
+//	@Success		200	{object}	store.SponsorApplicantStats
+//	@Failure		401	{object}	object{error=string}
+//	@Failure		403	{object}	object{error=string}
+//	@Failure		500	{object}	object{error=string}
+//	@Security		CookieAuth
+//	@Router			/sponsor/applicants/stats [get]
+func (app *application) getSponsorApplicantStatsHandler(w http.ResponseWriter, r *http.Request) {
+	view, err := app.loadSponsorView(r)
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
+	stats, err := app.store.Application.StatsForSponsor(r.Context(), view.consentField, sponsorIDFromContext(r.Context()))
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
+	if err := app.jsonResponse(w, http.StatusOK, stats); err != nil {
+		app.internalServerError(w, r, err)
+	}
+}
+
+type SponsorApplicantResponse struct {
+	Applicant store.SponsorApplicant `json:"applicant"`
+}
+
+// loadSponsorApplicant reads one consented applicant, writing the error
+// response itself and returning nil when there is none.
+func (app *application) loadSponsorApplicant(w http.ResponseWriter, r *http.Request, view *sponsorView) *store.SponsorApplicant {
+	id := chi.URLParam(r, "applicationID")
+	if err := Validate.Var(id, "required,uuid"); err != nil {
+		app.badRequestResponse(w, r, errors.New("invalid application ID"))
+		return nil
+	}
+	applicant, err := app.store.Application.GetForSponsor(r.Context(), id, view.consentField, sponsorIDFromContext(r.Context()))
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			app.notFoundResponse(w, r, errors.New("applicant not found"))
+			return nil
+		}
+		app.internalServerError(w, r, err)
+		return nil
+	}
+	return applicant
+}
+
+// getSponsorApplicantHandler returns one consented applicant.
+//
+//	@Summary		Get applicant (Sponsor)
+//	@Description	Returns one applicant who agreed to share their information with sponsors
+//	@Tags			sponsor
+//	@Produce		json
+//	@Param			applicationID	path		string	true	"Application ID"
+//	@Success		200				{object}	SponsorApplicantResponse
+//	@Failure		400				{object}	object{error=string}
+//	@Failure		401				{object}	object{error=string}
+//	@Failure		403				{object}	object{error=string}
+//	@Failure		404				{object}	object{error=string}
+//	@Failure		500				{object}	object{error=string}
+//	@Security		CookieAuth
+//	@Router			/sponsor/applicants/{applicationID} [get]
+func (app *application) getSponsorApplicantHandler(w http.ResponseWriter, r *http.Request) {
+	view, err := app.loadSponsorView(r)
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
+	applicant := app.loadSponsorApplicant(w, r, view)
+	if applicant == nil {
+		return
+	}
+	view.strip(applicant)
+
+	if err := app.jsonResponse(w, http.StatusOK, SponsorApplicantResponse{Applicant: *applicant}); err != nil {
+		app.internalServerError(w, r, err)
+	}
+}
+
+// getSponsorApplicantResumeURLHandler returns a signed URL for one resume.
+//
+//	@Summary		Get applicant resume URL (Sponsor)
+//	@Description	Returns a short-lived signed URL for a consented applicant's resume
+//	@Tags			sponsor
+//	@Produce		json
+//	@Param			applicationID	path		string	true	"Application ID"
+//	@Success		200				{object}	ResumeDownloadURLResponse
+//	@Failure		400				{object}	object{error=string}
+//	@Failure		401				{object}	object{error=string}
+//	@Failure		403				{object}	object{error=string}
+//	@Failure		404				{object}	object{error=string}
+//	@Failure		500				{object}	object{error=string}
+//	@Failure		503				{object}	object{error=string}
+//	@Security		CookieAuth
+//	@Router			/sponsor/applicants/{applicationID}/resume-url [get]
+func (app *application) getSponsorApplicantResumeURLHandler(w http.ResponseWriter, r *http.Request) {
+	view, err := app.loadSponsorView(r)
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
+	applicant := app.loadSponsorApplicant(w, r, view)
+	if applicant == nil {
+		return
+	}
+	if applicant.ResumePath == nil {
+		app.notFoundResponse(w, r, errors.New("resume not found"))
+		return
+	}
+	if app.gcsClient == nil {
+		writeJSONError(w, http.StatusServiceUnavailable, "resume downloads are not configured")
+		return
+	}
+
+	downloadURL, err := app.gcsClient.GenerateDownloadURL(r.Context(), *applicant.ResumePath)
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
+	app.logSponsorExport(r, "resume", 1)
+
+	if err := app.jsonResponse(w, http.StatusOK, ResumeDownloadURLResponse{DownloadURL: downloadURL}); err != nil {
+		app.internalServerError(w, r, err)
+	}
+}
+
+// logSponsorExport records who took applicant data out of the portal.
+func (app *application) logSponsorExport(r *http.Request, kind string, count int) {
+	user := getUserFromContext(r.Context())
+	sponsor := ""
+	if access := getSponsorAccessFromContext(r.Context()); access != nil {
+		sponsor = access.SponsorName
+	}
+	app.requestLogger(r).Infow("sponsor export",
+		"kind", kind, "user_email", user.Email, "sponsor", sponsor, "count", count)
+}
+
+// csvCell formats one answer and defuses spreadsheet formulas, since the
+// answers are hacker-written and the file is opened in Excel or Sheets.
+func csvCell(value any) string {
+	var s string
+	switch v := value.(type) {
+	case nil:
+		s = ""
+	case string:
+		s = v
+	case bool:
+		s = "No"
+		if v {
+			s = "Yes"
+		}
+	case []any:
+		parts := make([]string, 0, len(v))
+		for _, item := range v {
+			parts = append(parts, fmt.Sprint(item))
+		}
+		s = strings.Join(parts, "; ")
+	default:
+		s = fmt.Sprint(v)
+	}
+	if s != "" && strings.ContainsRune("=+-@\t\r", rune(s[0])) {
+		s = "'" + s
+	}
+	return s
+}
+
+// exportSponsorApplicantsCSVHandler downloads the filtered applicants as CSV.
+//
+//	@Summary		Export applicants as CSV (Sponsor)
+//	@Description	Downloads every applicant matching the filters (up to 5000) as a CSV file
+//	@Tags			sponsor
+//	@Produce		text/csv
+//	@Param			search		query		string	false	"Words to match against name, email and the visible answers; every word must match"
+//	@Param			checked_in	query		bool	false	"Only applicants who have (or have not) checked in"
+//	@Param			filters		query		string	false	"JSON array of {field, op, values, min, max}"
+//	@Param			starred		query		bool	false	"Only applicants the sponsor's team starred"
+//	@Param			viewed		query		bool	false	"Only applicants the sponsor's team has (or has not) marked viewed"
+//	@Param			ids			query		string	false	"Comma-separated application IDs to narrow to (at most 200)"
+//	@Success		200			{file}		file
+//	@Failure		400			{object}	object{error=string}
+//	@Failure		401			{object}	object{error=string}
+//	@Failure		403			{object}	object{error=string}
+//	@Failure		500			{object}	object{error=string}
+//	@Security		CookieAuth
+//	@Router			/sponsor/applicants/export.csv [get]
+func (app *application) exportSponsorApplicantsCSVHandler(w http.ResponseWriter, r *http.Request) {
+	view, err := app.loadSponsorView(r)
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
+	q, err := view.parseSponsorQuery(r)
+	if err != nil {
+		app.badRequestResponse(w, r, err)
+		return
+	}
+	applicants, err := app.store.Application.ListAllForSponsor(r.Context(), q, maxSponsorExportRows)
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
+	app.logSponsorExport(r, "csv", len(applicants))
+
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="applicants.csv"`)
+
+	out := csv.NewWriter(w)
+	header := []string{"First name", "Last name", "Email", "Checked in", "Has resume"}
+	for _, f := range view.fields {
+		header = append(header, csvCell(f.Label))
+	}
+	_ = out.Write(header)
+	for _, a := range applicants {
+		row := []string{csvCell(deref(a.FirstName)), csvCell(deref(a.LastName)), csvCell(a.Email),
+			csvCell(a.CheckedIn), csvCell(a.ResumePath != nil)}
+		for _, f := range view.fields {
+			row = append(row, csvCell(a.Responses[f.ID]))
+		}
+		_ = out.Write(row)
+	}
+	out.Flush()
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
+var unsafeFileChars = regexp.MustCompile(`[^A-Za-z0-9]+`)
+
+// resumeFileName is "Last_First_<id prefix>.pdf"; the id keeps namesakes apart.
+func resumeFileName(a store.SponsorApplicant) string {
+	name := strings.Trim(unsafeFileChars.ReplaceAllString(deref(a.LastName)+"_"+deref(a.FirstName), "_"), "_")
+	if name == "" {
+		name = "applicant"
+	}
+	id := a.ID
+	if len(id) > 8 {
+		id = id[:8]
+	}
+	return name + "_" + id + ".pdf"
+}
+
+// downloadSponsorResumesZipHandler streams every matching resume as one zip.
+//
+//	@Summary		Download resumes as a zip (Sponsor)
+//	@Description	Streams the resumes of every applicant matching the filters (up to 5000) as one zip file
+//	@Tags			sponsor
+//	@Produce		application/zip
+//	@Param			search		query		string	false	"Words to match against name, email and the visible answers; every word must match"
+//	@Param			checked_in	query		bool	false	"Only applicants who have (or have not) checked in"
+//	@Param			filters		query		string	false	"JSON array of {field, op, values, min, max}"
+//	@Param			starred		query		bool	false	"Only applicants the sponsor's team starred"
+//	@Param			viewed		query		bool	false	"Only applicants the sponsor's team has (or has not) marked viewed"
+//	@Param			ids			query		string	false	"Comma-separated application IDs to narrow to (at most 200)"
+//	@Success		200			{file}		file
+//	@Failure		400			{object}	object{error=string}
+//	@Failure		401			{object}	object{error=string}
+//	@Failure		403			{object}	object{error=string}
+//	@Failure		500			{object}	object{error=string}
+//	@Failure		503			{object}	object{error=string}
+//	@Security		CookieAuth
+//	@Router			/sponsor/applicants/resumes.zip [get]
+func (app *application) downloadSponsorResumesZipHandler(w http.ResponseWriter, r *http.Request) {
+	if app.gcsClient == nil {
+		writeJSONError(w, http.StatusServiceUnavailable, "resume downloads are not configured")
+		return
+	}
+	view, err := app.loadSponsorView(r)
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
+	q, err := view.parseSponsorQuery(r)
+	if err != nil {
+		app.badRequestResponse(w, r, err)
+		return
+	}
+	applicants, err := app.store.Application.ListAllForSponsor(r.Context(), q, maxSponsorExportRows)
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
+
+	withResume := applicants[:0]
+	for _, a := range applicants {
+		if a.ResumePath != nil {
+			withResume = append(withResume, a)
+		}
+	}
+	app.logSponsorExport(r, "resume_zip", len(withResume))
+
+	logger := app.requestLogger(r)
+	if err := http.NewResponseController(w).SetWriteDeadline(time.Now().Add(sponsorZipWriteTimeout)); err != nil {
+		logger.Warnw("could not extend write deadline for resume zip", "error", err)
+	}
+
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", `attachment; filename="resumes.zip"`)
+
+	// Headers are sent with the first entry, so from here a failed object can
+	// only be skipped and logged, not reported as an error status.
+	zw := zip.NewWriter(w)
+	for _, a := range withResume {
+		if r.Context().Err() != nil {
+			return
+		}
+		if err := app.writeResumeToZip(r, zw, a); err != nil {
+			logger.Warnw("skipped resume in sponsor zip", "application_id", a.ID, "error", err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		logger.Warnw("failed to finish sponsor resume zip", "error", err)
+	}
+}
+
+func (app *application) writeResumeToZip(r *http.Request, zw *zip.Writer, a store.SponsorApplicant) error {
+	obj, err := app.gcsClient.OpenObject(r.Context(), *a.ResumePath)
+	if err != nil {
+		return err
+	}
+	defer obj.Close()
+
+	// PDFs barely compress, so store them as-is and save the CPU.
+	entry, err := zw.CreateHeader(&zip.FileHeader{
+		Name:     resumeFileName(a),
+		Method:   zip.Store,
+		Modified: time.Now(),
+	})
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(entry, obj)
+	return err
+}

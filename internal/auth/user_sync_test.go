@@ -63,3 +63,34 @@ func TestResolveEmailConflict(t *testing.T) {
 		users.AssertNotCalled(t, "UpdateSuperTokensID", "user-1", "st-staging")
 	})
 }
+
+func TestNewUserRole(t *testing.T) {
+	t.Run("active sponsor access makes a sponsor", func(t *testing.T) {
+		s := store.NewMockStore()
+		s.SponsorAccess.(*store.MockSponsorAccessStore).
+			On("FindActive", "recruiter@acme.com").Return(&store.SponsorAccess{ID: "sa-1"}, nil)
+
+		role, err := newUserRole(context.Background(), s, "recruiter@acme.com")
+		require.NoError(t, err)
+		assert.Equal(t, store.RoleSponsor, role)
+	})
+
+	t.Run("no sponsor access makes a hacker", func(t *testing.T) {
+		s := store.NewMockStore()
+		s.SponsorAccess.(*store.MockSponsorAccessStore).
+			On("FindActive", "hacker@utd.edu").Return(nil, store.ErrNotFound)
+
+		role, err := newUserRole(context.Background(), s, "hacker@utd.edu")
+		require.NoError(t, err)
+		assert.Equal(t, store.RoleHacker, role)
+	})
+
+	t.Run("lookup failure is an error, not a silent hacker", func(t *testing.T) {
+		s := store.NewMockStore()
+		s.SponsorAccess.(*store.MockSponsorAccessStore).
+			On("FindActive", "x@acme.com").Return(nil, errors.New("db down"))
+
+		_, err := newUserRole(context.Background(), s, "x@acme.com")
+		require.Error(t, err)
+	})
+}

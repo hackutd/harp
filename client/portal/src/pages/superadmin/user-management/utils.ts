@@ -7,14 +7,21 @@ export const roleLabels: Record<UserRole, string> = {
   hacker: "Hacker",
   admin: "Admin",
   super_admin: "Super Admin",
+  sponsor: "Sponsor",
 };
 
-export const allRoles: UserRole[] = ["super_admin", "admin", "hacker"];
+export const allRoles: UserRole[] = [
+  "super_admin",
+  "admin",
+  "hacker",
+  "sponsor",
+];
 
 export const roleActiveStyles: Record<UserRole, string> = {
   hacker: `${BADGE_COLORS.neutral} hover:opacity-90`,
   admin: `${BADGE_COLORS.blue} hover:opacity-90`,
   super_admin: `${BADGE_COLORS.purple} hover:opacity-90`,
+  sponsor: `${BADGE_COLORS.orange} hover:opacity-90`,
 };
 
 export const roleInactiveStyles =

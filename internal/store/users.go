@@ -17,6 +17,8 @@ const (
 	RoleHacker     UserRole = "hacker"
 	RoleAdmin      UserRole = "admin"
 	RoleSuperAdmin UserRole = "super_admin"
+	// RoleSponsor is outside the hacker < admin < super_admin hierarchy.
+	RoleSponsor UserRole = "sponsor"
 )
 
 type AuthMethod string
@@ -26,7 +28,7 @@ const (
 	AuthMethodGoogle       AuthMethod = "google"
 )
 
-// Theme is the user's portal colour scheme. Dark is the default for every role.
+// Theme is the user's portal colour scheme. See DefaultTheme for the default.
 type Theme string
 
 const (
@@ -34,11 +36,20 @@ const (
 	ThemeDark  Theme = "dark"
 )
 
+// DefaultTheme is the colour scheme a new user of role starts in. Sponsors get
+// the light admin palette their portal is designed around; everyone else dark.
+func DefaultTheme(role UserRole) Theme {
+	if role == RoleSponsor {
+		return ThemeLight
+	}
+	return ThemeDark
+}
+
 type User struct {
 	ID                string     `json:"id"`
 	SuperTokensUserID string     `json:"supertokens_user_id" validate:"required"`
 	Email             string     `json:"email" validate:"required,email"`
-	Role              UserRole   `json:"role" validate:"required,oneof=hacker admin super_admin"`
+	Role              UserRole   `json:"role" validate:"required,oneof=hacker admin super_admin sponsor"`
 	AuthMethod        AuthMethod `json:"auth_method" validate:"required,oneof=passwordless google"`
 	ProfilePictureURL *string    `json:"profile_picture_url,omitempty"`
 	// PhotoPath is an uploaded profile photo, which wins over the Google
@@ -131,10 +142,15 @@ func (s *UsersStore) Create(ctx context.Context, user *User) error {
 			DELETE FROM pending_referrals WHERE email = $2
 			RETURNING referral_id, created_at
 		)
-		INSERT INTO users (supertokens_user_id, email, role, auth_method, profile_picture_url, referral_id)
-		VALUES ($1, $2, $3, $4, $5, (SELECT referral_id FROM claimed WHERE created_at > $6))
+		INSERT INTO users (supertokens_user_id, email, role, auth_method, profile_picture_url, theme, referral_id)
+		VALUES ($1, $2, $3, $4, $5, $6, (SELECT referral_id FROM claimed WHERE created_at > $7))
 		RETURNING id, theme, created_at, updated_at
 	`
+
+	theme := user.Theme
+	if theme == "" {
+		theme = DefaultTheme(user.Role)
+	}
 
 	err = tx.QueryRowContext(
 		ctx,
@@ -144,6 +160,7 @@ func (s *UsersStore) Create(ctx context.Context, user *User) error {
 		user.Role,
 		user.AuthMethod,
 		user.ProfilePictureURL,
+		theme,
 		time.Now().Add(-pendingReferralTTL),
 	).Scan(&user.ID, &user.Theme, &user.CreatedAt, &user.UpdatedAt)
 
@@ -305,6 +322,51 @@ func (s *UsersStore) Search(ctx context.Context, query string, limit int, offset
 	}
 
 	return &UserSearchResult{Users: users, TotalCount: totalCount}, nil
+}
+
+// ListByEmailOrDomain returns the accounts a sponsor access entry would admit:
+// the one with exactly that email, or every account whose email is on that
+// domain. Exactly one of email and domain is set. TotalCount is the full
+// match count, so a domain that overlaps the applicant pool is obvious even
+// when only the first limit rows come back.
+func (s *UsersStore) ListByEmailOrDomain(ctx context.Context, email, domain string, limit int) (*UserSearchResult, error) {
+	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
+	defer cancel()
+
+	if limit <= 0 {
+		limit = 20
+	}
+
+	query := `
+		SELECT u.id, u.email, u.role, a.responses->>'first_name', a.responses->>'last_name', u.profile_picture_url, u.created_at,
+		       COUNT(*) OVER()
+		FROM users u
+		LEFT JOIN applications a ON a.user_id = u.id
+		WHERE ($1 <> '' AND u.email = $1::citext)
+		   OR ($2 <> '' AND split_part(u.email, '@', 2)::citext = $2::citext)
+		ORDER BY u.email
+		LIMIT $3
+	`
+
+	rows, err := s.db.QueryContext(ctx, query, email, domain, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	result := &UserSearchResult{Users: []UserListItem{}}
+	for rows.Next() {
+		var u UserListItem
+		if err := rows.Scan(&u.ID, &u.Email, &u.Role, &u.FirstName, &u.LastName, &u.ProfilePictureURL, &u.CreatedAt, &result.TotalCount); err != nil {
+			return nil, err
+		}
+		result.Users = append(result.Users, u)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	return result, nil
 }
 
 func (s *UsersStore) UpdateRole(ctx context.Context, userID string, role UserRole) (*User, error) {

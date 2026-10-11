@@ -6,7 +6,7 @@ import type { ApiResponse } from "@/types";
 
 const API_VERSION = "/v1";
 
-function buildUrl(endpoint: string): string {
+export function buildUrl(endpoint: string): string {
   return `${API_VERSION}${endpoint}`;
 }
 

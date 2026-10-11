@@ -12,6 +12,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 
+import { PaginationControls } from "@/components/PaginationControls";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -35,7 +36,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { SearchBar } from "@/pages/admin/_shared";
 import { ApplicationDetailPanel } from "@/pages/admin/all-applicants/components/ApplicationDetailPanel";
-import { PaginationControls } from "@/pages/admin/all-applicants/components/PaginationControls";
 import { useApplicationDetail } from "@/pages/admin/all-applicants/hooks/useApplicationDetail";
 import type {
   ApplicationSortBy,

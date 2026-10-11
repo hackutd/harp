@@ -5,18 +5,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 /**
  * Loading state for the three public auth-flow pages (verify, callback, OAuth
  * callback). It deliberately mirrors the Zero Day panel those pages resolve
- * into — same canvas, HUD rail, title lockup, and panel geometry — so the
+ * into — same canvas, title lockup, and panel geometry — so the
  * handoff reads as the panel filling in rather than a new screen.
  */
 export function AuthFlowSkeleton() {
   return (
     <main className="zero-login relative isolate min-h-svh overflow-hidden bg-black text-white">
       <SkyBackdrop />
-
-      <div className="pointer-events-none absolute inset-x-5 top-5 z-30 flex items-center justify-between font-mono text-[9px] tracking-[0.28em] text-white/55 uppercase sm:inset-x-8 sm:text-[10px]">
-        <span>HackUTD // Secure portal</span>
-        <span>MMXXVI</span>
-      </div>
 
       <div className="relative z-30 flex min-h-svh items-center justify-center px-5 py-16">
         <div
@@ -55,10 +50,6 @@ export function AuthFlowSkeleton() {
               </div>
             </div>
           </section>
-
-          <p className="mt-4 text-center font-mono text-[9px] tracking-[0.25em] text-white/40 uppercase">
-            Zero Day Harp // Establishing session
-          </p>
         </div>
       </div>
     </main>

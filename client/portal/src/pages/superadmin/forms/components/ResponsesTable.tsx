@@ -6,6 +6,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 
+import { PaginationControls } from "@/components/PaginationControls";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -31,7 +32,6 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { SearchBar } from "@/pages/admin/_shared";
-import { PaginationControls } from "@/pages/admin/all-applicants/components/PaginationControls";
 import type {
   ApplicationListItem,
   ApplicationStatus,

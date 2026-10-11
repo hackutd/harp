@@ -118,7 +118,9 @@ func (s *HackathonStore) Reset(ctx context.Context, opts ResetOptions) (*ResetPa
 
 	if opts.Sponsors {
 		// Logos live in the logo_data column as base64, so they go with the row.
-		if _, err := tx.ExecContext(ctx, "TRUNCATE TABLE sponsors"); err != nil {
+		// DELETE, not TRUNCATE: sponsor_access and the sponsor notes and stars
+		// reference sponsors, and only DELETE fires their ON DELETE CASCADE.
+		if _, err := tx.ExecContext(ctx, "DELETE FROM sponsors"); err != nil {
 			return nil, err
 		}
 	}

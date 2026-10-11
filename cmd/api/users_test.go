@@ -176,3 +176,83 @@ func TestUpdateMyTheme(t *testing.T) {
 		checkResponseCode(t, http.StatusUnauthorized, rr.Code)
 	})
 }
+
+func TestSwitchToSponsor(t *testing.T) {
+	post := func(t *testing.T, app *application, user *store.User) *httptest.ResponseRecorder {
+		t.Helper()
+		req, err := http.NewRequest(http.MethodPost, "/", nil)
+		require.NoError(t, err)
+		if user != nil {
+			req = setUserContext(req, user)
+		}
+		return executeRequest(req, http.HandlerFunc(app.switchToSponsorHandler))
+	}
+	activeAccess := &store.SponsorAccess{ID: testSponsorAccessID, SponsorName: "Acme"}
+
+	t.Run("switches a hacker with active access", func(t *testing.T) {
+		app := newTestApplication(t)
+		user := newTestUser()
+		mockAccess := app.store.SponsorAccess.(*store.MockSponsorAccessStore)
+		mockUsers := app.store.Users.(*store.MockUsersStore)
+		mockAccess.On("FindActive", user.Email).Return(activeAccess, nil).Once()
+		switched := *user
+		switched.Role = store.RoleSponsor
+		mockUsers.On("UpdateRole", user.ID, store.RoleSponsor).Return(&switched, nil).Once()
+
+		rr := post(t, app, user)
+		checkResponseCode(t, http.StatusOK, rr.Code)
+
+		resp := decodeUserResponse(t, strings.NewReader(rr.Body.String()))
+		assert.Equal(t, store.RoleSponsor, resp.Role)
+		assert.Nil(t, resp.SponsorAccess)
+		mockAccess.AssertExpectations(t)
+		mockUsers.AssertExpectations(t)
+	})
+
+	t.Run("refuses a hacker without active access", func(t *testing.T) {
+		app := newTestApplication(t)
+		user := newTestUser()
+		mockAccess := app.store.SponsorAccess.(*store.MockSponsorAccessStore)
+		mockAccess.On("FindActive", user.Email).Return(nil, store.ErrNotFound).Once()
+
+		rr := post(t, app, user)
+		checkResponseCode(t, http.StatusForbidden, rr.Code)
+		app.store.Users.(*store.MockUsersStore).AssertNotCalled(t, "UpdateRole", mock.Anything, mock.Anything)
+		mockAccess.AssertExpectations(t)
+	})
+
+	t.Run("refuses every role but hacker without consulting access", func(t *testing.T) {
+		for _, user := range []*store.User{newAdminUser(), newSuperAdminUser(), newSponsorUser()} {
+			app := newTestApplication(t)
+			rr := post(t, app, user)
+			checkResponseCode(t, http.StatusForbidden, rr.Code)
+			app.store.SponsorAccess.(*store.MockSponsorAccessStore).AssertNotCalled(t, "FindActive", mock.Anything)
+			app.store.Users.(*store.MockUsersStore).AssertNotCalled(t, "UpdateRole", mock.Anything, mock.Anything)
+		}
+	})
+
+	t.Run("returns 404 when the user is gone", func(t *testing.T) {
+		app := newTestApplication(t)
+		user := newTestUser()
+		app.store.SponsorAccess.(*store.MockSponsorAccessStore).On("FindActive", user.Email).Return(activeAccess, nil).Once()
+		app.store.Users.(*store.MockUsersStore).On("UpdateRole", user.ID, store.RoleSponsor).Return(nil, store.ErrNotFound).Once()
+
+		rr := post(t, app, user)
+		checkResponseCode(t, http.StatusNotFound, rr.Code)
+	})
+
+	t.Run("returns 500 when the access lookup fails", func(t *testing.T) {
+		app := newTestApplication(t)
+		user := newTestUser()
+		app.store.SponsorAccess.(*store.MockSponsorAccessStore).On("FindActive", user.Email).Return(nil, errors.New("db down")).Once()
+
+		rr := post(t, app, user)
+		checkResponseCode(t, http.StatusInternalServerError, rr.Code)
+	})
+
+	t.Run("returns 401 without a user", func(t *testing.T) {
+		app := newTestApplication(t)
+		rr := post(t, app, nil)
+		checkResponseCode(t, http.StatusUnauthorized, rr.Code)
+	})
+}

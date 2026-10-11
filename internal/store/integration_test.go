@@ -1072,7 +1072,8 @@ func TestIntegrationUserTheme(t *testing.T) {
 	ctx := context.Background()
 	const aliceID = "11111111-1111-1111-1111-111111111111"
 
-	// Every user starts in dark mode, including ones created through Create.
+	// Every user starts in dark mode, including ones created through Create,
+	// except sponsors, whose portal defaults to light.
 	alice, err := s.GetByID(ctx, aliceID)
 	if err != nil {
 		t.Fatal(err)
@@ -1086,6 +1087,13 @@ func TestIntegrationUserTheme(t *testing.T) {
 	}
 	if created.Theme != ThemeDark {
 		t.Errorf("created user theme = %q, want %q", created.Theme, ThemeDark)
+	}
+	sponsor := &User{SuperTokensUserID: "st-theme-sponsor", Email: "recruiter@sponsor.example", Role: RoleSponsor, AuthMethod: AuthMethodPasswordless}
+	if err := s.Create(ctx, sponsor); err != nil {
+		t.Fatal(err)
+	}
+	if sponsor.Theme != ThemeLight {
+		t.Errorf("created sponsor theme = %q, want %q", sponsor.Theme, ThemeLight)
 	}
 
 	if err := s.UpdateTheme(ctx, aliceID, ThemeLight); err != nil {

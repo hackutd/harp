@@ -1,6 +1,11 @@
 import { create } from "zustand";
 
-import { errorAlert, getRequest, patchRequest } from "@/shared/lib/api";
+import {
+  errorAlert,
+  getRequest,
+  patchRequest,
+  postRequest,
+} from "@/shared/lib/api";
 import { writeCachedTheme } from "@/shared/lib/theme";
 import type { Theme, User } from "@/types";
 
@@ -20,6 +25,12 @@ export interface UserState {
   clearUser: () => void;
   clearAuthError: () => void;
   updateTheme: (theme: Theme) => Promise<void>;
+  /**
+   * Takes the sponsor access offered on the user (see User.sponsorAccess).
+   * On success the user becomes a sponsor and the guards route them to
+   * /sponsor. Resolves to whether the switch happened.
+   */
+  switchToSponsor: () => Promise<boolean>;
 }
 
 export const useUserStore = create<UserState>((set, get) => ({
@@ -67,5 +78,30 @@ export const useUserStore = create<UserState>((set, get) => ({
       set({ user: { ...current, theme: previous } });
       errorAlert(res);
     }
+  },
+  switchToSponsor: async () => {
+    const user = get().user;
+    if (!user?.sponsorAccess) return false;
+
+    const res = await postRequest<User>(
+      "/users/me/sponsor-role",
+      {},
+      "sponsor access",
+    );
+    const current = get().user;
+    // Signed out meanwhile: nothing to update.
+    if (!current || current.id !== user.id) return false;
+
+    if (res.status === 200 && res.data) {
+      set({ user: res.data });
+      return true;
+    }
+    errorAlert(res);
+    // A 403 means the access was revoked or expired since /auth/me ran, so
+    // the offer is stale and should disappear rather than keep failing.
+    if (res.status === 403) {
+      set({ user: { ...current, sponsorAccess: undefined } });
+    }
+    return false;
   },
 }));

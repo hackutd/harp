@@ -42,10 +42,15 @@ func CreateUserFromSession(ctx context.Context, sessionContainer sessmodels.Sess
 		return nil, fmt.Errorf("user not found in supertokens")
 	}
 
+	role, err := newUserRole(ctx, appStore, email)
+	if err != nil {
+		return nil, err
+	}
+
 	user := &store.User{
 		SuperTokensUserID: supertokensUserID,
 		Email:             email,
-		Role:              store.RoleHacker,
+		Role:              role,
 		AuthMethod:        authMethod,
 		ProfilePictureURL: profilePictureURL,
 	}
@@ -58,6 +63,20 @@ func CreateUserFromSession(ctx context.Context, sessionContainer sessmodels.Sess
 	}
 
 	return user, nil
+}
+
+// newUserRole picks the role for a first sign-in: sponsor when the email has
+// active sponsor access, hacker otherwise. Existing accounts keep their role.
+func newUserRole(ctx context.Context, appStore store.Storage, email string) (store.UserRole, error) {
+	_, err := appStore.SponsorAccess.FindActive(ctx, email)
+	switch {
+	case err == nil:
+		return store.RoleSponsor, nil
+	case errors.Is(err, store.ErrNotFound):
+		return store.RoleHacker, nil
+	default:
+		return "", fmt.Errorf("failed to check sponsor access: %w", err)
+	}
 }
 
 // resolveEmailConflict handles a sign-in whose SuperTokens ID is new but whose

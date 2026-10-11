@@ -1,0 +1,119 @@
+import { buildUrl, getRequest, putRequest } from "@/shared/lib/api";
+import type { ApiResponse } from "@/types";
+
+import type {
+  SponsorApplicant,
+  SponsorApplicantListResult,
+  SponsorApplicantNote,
+  SponsorApplicantStats,
+  SponsorConfig,
+} from "./types";
+
+export async function fetchSponsorConfig(
+  signal?: AbortSignal,
+): Promise<ApiResponse<SponsorConfig>> {
+  return getRequest<SponsorConfig>(
+    "/sponsor/config",
+    "sponsor portal settings",
+    signal,
+  );
+}
+
+export async function fetchSponsorApplicants(
+  params: URLSearchParams,
+  signal?: AbortSignal,
+): Promise<ApiResponse<SponsorApplicantListResult>> {
+  const qs = params.toString();
+  return getRequest<SponsorApplicantListResult>(
+    `/sponsor/applicants${qs ? `?${qs}` : ""}`,
+    "applicants",
+    signal,
+  );
+}
+
+export async function fetchSponsorStats(
+  signal?: AbortSignal,
+): Promise<ApiResponse<SponsorApplicantStats>> {
+  return getRequest<SponsorApplicantStats>(
+    "/sponsor/applicants/stats",
+    "applicant stats",
+    signal,
+  );
+}
+
+export async function fetchSponsorApplicant(
+  id: string,
+  signal?: AbortSignal,
+): Promise<ApiResponse<{ applicant: SponsorApplicant }>> {
+  return getRequest<{ applicant: SponsorApplicant }>(
+    `/sponsor/applicants/${id}`,
+    "applicant",
+    signal,
+  );
+}
+
+export async function fetchSponsorResumeURL(
+  id: string,
+): Promise<ApiResponse<{ download_url: string }>> {
+  return getRequest<{ download_url: string }>(
+    `/sponsor/applicants/${id}/resume-url`,
+    "resume",
+  );
+}
+
+export async function fetchSponsorNotes(
+  id: string,
+  signal?: AbortSignal,
+): Promise<ApiResponse<{ notes: SponsorApplicantNote[] }>> {
+  return getRequest<{ notes: SponsorApplicantNote[] }>(
+    `/sponsor/applicants/${id}/notes`,
+    "notes",
+    signal,
+  );
+}
+
+/** Saves the signed-in recruiter's note; blank deletes it. */
+export async function saveSponsorNote(
+  id: string,
+  notes: string,
+): Promise<ApiResponse<{ notes: SponsorApplicantNote[] }>> {
+  return putRequest<{ notes: SponsorApplicantNote[] }>(
+    `/sponsor/applicants/${id}/notes`,
+    { notes },
+    "note",
+  );
+}
+
+export async function setSponsorStar(
+  id: string,
+  starred: boolean,
+): Promise<ApiResponse<{ starred: boolean }>> {
+  return putRequest<{ starred: boolean }>(
+    `/sponsor/applicants/${id}/star`,
+    { starred },
+    "star",
+  );
+}
+
+export async function setSponsorViewed(
+  id: string,
+  viewed: boolean,
+): Promise<ApiResponse<{ viewed: boolean }>> {
+  return putRequest<{ viewed: boolean }>(
+    `/sponsor/applicants/${id}/viewed`,
+    { viewed },
+    "viewed",
+  );
+}
+
+/**
+ * A plain link to a download, so the browser streams the file itself rather
+ * than holding a large zip in memory.
+ */
+export function sponsorDownloadURL(
+  file: "export.csv" | "resumes.zip",
+  params: URLSearchParams,
+): string {
+  const qs = params.toString();
+  return buildUrl(`/sponsor/applicants/${file}${qs ? `?${qs}` : ""}`);
+}

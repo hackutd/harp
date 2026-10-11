@@ -11,7 +11,12 @@ import {
   AuthVerifyPage,
   LoginPage,
 } from "@/pages/public";
-import { RequireAdmin, RequireAuth, RequireSuperAdmin } from "@/shared/auth";
+import {
+  RequireAdmin,
+  RequireAuth,
+  RequireSponsor,
+  RequireSuperAdmin,
+} from "@/shared/auth";
 
 // Lazy-loaded pages
 const AdminLayout = lazy(() => import("@/layouts/AdminLayout"));
@@ -68,6 +73,19 @@ const SuperAdminHackerLinksPage = lazy(
 );
 const SuperAdminReferralsPage = lazy(
   () => import("@/pages/superadmin/referrals/ReferralsPage"),
+);
+const SuperAdminSponsorPortalPage = lazy(
+  () => import("@/pages/superadmin/sponsor-portal/SponsorPortalPage"),
+);
+const SponsorLayout = lazy(() => import("@/layouts/SponsorLayout"));
+const SponsorApplicantsPage = lazy(
+  () => import("@/pages/sponsor/applicants/SponsorApplicantsPage"),
+);
+const SponsorProfilePage = lazy(
+  () => import("@/pages/sponsor/profile/SponsorProfilePage"),
+);
+const SponsorGradePage = lazy(
+  () => import("@/pages/sponsor/grade/SponsorGradePage"),
 );
 const SuperAdminWalkInQueuePage = lazy(
   () => import("@/pages/superadmin/walk-in-queue/WalkInQueuePage"),
@@ -412,6 +430,16 @@ export const router = createBrowserRouter([
             ),
           },
           {
+            path: "sa/sponsor-portal",
+            element: (
+              <RequireSuperAdmin>
+                <Suspense fallback={<PageLoader />}>
+                  <SuperAdminSponsorPortalPage />
+                </Suspense>
+              </RequireSuperAdmin>
+            ),
+          },
+          {
             path: "sa/walk-in-queue",
             element: (
               <RequireSuperAdmin>
@@ -419,6 +447,63 @@ export const router = createBrowserRouter([
                   <SuperAdminWalkInQueuePage />
                 </Suspense>
               </RequireSuperAdmin>
+            ),
+          },
+        ],
+      },
+
+      // Sponsor portal: consented applicants, read-only
+      {
+        path: "/sponsor",
+        element: (
+          <RequireSponsor>
+            <Suspense fallback={<PageLoader fullscreen />}>
+              <SponsorLayout />
+            </Suspense>
+          </RequireSponsor>
+        ),
+        children: [
+          {
+            index: true,
+            element: (
+              <Suspense fallback={<PageLoader />}>
+                <SponsorApplicantsPage key="all" />
+              </Suspense>
+            ),
+          },
+          {
+            path: "starred",
+            element: (
+              <Suspense fallback={<PageLoader />}>
+                {/* key: a fresh page (and selection) apart from Applicants */}
+                <SponsorApplicantsPage key="starred" starredOnly />
+              </Suspense>
+            ),
+          },
+          // One applicant at a time, like the admin review grading page
+          {
+            path: "grade",
+            element: (
+              <Suspense fallback={<PageLoader />}>
+                <SponsorGradePage />
+              </Suspense>
+            ),
+          },
+          // Same read-only schedule hackers see
+          {
+            path: "schedule",
+            element: (
+              <Suspense fallback={<PageLoader />}>
+                <HackerSchedulePage />
+              </Suspense>
+            ),
+          },
+          {
+            path: "profile",
+            element: (
+              <Suspense fallback={<PageLoader />}>
+                <SponsorProfilePage />
+              </Suspense>
             ),
           },
         ],

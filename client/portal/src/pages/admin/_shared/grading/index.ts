@@ -8,3 +8,4 @@ export {
 } from "./GradingSection";
 export { ReviewerNotesList } from "./ReviewerNotesList";
 export { useGradingKeyboardShortcuts } from "./useGradingKeyboardShortcuts";
+export { useTabToFocusNotes } from "./useTabToFocusNotes";

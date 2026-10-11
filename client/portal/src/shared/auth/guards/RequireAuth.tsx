@@ -43,6 +43,11 @@ const RequireAuth = ({ children }: RequireAuthProps) => {
     return <HackerPageLoader fullscreen />;
   }
 
+  // Sponsors have no hacker portal; theirs is /sponsor.
+  if (user.role === "sponsor") {
+    return <Navigate to="/sponsor" replace />;
+  }
+
   return <>{children}</>;
 };
 

@@ -15,7 +15,8 @@ import { CopyResponseButton } from "./CopyResponseButton";
 const SHORT_ANSWERS_SECTION = "short_answers";
 
 interface SchemaDetailRendererProps {
-  application: Application;
+  /** Only the schema and answers are read, so sponsor views can reuse it. */
+  application: Pick<Application, "application_schema" | "responses">;
   /** Sections to skip (e.g., "links" if rendered separately). */
   skipSections?: string[];
 }

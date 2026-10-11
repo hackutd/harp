@@ -81,6 +81,14 @@ func (m *MockUsersStore) Search(ctx context.Context, query string, limit int, of
 	return args.Get(0).(*UserSearchResult), args.Error(1)
 }
 
+func (m *MockUsersStore) ListByEmailOrDomain(ctx context.Context, email, domain string, limit int) (*UserSearchResult, error) {
+	args := m.Called(email, domain, limit)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*UserSearchResult), args.Error(1)
+}
+
 func (m *MockUsersStore) UpdateRole(ctx context.Context, userID string, role UserRole) (*User, error) {
 	args := m.Called(userID, role)
 	if args.Get(0) == nil {
@@ -165,6 +173,38 @@ func (m *MockApplicationStore) List(ctx context.Context, filters ApplicationList
 		return nil, args.Error(1)
 	}
 	return args.Get(0).(*ApplicationListResult), args.Error(1)
+}
+
+func (m *MockApplicationStore) ListForSponsor(ctx context.Context, q SponsorApplicantQuery, cursor *ApplicationCursor, direction PaginationDirection, limit int) (*SponsorApplicantListResult, error) {
+	args := m.Called(q, cursor, direction, limit)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*SponsorApplicantListResult), args.Error(1)
+}
+
+func (m *MockApplicationStore) ListAllForSponsor(ctx context.Context, q SponsorApplicantQuery, max int) ([]SponsorApplicant, error) {
+	args := m.Called(q, max)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]SponsorApplicant), args.Error(1)
+}
+
+func (m *MockApplicationStore) GetForSponsor(ctx context.Context, id string, consentField string, sponsorID string) (*SponsorApplicant, error) {
+	args := m.Called(id, consentField, sponsorID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*SponsorApplicant), args.Error(1)
+}
+
+func (m *MockApplicationStore) StatsForSponsor(ctx context.Context, consentField string, sponsorID string) (*SponsorApplicantStats, error) {
+	args := m.Called(consentField, sponsorID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*SponsorApplicantStats), args.Error(1)
 }
 
 func (m *MockApplicationStore) GetStats(ctx context.Context) (*ApplicationStats, error) {
@@ -456,6 +496,16 @@ func (m *MockSettingsStore) GetAdminTrackEditEnabled(ctx context.Context) (bool,
 
 func (m *MockSettingsStore) SetAdminTrackEditEnabled(ctx context.Context, enabled bool) error {
 	args := m.Called(enabled)
+	return args.Error(0)
+}
+
+func (m *MockSettingsStore) GetSponsorPortal(ctx context.Context) (SponsorPortalSettings, error) {
+	args := m.Called()
+	return args.Get(0).(SponsorPortalSettings), args.Error(1)
+}
+
+func (m *MockSettingsStore) SetSponsorPortal(ctx context.Context, settings SponsorPortalSettings) error {
+	args := m.Called(settings)
 	return args.Error(0)
 }
 
@@ -793,6 +843,68 @@ func (m *MockScheduleStore) Delete(ctx context.Context, id string) error {
 }
 
 // MockSponsorsStore is a mock implementation of the Sponsors interface
+type MockSponsorTeamStore struct {
+	mock.Mock
+}
+
+func (m *MockSponsorTeamStore) ListNotes(ctx context.Context, sponsorID, applicationID string) ([]SponsorApplicantNote, error) {
+	args := m.Called(sponsorID, applicationID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]SponsorApplicantNote), args.Error(1)
+}
+
+func (m *MockSponsorTeamStore) SaveNote(ctx context.Context, sponsorID, applicationID, authorID, notes string) error {
+	args := m.Called(sponsorID, applicationID, authorID, notes)
+	return args.Error(0)
+}
+
+func (m *MockSponsorTeamStore) SetStar(ctx context.Context, sponsorID, applicationID, userID string, starred bool) error {
+	args := m.Called(sponsorID, applicationID, userID, starred)
+	return args.Error(0)
+}
+
+func (m *MockSponsorTeamStore) SetViewed(ctx context.Context, sponsorID, applicationID, userID string, viewed bool) error {
+	args := m.Called(sponsorID, applicationID, userID, viewed)
+	return args.Error(0)
+}
+
+type MockSponsorAccessStore struct {
+	mock.Mock
+}
+
+func (m *MockSponsorAccessStore) List(ctx context.Context) ([]SponsorAccess, error) {
+	args := m.Called()
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]SponsorAccess), args.Error(1)
+}
+
+func (m *MockSponsorAccessStore) Create(ctx context.Context, access *SponsorAccess) error {
+	args := m.Called(access)
+	return args.Error(0)
+}
+
+func (m *MockSponsorAccessStore) Update(ctx context.Context, access *SponsorAccess) error {
+	args := m.Called(access)
+	return args.Error(0)
+}
+
+func (m *MockSponsorAccessStore) Delete(ctx context.Context, id string) error {
+	args := m.Called(id)
+	return args.Error(0)
+}
+
+func (m *MockSponsorAccessStore) FindActive(ctx context.Context, email string) (*SponsorAccess, error) {
+	args := m.Called(email)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*SponsorAccess), args.Error(1)
+}
+
 type MockSponsorsStore struct {
 	mock.Mock
 }
@@ -1133,6 +1245,8 @@ func NewMockStore() Storage {
 		Scans:                  &MockScansStore{},
 		Schedule:               &MockScheduleStore{},
 		Sponsors:               &MockSponsorsStore{},
+		SponsorAccess:          &MockSponsorAccessStore{},
+		SponsorTeam:            &MockSponsorTeamStore{},
 		FAQs:                   &MockFAQsStore{},
 		Tracks:                 &MockTracksStore{},
 		HackerLinks:            &MockHackerLinksStore{},

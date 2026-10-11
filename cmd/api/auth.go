@@ -20,19 +20,32 @@ type UserResponse struct {
 	GooglePictureUrl  *string          `json:"googlePictureUrl,omitempty"`
 	AuthMethod        store.AuthMethod `json:"authMethod"`
 	Theme             store.Theme      `json:"theme"`
-	CreatedAt         time.Time        `json:"createdAt"`
-	UpdatedAt         time.Time        `json:"updatedAt"`
+	// SponsorAccess is set for a hacker whose email has been granted sponsor
+	// access since their account was made, so the portal can offer them the
+	// sponsor side. Nil for everyone else, including admins, who are never
+	// moved out of their role by a grant.
+	SponsorAccess *SponsorAccessOffer `json:"sponsorAccess,omitempty"`
+	CreatedAt     time.Time           `json:"createdAt"`
+	UpdatedAt     time.Time           `json:"updatedAt"`
+}
+
+// SponsorAccessOffer is the sponsor access a hacker could switch to.
+type SponsorAccessOffer struct {
+	ID          string    `json:"id"`
+	SponsorName string    `json:"sponsorName"`
+	ExpiresAt   time.Time `json:"expiresAt"`
 }
 
 // getCurrentUserHandler returns the authenticated user's profile
 //
 //	@Summary		Get current user
-//	@Description	Returns the authenticated user's profile
+//	@Description	Returns the authenticated user's profile. For a hacker whose email has active sponsor access, sponsorAccess describes the sponsor portal they can switch to.
 //	@Tags			auth
 //	@Accept			json
 //	@Produce		json
 //	@Success		200	{object}	UserResponse
 //	@Failure		401	{object}	object{error=string}
+//	@Failure		500	{object}	object{error=string}
 //	@Router			/auth/me [get]
 func (app *application) getCurrentUserHandler(w http.ResponseWriter, r *http.Request) {
 	user := getUserFromContext(r.Context())
@@ -41,7 +54,19 @@ func (app *application) getCurrentUserHandler(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	if err := app.jsonResponse(w, http.StatusOK, newUserResponse(user)); err != nil {
+	resp := newUserResponse(user)
+	if user.Role == store.RoleHacker {
+		access, err := app.store.SponsorAccess.FindActive(r.Context(), user.Email)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			app.internalServerError(w, r, err)
+			return
+		}
+		if access != nil {
+			resp.SponsorAccess = &SponsorAccessOffer{ID: access.ID, SponsorName: access.SponsorName, ExpiresAt: access.ExpiresAt}
+		}
+	}
+
+	if err := app.jsonResponse(w, http.StatusOK, resp); err != nil {
 		app.internalServerError(w, r, err)
 	}
 }
