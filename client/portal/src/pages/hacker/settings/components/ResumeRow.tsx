@@ -6,17 +6,18 @@ import {
 } from "@tabler/icons-react";
 import { type ChangeEvent, useRef, useState } from "react";
 
+import { ResumePreviewDialog } from "@/components/ResumePreviewDialog";
 import { errorAlert } from "@/shared/lib/api";
 import type { Application } from "@/types";
 
 import {
   deleteMyResume,
   MAX_RESUME_SIZE_BYTES,
+  requestResumeDownloadURL,
   requestResumeUploadURL,
   updateMyApplication,
   uploadResumeToSignedURL,
 } from "../../apply/api";
-import { ResumePreviewDialog } from "../../apply/components/ResumePreviewDialog";
 
 const MAX_RESUME_SIZE_MB = MAX_RESUME_SIZE_BYTES / (1024 * 1024);
 const PDF_MIME_TYPE = "application/pdf";
@@ -118,6 +119,8 @@ export function ResumeRow({
       {!loading &&
         (hasResume ? (
           <ResumePreviewDialog
+            loadUrl={requestResumeDownloadURL}
+            tone="hacker"
             trigger={
               <button
                 type="button"

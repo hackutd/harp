@@ -1,8 +1,9 @@
 import { IconFileText } from "@tabler/icons-react";
 
+import { ResumePreviewDialog } from "@/components/ResumePreviewDialog";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { ResumePreviewDialog } from "@/pages/admin/_shared/ResumePreviewDialog";
+import { fetchApplicationResumeURL } from "@/pages/admin/all-applicants/api";
 import { useRedactApplicants } from "@/shared/hooks";
 import type { Application } from "@/types";
 
@@ -36,7 +37,7 @@ export function ApplicationDetailsPanel({
           <div className="text-sm">
             <div className="pt-1">
               <ResumePreviewDialog
-                applicationId={application.id}
+                loadUrl={() => fetchApplicationResumeURL(application.id)}
                 trigger={
                   <Button type="button" variant="outline" size="sm">
                     <IconFileText className="h-4 w-4 mr-2" />

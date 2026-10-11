@@ -44,6 +44,7 @@ import type {
 import { getStatusColor } from "@/pages/admin/all-applicants/utils";
 import type { AssignedState } from "@/pages/admin/reviews/hooks/updateReviewPage";
 import { refreshAssignedPage } from "@/pages/admin/reviews/hooks/updateReviewPage";
+import { useAdjacentSelection, useDebouncedChange } from "@/shared/hooks";
 import {
   errorAlert,
   getRequest,
@@ -168,41 +169,20 @@ export default function ReviewsPage() {
     return () => controller.abort();
   }, [fetchApplications, fetchStats]);
 
-  // Debounced search
-  const isFirstRender = useRef(true);
-  useEffect(() => {
-    if (isFirstRender.current) {
-      isFirstRender.current = false;
-      return;
-    }
-    const timer = setTimeout(() => {
-      fetchApplications({
-        search: searchInput.length >= 2 ? searchInput : "",
-      });
-    }, 500);
-    return () => clearTimeout(timer);
-  }, [searchInput, fetchApplications]);
+  useDebouncedChange(searchInput, 500, (search) =>
+    fetchApplications({ search: search.length >= 2 ? search : "" }),
+  );
 
   const handleClosePanel = useCallback(() => {
     setSelectedApplicationId(null);
     clearDetail();
   }, [clearDetail]);
 
-  const selectedIndex = applications.findIndex(
-    (app) => app.id === selectedApplicationId,
+  const adjacent = useAdjacentSelection(
+    applications,
+    selectedApplicationId,
+    setSelectedApplicationId,
   );
-
-  const handlePreviousApplication = useCallback(() => {
-    if (selectedIndex > 0) {
-      setSelectedApplicationId(applications[selectedIndex - 1].id);
-    }
-  }, [applications, selectedIndex]);
-
-  const handleNextApplication = useCallback(() => {
-    if (selectedIndex !== -1 && selectedIndex < applications.length - 1) {
-      setSelectedApplicationId(applications[selectedIndex + 1].id);
-    }
-  }, [applications, selectedIndex]);
 
   const handleSortChange = useCallback(
     (newSortBy: ApplicationSortBy) => {
@@ -648,12 +628,7 @@ export default function ReviewsPage() {
         onRetry={refreshDetail}
         open={!!selectedApplicationId}
         onClose={handleClosePanel}
-        canPrevious={selectedIndex > 0}
-        canNext={
-          selectedIndex !== -1 && selectedIndex < applications.length - 1
-        }
-        onPrevious={handlePreviousApplication}
-        onNext={handleNextApplication}
+        {...adjacent}
         onGrade={() => {
           if (!selectedApplicationId) return;
           const params = new URLSearchParams();

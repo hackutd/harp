@@ -1,11 +1,13 @@
 import { toast } from "sonner";
 import { create } from "zustand";
 
+import { errorAlert } from "@/shared/lib/api";
 import { prepareLogoForUpload } from "@/shared/lib/logo-image";
 
 import {
   createSponsor as apiCreateSponsor,
   deleteSponsor as apiDeleteSponsor,
+  fetchSponsorEditPermission,
   fetchSponsors,
   updateSponsor as apiUpdateSponsor,
   uploadSponsorLogo,
@@ -15,6 +17,7 @@ import type { Sponsor, SponsorPayload } from "./types";
 
 export interface SponsorsState {
   sponsors: Sponsor[];
+  canEdit: boolean;
   loading: boolean;
   saving: boolean;
 
@@ -30,21 +33,26 @@ export interface SponsorsState {
 
 export const useSponsorsStore = create<SponsorsState>((set) => ({
   sponsors: [],
+  canEdit: false,
   loading: false,
   saving: false,
 
   fetch: async (signal?: AbortSignal) => {
     set({ loading: true });
 
-    const res = await fetchSponsors(signal);
+    const [listRes, permRes] = await Promise.all([
+      fetchSponsors(signal),
+      fetchSponsorEditPermission(signal),
+    ]);
 
     if (signal?.aborted) return;
 
-    if (res.status === 200 && res.data) {
-      set({ sponsors: res.data.sponsors, loading: false });
-    } else {
-      set({ sponsors: [], loading: false });
-    }
+    const sponsors =
+      listRes.status === 200 && listRes.data ? listRes.data.sponsors : [];
+    const canEdit =
+      permRes.status === 200 && permRes.data ? permRes.data.enabled : false;
+
+    set({ sponsors, canEdit, loading: false });
   },
 
   createSponsor: async (payload: SponsorPayload) => {
@@ -58,6 +66,7 @@ export const useSponsorsStore = create<SponsorsState>((set) => ({
       }));
       return created.id;
     }
+    errorAlert(res);
     set({ saving: false });
     return null;
   },
@@ -75,6 +84,7 @@ export const useSponsorsStore = create<SponsorsState>((set) => ({
       }));
       return true;
     }
+    errorAlert(res);
     set({ saving: false });
     return false;
   },
@@ -89,6 +99,7 @@ export const useSponsorsStore = create<SponsorsState>((set) => ({
       }));
       return true;
     }
+    errorAlert(res);
     set({ saving: false });
     return false;
   },
@@ -119,6 +130,7 @@ export const useSponsorsStore = create<SponsorsState>((set) => ({
       }));
       return { success: true };
     }
+    errorAlert(res);
     return null;
   },
 }));

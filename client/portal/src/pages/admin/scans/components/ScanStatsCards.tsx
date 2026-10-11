@@ -13,8 +13,11 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-
-import type { ScanStat, ScanType, ScanTypeCategory } from "../types";
+import type {
+  ScanStat,
+  ScanType,
+  ScanTypeCategory,
+} from "@/shared/scans/types";
 
 const categoryIcons: Record<ScanTypeCategory, typeof IconUserCheck> = {
   check_in: IconUserCheck,

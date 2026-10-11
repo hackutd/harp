@@ -31,6 +31,44 @@ type ScheduleItemResponse struct {
 	Schedule store.ScheduleItem `json:"schedule"`
 }
 
+type ScheduleEditPermissionResponse struct {
+	Enabled bool `json:"enabled"`
+}
+
+// getScheduleEditPermissionHandler returns whether the current user may edit the schedule (Admin)
+//
+//	@Summary		Get schedule edit permission (Admin)
+//	@Description	Returns whether the current user may create, update, or delete schedule items. Super admins are always allowed; admins depend on the admin schedule edit setting.
+//	@Tags			admin/schedule
+//	@Produce		json
+//	@Success		200	{object}	ScheduleEditPermissionResponse
+//	@Failure		401	{object}	object{error=string}
+//	@Failure		403	{object}	object{error=string}
+//	@Failure		500	{object}	object{error=string}
+//	@Security		CookieAuth
+//	@Router			/admin/schedule/edit-permission [get]
+func (app *application) getScheduleEditPermissionHandler(w http.ResponseWriter, r *http.Request) {
+	user := getUserFromContext(r.Context())
+	if user == nil {
+		app.unauthorizedErrorResponse(w, r, errors.New("user not in context"))
+		return
+	}
+
+	enabled := true
+	if user.Role != store.RoleSuperAdmin {
+		var err error
+		enabled, err = app.store.Settings.GetAdminScheduleEditEnabled(r.Context())
+		if err != nil {
+			app.internalServerError(w, r, err)
+			return
+		}
+	}
+
+	if err := app.jsonResponse(w, http.StatusOK, ScheduleEditPermissionResponse{Enabled: enabled}); err != nil {
+		app.internalServerError(w, r, err)
+	}
+}
+
 // getAdminScheduleDateRange returns configured hackathon start/end dates (Admin)
 //
 //	@Summary		Get hackathon date range (Admin)

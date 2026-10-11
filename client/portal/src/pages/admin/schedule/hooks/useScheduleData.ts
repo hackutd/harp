@@ -10,7 +10,11 @@ import { toast } from "sonner";
 import { errorAlert } from "@/shared/lib/api";
 import { parseDateOnly, startOfDay } from "@/shared/lib/datetime";
 
-import { fetchScheduleDateRange, fetchScheduleItems } from "../api";
+import {
+  fetchScheduleDateRange,
+  fetchScheduleEditPermission,
+  fetchScheduleItems,
+} from "../api";
 import { mapScheduleItemsToGrid } from "../mappers/mapScheduleItemsToGrid";
 import type { ScheduleItem } from "../types";
 import { getDateRange } from "../utils";
@@ -18,6 +22,7 @@ import { getDateRange } from "../utils";
 type UseScheduleDataResult = {
   loading: boolean;
   schedulingEnabled: boolean;
+  canEdit: boolean;
   configuredStartDate: string | null;
   configuredEndDate: string | null;
   scheduleDays: Date[];
@@ -36,6 +41,7 @@ export function useScheduleData(): UseScheduleDataResult {
   );
   const [scheduleDays, setScheduleDays] = useState<Date[]>([]);
   const [scheduleItems, setScheduleItems] = useState<ScheduleItem[]>([]);
+  const [canEdit, setCanEdit] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -43,14 +49,17 @@ export function useScheduleData(): UseScheduleDataResult {
     async function fetchScheduleData() {
       setLoading(true);
 
-      const [rangeRes, scheduleRes] = await Promise.all([
+      const [rangeRes, scheduleRes, permRes] = await Promise.all([
         fetchScheduleDateRange(controller.signal),
         fetchScheduleItems(controller.signal),
+        fetchScheduleEditPermission(controller.signal),
       ]);
 
       if (controller.signal.aborted) {
         return;
       }
+
+      setCanEdit(permRes.status === 200 && !!permRes.data?.enabled);
 
       if (rangeRes.status === 200 && rangeRes.data) {
         const configured =
@@ -115,6 +124,7 @@ export function useScheduleData(): UseScheduleDataResult {
   return {
     loading,
     schedulingEnabled,
+    canEdit,
     configuredStartDate,
     configuredEndDate,
     scheduleDays,

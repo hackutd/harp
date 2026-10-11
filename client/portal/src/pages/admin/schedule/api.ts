@@ -87,6 +87,16 @@ export async function fetchScheduleItems(
   );
 }
 
+export async function fetchScheduleEditPermission(
+  signal?: AbortSignal,
+): Promise<ApiResponse<{ enabled: boolean }>> {
+  return getRequest<{ enabled: boolean }>(
+    "/admin/schedule/edit-permission",
+    "schedule edit permission",
+    signal,
+  );
+}
+
 export async function fetchScheduleDateRange(
   signal?: AbortSignal,
 ): Promise<ApiResponse<HackathonDateRangeResponse>> {

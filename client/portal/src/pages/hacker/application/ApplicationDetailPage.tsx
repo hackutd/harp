@@ -2,12 +2,13 @@ import { IconChevronLeft, IconEye } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 
+import { ResumePreviewDialog } from "@/components/ResumePreviewDialog";
 import { errorAlert, getRequest } from "@/shared/lib/api";
 import { resolveResumeSectionId } from "@/shared/lib/schema-utils";
 import type { Application, ApplicationStatus } from "@/types";
 
+import { requestResumeDownloadURL } from "../apply/api";
 import { ApplicationSummary } from "../apply/components/ApplicationSummary";
-import { ResumePreviewDialog } from "../apply/components/ResumePreviewDialog";
 import {
   STATUS_LABELS,
   STATUS_MESSAGES,
@@ -116,6 +117,8 @@ export default function ApplicationDetailPage() {
           <section className="mt-5">
             <h2 className="mb-3 text-sm font-medium text-ink/65">Resume</h2>
             <ResumePreviewDialog
+              loadUrl={requestResumeDownloadURL}
+              tone="hacker"
               trigger={
                 <button
                   type="button"

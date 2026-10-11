@@ -14,6 +14,16 @@ export async function fetchSponsors(
   return getRequest<SponsorListResponse>("/admin/sponsors", "sponsors", signal);
 }
 
+export async function fetchSponsorEditPermission(
+  signal?: AbortSignal,
+): Promise<ApiResponse<{ enabled: boolean }>> {
+  return getRequest<{ enabled: boolean }>(
+    "/admin/sponsors/edit-permission",
+    "sponsor edit permission",
+    signal,
+  );
+}
+
 export async function createSponsor(
   payload: SponsorPayload,
   signal?: AbortSignal,

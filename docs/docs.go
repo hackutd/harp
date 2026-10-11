@@ -2139,6 +2139,64 @@ const docTemplate = `{
                 }
             }
         },
+        "/admin/schedule/edit-permission": {
+            "get": {
+                "security": [
+                    {
+                        "CookieAuth": []
+                    }
+                ],
+                "description": "Returns whether the current user may create, update, or delete schedule items. Super admins are always allowed; admins depend on the admin schedule edit setting.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin/schedule"
+                ],
+                "summary": "Get schedule edit permission (Admin)",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/main.ScheduleEditPermissionResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/admin/schedule/{scheduleID}": {
             "put": {
                 "security": [
@@ -2469,6 +2527,64 @@ const docTemplate = `{
                                     "type": "string"
                                 }
                             }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/sponsors/edit-permission": {
+            "get": {
+                "security": [
+                    {
+                        "CookieAuth": []
+                    }
+                ],
+                "description": "Returns whether the current user may create, update, or delete sponsors. Super admins are always allowed; admins depend on the admin sponsor edit setting.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin/sponsors"
+                ],
+                "summary": "Get sponsor edit permission (Admin)",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/main.SponsorEditPermissionResponse"
                         }
                     },
                     "401": {
@@ -13581,6 +13697,14 @@ const docTemplate = `{
                 }
             }
         },
+        "main.ScheduleEditPermissionResponse": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
+                }
+            }
+        },
         "main.ScheduleItemResponse": {
             "type": "object",
             "properties": {
@@ -13994,6 +14118,14 @@ const docTemplate = `{
                 "photo_path": {
                     "type": "string",
                     "maxLength": 300
+                }
+            }
+        },
+        "main.SponsorEditPermissionResponse": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
                 }
             }
         },

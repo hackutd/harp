@@ -40,4 +40,6 @@ export type ScheduleComposerSession = {
   startQuarter: number;
   endQuarter: number;
   initialValues: ScheduleComposerValues;
+  /** Admin schedule editing is disabled: show the item without save/delete. */
+  readOnly: boolean;
 };

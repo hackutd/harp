@@ -340,6 +340,7 @@ func (app *application) mount() http.Handler {
 					r.Route("/schedule", func(r chi.Router) {
 						r.Get("/", app.listScheduleHandler)
 						r.Get("/date-range", app.getAdminScheduleDateRange)
+						r.Get("/edit-permission", app.getScheduleEditPermissionHandler)
 
 						r.Group(func(r chi.Router) {
 							r.Use(app.AdminScheduleEditPermissionMiddleware)
@@ -352,6 +353,7 @@ func (app *application) mount() http.Handler {
 					// Sponsors
 					r.Route("/sponsors", func(r chi.Router) {
 						r.Get("/", app.listSponsorsHandler)
+						r.Get("/edit-permission", app.getSponsorEditPermissionHandler)
 
 						r.Group(func(r chi.Router) {
 							r.Use(app.AdminSponsorEditPermissionMiddleware)

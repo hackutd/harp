@@ -51,6 +51,7 @@ export function ScheduleComposerPopover({
   );
 
   const isEditing = session.mode === "edit";
+  const { readOnly } = session;
 
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
@@ -67,135 +68,143 @@ export function ScheduleComposerPopover({
       >
         <div className="space-y-1">
           <p className="text-sm font-medium">
-            {isEditing ? "Edit schedule item" : "Create schedule item"}
+            {readOnly
+              ? "Schedule item"
+              : isEditing
+                ? "Edit schedule item"
+                : "Create schedule item"}
           </p>
           <p className="text-muted-foreground text-xs">
             {dayText} • {rangeText}
           </p>
         </div>
 
-        <ScheduleTimeRangeFields
-          startQuarter={session.startQuarter}
-          endQuarter={session.endQuarter}
-          onStartQuarterChange={onStartQuarterChange}
-          onEndQuarterChange={onEndQuarterChange}
-        />
+        <fieldset disabled={readOnly} className="contents">
+          <ScheduleTimeRangeFields
+            startQuarter={session.startQuarter}
+            endQuarter={session.endQuarter}
+            onStartQuarterChange={onStartQuarterChange}
+            onEndQuarterChange={onEndQuarterChange}
+          />
 
-        <div className="space-y-1.5">
-          <Label htmlFor="schedule-item-title">Title</Label>
-          <Input
-            id="schedule-item-title"
-            value={values.title}
-            onChange={(event) =>
+          <div className="space-y-1.5">
+            <Label htmlFor="schedule-item-title">Title</Label>
+            <Input
+              id="schedule-item-title"
+              value={values.title}
+              onChange={(event) =>
+                setValues((current) => ({
+                  ...current,
+                  title: event.target.value,
+                }))
+              }
+              placeholder="Opening ceremony"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="schedule-item-location">Location</Label>
+            <Input
+              id="schedule-item-location"
+              value={values.location}
+              onChange={(event) =>
+                setValues((current) => ({
+                  ...current,
+                  location: event.target.value,
+                }))
+              }
+              placeholder="Main stage"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="schedule-item-details">Details</Label>
+            <Textarea
+              id="schedule-item-details"
+              value={values.details}
+              onChange={(event) =>
+                setValues((current) => ({
+                  ...current,
+                  details: event.target.value,
+                }))
+              }
+              placeholder="Optional details"
+              rows={3}
+            />
+          </div>
+
+          <ScheduleTagPicker
+            selectedTag={values.tag}
+            isOtherTagSelected={values.isOtherTagSelected}
+            otherTagValue={values.otherTagValue}
+            onPresetTagSelect={(tag) => {
               setValues((current) => ({
                 ...current,
-                title: event.target.value,
-              }))
-            }
-            placeholder="Opening ceremony"
-          />
-        </div>
+                tag,
+                isOtherTagSelected: false,
+                otherTagValue: "",
+              }));
+            }}
+            onOtherTagToggle={() => {
+              setValues((current) => {
+                const nextIsOther = !current.isOtherTagSelected;
+                if (!nextIsOther) {
+                  return {
+                    ...current,
+                    tag: "",
+                    isOtherTagSelected: false,
+                    otherTagValue: "",
+                  };
+                }
 
-        <div className="space-y-1.5">
-          <Label htmlFor="schedule-item-location">Location</Label>
-          <Input
-            id="schedule-item-location"
-            value={values.location}
-            onChange={(event) =>
-              setValues((current) => ({
-                ...current,
-                location: event.target.value,
-              }))
-            }
-            placeholder="Main stage"
-          />
-        </div>
-
-        <div className="space-y-1.5">
-          <Label htmlFor="schedule-item-details">Details</Label>
-          <Textarea
-            id="schedule-item-details"
-            value={values.details}
-            onChange={(event) =>
-              setValues((current) => ({
-                ...current,
-                details: event.target.value,
-              }))
-            }
-            placeholder="Optional details"
-            rows={3}
-          />
-        </div>
-
-        <ScheduleTagPicker
-          selectedTag={values.tag}
-          isOtherTagSelected={values.isOtherTagSelected}
-          otherTagValue={values.otherTagValue}
-          onPresetTagSelect={(tag) => {
-            setValues((current) => ({
-              ...current,
-              tag,
-              isOtherTagSelected: false,
-              otherTagValue: "",
-            }));
-          }}
-          onOtherTagToggle={() => {
-            setValues((current) => {
-              const nextIsOther = !current.isOtherTagSelected;
-              if (!nextIsOther) {
                 return {
                   ...current,
-                  tag: "",
-                  isOtherTagSelected: false,
-                  otherTagValue: "",
+                  isOtherTagSelected: true,
+                  tag: current.otherTagValue.trim(),
                 };
-              }
-
-              return {
+              });
+            }}
+            onOtherTagValueChange={(value) => {
+              setValues((current) => ({
                 ...current,
-                isOtherTagSelected: true,
-                tag: current.otherTagValue.trim(),
-              };
-            });
-          }}
-          onOtherTagValueChange={(value) => {
-            setValues((current) => ({
-              ...current,
-              otherTagValue: value,
-              tag: current.isOtherTagSelected ? value.trim() : current.tag,
-            }));
-          }}
-        />
+                otherTagValue: value,
+                tag: current.isOtherTagSelected ? value.trim() : current.tag,
+              }));
+            }}
+          />
+        </fieldset>
 
-        <div className="flex items-center justify-end gap-2">
-          {isEditing ? (
+        {readOnly ? null : (
+          <div className="flex items-center justify-end gap-2">
+            {isEditing ? (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                onClick={onDelete}
+                disabled={creatingItem || deletingItem}
+                aria-label="Delete schedule item"
+                className="text-red-500 hover:text-red-600 hover:bg-red-50"
+              >
+                <IconTrash
+                  className={cn("size-4", deletingItem && "animate-pulse")}
+                />
+              </Button>
+            ) : null}
             <Button
-              variant="ghost"
-              size="icon-sm"
-              onClick={onDelete}
-              disabled={creatingItem || deletingItem}
-              aria-label="Delete schedule item"
-              className="text-red-500 hover:text-red-600 hover:bg-red-50"
+              size="sm"
+              onClick={() => onSave(values)}
+              disabled={!values.title.trim() || creatingItem || deletingItem}
             >
-              <IconTrash
-                className={cn("size-4", deletingItem && "animate-pulse")}
-              />
+              {creatingItem
+                ? isEditing
+                  ? "Updating..."
+                  : "Creating..."
+                : isEditing
+                  ? "Update"
+                  : "Create"}
             </Button>
-          ) : null}
-          <Button
-            size="sm"
-            onClick={() => onSave(values)}
-            disabled={!values.title.trim() || creatingItem || deletingItem}
-          >
-            {creatingItem
-              ? isEditing
-                ? "Updating..."
-                : "Creating..."
-              : isEditing
-                ? "Update"
-                : "Create"}
-          </Button>
-        </div>
+          </div>
+        )}
       </PopoverContent>
     </Popover>
   );

@@ -1,12 +1,11 @@
 import {
-  IconCode,
   IconExternalLink,
   IconPencil,
   IconPhotoPlus,
   IconPlus,
   IconTrash,
 } from "@tabler/icons-react";
-import { useCallback, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import {
@@ -27,11 +26,6 @@ import {
   CardDescription,
   CardHeader,
 } from "@/components/ui/card";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -47,9 +41,10 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { JsonPreviewPopover } from "@/pages/admin/_shared";
 import { BADGE_COLORS } from "@/shared/lib/badge-colors";
+import { cn } from "@/shared/lib/utils";
 
-import { fetchSponsors } from "../api";
 import { ALLOWED_LOGO_TYPES, MAX_LOGO_SOURCE_BYTES } from "../constants";
 import type { Sponsor, SponsorPayload } from "../types";
 import { SponsorFormDialog } from "./SponsorFormDialog";
@@ -67,6 +62,7 @@ const tierColors: Record<string, string> = {
 interface SponsorsTableProps {
   sponsors: Sponsor[];
   saving: boolean;
+  canEdit: boolean;
   onCreateSponsor: (payload: SponsorPayload) => Promise<string | null>;
   onUpdateSponsor: (id: string, payload: SponsorPayload) => Promise<boolean>;
   onDeleteSponsor: (id: string) => Promise<boolean>;
@@ -79,6 +75,7 @@ interface SponsorsTableProps {
 export function SponsorsTable({
   sponsors,
   saving,
+  canEdit,
   onCreateSponsor,
   onUpdateSponsor,
   onDeleteSponsor,
@@ -88,44 +85,6 @@ export function SponsorsTable({
   const [editTarget, setEditTarget] = useState<Sponsor | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Sponsor | null>(null);
   const [uploadingLogoId, setUploadingLogoId] = useState<string | null>(null);
-  const [jsonPopoverOpen, setJsonPopoverOpen] = useState(false);
-  const [loadingJson, setLoadingJson] = useState(false);
-  const [jsonResponse, setJsonResponse] = useState("");
-  const [jsonError, setJsonError] = useState<string | null>(null);
-
-  const loadJsonResponse = useCallback(async () => {
-    setLoadingJson(true);
-    setJsonError(null);
-
-    const response = await fetchSponsors();
-
-    if (response.status === 200 && response.data) {
-      const truncated = response.data.sponsors.map((s) => ({
-        ...s,
-        logo_data: s.logo_data
-          ? `${s.logo_data.slice(0, 40)}... (${Math.round((s.logo_data.length * 3) / 4 / 1024)}KB)`
-          : "",
-      }));
-      setJsonResponse(
-        JSON.stringify({ data: { sponsors: truncated } }, null, 2),
-      );
-    } else {
-      setJsonResponse("");
-      setJsonError(response.error ?? "Failed to fetch sponsors.");
-    }
-
-    setLoadingJson(false);
-  }, []);
-
-  const handleJsonPopoverOpenChange = useCallback(
-    (open: boolean) => {
-      setJsonPopoverOpen(open);
-      if (open) {
-        void loadJsonResponse();
-      }
-    },
-    [loadJsonResponse],
-  );
 
   const logoInputRef = useRef<HTMLInputElement>(null);
   const logoTargetIdRef = useRef<string | null>(null);
@@ -136,46 +95,35 @@ export function SponsorsTable({
   };
 
   const openEdit = (sponsor: Sponsor) => {
+    if (!canEdit) return;
     setEditTarget(sponsor);
     setFormOpen(true);
   };
 
+  // Failures are surfaced by the store via errorAlert, so only success is
+  // handled here. Each step reports separately because either can fail.
   const handleSubmit = async (payload: SponsorPayload, logoFile?: File) => {
     if (editTarget) {
       const success = await onUpdateSponsor(editTarget.id, payload);
-      if (!success) {
-        toast.error("Failed to update sponsor");
-        return;
-      }
+      if (!success) return;
 
       toast.success("Sponsor updated");
       setFormOpen(false);
 
       if (logoFile) {
         const result = await onUploadLogo(editTarget.id, logoFile);
-        if (result) {
-          toast.success("Logo uploaded");
-        } else {
-          toast.error("Failed to upload logo");
-        }
+        if (result) toast.success("Logo uploaded");
       }
     } else {
       const sponsorId = await onCreateSponsor(payload);
+      if (!sponsorId) return;
 
-      if (sponsorId) {
-        toast.success("Sponsor created");
-        setFormOpen(false);
+      toast.success("Sponsor created");
+      setFormOpen(false);
 
-        if (logoFile) {
-          const result = await onUploadLogo(sponsorId, logoFile);
-          if (result) {
-            toast.success("Logo uploaded");
-          } else {
-            toast.error("Failed to upload logo");
-          }
-        }
-      } else {
-        toast.error("Failed to create sponsor");
+      if (logoFile) {
+        const result = await onUploadLogo(sponsorId, logoFile);
+        if (result) toast.success("Logo uploaded");
       }
     }
   };
@@ -183,11 +131,7 @@ export function SponsorsTable({
   const handleDelete = async () => {
     if (!deleteTarget) return;
     const success = await onDeleteSponsor(deleteTarget.id);
-    if (success) {
-      toast.success("Sponsor deleted");
-    } else {
-      toast.error("Failed to delete sponsor");
-    }
+    if (success) toast.success("Sponsor deleted");
     setDeleteTarget(null);
   };
 
@@ -217,11 +161,7 @@ export function SponsorsTable({
     const result = await onUploadLogo(sponsorId, file);
     setUploadingLogoId(null);
 
-    if (result) {
-      toast.success("Logo uploaded");
-    } else {
-      toast.error("Failed to upload logo");
-    }
+    if (result) toast.success("Logo uploaded");
 
     if (logoInputRef.current) logoInputRef.current.value = "";
     logoTargetIdRef.current = null;
@@ -230,13 +170,13 @@ export function SponsorsTable({
   const renderLogoButton = (sponsor: Sponsor) => (
     <button
       type="button"
-      className="cursor-pointer relative group/logo"
+      className="cursor-pointer relative group/logo disabled:cursor-default"
       onClick={(e) => {
         e.stopPropagation();
         handleLogoClick(sponsor.id);
       }}
-      disabled={uploadingLogoId === sponsor.id}
-      title="Click to upload logo"
+      disabled={!canEdit || uploadingLogoId === sponsor.id}
+      title={canEdit ? "Click to upload logo" : undefined}
     >
       {uploadingLogoId === sponsor.id ? (
         <Skeleton className="size-10 rounded border" />
@@ -247,9 +187,11 @@ export function SponsorsTable({
             alt={sponsor.name}
             className="size-10 rounded object-contain border"
           />
-          <div className="absolute inset-0 rounded bg-black/50 opacity-0 group-hover/logo:opacity-100 transition-opacity flex items-center justify-center">
-            <IconPhotoPlus className="size-4 text-white" />
-          </div>
+          {canEdit && (
+            <div className="absolute inset-0 rounded bg-black/50 opacity-0 group-hover/logo:opacity-100 transition-opacity flex items-center justify-center">
+              <IconPhotoPlus className="size-4 text-white" />
+            </div>
+          )}
         </div>
       ) : (
         <div className="size-10 rounded border border-dashed flex items-center justify-center text-muted-foreground hover:border-foreground hover:text-foreground transition-colors">
@@ -276,41 +218,24 @@ export function SponsorsTable({
           </CardDescription>
           <div className="flex items-center gap-2">
             {saving && <Skeleton className="size-4 rounded-full" />}
-            <Popover
-              open={jsonPopoverOpen}
-              onOpenChange={handleJsonPopoverOpenChange}
+            <JsonPreviewPopover path="sponsors" />
+            <Button
+              size="sm"
+              onClick={openCreate}
+              disabled={!canEdit}
+              className="cursor-pointer"
             >
-              <PopoverTrigger asChild>
-                <Button size="sm" variant="outline" className="cursor-pointer">
-                  <IconCode className="mr-1 size-4" />
-                  Preview API
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent align="end" className="w-[min(90vw,640px)] p-3">
-                <div className="space-y-2">
-                  <p className="text-xs text-muted-foreground">
-                    <code>GET /v1/public/sponsors</code> — logo_data truncated
-                  </p>
-                  {loadingJson ? (
-                    <p className="text-sm text-muted-foreground">
-                      Loading JSON response...
-                    </p>
-                  ) : jsonError ? (
-                    <p className="text-sm text-destructive">{jsonError}</p>
-                  ) : (
-                    <pre className="max-h-80 overflow-auto rounded-md bg-muted p-3 text-xs">
-                      {jsonResponse}
-                    </pre>
-                  )}
-                </div>
-              </PopoverContent>
-            </Popover>
-            <Button size="sm" onClick={openCreate} className="cursor-pointer">
               <IconPlus className="mr-1 size-4" />
               Add Sponsor
             </Button>
           </div>
         </CardHeader>
+        {!canEdit && (
+          <div className="mx-6 mb-3 shrink-0 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            A super admin has disabled sponsor editing for admins. You can view
+            sponsors but can&apos;t add, edit, or delete them.
+          </div>
+        )}
         <CardContent className="p-0 flex-1 overflow-hidden">
           <div className="relative overflow-auto h-full p-6 pt-0 pb-3">
             {sponsors.length === 0 ? (
@@ -334,14 +259,19 @@ export function SponsorsTable({
                   {sponsors.map((sponsor) => (
                     <TableRow
                       key={sponsor.id}
-                      className="group [&>td]:py-3 cursor-pointer hover:bg-muted/50"
-                      onClick={() => openEdit(sponsor)}
+                      className={cn(
+                        "group [&>td]:py-3",
+                        canEdit && "cursor-pointer hover:bg-muted/50",
+                      )}
+                      onClick={canEdit ? () => openEdit(sponsor) : undefined}
                     >
                       <TableCell>{renderLogoButton(sponsor)}</TableCell>
                       <TableCell>
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-medium">{sponsor.name}</span>
-                          <IconPencil className="size-3.5 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
+                          {canEdit && (
+                            <IconPencil className="size-3.5 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
+                          )}
                         </div>
                       </TableCell>
                       <TableCell>
@@ -384,18 +314,20 @@ export function SponsorsTable({
                         )}
                       </TableCell>
                       <TableCell>
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          className="cursor-pointer text-muted-foreground hover:text-red-500 shrink-0"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setDeleteTarget(sponsor);
-                          }}
-                          title="Delete"
-                        >
-                          <IconTrash className="size-4" />
-                        </Button>
+                        {canEdit && (
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            className="cursor-pointer text-muted-foreground hover:text-red-500 shrink-0"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setDeleteTarget(sponsor);
+                            }}
+                            title="Delete"
+                          >
+                            <IconTrash className="size-4" />
+                          </Button>
+                        )}
                       </TableCell>
                     </TableRow>
                   ))}

@@ -56,6 +56,7 @@ export default function SchedulePage() {
   const {
     loading,
     schedulingEnabled,
+    canEdit,
     configuredStartDate,
     configuredEndDate,
     scheduleDays,
@@ -88,7 +89,7 @@ export default function SchedulePage() {
 
   const openComposerForRange = useCallback(
     (dayIndex: number, startQuarter: number, endQuarter: number) => {
-      if (!schedulingEnabled) return;
+      if (!schedulingEnabled || !canEdit) return;
 
       const boundedStart = Math.max(
         0,
@@ -108,9 +109,10 @@ export default function SchedulePage() {
         startQuarter: boundedStart,
         endQuarter: boundedEnd,
         initialValues: EMPTY_COMPOSER_VALUES,
+        readOnly: false,
       });
     },
-    [schedulingEnabled],
+    [schedulingEnabled, canEdit],
   );
 
   const {
@@ -120,7 +122,7 @@ export default function SchedulePage() {
     onCellMouseEnter,
     onCellDoubleClick,
   } = useScheduleSelection({
-    enabled: schedulingEnabled,
+    enabled: schedulingEnabled && canEdit,
     onCommitRange: openComposerForRange,
   });
 
@@ -137,9 +139,10 @@ export default function SchedulePage() {
         startQuarter: item.startQuarter,
         endQuarter: item.endQuarter,
         initialValues: getInitialValuesFromScheduleItem(item),
+        readOnly: !canEdit,
       });
     },
-    [clearSelection],
+    [clearSelection, canEdit],
   );
 
   const handleComposerStartQuarterChange = useCallback((value: string) => {
@@ -184,7 +187,8 @@ export default function SchedulePage() {
 
   const handleComposerSave = useCallback(
     async (values: ScheduleComposerValues) => {
-      if (!composerSession || !schedulingEnabled) return;
+      if (!composerSession || composerSession.readOnly || !schedulingEnabled)
+        return;
 
       const didSave = await saveScheduleItem(composerSession, values);
       if (!didSave) return;
@@ -202,7 +206,12 @@ export default function SchedulePage() {
   );
 
   const handleComposerDelete = useCallback(async () => {
-    if (!composerSession || composerSession.mode !== "edit") return;
+    if (
+      !composerSession ||
+      composerSession.readOnly ||
+      composerSession.mode !== "edit"
+    )
+      return;
 
     const didDelete = await deleteScheduleItemByID(composerSession.itemID);
     if (!didDelete) return;
@@ -271,6 +280,13 @@ export default function SchedulePage() {
         scheduleDaysLength={scheduleDays.length}
         onScheduleCleared={handleScheduleCleared}
       />
+
+      {schedulingEnabled && !loading && !canEdit ? (
+        <div className="shrink-0 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          A super admin has disabled schedule editing for admins. You can view
+          the schedule but can&apos;t add, edit, or delete events.
+        </div>
+      ) : null}
 
       {schedulingEnabled ? (
         <ScheduleGrid

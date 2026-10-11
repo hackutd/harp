@@ -1,4 +1,4 @@
-import { getRequest, postRequest } from "@/shared/lib/api";
+import { deleteRequest, getRequest, postRequest } from "@/shared/lib/api";
 import type { ApiResponse } from "@/types";
 
 export interface VapidPublicKeyResponse {
@@ -38,28 +38,10 @@ export async function unsubscribePush(
   endpoint: string,
   signal?: AbortSignal,
 ): Promise<ApiResponse<unknown>> {
-  // deleteRequest doesn't take a body, so use fetch directly for the rare DELETE-with-body case.
-  try {
-    const response = await fetch(`/v1/notifications/subscribe`, {
-      method: "DELETE",
-      credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ endpoint }),
-      signal,
-    });
-    return {
-      status: response.status,
-      error: response.ok
-        ? undefined
-        : `Failed to unsubscribe (status ${response.status})`,
-    };
-  } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") {
-      return { status: 0, error: "Request aborted" };
-    }
-    return {
-      status: 500,
-      error: error instanceof Error ? error.message : "Network error",
-    };
-  }
+  return deleteRequest<unknown>(
+    "/notifications/subscribe",
+    "push subscription",
+    signal,
+    { endpoint },
+  );
 }

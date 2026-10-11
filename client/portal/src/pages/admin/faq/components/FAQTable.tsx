@@ -1,5 +1,5 @@
-import { IconCode, IconPencil, IconPlus, IconTrash } from "@tabler/icons-react";
-import { useCallback, useState } from "react";
+import { IconPencil, IconPlus, IconTrash } from "@tabler/icons-react";
+import { useState } from "react";
 import { toast } from "sonner";
 
 import {
@@ -19,11 +19,6 @@ import {
   CardDescription,
   CardHeader,
 } from "@/components/ui/card";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -33,9 +28,9 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { JsonPreviewPopover } from "@/pages/admin/_shared";
 import { cn } from "@/shared/lib/utils";
 
-import { fetchFAQs } from "../api";
 import type { FAQ, FAQPayload } from "../types";
 import { FAQFormDialog } from "./FAQFormDialog";
 
@@ -59,38 +54,6 @@ export function FAQTable({
   const [formOpen, setFormOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<FAQ | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<FAQ | null>(null);
-  const [jsonPopoverOpen, setJsonPopoverOpen] = useState(false);
-  const [loadingJson, setLoadingJson] = useState(false);
-  const [jsonResponse, setJsonResponse] = useState("");
-  const [jsonError, setJsonError] = useState<string | null>(null);
-
-  const loadJsonResponse = useCallback(async () => {
-    setLoadingJson(true);
-    setJsonError(null);
-
-    const response = await fetchFAQs();
-
-    if (response.status === 200 && response.data) {
-      setJsonResponse(
-        JSON.stringify({ data: { faqs: response.data.faqs } }, null, 2),
-      );
-    } else {
-      setJsonResponse("");
-      setJsonError(response.error ?? "Failed to fetch FAQs.");
-    }
-
-    setLoadingJson(false);
-  }, []);
-
-  const handleJsonPopoverOpenChange = useCallback(
-    (open: boolean) => {
-      setJsonPopoverOpen(open);
-      if (open) {
-        void loadJsonResponse();
-      }
-    },
-    [loadJsonResponse],
-  );
 
   const openCreate = () => {
     setEditTarget(null);
@@ -139,35 +102,7 @@ export function FAQTable({
           </CardDescription>
           <div className="flex items-center gap-2">
             {saving && <Skeleton className="size-4 rounded-full" />}
-            <Popover
-              open={jsonPopoverOpen}
-              onOpenChange={handleJsonPopoverOpenChange}
-            >
-              <PopoverTrigger asChild>
-                <Button size="sm" variant="outline" className="cursor-pointer">
-                  <IconCode className="mr-1 size-4" />
-                  Preview API
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent align="end" className="w-[min(90vw,640px)] p-3">
-                <div className="space-y-2">
-                  <p className="text-xs text-muted-foreground">
-                    <code>GET /v1/public/faq</code>
-                  </p>
-                  {loadingJson ? (
-                    <p className="text-sm text-muted-foreground">
-                      Loading JSON response...
-                    </p>
-                  ) : jsonError ? (
-                    <p className="text-sm text-destructive">{jsonError}</p>
-                  ) : (
-                    <pre className="max-h-80 overflow-auto rounded-md bg-muted p-3 text-xs">
-                      {jsonResponse}
-                    </pre>
-                  )}
-                </div>
-              </PopoverContent>
-            </Popover>
+            <JsonPreviewPopover path="faq" />
             <Button
               size="sm"
               onClick={openCreate}

@@ -36,9 +36,9 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import type { ScanStat, ScanType } from "@/shared/scans/types";
 import { usePointsConfigStore } from "@/shared/stores";
 
-import type { ScanStat, ScanType } from "../types";
 import { categoryColors, categoryIcons, toSnakeCase, validate } from "../utils";
 import { PointsDelta } from "./PointsDelta";
 import type { ScanTypeFormValues } from "./ScanTypeFormDialog";

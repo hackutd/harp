@@ -1,6 +1,7 @@
 import { IconEye } from "@tabler/icons-react";
 import { useFormContext } from "react-hook-form";
 
+import { ResumePreviewDialog } from "@/components/ResumePreviewDialog";
 import {
   deriveSections,
   formatResponseValue,
@@ -10,7 +11,7 @@ import {
 } from "@/shared/lib/schema-utils";
 import type { ApplicationSchemaField } from "@/types";
 
-import { ResumePreviewDialog } from "../components/ResumePreviewDialog";
+import { requestResumeDownloadURL } from "../api";
 
 interface ReviewStepProps {
   onEditStep: (stepIndex: number) => void;
@@ -166,6 +167,8 @@ export function ReviewStep({
                   </span>
                   {hasResume ? (
                     <ResumePreviewDialog
+                      loadUrl={requestResumeDownloadURL}
+                      tone="hacker"
                       trigger={
                         <button
                           type="button"

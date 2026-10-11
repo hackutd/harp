@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 
 import { Badge } from "@/components/ui/badge";
@@ -10,7 +10,11 @@ import {
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SearchBar } from "@/pages/admin/_shared";
-import { useRedactApplicants } from "@/shared/hooks";
+import {
+  useAdjacentSelection,
+  useDebouncedChange,
+  useRedactApplicants,
+} from "@/shared/hooks";
 import { usePointsConfigStore } from "@/shared/stores";
 
 import { ApplicationDetailPanel } from "./components/ApplicationDetailPanel";
@@ -100,40 +104,20 @@ export default function AllApplicantsPage() {
     );
   }, [searchParams, setSearchParams]);
 
-  const isFirstRender = useRef(true);
-  useEffect(() => {
-    if (isFirstRender.current) {
-      isFirstRender.current = false;
-      return;
-    }
-    const timer = setTimeout(() => {
-      fetchApplications({
-        search: searchInput.length >= 2 ? searchInput : "",
-      });
-    }, 500);
-    return () => clearTimeout(timer);
-  }, [searchInput, fetchApplications]);
+  useDebouncedChange(searchInput, 500, (search) =>
+    fetchApplications({ search: search.length >= 2 ? search : "" }),
+  );
 
   const handleClosePanel = useCallback(() => {
     setSelectedApplicationId(null);
     clearDetail();
   }, [clearDetail]);
 
-  const selectedIndex = applications.findIndex(
-    (app) => app.id === selectedApplicationId,
+  const adjacent = useAdjacentSelection(
+    applications,
+    selectedApplicationId,
+    setSelectedApplicationId,
   );
-
-  const handlePreviousApplication = useCallback(() => {
-    if (selectedIndex > 0) {
-      setSelectedApplicationId(applications[selectedIndex - 1].id);
-    }
-  }, [applications, selectedIndex]);
-
-  const handleNextApplication = useCallback(() => {
-    if (selectedIndex !== -1 && selectedIndex < applications.length - 1) {
-      setSelectedApplicationId(applications[selectedIndex + 1].id);
-    }
-  }, [applications, selectedIndex]);
 
   // Each mode owns the filters it shows, so neither row can leave a hidden
   // filter behind: status tabs clear the attendance filters, and attendance
@@ -281,12 +265,7 @@ export default function AllApplicantsPage() {
         loading={detailLoading}
         open={!!selectedApplicationId}
         onClose={handleClosePanel}
-        canPrevious={selectedIndex > 0}
-        canNext={
-          selectedIndex !== -1 && selectedIndex < applications.length - 1
-        }
-        onPrevious={handlePreviousApplication}
-        onNext={handleNextApplication}
+        {...adjacent}
       />
     </div>
   );

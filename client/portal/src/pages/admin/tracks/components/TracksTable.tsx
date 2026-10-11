@@ -1,11 +1,10 @@
 import {
-  IconCode,
   IconPencil,
   IconPhotoPlus,
   IconPlus,
   IconTrash,
 } from "@tabler/icons-react";
-import { useCallback, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import {
@@ -25,11 +24,6 @@ import {
   CardDescription,
   CardHeader,
 } from "@/components/ui/card";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -39,9 +33,9 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { JsonPreviewPopover } from "@/pages/admin/_shared";
 import { cn } from "@/shared/lib/utils";
 
-import { fetchTracks } from "../api";
 import { ALLOWED_LOGO_TYPES, MAX_LOGO_SOURCE_BYTES } from "../constants";
 import type { Track, TrackPayload } from "../types";
 import { TrackFormDialog } from "./TrackFormDialog";
@@ -72,45 +66,9 @@ export function TracksTable({
   const [editTarget, setEditTarget] = useState<Track | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Track | null>(null);
   const [uploadingLogoId, setUploadingLogoId] = useState<string | null>(null);
-  const [jsonPopoverOpen, setJsonPopoverOpen] = useState(false);
-  const [loadingJson, setLoadingJson] = useState(false);
-  const [jsonResponse, setJsonResponse] = useState("");
-  const [jsonError, setJsonError] = useState<string | null>(null);
 
   const logoInputRef = useRef<HTMLInputElement>(null);
   const logoTargetIdRef = useRef<string | null>(null);
-
-  const loadJsonResponse = useCallback(async () => {
-    setLoadingJson(true);
-    setJsonError(null);
-
-    const response = await fetchTracks();
-
-    if (response.status === 200 && response.data) {
-      const truncated = response.data.tracks.map((t) => ({
-        ...t,
-        logo_data: t.logo_data
-          ? `${t.logo_data.slice(0, 40)}... (${Math.round((t.logo_data.length * 3) / 4 / 1024)}KB)`
-          : "",
-      }));
-      setJsonResponse(JSON.stringify({ data: { tracks: truncated } }, null, 2));
-    } else {
-      setJsonResponse("");
-      setJsonError(response.error ?? "Failed to fetch tracks.");
-    }
-
-    setLoadingJson(false);
-  }, []);
-
-  const handleJsonPopoverOpenChange = useCallback(
-    (open: boolean) => {
-      setJsonPopoverOpen(open);
-      if (open) {
-        void loadJsonResponse();
-      }
-    },
-    [loadJsonResponse],
-  );
 
   const openCreate = () => {
     setEditTarget(null);
@@ -245,35 +203,7 @@ export function TracksTable({
           </CardDescription>
           <div className="flex items-center gap-2">
             {saving && <Skeleton className="size-4 rounded-full" />}
-            <Popover
-              open={jsonPopoverOpen}
-              onOpenChange={handleJsonPopoverOpenChange}
-            >
-              <PopoverTrigger asChild>
-                <Button size="sm" variant="outline" className="cursor-pointer">
-                  <IconCode className="mr-1 size-4" />
-                  Preview API
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent align="end" className="w-[min(90vw,640px)] p-3">
-                <div className="space-y-2">
-                  <p className="text-xs text-muted-foreground">
-                    <code>GET /v1/public/tracks</code> — logo_data truncated
-                  </p>
-                  {loadingJson ? (
-                    <p className="text-sm text-muted-foreground">
-                      Loading JSON response...
-                    </p>
-                  ) : jsonError ? (
-                    <p className="text-sm text-destructive">{jsonError}</p>
-                  ) : (
-                    <pre className="max-h-80 overflow-auto rounded-md bg-muted p-3 text-xs">
-                      {jsonResponse}
-                    </pre>
-                  )}
-                </div>
-              </PopoverContent>
-            </Popover>
+            <JsonPreviewPopover path="tracks" />
             <Button
               size="sm"
               onClick={openCreate}

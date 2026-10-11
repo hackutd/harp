@@ -6,10 +6,13 @@ import {
 } from "@tabler/icons-react";
 import { type ChangeEvent, useRef } from "react";
 
+import { ResumePreviewDialog } from "@/components/ResumePreviewDialog";
 import type { ApplicationSchemaField } from "@/types";
 
-import { MAX_RESUME_SIZE_BYTES as MAX_RESUME_UPLOAD_SIZE_BYTES } from "../api";
-import { ResumePreviewDialog } from "../components/ResumePreviewDialog";
+import {
+  MAX_RESUME_SIZE_BYTES as MAX_RESUME_UPLOAD_SIZE_BYTES,
+  requestResumeDownloadURL,
+} from "../api";
 import { SchemaStepRenderer } from "./SchemaStepRenderer";
 
 const MAX_RESUME_SIZE_MB = MAX_RESUME_UPLOAD_SIZE_BYTES / (1024 * 1024);
@@ -76,6 +79,8 @@ export function SponsorInfoStep({
             </div>
             <div className="flex items-center gap-1">
               <ResumePreviewDialog
+                loadUrl={requestResumeDownloadURL}
+                tone="hacker"
                 trigger={
                   <button
                     type="button"

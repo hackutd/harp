@@ -801,50 +801,12 @@ func (s *SettingsStore) SetReviewAssignmentToggle(ctx context.Context, superAdmi
 // GetAdminScheduleEditEnabled returns whether admins are allowed to edit schedule.
 // Defaults to true if the setting row does not exist.
 func (s *SettingsStore) GetAdminScheduleEditEnabled(ctx context.Context) (bool, error) {
-	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
-	defer cancel()
-
-	query := `
-		SELECT value
-		FROM settings
-		WHERE key = $1
-	`
-
-	var value []byte
-	err := s.db.QueryRowContext(ctx, query, SettingsKeyAdminScheduleEditEnabled).Scan(&value)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return true, nil
-		}
-		return false, err
-	}
-
-	var enabled bool
-	if err := json.Unmarshal(value, &enabled); err != nil {
-		return false, err
-	}
-
-	return enabled, nil
+	return s.getBoolSetting(ctx, SettingsKeyAdminScheduleEditEnabled, true)
 }
 
 // SetAdminScheduleEditEnabled updates whether admins are allowed to edit schedule.
 func (s *SettingsStore) SetAdminScheduleEditEnabled(ctx context.Context, enabled bool) error {
-	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
-	defer cancel()
-
-	jsonValue, err := json.Marshal(enabled)
-	if err != nil {
-		return err
-	}
-
-	query := `
-		INSERT INTO settings (key, value)
-		VALUES ($1, $2)
-		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
-	`
-
-	_, err = s.db.ExecContext(ctx, query, SettingsKeyAdminScheduleEditEnabled, string(jsonValue))
-	return err
+	return s.setSetting(ctx, SettingsKeyAdminScheduleEditEnabled, enabled)
 }
 
 // GetHackathonDateRange returns the configured hackathon start/end dates.
@@ -948,51 +910,13 @@ func (s *SettingsStore) SetPointsName(ctx context.Context, name string) error {
 // GetPointsEnabled returns whether the points system is enabled.
 // Defaults to false if the setting row does not exist.
 func (s *SettingsStore) GetPointsEnabled(ctx context.Context) (bool, error) {
-	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
-	defer cancel()
-
-	query := `
-		SELECT value
-		FROM settings
-		WHERE key = $1
-	`
-
-	var value []byte
-	err := s.db.QueryRowContext(ctx, query, SettingsKeyPointsEnabled).Scan(&value)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return false, nil
-		}
-		return false, err
-	}
-
-	var enabled bool
-	if err := json.Unmarshal(value, &enabled); err != nil {
-		return false, err
-	}
-
-	return enabled, nil
+	return s.getBoolSetting(ctx, SettingsKeyPointsEnabled, false)
 }
 
 // SetPointsEnabled updates whether the points system is enabled. When disabled
 // the points system is hidden from the hacker-facing portal.
 func (s *SettingsStore) SetPointsEnabled(ctx context.Context, enabled bool) error {
-	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
-	defer cancel()
-
-	jsonValue, err := json.Marshal(enabled)
-	if err != nil {
-		return err
-	}
-
-	query := `
-		INSERT INTO settings (key, value)
-		VALUES ($1, $2)
-		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
-	`
-
-	_, err = s.db.ExecContext(ctx, query, SettingsKeyPointsEnabled, string(jsonValue))
-	return err
+	return s.setSetting(ctx, SettingsKeyPointsEnabled, enabled)
 }
 
 // GetMealGroups returns the configured list of meal group names (e.g., ["A", "B", "C", "D"])
@@ -1075,135 +999,36 @@ func (s *SettingsStore) GetMealGroupStats(ctx context.Context) (map[string]int, 
 }
 
 func (s *SettingsStore) GetApplicationsEnabled(ctx context.Context) (bool, error) {
-	value, found, err := s.getCachedRaw(ctx, SettingsKeyApplicationsEnabled)
-	if err != nil {
-		return false, err
-	}
-	if !found {
-		return false, nil
-	}
-
-	var enabled bool
-	if err := json.Unmarshal(value, &enabled); err != nil {
-		return false, err
-	}
-
-	return enabled, nil
+	return s.getBoolSetting(ctx, SettingsKeyApplicationsEnabled, false)
 }
 
 func (s *SettingsStore) SetApplicationsEnabled(ctx context.Context, enabled bool) error {
-	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
-	defer cancel()
-
-	jsonValue, err := json.Marshal(enabled)
-	if err != nil {
-		return err
-	}
-
-	query := `
-		INSERT INTO settings (key, value)
-		VALUES ($1, $2)
-		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
-	`
-
-	_, err = s.db.ExecContext(ctx, query, SettingsKeyApplicationsEnabled, string(jsonValue))
-	if err != nil {
-		return err
-	}
-
-	s.invalidate(SettingsKeyApplicationsEnabled)
-	return nil
+	return s.setSetting(ctx, SettingsKeyApplicationsEnabled, enabled)
 }
 
 // GetRSVPEnabled returns whether accepted hackers can currently submit an RSVP.
 // Defaults to true so RSVPs open as soon as acceptances go out; super admins
 // flip it off once the RSVP deadline passes.
 func (s *SettingsStore) GetRSVPEnabled(ctx context.Context) (bool, error) {
-	value, found, err := s.getCachedRaw(ctx, SettingsKeyRSVPEnabled)
-	if err != nil {
-		return false, err
-	}
-	if !found {
-		return true, nil
-	}
-
-	var enabled bool
-	if err := json.Unmarshal(value, &enabled); err != nil {
-		return false, err
-	}
-
-	return enabled, nil
+	return s.getBoolSetting(ctx, SettingsKeyRSVPEnabled, true)
 }
 
 // SetRSVPEnabled updates whether accepted hackers can currently submit an RSVP.
 func (s *SettingsStore) SetRSVPEnabled(ctx context.Context, enabled bool) error {
-	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
-	defer cancel()
-
-	jsonValue, err := json.Marshal(enabled)
-	if err != nil {
-		return err
-	}
-
-	query := `
-		INSERT INTO settings (key, value)
-		VALUES ($1, $2)
-		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
-	`
-
-	_, err = s.db.ExecContext(ctx, query, SettingsKeyRSVPEnabled, string(jsonValue))
-	if err != nil {
-		return err
-	}
-
-	s.invalidate(SettingsKeyRSVPEnabled)
-	return nil
+	return s.setSetting(ctx, SettingsKeyRSVPEnabled, enabled)
 }
 
 // GetTravelApplicationsEnabled returns whether applicants are asked the travel
 // reimbursement questions. Defaults to true so travel stays open until a super
 // admin closes it, typically at the priority deadline.
 func (s *SettingsStore) GetTravelApplicationsEnabled(ctx context.Context) (bool, error) {
-	value, found, err := s.getCachedRaw(ctx, SettingsKeyTravelApplicationsEnabled)
-	if err != nil {
-		return false, err
-	}
-	if !found {
-		return true, nil
-	}
-
-	var enabled bool
-	if err := json.Unmarshal(value, &enabled); err != nil {
-		return false, err
-	}
-
-	return enabled, nil
+	return s.getBoolSetting(ctx, SettingsKeyTravelApplicationsEnabled, true)
 }
 
 // SetTravelApplicationsEnabled updates whether applicants are asked the travel
 // reimbursement questions.
 func (s *SettingsStore) SetTravelApplicationsEnabled(ctx context.Context, enabled bool) error {
-	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
-	defer cancel()
-
-	jsonValue, err := json.Marshal(enabled)
-	if err != nil {
-		return err
-	}
-
-	query := `
-		INSERT INTO settings (key, value)
-		VALUES ($1, $2)
-		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
-	`
-
-	_, err = s.db.ExecContext(ctx, query, SettingsKeyTravelApplicationsEnabled, string(jsonValue))
-	if err != nil {
-		return err
-	}
-
-	s.invalidate(SettingsKeyTravelApplicationsEnabled)
-	return nil
+	return s.setSetting(ctx, SettingsKeyTravelApplicationsEnabled, enabled)
 }
 
 // GetCheckInRequiresRSVP returns whether the scanner refuses to check in a
@@ -1215,228 +1040,48 @@ func (s *SettingsStore) SetTravelApplicationsEnabled(ctx context.Context, enable
 // deadline window super admins close before the event — reusing it would switch
 // the door gate off exactly when the event starts.
 func (s *SettingsStore) GetCheckInRequiresRSVP(ctx context.Context) (bool, error) {
-	value, found, err := s.getCachedRaw(ctx, SettingsKeyCheckInRequiresRSVP)
-	if err != nil {
-		return false, err
-	}
-	if !found {
-		return true, nil
-	}
-
-	var required bool
-	if err := json.Unmarshal(value, &required); err != nil {
-		return false, err
-	}
-
-	return required, nil
+	return s.getBoolSetting(ctx, SettingsKeyCheckInRequiresRSVP, true)
 }
 
 // SetCheckInRequiresRSVP updates whether check-in requires a confirmed RSVP.
 func (s *SettingsStore) SetCheckInRequiresRSVP(ctx context.Context, enabled bool) error {
-	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
-	defer cancel()
-
-	jsonValue, err := json.Marshal(enabled)
-	if err != nil {
-		return err
-	}
-
-	query := `
-		INSERT INTO settings (key, value)
-		VALUES ($1, $2)
-		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
-	`
-
-	_, err = s.db.ExecContext(ctx, query, SettingsKeyCheckInRequiresRSVP, string(jsonValue))
-	if err != nil {
-		return err
-	}
-
-	s.invalidate(SettingsKeyCheckInRequiresRSVP)
-	return nil
+	return s.setSetting(ctx, SettingsKeyCheckInRequiresRSVP, enabled)
 }
 
 // GetTravelRSVPEnabled returns whether travel-approved hackers can currently
 // submit their travel RSVP. Defaults to true so the form opens as soon as
 // travel approvals go out; super admins flip it off once the deadline passes.
 func (s *SettingsStore) GetTravelRSVPEnabled(ctx context.Context) (bool, error) {
-	value, found, err := s.getCachedRaw(ctx, SettingsKeyTravelRSVPEnabled)
-	if err != nil {
-		return false, err
-	}
-	if !found {
-		return true, nil
-	}
-
-	var enabled bool
-	if err := json.Unmarshal(value, &enabled); err != nil {
-		return false, err
-	}
-
-	return enabled, nil
+	return s.getBoolSetting(ctx, SettingsKeyTravelRSVPEnabled, true)
 }
 
 // SetTravelRSVPEnabled updates whether travel-approved hackers can currently submit their travel RSVP.
 func (s *SettingsStore) SetTravelRSVPEnabled(ctx context.Context, enabled bool) error {
-	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
-	defer cancel()
-
-	jsonValue, err := json.Marshal(enabled)
-	if err != nil {
-		return err
-	}
-
-	query := `
-		INSERT INTO settings (key, value)
-		VALUES ($1, $2)
-		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
-	`
-
-	_, err = s.db.ExecContext(ctx, query, SettingsKeyTravelRSVPEnabled, string(jsonValue))
-	if err != nil {
-		return err
-	}
-
-	s.invalidate(SettingsKeyTravelRSVPEnabled)
-	return nil
+	return s.setSetting(ctx, SettingsKeyTravelRSVPEnabled, enabled)
 }
 
 func (s *SettingsStore) GetAdminSponsorEditEnabled(ctx context.Context) (bool, error) {
-	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
-	defer cancel()
-
-	query := `
-		SELECT value
-		FROM settings
-		WHERE key = $1
-	`
-
-	var value []byte
-	err := s.db.QueryRowContext(ctx, query, SettingsKeyAdminSponsorEditEnabled).Scan(&value)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return true, nil
-		}
-		return false, err
-	}
-
-	var enabled bool
-	if err := json.Unmarshal(value, &enabled); err != nil {
-		return false, err
-	}
-
-	return enabled, nil
+	return s.getBoolSetting(ctx, SettingsKeyAdminSponsorEditEnabled, true)
 }
 
 func (s *SettingsStore) SetAdminSponsorEditEnabled(ctx context.Context, enabled bool) error {
-	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
-	defer cancel()
-
-	jsonValue, err := json.Marshal(enabled)
-	if err != nil {
-		return err
-	}
-
-	query := `
-		INSERT INTO settings (key, value)
-		VALUES ($1, $2)
-		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
-	`
-
-	_, err = s.db.ExecContext(ctx, query, SettingsKeyAdminSponsorEditEnabled, string(jsonValue))
-	return err
+	return s.setSetting(ctx, SettingsKeyAdminSponsorEditEnabled, enabled)
 }
 
 func (s *SettingsStore) GetAdminFAQEditEnabled(ctx context.Context) (bool, error) {
-	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
-	defer cancel()
-
-	query := `
-		SELECT value
-		FROM settings
-		WHERE key = $1
-	`
-
-	var value []byte
-	err := s.db.QueryRowContext(ctx, query, SettingsKeyAdminFAQEditEnabled).Scan(&value)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return true, nil
-		}
-		return false, err
-	}
-
-	var enabled bool
-	if err := json.Unmarshal(value, &enabled); err != nil {
-		return false, err
-	}
-
-	return enabled, nil
+	return s.getBoolSetting(ctx, SettingsKeyAdminFAQEditEnabled, true)
 }
 
 func (s *SettingsStore) SetAdminFAQEditEnabled(ctx context.Context, enabled bool) error {
-	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
-	defer cancel()
-
-	jsonValue, err := json.Marshal(enabled)
-	if err != nil {
-		return err
-	}
-
-	query := `
-		INSERT INTO settings (key, value)
-		VALUES ($1, $2)
-		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
-	`
-
-	_, err = s.db.ExecContext(ctx, query, SettingsKeyAdminFAQEditEnabled, string(jsonValue))
-	return err
+	return s.setSetting(ctx, SettingsKeyAdminFAQEditEnabled, enabled)
 }
 
 func (s *SettingsStore) GetAdminTrackEditEnabled(ctx context.Context) (bool, error) {
-	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
-	defer cancel()
-
-	query := `
-		SELECT value
-		FROM settings
-		WHERE key = $1
-	`
-
-	var value []byte
-	err := s.db.QueryRowContext(ctx, query, SettingsKeyAdminTrackEditEnabled).Scan(&value)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return true, nil
-		}
-		return false, err
-	}
-
-	var enabled bool
-	if err := json.Unmarshal(value, &enabled); err != nil {
-		return false, err
-	}
-
-	return enabled, nil
+	return s.getBoolSetting(ctx, SettingsKeyAdminTrackEditEnabled, true)
 }
 
 func (s *SettingsStore) SetAdminTrackEditEnabled(ctx context.Context, enabled bool) error {
-	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
-	defer cancel()
-
-	jsonValue, err := json.Marshal(enabled)
-	if err != nil {
-		return err
-	}
-
-	query := `
-		INSERT INTO settings (key, value)
-		VALUES ($1, $2)
-		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
-	`
-
-	_, err = s.db.ExecContext(ctx, query, SettingsKeyAdminTrackEditEnabled, string(jsonValue))
-	return err
+	return s.setSetting(ctx, SettingsKeyAdminTrackEditEnabled, enabled)
 }
 
 // getStringSetting returns the string value stored under key, or an empty
@@ -1461,8 +1106,28 @@ func (s *SettingsStore) getStringSetting(ctx context.Context, key string) (strin
 	return *parsed, nil
 }
 
-// setStringSetting upserts a string value under key.
-func (s *SettingsStore) setStringSetting(ctx context.Context, key, value string) error {
+// getBoolSetting returns the bool stored under key, or def when the row does
+// not exist. Defaults differ per toggle (applications default closed, the RSVP
+// and admin edit toggles default open).
+func (s *SettingsStore) getBoolSetting(ctx context.Context, key string, def bool) (bool, error) {
+	value, found, err := s.getCachedRaw(ctx, key)
+	if err != nil {
+		return false, err
+	}
+	if !found {
+		return def, nil
+	}
+
+	var enabled bool
+	if err := json.Unmarshal(value, &enabled); err != nil {
+		return false, err
+	}
+
+	return enabled, nil
+}
+
+// setSetting upserts value, JSON-encoded, under key and drops it from the cache.
+func (s *SettingsStore) setSetting(ctx context.Context, key string, value any) error {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
@@ -1493,7 +1158,7 @@ func (s *SettingsStore) GetHackathonName(ctx context.Context) (string, error) {
 
 // SetHackathonName updates the hackathon name shown across the portal and emails.
 func (s *SettingsStore) SetHackathonName(ctx context.Context, name string) error {
-	return s.setStringSetting(ctx, SettingsKeyHackathonName, name)
+	return s.setSetting(ctx, SettingsKeyHackathonName, name)
 }
 
 // GetContactEmail returns the configured public contact email (empty when unset).
@@ -1503,7 +1168,7 @@ func (s *SettingsStore) GetContactEmail(ctx context.Context) (string, error) {
 
 // SetContactEmail updates the public contact email surfaced to hackers.
 func (s *SettingsStore) SetContactEmail(ctx context.Context, email string) error {
-	return s.setStringSetting(ctx, SettingsKeyContactEmail, email)
+	return s.setSetting(ctx, SettingsKeyContactEmail, email)
 }
 
 // GetFromEmail returns the configured sender email for outgoing mail.
@@ -1513,7 +1178,7 @@ func (s *SettingsStore) GetFromEmail(ctx context.Context) (string, error) {
 
 // SetFromEmail updates the sender email for outgoing mail.
 func (s *SettingsStore) SetFromEmail(ctx context.Context, email string) error {
-	return s.setStringSetting(ctx, SettingsKeyFromEmail, email)
+	return s.setSetting(ctx, SettingsKeyFromEmail, email)
 }
 
 // GetFromName returns the configured sender display name for outgoing mail.
@@ -1523,7 +1188,7 @@ func (s *SettingsStore) GetFromName(ctx context.Context) (string, error) {
 
 // SetFromName updates the sender display name for outgoing mail.
 func (s *SettingsStore) SetFromName(ctx context.Context, name string) error {
-	return s.setStringSetting(ctx, SettingsKeyFromName, name)
+	return s.setSetting(ctx, SettingsKeyFromName, name)
 }
 
 // GetApplicationDueDate returns the application deadline as YYYY-MM-DD.
@@ -1533,7 +1198,7 @@ func (s *SettingsStore) GetApplicationDueDate(ctx context.Context) (string, erro
 
 // SetApplicationDueDate updates the application deadline (YYYY-MM-DD).
 func (s *SettingsStore) SetApplicationDueDate(ctx context.Context, date string) error {
-	return s.setStringSetting(ctx, SettingsKeyApplicationDueDate, date)
+	return s.setSetting(ctx, SettingsKeyApplicationDueDate, date)
 }
 
 // GetPriorityDeadline returns the instant an application must have been
@@ -1556,9 +1221,9 @@ func (s *SettingsStore) GetPriorityDeadline(ctx context.Context) (*time.Time, er
 // nil clears it.
 func (s *SettingsStore) SetPriorityDeadline(ctx context.Context, deadline *time.Time) error {
 	if deadline == nil {
-		return s.setStringSetting(ctx, SettingsKeyPriorityDeadline, "")
+		return s.setSetting(ctx, SettingsKeyPriorityDeadline, "")
 	}
-	return s.setStringSetting(ctx, SettingsKeyPriorityDeadline, deadline.Format(time.RFC3339Nano))
+	return s.setSetting(ctx, SettingsKeyPriorityDeadline, deadline.Format(time.RFC3339Nano))
 }
 
 // GetPrivacyPolicyURL returns the operator's privacy policy link (empty when unset).
@@ -1568,7 +1233,7 @@ func (s *SettingsStore) GetPrivacyPolicyURL(ctx context.Context) (string, error)
 
 // SetPrivacyPolicyURL updates the privacy policy link shown on the login page.
 func (s *SettingsStore) SetPrivacyPolicyURL(ctx context.Context, url string) error {
-	return s.setStringSetting(ctx, SettingsKeyPrivacyPolicyURL, url)
+	return s.setSetting(ctx, SettingsKeyPrivacyPolicyURL, url)
 }
 
 // GetTermsURL returns the operator's terms of service link (empty when unset).
@@ -1578,5 +1243,5 @@ func (s *SettingsStore) GetTermsURL(ctx context.Context) (string, error) {
 
 // SetTermsURL updates the terms of service link shown on the login page.
 func (s *SettingsStore) SetTermsURL(ctx context.Context, url string) error {
-	return s.setStringSetting(ctx, SettingsKeyTermsURL, url)
+	return s.setSetting(ctx, SettingsKeyTermsURL, url)
 }

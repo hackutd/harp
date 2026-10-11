@@ -1,10 +1,9 @@
-import { getRequest, putRequest } from "@/shared/lib/api";
+import { getRequest } from "@/shared/lib/api";
 import type { ApiResponse, Application } from "@/types";
 
 import type {
   ApplicationListResult,
   ApplicationStats,
-  ApplicationStatus,
   ApplicationTimeline,
   FetchParams,
 } from "./types";
@@ -123,19 +122,5 @@ export async function fetchApplicationResumeURL(
   return getRequest<ResumeDownloadURLResponse>(
     `/admin/applications/${id}/resume-url`,
     "resume",
-  );
-}
-
-/**
- * Update application status
- */
-export async function updateApplicationStatus(
-  id: string,
-  status: ApplicationStatus,
-): Promise<ApiResponse<Application>> {
-  return putRequest<Application>(
-    `/admin/applications/${id}`,
-    { status },
-    "application status",
   );
 }

@@ -451,3 +451,39 @@ func TestSponsorMutationPermission(t *testing.T) {
 		mockSponsors.AssertExpectations(t)
 	})
 }
+
+func TestGetSponsorEditPermission(t *testing.T) {
+	tests := []struct {
+		name        string
+		user        *store.User
+		readSetting bool // the super admin path must not read the setting
+		want        bool
+	}{
+		{"admin with sponsor edits enabled", newAdminUser(), true, true},
+		{"admin with sponsor edits disabled", newAdminUser(), true, false},
+		{"super admin always allowed", newSuperAdminUser(), false, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			app := newTestApplication(t)
+			mockSettings := app.store.Settings.(*store.MockSettingsStore)
+			if tt.readSetting {
+				mockSettings.On("GetAdminSponsorEditEnabled").Return(tt.want, nil).Once()
+			}
+
+			req, err := http.NewRequest(http.MethodGet, "/", nil)
+			require.NoError(t, err)
+			req = setUserContext(req, tt.user)
+
+			rr := executeRequest(req, http.HandlerFunc(app.getSponsorEditPermissionHandler))
+			checkResponseCode(t, http.StatusOK, rr.Code)
+
+			var body struct {
+				Data SponsorEditPermissionResponse `json:"data"`
+			}
+			require.NoError(t, json.NewDecoder(rr.Body).Decode(&body))
+			assert.Equal(t, tt.want, body.Data.Enabled)
+			mockSettings.AssertExpectations(t)
+		})
+	}
+}

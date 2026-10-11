@@ -10,21 +10,23 @@ function buildUrl(endpoint: string): string {
   return `${API_VERSION}${endpoint}`;
 }
 
-/**
- * Generic GET request
- */
-export async function getRequest<T>(
+// The verb names the fallback error when the server sends no message.
+async function request<T>(
+  method: string,
+  verb: string,
   endpoint: string,
+  body: unknown,
   errorContext?: string,
   signal?: AbortSignal,
 ): Promise<ApiResponse<T>> {
   try {
     const response = await fetch(`${buildUrl(endpoint)}`, {
-      method: "GET",
+      method,
       credentials: "include", // cookies for SuperTokens session
       headers: {
         "Content-Type": "application/json",
       },
+      body: body === undefined ? undefined : JSON.stringify(body),
       signal,
     });
 
@@ -34,7 +36,7 @@ export async function getRequest<T>(
       status: response.status,
       data: response.ok ? json?.data : undefined,
       error: !response.ok
-        ? json?.error || `Failed to fetch ${errorContext || endpoint}`
+        ? json?.error || `Failed to ${verb} ${errorContext || endpoint}`
         : undefined,
       fields:
         !response.ok && Array.isArray(json?.fields) ? json.fields : undefined,
@@ -50,171 +52,39 @@ export async function getRequest<T>(
   }
 }
 
-/**
- * Generic POST request
- */
-export async function postRequest<T>(
+export const getRequest = <T>(
+  endpoint: string,
+  errorContext?: string,
+  signal?: AbortSignal,
+) => request<T>("GET", "fetch", endpoint, undefined, errorContext, signal);
+
+export const postRequest = <T>(
   endpoint: string,
   body: unknown,
   errorContext?: string,
   signal?: AbortSignal,
-): Promise<ApiResponse<T>> {
-  try {
-    const response = await fetch(`${buildUrl(endpoint)}`, {
-      method: "POST",
-      credentials: "include",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(body),
-      signal,
-    });
+) => request<T>("POST", "post", endpoint, body, errorContext, signal);
 
-    const json = await response.json().catch(() => null);
-
-    return {
-      status: response.status,
-      data: response.ok ? json?.data : undefined,
-      error: !response.ok
-        ? json?.error || `Failed to post ${errorContext || endpoint}`
-        : undefined,
-      fields:
-        !response.ok && Array.isArray(json?.fields) ? json.fields : undefined,
-    };
-  } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") {
-      return { status: 0, error: "Request aborted" };
-    }
-    return {
-      status: 500,
-      error: error instanceof Error ? error.message : "Network error",
-    };
-  }
-}
-
-/**
- * Generic PUT request
- */
-export async function putRequest<T>(
+export const putRequest = <T>(
   endpoint: string,
   body: unknown,
   errorContext?: string,
   signal?: AbortSignal,
-): Promise<ApiResponse<T>> {
-  try {
-    const response = await fetch(`${buildUrl(endpoint)}`, {
-      method: "PUT",
-      credentials: "include",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(body),
-      signal,
-    });
+) => request<T>("PUT", "update", endpoint, body, errorContext, signal);
 
-    const json = await response.json().catch(() => null);
-
-    return {
-      status: response.status,
-      data: response.ok ? json?.data : undefined,
-      error: !response.ok
-        ? json?.error || `Failed to update ${errorContext || endpoint}`
-        : undefined,
-      fields:
-        !response.ok && Array.isArray(json?.fields) ? json.fields : undefined,
-    };
-  } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") {
-      return { status: 0, error: "Request aborted" };
-    }
-    return {
-      status: 500,
-      error: error instanceof Error ? error.message : "Network error",
-    };
-  }
-}
-
-/**
- * Generic PATCH request
- */
-export async function patchRequest<T>(
+export const patchRequest = <T>(
   endpoint: string,
   body: unknown,
   errorContext?: string,
   signal?: AbortSignal,
-): Promise<ApiResponse<T>> {
-  try {
-    const response = await fetch(`${buildUrl(endpoint)}`, {
-      method: "PATCH",
-      credentials: "include",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(body),
-      signal,
-    });
+) => request<T>("PATCH", "update", endpoint, body, errorContext, signal);
 
-    const json = await response.json().catch(() => null);
-
-    return {
-      status: response.status,
-      data: response.ok ? json?.data : undefined,
-      error: !response.ok
-        ? json?.error || `Failed to update ${errorContext || endpoint}`
-        : undefined,
-      fields:
-        !response.ok && Array.isArray(json?.fields) ? json.fields : undefined,
-    };
-  } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") {
-      return { status: 0, error: "Request aborted" };
-    }
-    return {
-      status: 500,
-      error: error instanceof Error ? error.message : "Network error",
-    };
-  }
-}
-
-/**
- * Generic DELETE request
- */
-export async function deleteRequest<T>(
+export const deleteRequest = <T>(
   endpoint: string,
   errorContext?: string,
   signal?: AbortSignal,
-): Promise<ApiResponse<T>> {
-  try {
-    const response = await fetch(`${buildUrl(endpoint)}`, {
-      method: "DELETE",
-      credentials: "include",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      signal,
-    });
-
-    const json = await response.json().catch(() => null);
-
-    return {
-      status: response.status,
-      data: response.ok ? json?.data : undefined,
-      error: !response.ok
-        ? json?.error || `Failed to delete ${errorContext || endpoint}`
-        : undefined,
-      fields:
-        !response.ok && Array.isArray(json?.fields) ? json.fields : undefined,
-    };
-  } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") {
-      return { status: 0, error: "Request aborted" };
-    }
-    return {
-      status: 500,
-      error: error instanceof Error ? error.message : "Network error",
-    };
-  }
-}
+  body?: unknown,
+) => request<T>("DELETE", "delete", endpoint, body, errorContext, signal);
 
 /**
  * Display error toast to user
