@@ -1,4 +1,5 @@
 import {
+  IconArrowUpRight,
   IconChevronRight,
   IconMail,
   IconMessage,
@@ -19,6 +20,8 @@ import { ApplicationStatusCards } from "../components/ApplicationStatusCards";
 import { SkyCardStack } from "../components/SkyCardStack";
 import { PILL_BASE, TONE_STYLES } from "../components/tones";
 import { getNotificationFeed } from "../notifications/api";
+import { NotificationRow } from "../notifications/components/NotificationRow";
+import { isUnseen, notificationHref } from "../notifications/utils";
 import type { HackathonConfig } from "./api";
 import {
   fetchApplicationsEnabled,
@@ -139,6 +142,7 @@ export default function DashboardPage() {
   const location = useLocation();
   const [application, setApplication] = useState<Application | null>(null);
   const [feed, setFeed] = useState<NotificationFeedItem[]>([]);
+  const [seenAt, setSeenAt] = useState<string | null>(null);
   const [config, setConfig] = useState<HackathonConfig | null>(null);
   const [hackerLinks, setHackerLinks] = useState<HackerLink[]>([]);
   const [applicationsEnabled, setApplicationsEnabled] = useState<
@@ -197,6 +201,7 @@ export default function DashboardPage() {
       }
       if (feedRes.status === 200 && feedRes.data) {
         setFeed(feedRes.data.notifications ?? []);
+        setSeenAt(feedRes.data.seen_at);
       }
       if (configRes.status === 200 && configRes.data) {
         setConfig(configRes.data);
@@ -246,11 +251,21 @@ export default function DashboardPage() {
       ? "Your application is under review"
       : null;
 
-  const notifications =
+  // Newest three from the feed; with none sent yet, one status row stands in.
+  const notifications: {
+    id?: string;
+    title: string;
+    body: string;
+    href?: string | null;
+    unseen?: boolean;
+  }[] =
     feed.length > 0
       ? feed.slice(0, 3).map((n) => ({
+          id: n.id,
           title: n.title,
           body: n.body,
+          href: notificationHref(n),
+          unseen: isUnseen(n, seenAt),
         }))
       : [
           applicationsClosed
@@ -365,9 +380,9 @@ export default function DashboardPage() {
           <h2 className="text-base font-normal text-ink">Important dates</h2>
           <Link
             to="/app/schedule"
-            className="text-sm font-light text-ink/65 transition-colors hover:text-ink"
+            className="bg-[linear-gradient(currentColor,currentColor)] bg-[position:0_100%] bg-[length:0_1px] bg-no-repeat text-sm font-light text-ink/65 transition-[background-size,color] duration-300 ease-out hover:bg-[length:100%_1px] hover:text-ink motion-reduce:transition-none"
           >
-            See all
+            Schedule
           </Link>
         </div>
         <div className="grid grid-cols-3 gap-4">
@@ -392,25 +407,22 @@ export default function DashboardPage() {
           <h2 className="text-base font-normal text-ink">Notifications</h2>
           <Link
             to="/app/notifications"
-            className="text-sm font-light text-ink/65 transition-colors hover:text-ink"
+            className="bg-[linear-gradient(currentColor,currentColor)] bg-[position:0_100%] bg-[length:0_1px] bg-no-repeat text-sm font-light text-ink/65 transition-[background-size,color] duration-300 ease-out hover:bg-[length:100%_1px] hover:text-ink motion-reduce:transition-none"
           >
             See all
           </Link>
         </div>
-        <div className="space-y-4">
+        {/* One card, rows split by hairlines */}
+        <div className="divide-y divide-ink/10 overflow-hidden rounded-lg bg-surface theme-light:border theme-light:border-ink/10">
           {notifications.map((n) => (
-            <div
-              key={n.title}
-              className="flex items-center gap-3 rounded-lg bg-surface px-4 py-3.5 theme-light:border theme-light:border-ink/10"
+            <NotificationRow
+              key={n.id ?? n.title}
+              href={n.href}
+              unseen={n.unseen}
             >
-              <span className="size-2 shrink-0 rounded-full bg-(--notify-accent)" />
-              <div>
-                <p className="text-sm font-normal text-ink">{n.title}</p>
-                <p className="mt-0.5 text-xs font-light text-ink/55">
-                  {n.body}
-                </p>
-              </div>
-            </div>
+              <p className="text-sm font-normal text-ink">{n.title}</p>
+              <p className="mt-0.5 text-xs font-light text-ink/55">{n.body}</p>
+            </NotificationRow>
           ))}
         </div>
       </section>
@@ -478,9 +490,15 @@ export default function DashboardPage() {
                 href={link.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className={className}
+                className={`relative ${className}`}
               >
                 {content}
+                <IconArrowUpRight
+                  className="absolute top-3 right-3 size-4 text-ink/40"
+                  strokeWidth={1.5}
+                  aria-hidden="true"
+                />
+                <span className="sr-only">(opens in a new tab)</span>
               </a>
             );
           })}

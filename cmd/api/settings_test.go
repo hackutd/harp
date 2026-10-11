@@ -877,6 +877,7 @@ func TestGetLegalConfig(t *testing.T) {
 
 		mockSettings.On("GetPrivacyPolicyURL").Return("https://example.com/privacy", nil).Once()
 		mockSettings.On("GetTermsURL").Return("https://example.com/terms", nil).Once()
+		mockSettings.On("GetContactEmail").Return("hello@example.com", nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -893,6 +894,7 @@ func TestGetLegalConfig(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, "https://example.com/privacy", respBody.Data.PrivacyPolicyURL)
 		assert.Equal(t, "https://example.com/terms", respBody.Data.TermsURL)
+		assert.Equal(t, "hello@example.com", respBody.Data.ContactEmail)
 
 		mockSettings.AssertExpectations(t)
 	})
@@ -903,6 +905,7 @@ func TestGetLegalConfig(t *testing.T) {
 
 		mockSettings.On("GetPrivacyPolicyURL").Return("", nil).Once()
 		mockSettings.On("GetTermsURL").Return("", nil).Once()
+		mockSettings.On("GetContactEmail").Return("", nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -917,6 +920,7 @@ func TestGetLegalConfig(t *testing.T) {
 		require.NoError(t, err)
 		assert.Empty(t, respBody.Data.PrivacyPolicyURL)
 		assert.Empty(t, respBody.Data.TermsURL)
+		assert.Empty(t, respBody.Data.ContactEmail)
 
 		mockSettings.AssertExpectations(t)
 	})
@@ -1025,6 +1029,7 @@ func TestLegalConfigRouteIsUnauthenticated(t *testing.T) {
 	mockSettings := app.store.Settings.(*store.MockSettingsStore)
 	mockSettings.On("GetPrivacyPolicyURL").Return("https://example.com/privacy", nil).Once()
 	mockSettings.On("GetTermsURL").Return("", nil).Once()
+	mockSettings.On("GetContactEmail").Return("", nil).Once()
 
 	mux := app.mount()
 

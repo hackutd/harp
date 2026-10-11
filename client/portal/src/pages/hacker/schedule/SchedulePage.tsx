@@ -8,6 +8,7 @@ import {
 } from "@tabler/icons-react";
 import { format } from "date-fns";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router";
 
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -66,6 +67,15 @@ function eventFilterKey(item: ScheduleItem): string {
 
 /** Estimated card height used to keep the details card inside the grid. */
 const DETAIL_CARD_CLAMP_PX = 280;
+
+/**
+ * Overlapping events cascade instead of splitting the column: each lane steps
+ * right and stacks on top of the one before. The step is capped so a card
+ * always keeps at least half its column. `column` is the column width.
+ */
+function laneIndent(lane: number, column = "100%"): string {
+  return `min(${lane * 8}px, ${column} * ${Math.min(lane * 0.08, 0.5)})`;
+}
 
 const CARD_DATE_FORMATTER = new Intl.DateTimeFormat("en-US", {
   weekday: "short",
@@ -192,7 +202,13 @@ export default function SchedulePage() {
   const [endDate, setEndDate] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedTags, setSelectedTags] = useState<Set<string>>(new Set());
-  const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
+  // Notification links (?event=<schedule id>) open with that event selected;
+  // an id that no longer exists simply resolves to no details card.
+  const [searchParams] = useSearchParams();
+  const linkedEventId = searchParams.get("event");
+  const [selectedEventId, setSelectedEventId] = useState<string | null>(
+    linkedEventId,
+  );
   const [filterOpen, setFilterOpen] = useState(false);
 
   // The filter disc rides the day strip, but at the top of the page it lifts
@@ -278,6 +294,14 @@ export default function SchedulePage() {
       }
     }
   }
+
+  // Bring the linked event into view once its block has rendered.
+  useEffect(() => {
+    if (loading || !linkedEventId) return;
+    document
+      .querySelector(`[data-event-id="${CSS.escape(linkedEventId)}"]`)
+      ?.scrollIntoView({ block: "center" });
+  }, [loading, linkedEventId]);
 
   // Escape or clicking anywhere outside closes the details view. Event blocks
   // are excluded so their own click handler owns select/toggle — otherwise the
@@ -567,21 +591,19 @@ export default function SchedulePage() {
                     style={{ backgroundImage: HOUR_LINES }}
                   >
                     {dayEvents.map((positioned) => {
-                      const { item, startMin, endMin, lane, laneCount } =
-                        positioned;
+                      const { item, startMin, endMin, lane } = positioned;
                       const top = (startMin / 60) * HOUR_PX;
                       const height = Math.max(
                         MIN_EVENT_PX,
                         ((endMin - startMin) / 60) * HOUR_PX,
                       );
                       const color = tagColor(item.tags ?? []);
-                      const widthPct = 100 / laneCount;
-                      const leftPct = (lane / laneCount) * 100;
                       const isSelected = item.id === selectedEventId;
                       return (
                         <div
                           key={item.id}
                           data-event-block
+                          data-event-id={item.id}
                           role="button"
                           tabIndex={0}
                           aria-label={`View details for ${item.event_name}`}
@@ -599,15 +621,10 @@ export default function SchedulePage() {
                             }
                           }}
                           className={cn(
-                            "absolute cursor-pointer",
+                            "absolute right-0.5 cursor-pointer",
                             isSelected && "z-20",
                           )}
-                          style={{
-                            top,
-                            height,
-                            left: `${leftPct}%`,
-                            width: `calc(${widthPct}% - 2px)`,
-                          }}
+                          style={{ top, height, left: laneIndent(lane) }}
                         >
                           {/* Dark accent bar — rounded on its own left corners */}
                           <div
@@ -624,7 +641,12 @@ export default function SchedulePage() {
                             style={{
                               backgroundColor: isSelected
                                 ? color.color
-                                : withAlpha(color.color, 0.18),
+                                : // Tint over the canvas, mostly opaque: readable
+                                  // on top, the card beneath faintly shows.
+                                  withAlpha(
+                                    `color-mix(in srgb, ${color.color} 18%, var(--hacker-canvas))`,
+                                    0.9,
+                                  ),
                               color: isSelected ? color.ink : undefined,
                             }}
                           >
@@ -651,10 +673,12 @@ export default function SchedulePage() {
                       );
                     })}
 
-                    {/* Now line — thin across every day, thick on today */}
+                    {/* Now line — thin across every day, thick on today. It
+                        reaches 1px left over the day divider and sits above
+                        events, below the sticky header (z-30). */}
                     {showNow && (
                       <div
-                        className="pointer-events-none absolute inset-x-0 z-10 -translate-y-1/2"
+                        className="pointer-events-none absolute right-0 -left-px z-[25] -translate-y-1/2"
                         style={{ top: nowTop }}
                       >
                         <div
@@ -676,7 +700,7 @@ export default function SchedulePage() {
               {selectedEvent &&
                 (() => {
                   const { positioned, dayIndex } = selectedEvent;
-                  const { lane, laneCount } = positioned;
+                  const { lane } = positioned;
                   const eventTop = (positioned.startMin / 60) * HOUR_PX;
                   const cardTop = Math.max(
                     0,
@@ -687,20 +711,20 @@ export default function SchedulePage() {
                   // the card hugs the event even in overlap clusters.
                   const openRight = dayIndex < days.length / 2;
                   const columnFraction = `(100% - 56px) / ${days.length}`;
-                  // Flush against the event: the fill is inset 2px from its
-                  // lane's right edge, so subtract it when opening rightward.
+                  // Flush against the event: it is inset 2px from the column's
+                  // right edge, so subtract it when opening rightward.
                   const horizontal = openRight
                     ? {
-                        left: `calc(56px + ${columnFraction} * ${dayIndex + (lane + 1) / laneCount} - 2px)`,
+                        left: `calc(56px + ${columnFraction} * ${dayIndex + 1} - 2px)`,
                       }
                     : {
-                        right: `calc(${columnFraction} * ${days.length - dayIndex - lane / laneCount})`,
+                        right: `calc(${columnFraction} * ${days.length - dayIndex} - ${laneIndent(lane, `(${columnFraction})`)})`,
                       };
                   return (
                     <>
                       <div
                         data-event-card
-                        className="absolute z-40 hidden w-64 rounded-lg border border-ink/15 bg-surface-2 p-3.5 md:block"
+                        className="absolute z-40 hidden w-64 rounded-lg bg-surface-2 p-3.5 md:block"
                         style={{ top: cardTop, ...horizontal }}
                       >
                         <EventDetailsCard
@@ -712,7 +736,7 @@ export default function SchedulePage() {
                           (fixed bottom-4 + ~4.5rem tall). */}
                       <div
                         data-event-card
-                        className="fixed inset-x-4 bottom-[5.5rem] z-50 rounded-lg border border-ink/15 bg-surface-2 p-3.5 md:hidden"
+                        className="fixed inset-x-4 bottom-[5.5rem] z-50 rounded-lg bg-surface-2 p-3.5 md:hidden"
                       >
                         <EventDetailsCard
                           positioned={positioned}

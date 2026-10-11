@@ -1,5 +1,6 @@
-import { IconSettings } from "@tabler/icons-react";
-import { useEffect, useState } from "react";
+import { IconSettings, IconTicket } from "@tabler/icons-react";
+import { type ReactNode, useEffect, useState } from "react";
+import { Link } from "react-router";
 
 import { AdminPortalButton } from "@/components/AdminPortalButton";
 import { ProfilePhotoEditor } from "@/components/ProfilePhotoEditor";
@@ -11,7 +12,34 @@ import {
 } from "@/shared/stores";
 import type { Application } from "@/types";
 
-import { AccountRows, SettingsGroup } from "../settings";
+import {
+  AppearanceRow,
+  InstallAppRow,
+  PushNotificationsRow,
+  ResumeRow,
+  SettingsGroup,
+  SignOutRow,
+} from "../settings";
+
+// Filled cards on the page; the light theme adds a hairline edge.
+const GROUP_CLASS = "bg-surface theme-light:border theme-light:border-ink/10";
+
+const TILE_CLASS =
+  "flex min-h-[76px] flex-col items-center justify-center gap-1.5 px-1 py-2 text-center";
+
+/** One cell of the quick strip: an icon or a value over a short label. */
+function TileBody({ top, label }: { top: ReactNode; label: string }) {
+  return (
+    <>
+      <span className="flex h-6 items-center text-xl leading-none font-light text-ink tabular-nums">
+        {top}
+      </span>
+      <span className="max-w-full truncate text-xs font-normal text-ink">
+        {label}
+      </span>
+    </>
+  );
+}
 
 function displayName(application: Application | null): string | null {
   const responses = application?.responses ?? {};
@@ -44,6 +72,7 @@ export default function ProfilePage() {
   const fetchPointsConfig = usePointsConfigStore((s) => s.fetchPointsConfig);
 
   const [application, setApplication] = useState<Application | null>(null);
+  const [applicationLoading, setApplicationLoading] = useState(true);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -57,6 +86,7 @@ export default function ProfilePage() {
       if (res.status === 200 && res.data) {
         setApplication(res.data);
       }
+      setApplicationLoading(false);
     };
     load();
     fetchPointsConfig(controller.signal);
@@ -65,77 +95,98 @@ export default function ProfilePage() {
 
   const name = displayName(application);
 
-  return (
-    <div className="mx-auto max-w-2xl px-5 pt-6 pb-8 md:max-w-5xl md:px-8 md:pt-10">
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <h1 className="text-xl font-light tracking-tight text-ink">Profile</h1>
-        <button
-          type="button"
-          onClick={() => openSettings(true)}
-          aria-label="Settings"
-          className="-mr-2 flex size-11 items-center justify-center rounded-full text-ink/65 transition-colors hover:bg-ink/5 hover:text-ink"
-        >
-          <IconSettings className="size-5" strokeWidth={1.5} />
-        </button>
-      </div>
+  const tileIcon = "size-6 text-ink";
 
-      {/* Identity */}
-      <div className="rounded-xl bg-surface px-5 py-4 theme-light:border theme-light:border-ink/10">
-        <ProfilePhotoEditor fallback={initials(name, user?.email)}>
-          <p className="truncate text-lg font-normal text-ink">
+  return (
+    <div className="mx-auto max-w-2xl px-5 pt-10 pb-8 md:max-w-5xl md:px-8">
+      {/* Phones stack the photo over the strip; wider screens set them side
+          by side. */}
+      <div className="md:flex md:items-center md:gap-8">
+        <ProfilePhotoEditor
+          fallback={initials(name, user?.email)}
+          className="md:w-64 md:shrink-0"
+        >
+          <h1 className="truncate text-2xl font-light tracking-tight text-ink">
             {name ?? "Hacker"}
-          </p>
+          </h1>
           {user?.email && (
             <p className="truncate text-sm font-light text-ink/65">
               {user.email}
             </p>
           )}
         </ProfilePhotoEditor>
+
+        <nav
+          aria-label="Profile shortcuts"
+          className="mt-8 flex divide-x divide-ink/10 *:flex-1 md:mt-0 md:flex-1"
+        >
+          <Link
+            to="/app/scan"
+            className={`${TILE_CLASS} transition-colors hover:bg-ink/5`}
+          >
+            <TileBody
+              top={<IconTicket className={tileIcon} strokeWidth={1.5} />}
+              label="Scan"
+            />
+          </Link>
+          {/* Hidden entirely when super admins turn the points system off */}
+          {pointsEnabled && (
+            <div className={TILE_CLASS}>
+              <TileBody top={application?.points ?? 0} label={pointsName} />
+            </div>
+          )}
+          {/* Assigned at check-in, so a dash until then */}
+          <div className={TILE_CLASS}>
+            <TileBody
+              top={
+                application?.meal_group ?? (
+                  <span className="text-ink/40" aria-label="Not assigned yet">
+                    –
+                  </span>
+                )
+              }
+              label="Group"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => openSettings(true)}
+            className={`${TILE_CLASS} transition-colors hover:bg-ink/5`}
+          >
+            <TileBody
+              top={<IconSettings className={tileIcon} strokeWidth={1.5} />}
+              label="Settings"
+            />
+          </button>
+        </nav>
       </div>
 
-      {/* Points — hidden entirely when super admins turn the system off */}
-      {pointsEnabled && (
-        <div className="mt-3 flex items-center justify-between rounded-xl bg-surface px-5 py-4 theme-light:border theme-light:border-ink/10">
-          <div>
-            <p className="text-sm font-normal text-ink">{pointsName}</p>
-            <p className="text-xs font-light text-ink/65">
-              Earned from check-ins and events
-            </p>
-          </div>
-          <span className="text-2xl font-light text-ink tabular-nums">
-            {application?.points ?? 0}
-          </span>
-        </div>
-      )}
+      <div className="mt-8">
+        <SettingsGroup title="Application" className={GROUP_CLASS}>
+          <ResumeRow
+            application={application}
+            loading={applicationLoading}
+            onApplicationChange={setApplication}
+          />
+        </SettingsGroup>
+      </div>
 
-      {/* Meal group — assigned at check-in, so absent until then */}
-      {application?.meal_group && (
-        <div className="mt-3 flex items-center justify-between rounded-xl bg-surface px-5 py-4 theme-light:border theme-light:border-ink/10">
-          <div>
-            <p className="text-sm font-normal text-ink">Meal group</p>
-            <p className="text-xs font-light text-ink/65">
-              Show this at meal lines
-            </p>
-          </div>
-          <span className="text-2xl font-light text-ink">
-            {application.meal_group}
-          </span>
-        </div>
-      )}
-
-      {/* Account. Settings live in the Settings dialog (the gear above, or
-          the sidebar's account menu); the account actions are in both. */}
       <div className="mt-6">
-        <SettingsGroup
-          title="Account"
-          className="bg-surface theme-light:border theme-light:border-ink/10"
-        >
-          <AccountRows />
+        <SettingsGroup title="Preferences" className={GROUP_CLASS}>
+          <InstallAppRow />
+          <PushNotificationsRow />
+          <AppearanceRow />
         </SettingsGroup>
       </div>
 
       <div className="mt-6">
         <AdminPortalButton />
+      </div>
+
+      <div className="mt-6">
+        <SettingsGroup className={GROUP_CLASS}>
+          <SignOutRow />
+        </SettingsGroup>
       </div>
     </div>
   );

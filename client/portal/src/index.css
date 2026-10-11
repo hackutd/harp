@@ -385,6 +385,31 @@
     pointer;
 }
 
+/* Light theme: the same art recoloured to the hacker blue of the link icons. */
+body.theme-light {
+  --cp-arrow:
+    image-set(
+        url("/cursors/cp-arrow-light.png") 1x,
+        url("/cursors/cp-arrow-light@2x.png") 2x
+      )
+      0 7,
+    auto;
+  --cp-beam:
+    image-set(
+        url("/cursors/cp-beam-light.png") 1x,
+        url("/cursors/cp-beam-light@2x.png") 2x
+      )
+      15 13,
+    text;
+  --cp-hand:
+    image-set(
+        url("/cursors/cp-link-light.png") 1x,
+        url("/cursors/cp-link-light@2x.png") 2x
+      )
+      5 4,
+    pointer;
+}
+
 /* Base layer, so cursor-* utilities (not-allowed, grab, ...) still win. */
 @layer base {
   body:not(.admin-portal) {

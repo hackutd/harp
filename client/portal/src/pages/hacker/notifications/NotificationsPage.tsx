@@ -1,3 +1,4 @@
+import { IconChevronLeft } from "@tabler/icons-react";
 import {
   format,
   formatDistanceToNow,
@@ -6,11 +7,14 @@ import {
   parseISO,
 } from "date-fns";
 import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router";
 
 import { Skeleton } from "@/components/ui/skeleton";
 import type { NotificationFeedItem } from "@/types";
 
-import { getNotificationFeed } from "./api";
+import { getNotificationFeed, markNotificationsSeen } from "./api";
+import { NotificationRow } from "./components/NotificationRow";
+import { isUnseen, notificationHref } from "./utils";
 
 function groupLabel(date: Date): string {
   if (isToday(date)) return "Today";
@@ -23,7 +27,11 @@ function itemDate(item: NotificationFeedItem): Date {
 }
 
 export default function NotificationsPage() {
+  const navigate = useNavigate();
   const [items, setItems] = useState<NotificationFeedItem[]>([]);
+  // Last-seen time from before this visit, so this visit's dots stay lit
+  // even though opening the page marks everything seen.
+  const [seenAt, setSeenAt] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -33,6 +41,8 @@ export default function NotificationsPage() {
       if (controller.signal.aborted) return;
       if (res.status === 200 && res.data) {
         setItems(res.data.notifications ?? []);
+        setSeenAt(res.data.seen_at);
+        void markNotificationsSeen();
       }
       setLoading(false);
     };
@@ -53,6 +63,15 @@ export default function NotificationsPage() {
 
   return (
     <div className="mx-auto max-w-2xl px-5 pt-4 pb-8 md:max-w-5xl md:px-8 md:pt-6">
+      {/* Mobile only: the tab bar has no Notifications tab, desktop has the sidebar */}
+      <button
+        type="button"
+        onClick={() => navigate("/app")}
+        aria-label="Back"
+        className="-ml-3 mb-3 flex size-9 items-center justify-center rounded-full text-ink transition-transform hover:-translate-x-1 md:hidden"
+      >
+        <IconChevronLeft className="size-5" strokeWidth={1.75} />
+      </button>
       <h1 className="text-2xl font-light tracking-tight text-ink">
         Notifications
       </h1>
@@ -72,41 +91,29 @@ export default function NotificationsPage() {
           {groups.map(([label, groupItems]) => (
             <section key={label}>
               <h2 className="mb-2 text-xs font-light text-ink/65">{label}</h2>
-              <div className="space-y-3">
-                {groupItems.map((item) => {
-                  const content = (
-                    <div className="flex items-center gap-3 rounded-lg border border-ink/10 bg-surface px-4 py-3.5">
-                      <span className="size-2 shrink-0 rounded-full bg-tide" />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-baseline justify-between gap-3">
-                          <p className="truncate text-sm font-normal text-ink">
-                            {item.title}
-                          </p>
-                          <span className="shrink-0 text-[11px] font-light text-ink/65">
-                            {formatDistanceToNow(itemDate(item), {
-                              addSuffix: true,
-                            })}
-                          </span>
-                        </div>
-                        <p className="mt-0.5 text-xs font-light text-ink/65">
-                          {item.body}
-                        </p>
-                      </div>
+              {/* One card per day, rows split by hairlines */}
+              <div className="divide-y divide-ink/10 overflow-hidden rounded-lg bg-surface theme-light:border theme-light:border-ink/10">
+                {groupItems.map((item) => (
+                  <NotificationRow
+                    key={item.id}
+                    href={notificationHref(item)}
+                    unseen={isUnseen(item, seenAt)}
+                  >
+                    <div className="flex items-baseline justify-between gap-3">
+                      <p className="truncate text-sm font-normal text-ink">
+                        {item.title}
+                      </p>
+                      <span className="shrink-0 text-[11px] font-light text-ink/65">
+                        {formatDistanceToNow(itemDate(item), {
+                          addSuffix: true,
+                        })}
+                      </span>
                     </div>
-                  );
-
-                  return item.url ? (
-                    <a
-                      key={item.id}
-                      href={item.url}
-                      className="block active:scale-[0.99]"
-                    >
-                      {content}
-                    </a>
-                  ) : (
-                    <div key={item.id}>{content}</div>
-                  );
-                })}
+                    <p className="mt-0.5 text-xs font-light text-ink/65">
+                      {item.body}
+                    </p>
+                  </NotificationRow>
+                ))}
               </div>
             </section>
           ))}

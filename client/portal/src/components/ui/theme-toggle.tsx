@@ -35,7 +35,7 @@ export function ThemeToggle({
       data-slot="theme-toggle"
       onClick={() => onDarkChange(!dark)}
       className={cn(
-        "relative inline-flex h-7 w-13 shrink-0 cursor-pointer items-center rounded-full border border-ink/15 bg-canvas px-px transition-colors duration-300 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50",
+        "relative inline-flex h-7 w-13 shrink-0 cursor-pointer items-center rounded-full border border-transparent bg-input px-px transition-colors duration-300 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50",
         className,
       )}
       {...props}
@@ -53,7 +53,7 @@ export function ThemeToggle({
       <span
         aria-hidden
         className={cn(
-          "relative flex size-6 items-center justify-center rounded-full bg-surface-2 transition-transform duration-300 ease-out motion-reduce:transition-none",
+          "relative flex size-6 items-center justify-center rounded-full bg-canvas transition-transform duration-300 ease-out motion-reduce:transition-none",
           dark ? "translate-x-0" : "translate-x-6",
         )}
       >

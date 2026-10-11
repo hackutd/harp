@@ -242,6 +242,7 @@ func (app *application) mount() http.Handler {
 			// Push notifications (any authenticated user)
 			r.Route("/notifications", func(r chi.Router) {
 				r.Get("/feed", app.getNotificationFeedHandler)
+				r.Post("/seen", app.markNotificationsSeenHandler)
 				r.Get("/vapid-public-key", app.getVapidPublicKeyHandler)
 				r.Post("/subscribe", app.subscribePushHandler)
 				r.Delete("/subscribe", app.unsubscribePushHandler)

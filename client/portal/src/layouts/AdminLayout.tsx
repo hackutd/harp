@@ -143,13 +143,13 @@ export default function AdminLayout() {
       <SidebarInset className="overflow-hidden">
         {/* Mobile: the admin portal is scan-only, so there is no sidebar nav.
             Replace the sidebar toggle with a back button to the hacker
-            settings (Profile) page. Hidden on desktop, where the sidebar
+            Profile page. Hidden on desktop, where the sidebar
             provides navigation. */}
         <header className="flex items-center gap-2 border-b px-4 py-2 md:hidden">
           <button
             type="button"
             onClick={() => navigate("/app/profile")}
-            aria-label="Back to settings"
+            aria-label="Back to profile"
             className="-ml-2 flex size-9 items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted"
           >
             <IconChevronLeft className="size-5" strokeWidth={1.75} />

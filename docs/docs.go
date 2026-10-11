@@ -4688,7 +4688,7 @@ const docTemplate = `{
         },
         "/legal": {
             "get": {
-                "description": "Returns the configured privacy policy and terms of service URLs. Unauthenticated so the login page can link them before sign-in. Empty values mean the operator has not configured that document.",
+                "description": "Returns the configured privacy policy and terms of service URLs and the public contact email. Unauthenticated so the login page can link them before sign-in. Empty values mean the operator has not configured that item.",
                 "produces": [
                     "application/json"
                 ],
@@ -4741,6 +4741,58 @@ const docTemplate = `{
                     },
                     "401": {
                         "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/notifications/seen": {
+            "post": {
+                "security": [
+                    {
+                        "CookieAuth": []
+                    }
+                ],
+                "description": "Marks every notification sent so far as seen for the current user",
+                "tags": [
+                    "hackers"
+                ],
+                "summary": "Mark notifications seen",
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "type": "object",
                             "properties": {
@@ -13289,6 +13341,9 @@ const docTemplate = `{
         "main.LegalConfigResponse": {
             "type": "object",
             "properties": {
+                "contact_email": {
+                    "type": "string"
+                },
                 "privacy_policy_url": {
                     "type": "string"
                 },
@@ -13353,6 +13408,10 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/store.ScheduledNotification"
                     }
+                },
+                "seen_at": {
+                    "description": "SeenAt is when the user last opened their notifications (null if never).",
+                    "type": "string"
                 }
             }
         },

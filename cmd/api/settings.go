@@ -1907,13 +1907,14 @@ type URLSettingResponse struct {
 	URL string `json:"url"`
 }
 
-// LegalConfigResponse carries the operator's own policy links. It is served
-// unauthenticated because the login page asserts agreement to both documents
-// before anyone has a session, and a claim we cannot link is worse than no
-// claim at all.
+// LegalConfigResponse carries the operator's own policy links and public
+// contact email. It is served unauthenticated because the login page asserts
+// agreement to both documents before anyone has a session, and a claim we
+// cannot link is worse than no claim at all.
 type LegalConfigResponse struct {
 	PrivacyPolicyURL string `json:"privacy_policy_url"`
 	TermsURL         string `json:"terms_url"`
+	ContactEmail     string `json:"contact_email"`
 }
 
 // normalizeOptionalURL trims a user-supplied link and rejects anything that is
@@ -1932,10 +1933,11 @@ func normalizeOptionalURL(raw string) (string, error) {
 	return url, nil
 }
 
-// getLegalConfigHandler returns the operator's policy links for the login page.
+// getLegalConfigHandler returns the operator's policy links and contact email
+// for the login page and the Settings dialog.
 //
 //	@Summary		Get legal document links
-//	@Description	Returns the configured privacy policy and terms of service URLs. Unauthenticated so the login page can link them before sign-in. Empty values mean the operator has not configured that document.
+//	@Description	Returns the configured privacy policy and terms of service URLs and the public contact email. Unauthenticated so the login page can link them before sign-in. Empty values mean the operator has not configured that item.
 //	@Tags			public
 //	@Produce		json
 //	@Success		200	{object}	LegalConfigResponse
@@ -1956,9 +1958,16 @@ func (app *application) getLegalConfigHandler(w http.ResponseWriter, r *http.Req
 		return
 	}
 
+	contactEmail, err := app.store.Settings.GetContactEmail(ctx)
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
+
 	response := LegalConfigResponse{
 		PrivacyPolicyURL: privacyURL,
 		TermsURL:         termsURL,
+		ContactEmail:     contactEmail,
 	}
 
 	if err := app.jsonResponse(w, http.StatusOK, response); err != nil {

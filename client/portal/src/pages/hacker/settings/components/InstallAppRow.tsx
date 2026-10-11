@@ -16,7 +16,7 @@ export function InstallAppRow() {
       <button
         type="button"
         onClick={() => setGuideOpen(true)}
-        className="flex min-h-[68px] w-full items-center justify-between px-5 py-4 text-left transition-colors hover:bg-ink/5"
+        className="flex min-h-15 w-full items-center justify-between px-5 py-3.5 text-left transition-colors outline-none hover:bg-ink/5 focus-visible:bg-ink/5"
       >
         <div className="flex items-center gap-3">
           <IconNfc className="size-4.5 text-ink" strokeWidth={1.5} />

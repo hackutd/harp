@@ -136,11 +136,18 @@ function addHours(key: string, hours: number): string {
 
 /** "Sat, 2 PM" for a YYYY-MM-DDTHH key, independent of the host zone. */
 export function formatHourKey(key: string): string {
-  return new Date(hourKeyToUTC(key)).toLocaleString("en-US", {
+  const date = new Date(hourKeyToUTC(key));
+  // Formatted apart and joined here: whether a combined weekday + hour string
+  // carries a comma differs between ICU versions (local Node vs CI).
+  const weekday = date.toLocaleString("en-US", {
     weekday: "short",
+    timeZone: "UTC",
+  });
+  const hour = date.toLocaleString("en-US", {
     hour: "numeric",
     timeZone: "UTC",
   });
+  return `${weekday}, ${hour}`;
 }
 
 /**

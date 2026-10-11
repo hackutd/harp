@@ -364,7 +364,6 @@ func (s *ScheduledNotificationsStore) GenerateFromSchedule(ctx context.Context, 
 		return nil, err
 	}
 
-	reminderURL := "/schedule"
 	leadMinutes := int(lead.Minutes())
 
 	result := &ScheduleNotificationGenerationResult{}
@@ -381,6 +380,8 @@ func (s *ScheduledNotificationsStore) GenerateFromSchedule(ctx context.Context, 
 		}
 
 		scheduleID := e.id
+		// Deep-links to the event so a tap opens its details on the hacker schedule.
+		reminderURL := "/app/schedule?event=" + e.id
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO scheduled_notifications (title, body, url, target_role, scheduled_at, created_by, schedule_id)
 			VALUES ($1, $2, $3, $4, $5, $6, $7)

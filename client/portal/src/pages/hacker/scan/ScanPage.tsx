@@ -34,14 +34,14 @@ export default function ScanPage() {
 
   if (!isAdmin) {
     return (
-      <div className="mx-auto w-full max-w-2xl px-5 md:px-10">
+      <div className="mx-auto w-full max-w-2xl px-5 pt-16 md:px-10">
         <MyCodeView className="min-h-[70svh]" />
       </div>
     );
   }
 
   return (
-    <div className="mx-auto w-full max-w-2xl px-5 pt-6 pb-8 md:px-10">
+    <div className="mx-auto w-full max-w-2xl px-5 pt-22 pb-8 md:px-10">
       {/* Admins toggle between their own QR code and the mobile scanner */}
       <div className="relative mx-auto flex w-full max-w-xs rounded-full bg-surface p-1">
         <span

@@ -90,8 +90,9 @@ export function toDayEvent(item: ScheduleItem): {
 }
 
 /**
- * Assigns each event a lane so overlapping events sit side by side. Events that
- * don't overlap anything render full width (laneCount === 1).
+ * Assigns each event a lane within its overlap cluster; the schedule cascades
+ * overlapping lanes on top of each other. Events that don't overlap anything
+ * get lane 0 (laneCount === 1).
  */
 export function layoutDayEvents(events: DayEvent[]): PositionedEvent[] {
   const sorted = [...events].sort(
