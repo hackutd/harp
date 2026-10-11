@@ -160,14 +160,19 @@ export function SponsorWelcomeDialog() {
   const firstVisit = pending && ready && !!config.sponsor_name;
   const open = !touring && (firstVisit || (replay && ready));
 
+  // Confetti each time the welcome opens, replays included.
   useEffect(() => {
-    if (!firstVisit || !user || fired.current) return;
+    if (!open) {
+      fired.current = false;
+      return;
+    }
+    if (fired.current) return;
     fired.current = true;
-    markSeen(user.id);
+    if (firstVisit && user) markSeen(user.id);
     if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       void fireAcceptedConfetti();
     }
-  }, [firstVisit, user]);
+  }, [open, firstVisit, user]);
 
   const endTour = useCallback(() => setTouring(false), []);
 
@@ -237,7 +242,7 @@ export function SponsorWelcomeDialog() {
               Something not working? Email us at{" "}
               <a
                 href={`mailto:${contactEmail}`}
-                className="font-medium text-foreground underline underline-offset-4"
+                className="font-medium text-foreground underline-offset-4 hover:underline"
               >
                 {contactEmail}
               </a>

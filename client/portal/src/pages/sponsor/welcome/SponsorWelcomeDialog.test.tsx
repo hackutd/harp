@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, Outlet, RouterProvider } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { fireAcceptedConfetti } from "@/components/confetti";
 import { useUserStore } from "@/shared/stores";
 
 import { useSponsorApplicantsStore } from "../applicants/store";
@@ -111,6 +112,17 @@ describe("SponsorWelcomeDialog", () => {
     localStorage.setItem("harp-sponsor-welcome:u1", "true");
     renderAt("/sponsor");
     expect(screen.queryByText("Thank you, Acme!")).not.toBeInTheDocument();
+  });
+
+  it("celebrates again when replayed", async () => {
+    localStorage.setItem("harp-sponsor-welcome:u1", "true");
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    vi.mocked(fireAcceptedConfetti).mockClear();
+
+    renderAt("/sponsor?welcome");
+
+    expect(await screen.findByText("Thank you, Acme!")).toBeInTheDocument();
+    expect(fireAcceptedConfetti).toHaveBeenCalledOnce();
   });
 
   it("replays for a super admin preview, without the access details", async () => {

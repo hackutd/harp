@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/tooltip";
 import { cn } from "@/shared/lib/utils";
 
+import { SponsorLogo } from "../../_shared/SponsorLogo";
 import type { SponsorApplicantStats, SponsorConfig } from "../types";
 
 interface SponsorStatsCardProps {
@@ -21,7 +22,8 @@ interface SponsorStatsCardProps {
 /**
  * The numbers above the applicant list, laid out like the admin overview's
  * stat row: the consented pool, the team's review progress, their stars and
- * the resumes on file, with who shares the team's marks in the corner.
+ * the resumes on file, with the sponsor's logo on the left and who shares
+ * the team's marks on the right.
  */
 export const SponsorStatsCard = memo(function SponsorStatsCard({
   stats,
@@ -64,6 +66,15 @@ export const SponsorStatsCard = memo(function SponsorStatsCard({
   return (
     <Card className="shrink-0 py-0">
       <CardHeader className="flex items-center gap-2 space-y-0 py-0 sm:flex-row">
+        {/* Only when the logo loads: SponsorLogo renders nothing without one. */}
+        {config?.sponsor_id && (
+          <div className="hidden shrink-0 items-center self-stretch py-3 has-[img]:flex sm:border-r sm:pr-4">
+            <SponsorLogo
+              sponsorId={config.sponsor_id}
+              className="h-8 max-w-32"
+            />
+          </div>
+        )}
         <dl className="grid w-full flex-1 grid-cols-2 self-stretch sm:grid-cols-4">
           {tiles.map((tile, i) => (
             <div
