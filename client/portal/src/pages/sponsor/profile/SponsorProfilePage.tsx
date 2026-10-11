@@ -1,4 +1,6 @@
+import { IconChevronRight, IconHelp } from "@tabler/icons-react";
 import { type ReactNode, useEffect } from "react";
+import { Link } from "react-router";
 
 import { ProfilePhotoEditor } from "@/components/ProfilePhotoEditor";
 import {
@@ -82,6 +84,22 @@ export default function SponsorProfilePage() {
           </SettingsGroup>
         </div>
       )}
+
+      <div className="mt-6">
+        <SettingsGroup title="Help" className={GROUP_CLASS}>
+          {/* Replays the first-sign-in walkthrough (SponsorWelcomeDialog). */}
+          <Link
+            to="/sponsor?welcome"
+            className="flex min-h-15 w-full items-center gap-3 px-5 py-3.5 text-left transition-colors outline-none hover:bg-ink/5 focus-visible:bg-ink/5"
+          >
+            <IconHelp className="size-4.5 text-ink" strokeWidth={1.5} />
+            <span className="flex-1 text-sm font-normal text-ink">
+              How to use the sponsor portal
+            </span>
+            <IconChevronRight className="size-4 text-ink/45" />
+          </Link>
+        </SettingsGroup>
+      </div>
 
       <div className="mt-6">
         <SettingsGroup title="Preferences" className={GROUP_CLASS}>
