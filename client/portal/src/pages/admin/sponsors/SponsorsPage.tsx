@@ -9,6 +9,7 @@ import { useSponsorsStore } from "./store";
 export default function SponsorsPage() {
   const {
     sponsors,
+    canEdit,
     loading,
     saving,
     fetch: fetchSponsors,
@@ -46,6 +47,7 @@ export default function SponsorsPage() {
       <SponsorsTable
         sponsors={sponsors}
         saving={saving}
+        canEdit={canEdit}
         onCreateSponsor={createSponsor}
         onUpdateSponsor={updateSponsor}
         onDeleteSponsor={deleteSponsor}

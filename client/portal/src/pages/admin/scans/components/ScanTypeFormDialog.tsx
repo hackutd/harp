@@ -23,10 +23,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import type { ScanType, ScanTypeCategory } from "@/shared/scans/types";
+import { spendsPoints } from "@/shared/scans/utils";
 import { usePointsConfigStore } from "@/shared/stores";
 
-import type { ScanType, ScanTypeCategory } from "../types";
-import { categoryOptions, spendsPoints } from "../utils";
+import { categoryOptions } from "../utils";
 
 export interface ScanTypeFormValues {
   display_name: string;

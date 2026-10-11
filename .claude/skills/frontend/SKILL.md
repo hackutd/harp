@@ -99,6 +99,7 @@ For reusable stores, use a factory in `createStore.ts` and a configured instance
 - Props: `[Component]Props` suffix
 - Classes: `cn()` from `@/shared/lib/utils` for conditional merging
 - All UI from `@/components/ui/` (shadcn/ui) — no competing libraries
+- Need a shadcn component that isn't in `src/components/ui/`? Add it with the CLI from `client/portal/`: `npx shadcn@latest add <name>` (e.g. `drawer`, `pagination`). Don't hand-write or copy one in. Unused ones were removed on purpose, so add only what a page actually uses, and commit the new file plus any dependency it installs. `components.json` points the CLI at `@/shared/lib/utils` and `@/shared/hooks`, so the output passes lint; run `npm run lint` and `npm run build` afterwards. Only add an `export *` line to `components/ui/index.ts` if something imports the barrel (nothing does today)
 
 ## Forms (React Hook Form + Zod)
 
@@ -164,6 +165,7 @@ Tailwind v4 with semantic tokens (`bg-primary`, `text-muted-foreground`) — no 
 
 - Don't call `fetch()` directly — use `@/shared/lib/api`
 - Don't add competing UI libraries — shadcn/ui only
+- Don't hand-write a shadcn component that's missing — `npx shadcn@latest add <name>`
 - Don't import across page boundaries (use `_shared/` for shared admin components)
 - Don't deep-import `@/shared/auth/guards/*` — use barrel
 - Don't use `@/lib/*`, `@/hooks/*`, `@/stores/*` — use `@/shared/*`

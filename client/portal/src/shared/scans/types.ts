@@ -41,3 +41,9 @@ export interface ScanTypesResponse {
 export interface ScanStatsResponse {
   stats: ScanStat[];
 }
+
+export interface ScanResult {
+  success: boolean;
+  message: string;
+  scan?: Scan;
+}

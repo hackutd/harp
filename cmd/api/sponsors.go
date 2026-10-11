@@ -36,6 +36,44 @@ type LogoUploadPayload struct {
 	ContentType string `json:"content_type" validate:"required"`
 }
 
+type SponsorEditPermissionResponse struct {
+	Enabled bool `json:"enabled"`
+}
+
+// getSponsorEditPermissionHandler returns whether the current user may edit sponsors (Admin)
+//
+//	@Summary		Get sponsor edit permission (Admin)
+//	@Description	Returns whether the current user may create, update, or delete sponsors. Super admins are always allowed; admins depend on the admin sponsor edit setting.
+//	@Tags			admin/sponsors
+//	@Produce		json
+//	@Success		200	{object}	SponsorEditPermissionResponse
+//	@Failure		401	{object}	object{error=string}
+//	@Failure		403	{object}	object{error=string}
+//	@Failure		500	{object}	object{error=string}
+//	@Security		CookieAuth
+//	@Router			/admin/sponsors/edit-permission [get]
+func (app *application) getSponsorEditPermissionHandler(w http.ResponseWriter, r *http.Request) {
+	user := getUserFromContext(r.Context())
+	if user == nil {
+		app.unauthorizedErrorResponse(w, r, errors.New("user not in context"))
+		return
+	}
+
+	enabled := true
+	if user.Role != store.RoleSuperAdmin {
+		var err error
+		enabled, err = app.store.Settings.GetAdminSponsorEditEnabled(r.Context())
+		if err != nil {
+			app.internalServerError(w, r, err)
+			return
+		}
+	}
+
+	if err := app.jsonResponse(w, http.StatusOK, SponsorEditPermissionResponse{Enabled: enabled}); err != nil {
+		app.internalServerError(w, r, err)
+	}
+}
+
 // listSponsorsHandler returns all sponsors (Super Admin)
 //
 //	@Summary		List sponsors (Super Admin)

@@ -52,7 +52,8 @@ const send: Record<
   POST: (endpoint, body) => postRequest(endpoint, body),
   PUT: (endpoint, body) => putRequest(endpoint, body),
   PATCH: (endpoint, body) => patchRequest(endpoint, body),
-  DELETE: (endpoint) => deleteRequest(endpoint),
+  DELETE: (endpoint, body) =>
+    deleteRequest(endpoint, undefined, undefined, body),
 };
 
 function lastInit(): RequestInit {
@@ -66,6 +67,7 @@ describe("request method plumbing against mocked fetch", () => {
     ["PUT", { id: 1 }],
     ["PATCH", { active: true }],
     ["DELETE", undefined],
+    ["DELETE", { endpoint: "https://push.example/abc" }],
   ])(
     "%s issues the correct method/url/credentials/headers/body",
     async (method, body) => {

@@ -2,22 +2,18 @@ import { toast } from "sonner";
 import { create } from "zustand";
 
 import { errorAlert } from "@/shared/lib/api";
-
 import {
   createScan as apiCreateScan,
   fetchScanStats,
   fetchScanTypes,
+} from "@/shared/scans/api";
+import type { ScanResult, ScanStat, ScanType } from "@/shared/scans/types";
+import { toScanResult } from "@/shared/scans/utils";
+
+import {
   rebalanceScanStats as apiRebalanceScanStats,
   saveScanTypes as apiSaveScanTypes,
 } from "./api";
-import type { Scan, ScanStat, ScanType } from "./types";
-import { spendsPoints } from "./utils";
-
-export interface ScanResult {
-  success: boolean;
-  message: string;
-  scan?: Scan;
-}
 
 export interface ScansState {
   scanTypes: ScanType[];
@@ -88,41 +84,11 @@ export const useScansStore = create<ScansState>((set, get) => ({
 
     const res = await apiCreateScan(userId, activeScanType.name);
 
-    if (res.status === 201 && res.data) {
-      set({
-        scanning: false,
-        lastScanResult: {
-          success: true,
-          message: spendsPoints(activeScanType.category)
-            ? "Purchase complete"
-            : "Scanned successfully",
-          scan: res.data,
-        },
-      });
+    const result = toScanResult(res, activeScanType);
+    set({ scanning: false, lastScanResult: result });
+    if (result.success) {
       // Refresh stats after successful scan
       get().fetchStats();
-    } else {
-      let message = res.error || "Failed to create scan";
-      if (res.status === 404) {
-        message = "User not found — QR code not recognized";
-      } else if (res.status === 409) {
-        message = `Already scanned for ${activeScanType.display_name}`;
-      } else if (res.status === 403) {
-        // The scan endpoints send a real reason ("rsvp declined", "not accepted
-        // (status: waitlisted)"); only generic 403s from the role middleware
-        // fall back to the opaque "forbidden" body.
-        message =
-          res.error && res.error !== "forbidden"
-            ? res.error
-            : "User must check in first";
-      } else if (res.status === 402) {
-        message = res.error || "Insufficient points";
-      }
-
-      set({
-        scanning: false,
-        lastScanResult: { success: false, message },
-      });
     }
   },
 

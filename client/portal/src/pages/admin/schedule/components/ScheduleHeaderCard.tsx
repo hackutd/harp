@@ -20,16 +20,12 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
+import { JsonPreviewPopover } from "@/pages/admin/_shared";
 import { resetHackathon } from "@/pages/superadmin/settings/api";
 import { getLocalTimeZoneLabel } from "@/shared/lib/datetime";
 import { useUserStore } from "@/shared/stores";
 
-import { fetchScheduleItems } from "../api";
+import type { ScheduleListResponse } from "../api";
 
 type ScheduleHeaderCardProps = {
   loading: boolean;
@@ -48,56 +44,12 @@ export function ScheduleHeaderCard({
   scheduleDaysLength,
   onScheduleCleared,
 }: ScheduleHeaderCardProps) {
-  const [jsonPopoverOpen, setJsonPopoverOpen] = useState(false);
-  const [loadingJsonResponse, setLoadingJsonResponse] = useState(false);
-  const [jsonResponse, setJsonResponse] = useState("");
-  const [jsonError, setJsonError] = useState<string | null>(null);
   const [eventCount, setEventCount] = useState(0);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [clearing, setClearing] = useState(false);
 
   // The reset endpoint is super admin only, so admins would only get a 403.
   const isSuperAdmin = useUserStore((s) => s.user?.role === "super_admin");
-
-  const loadJsonResponse = useCallback(async () => {
-    setLoadingJsonResponse(true);
-    setJsonError(null);
-
-    // public.go delegates /v1/public/schedule to listScheduleHandler.
-    const response = await fetchScheduleItems();
-
-    if (response.status === 200 && response.data) {
-      setJsonResponse(
-        JSON.stringify({ data: { schedule: response.data.schedule } }, null, 2),
-      );
-      setEventCount(response.data.schedule.length);
-      setJsonError(null);
-    } else {
-      setJsonResponse("");
-      setEventCount(0);
-      setJsonError(response.error ?? "Failed to fetch schedule response.");
-    }
-
-    setLoadingJsonResponse(false);
-  }, []);
-
-  const handleJsonPopoverOpenChange = useCallback(
-    (open: boolean) => {
-      setJsonPopoverOpen(open);
-
-      if (open) {
-        void loadJsonResponse();
-      }
-    },
-    [loadJsonResponse],
-  );
-
-  // The confirm dialog is portaled outside the popover, so opening it counts as
-  // an outside interaction — close the popover first instead of fighting it.
-  const openClearConfirm = useCallback(() => {
-    setJsonPopoverOpen(false);
-    setConfirmOpen(true);
-  }, []);
 
   const handleClearSchedule = useCallback(async () => {
     setClearing(true);
@@ -107,7 +59,6 @@ export function ScheduleHeaderCard({
     if (res.error) {
       toast.error(`Failed to clear the schedule: ${res.error}`);
     } else {
-      setJsonResponse("");
       setEventCount(0);
       onScheduleCleared();
       toast.success("Schedule cleared.");
@@ -130,62 +81,44 @@ export function ScheduleHeaderCard({
             Route: <code>GET /v1/public/schedule</code>
           </CardDescription>
         </div>
-        <Popover
-          open={jsonPopoverOpen}
-          onOpenChange={handleJsonPopoverOpenChange}
-        >
-          <PopoverTrigger asChild>
-            <Button variant="outline" size="sm" type="button">
-              Show JSON Response
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent align="end" className="w-[min(90vw,640px)] p-3">
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-xs text-muted-foreground">
-                  <code>GET /v1/public/schedule</code>
-                  {!loadingJsonResponse && !jsonError ? (
-                    <>
-                      {" · "}
-                      {eventCount} event{eventCount === 1 ? "" : "s"}
-                    </>
-                  ) : null}
-                </p>
-                {isSuperAdmin ? (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    type="button"
-                    onClick={openClearConfirm}
-                    disabled={loadingJsonResponse || eventCount === 0}
-                    className="h-7 px-2 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                  >
-                    <IconTrash className="mr-1 size-3.5" />
-                    Clear All
-                  </Button>
-                ) : null}
-              </div>
-              {loadingJsonResponse ? (
-                <p className="text-sm text-muted-foreground">
-                  Loading JSON response...
-                </p>
-              ) : jsonError ? (
-                <p className="text-sm text-destructive">{jsonError}</p>
-              ) : (
-                <pre className="max-h-80 overflow-auto rounded-md bg-muted p-3 text-xs">
-                  {jsonResponse}
-                </pre>
-              )}
+        <JsonPreviewPopover<ScheduleListResponse>
+          path="schedule"
+          onLoad={(data) => setEventCount(data.schedule.length)}
+          actions={(close) => (
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-muted-foreground">
+                {eventCount} event{eventCount === 1 ? "" : "s"}
+              </span>
               {isSuperAdmin ? (
-                <p className="text-xs text-muted-foreground">
-                  Events created under a previous date range still show up here.
-                  Clearing removes every event, including those outside the
-                  current range.
-                </p>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  type="button"
+                  // The confirm dialog is portaled outside the popover, so opening
+                  // it counts as an outside interaction — close the popover first.
+                  onClick={() => {
+                    close();
+                    setConfirmOpen(true);
+                  }}
+                  disabled={eventCount === 0}
+                  className="h-7 px-2 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                >
+                  <IconTrash className="mr-1 size-3.5" />
+                  Clear All
+                </Button>
               ) : null}
             </div>
-          </PopoverContent>
-        </Popover>
+          )}
+          footer={
+            isSuperAdmin ? (
+              <p className="text-xs text-muted-foreground">
+                Events created under a previous date range still show up here.
+                Clearing removes every event, including those outside the
+                current range.
+              </p>
+            ) : null
+          }
+        />
       </CardHeader>
       <CardContent>
         {loading ? (

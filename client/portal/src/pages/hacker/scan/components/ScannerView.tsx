@@ -18,11 +18,11 @@ import { useCallback, useEffect } from "react";
 import { useQrScanner } from "@/shared/hooks";
 import { BADGE_COLORS } from "@/shared/lib/badge-colors";
 import { cn } from "@/shared/lib/utils";
+import type { ScanType, ScanTypeCategory } from "@/shared/scans/types";
+import { formatPointsDelta, spendsPoints } from "@/shared/scans/utils";
 import { usePointsConfigStore } from "@/shared/stores";
 
 import { useScannerStore } from "../store";
-import type { ScanType, ScanTypeCategory } from "../types";
-import { formatPointsDelta, spendsPoints } from "../utils";
 
 const CATEGORY_ICONS: Record<ScanTypeCategory, TablerIcon> = {
   check_in: IconUserCheck,

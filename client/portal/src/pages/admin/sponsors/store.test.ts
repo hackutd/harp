@@ -6,6 +6,7 @@ import type { Sponsor, SponsorPayload } from "./types";
 
 const api = vi.hoisted(() => ({
   fetchSponsors: vi.fn(),
+  fetchSponsorEditPermission: vi.fn(),
   createSponsor: vi.fn(),
   updateSponsor: vi.fn(),
   deleteSponsor: vi.fn(),
@@ -14,6 +15,7 @@ const api = vi.hoisted(() => ({
 
 vi.mock("./api", () => ({
   fetchSponsors: api.fetchSponsors,
+  fetchSponsorEditPermission: api.fetchSponsorEditPermission,
   createSponsor: api.createSponsor,
   updateSponsor: api.updateSponsor,
   deleteSponsor: api.deleteSponsor,
@@ -57,6 +59,10 @@ const listResult = { sponsors: [sponsor("1"), sponsor("2")] };
 
 beforeEach(() => {
   useSponsorsStore.setState(useSponsorsStore.getInitialState(), true);
+  api.fetchSponsorEditPermission.mockResolvedValue({
+    status: 200,
+    data: { enabled: true },
+  });
 });
 
 describe("sponsor store: fetch", () => {
@@ -68,6 +74,21 @@ describe("sponsor store: fetch", () => {
     const s = useSponsorsStore.getState();
     expect(s.loading).toBe(false);
     expect(s.sponsors.map((sp) => sp.id)).toEqual(["1", "2"]);
+    expect(s.canEdit).toBe(true);
+  });
+
+  it("locks editing when the permission check says no or fails", async () => {
+    api.fetchSponsors.mockResolvedValue({ status: 200, data: listResult });
+    api.fetchSponsorEditPermission.mockResolvedValue({
+      status: 200,
+      data: { enabled: false },
+    });
+    await useSponsorsStore.getState().fetch();
+    expect(useSponsorsStore.getState().canEdit).toBe(false);
+
+    api.fetchSponsorEditPermission.mockResolvedValue({ status: 500 });
+    await useSponsorsStore.getState().fetch();
+    expect(useSponsorsStore.getState().canEdit).toBe(false);
   });
 
   it("clears sponsors on a failed fetch", async () => {
@@ -108,6 +129,7 @@ describe("sponsor store: create / edit / delete", () => {
     api.createSponsor.mockResolvedValue({ status: 500 });
     const id = await useSponsorsStore.getState().createSponsor(payload);
     expect(id).toBeNull();
+    expect(toast.error).toHaveBeenCalled();
     expect(useSponsorsStore.getState().sponsors).toEqual([]);
     expect(useSponsorsStore.getState().saving).toBe(false);
   });

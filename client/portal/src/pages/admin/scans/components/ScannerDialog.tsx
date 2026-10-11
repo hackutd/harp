@@ -18,10 +18,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useQrScanner } from "@/shared/hooks";
+import { spendsPoints } from "@/shared/scans/utils";
 import { usePointsConfigStore } from "@/shared/stores";
 
 import { useScansStore } from "../store";
-import { spendsPoints } from "../utils";
 
 export function ScannerDialog() {
   const {

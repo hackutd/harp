@@ -1,8 +1,7 @@
 import { BADGE_COLORS } from "@/shared/lib/badge-colors";
 import { cn } from "@/shared/lib/utils";
-
-import type { ScanType } from "../types";
-import { formatPointsDelta, spendsPoints } from "../utils";
+import type { ScanType } from "@/shared/scans/types";
+import { formatPointsDelta, spendsPoints } from "@/shared/scans/utils";
 
 interface PointsDeltaProps {
   scanType: ScanType;

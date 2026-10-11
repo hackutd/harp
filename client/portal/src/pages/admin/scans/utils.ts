@@ -8,8 +8,7 @@ import {
 } from "@tabler/icons-react";
 
 import { BADGE_COLORS } from "@/shared/lib/badge-colors";
-
-import type { ScanType, ScanTypeCategory } from "./types";
+import type { ScanType, ScanTypeCategory } from "@/shared/scans/types";
 
 export function toSnakeCase(str: string): string {
   return str
@@ -43,19 +42,6 @@ export function validate(types: ScanType[]): string | null {
     return "At least one active walk_in scan type is required";
   }
   return null;
-}
-
-/** Shop scans spend a hacker's points; every other category awards them. */
-export function spendsPoints(category: ScanTypeCategory): boolean {
-  return category === "shop";
-}
-
-/** The signed change a scan of this type applies to a hacker's balance. */
-export function formatPointsDelta(scanType: ScanType): string {
-  if (!scanType.points) return "0";
-  return spendsPoints(scanType.category)
-    ? `−${scanType.points}`
-    : `+${scanType.points}`;
 }
 
 export const categoryIcons: Record<ScanTypeCategory, typeof IconUserCheck> = {
