@@ -603,6 +603,66 @@ func (app *application) getApplicationTimelineHandler(w http.ResponseWriter, r *
 	}
 }
 
+// EventTimelineResponse is the per-hour scan series plus the configured
+// hackathon dates (null when unset), which bound the chart's window.
+type EventTimelineResponse struct {
+	TimeZone  string                     `json:"time_zone"`
+	StartDate *string                    `json:"start_date"`
+	EndDate   *string                    `json:"end_date"`
+	Timeline  []store.EventTimelinePoint `json:"timeline"`
+}
+
+// getEventTimelineHandler returns check-in and other scan counts per hour
+//
+//	@Summary		Get event timeline (Admin)
+//	@Description	Returns per-hour counts of check-in scans and other scans, bucketed by clock hour in the given IANA time zone (default UTC), with the configured hackathon start and end dates. Hours with no scans are omitted.
+//	@Tags			admin/applications
+//	@Produce		json
+//	@Param			tz	query		string	false	"IANA time zone, e.g. America/Chicago"
+//	@Success		200	{object}	EventTimelineResponse
+//	@Failure		400	{object}	object{error=string}
+//	@Failure		401	{object}	object{error=string}
+//	@Failure		403	{object}	object{error=string}
+//	@Failure		500	{object}	object{error=string}
+//	@Security		CookieAuth
+//	@Router			/admin/applications/stats/event-timeline [get]
+func (app *application) getEventTimelineHandler(w http.ResponseWriter, r *http.Request) {
+	tz := r.URL.Query().Get("tz")
+	if tz == "" {
+		tz = "UTC"
+	}
+	if !timezonePattern.MatchString(tz) {
+		app.badRequestResponse(w, r, store.ErrInvalidTimezone)
+		return
+	}
+
+	timeline, err := app.store.Application.GetEventTimeline(r.Context(), tz)
+	if err != nil {
+		if errors.Is(err, store.ErrInvalidTimezone) {
+			app.badRequestResponse(w, r, err)
+			return
+		}
+		app.internalServerError(w, r, err)
+		return
+	}
+
+	dateRange, err := app.store.Settings.GetHackathonDateRange(r.Context())
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
+
+	response := EventTimelineResponse{
+		TimeZone:  tz,
+		StartDate: dateRange.StartDate,
+		EndDate:   dateRange.EndDate,
+		Timeline:  timeline,
+	}
+	if err := app.jsonResponse(w, http.StatusOK, response); err != nil {
+		app.internalServerError(w, r, err)
+	}
+}
+
 // listApplicationsHandler lists all applications with cursor-based pagination
 //
 //	@Summary		List applications (Admin)

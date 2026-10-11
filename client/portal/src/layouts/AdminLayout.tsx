@@ -115,7 +115,7 @@ export default function AdminLayout() {
     { label: "Event", items: EVENT_NAV },
   ];
   if (isSuperAdmin) {
-    sections.push({ label: "Super Admin", items: SUPER_ADMIN_NAV });
+    sections.push({ label: "Super admin", items: SUPER_ADMIN_NAV });
   }
   const menuActions: SidebarMenuAction[] = isSuperAdmin
     ? [

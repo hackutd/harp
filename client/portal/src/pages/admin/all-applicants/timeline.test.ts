@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import {
   addDays,
+  buildEventSeries,
   buildTimelineSeries,
   formatDayKey,
+  formatHourKey,
   sumSeries,
   todayKey,
 } from "./timeline";
@@ -119,5 +121,60 @@ describe("buildTimelineSeries", () => {
       today: "2026-09-02",
     });
     expect(series.at(-1)).toEqual(point("2026-09-03", 1, 0));
+  });
+});
+
+describe("buildEventSeries", () => {
+  const scans = [
+    { hour: "2026-11-14T09", check_ins: 40, other_scans: 0 },
+    { hour: "2026-11-14T12", check_ins: 3, other_scans: 210 },
+  ];
+
+  it("covers every hour of the configured dates, zero-filled", () => {
+    const series = buildEventSeries(scans, "2026-11-14", "2026-11-15");
+
+    expect(series).toHaveLength(48);
+    expect(series[0]).toEqual({
+      hour: "2026-11-14T00",
+      check_ins: 0,
+      other_scans: 0,
+    });
+    expect(series[9]).toEqual(scans[0]);
+    expect(series[12]).toEqual(scans[1]);
+    expect(series[47].hour).toBe("2026-11-15T23");
+  });
+
+  it("falls back to the span of the scans before the dates are set", () => {
+    const series = buildEventSeries(scans, null, null);
+
+    expect(series.map((p) => p.hour)).toEqual([
+      "2026-11-14T09",
+      "2026-11-14T10",
+      "2026-11-14T11",
+      "2026-11-14T12",
+    ]);
+  });
+
+  it("is empty with no dates and no scans", () => {
+    expect(buildEventSeries([], null, null)).toEqual([]);
+  });
+
+  it("crosses midnight", () => {
+    expect(
+      buildEventSeries(
+        [
+          { hour: "2026-11-14T23", check_ins: 1, other_scans: 0 },
+          { hour: "2026-11-15T01", check_ins: 1, other_scans: 0 },
+        ],
+        null,
+        null,
+      ).map((p) => p.hour),
+    ).toEqual(["2026-11-14T23", "2026-11-15T00", "2026-11-15T01"]);
+  });
+});
+
+describe("formatHourKey", () => {
+  it("shows the weekday and hour", () => {
+    expect(formatHourKey("2026-11-14T14")).toBe("Sat, 2 PM");
   });
 });

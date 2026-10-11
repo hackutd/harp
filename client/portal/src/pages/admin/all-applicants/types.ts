@@ -86,6 +86,21 @@ export interface ApplicationTimeline {
   timeline: ApplicationTimelinePoint[];
 }
 
+/** One clock hour of scans; hours with none are omitted by the API. */
+export interface EventTimelinePoint {
+  hour: string; // YYYY-MM-DDTHH in time_zone
+  check_ins: number;
+  other_scans: number;
+}
+
+export interface EventTimeline {
+  time_zone: string;
+  /** Configured hackathon dates (YYYY-MM-DD), null until set. */
+  start_date: string | null;
+  end_date: string | null;
+  timeline: EventTimelinePoint[];
+}
+
 /**
  * Which filter row the applicants page shows: application status (before the
  * event) or RSVP and check-in (around it). Only one applies at a time.

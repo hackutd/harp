@@ -684,6 +684,68 @@ func TestGetApplicationTimeline(t *testing.T) {
 	})
 }
 
+func TestGetEventTimeline(t *testing.T) {
+	app := newTestApplication(t)
+	mockApps := app.store.Application.(*store.MockApplicationStore)
+	mockSettings := app.store.Settings.(*store.MockSettingsStore)
+
+	getTimeline := func(t *testing.T, query string) *httptest.ResponseRecorder {
+		t.Helper()
+		req, err := http.NewRequest(http.MethodGet, "/"+query, nil)
+		require.NoError(t, err)
+		req = setUserContext(req, newAdminUser())
+		return executeRequest(req, http.HandlerFunc(app.getEventTimelineHandler))
+	}
+
+	t.Run("should return the hourly series with the hackathon dates", func(t *testing.T) {
+		points := []store.EventTimelinePoint{
+			{Hour: "2026-11-14T09", CheckIns: 40, OtherScans: 0},
+			{Hour: "2026-11-14T12", CheckIns: 3, OtherScans: 210},
+		}
+		start, end := "2026-11-14", "2026-11-15"
+		mockApps.On("GetEventTimeline", "America/Chicago").Return(points, nil).Once()
+		mockSettings.On("GetHackathonDateRange").Return(store.HackathonDateRange{StartDate: &start, EndDate: &end}, nil).Once()
+
+		rr := getTimeline(t, "?tz=America/Chicago")
+		checkResponseCode(t, http.StatusOK, rr.Code)
+
+		var body struct {
+			Data EventTimelineResponse `json:"data"`
+		}
+		require.NoError(t, json.NewDecoder(rr.Body).Decode(&body))
+		assert.Equal(t, "America/Chicago", body.Data.TimeZone)
+		assert.Equal(t, &start, body.Data.StartDate)
+		assert.Equal(t, &end, body.Data.EndDate)
+		assert.Equal(t, points, body.Data.Timeline)
+
+		mockApps.AssertExpectations(t)
+		mockSettings.AssertExpectations(t)
+	})
+
+	t.Run("should reject a malformed time zone without querying", func(t *testing.T) {
+		rr := getTimeline(t, "?tz=America%2FChicago%27%3B")
+		checkResponseCode(t, http.StatusBadRequest, rr.Code)
+	})
+
+	t.Run("should return 400 for an unknown time zone", func(t *testing.T) {
+		mockApps.On("GetEventTimeline", "Mars/Olympus").Return(nil, store.ErrInvalidTimezone).Once()
+
+		rr := getTimeline(t, "?tz=Mars/Olympus")
+		checkResponseCode(t, http.StatusBadRequest, rr.Code)
+
+		mockApps.AssertExpectations(t)
+	})
+
+	t.Run("should return 500 on store error", func(t *testing.T) {
+		mockApps.On("GetEventTimeline", "UTC").Return(nil, errors.New("db down")).Once()
+
+		rr := getTimeline(t, "")
+		checkResponseCode(t, http.StatusInternalServerError, rr.Code)
+
+		mockApps.AssertExpectations(t)
+	})
+}
+
 func TestListApplications(t *testing.T) {
 	app := newTestApplication(t)
 	mockApps := app.store.Application.(*store.MockApplicationStore)

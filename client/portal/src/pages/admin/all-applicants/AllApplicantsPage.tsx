@@ -26,6 +26,7 @@ import { PaginationControls } from "./components/PaginationControls";
 import { StatusFilterTabs } from "./components/StatusFilterTabs";
 import { useApplicationDetail } from "./hooks/useApplicationDetail";
 import { useApplicationTimeline } from "./hooks/useApplicationTimeline";
+import { useEventTimeline } from "./hooks/useEventTimeline";
 import { useApplicationsStore } from "./store";
 import type { ApplicationStatus, AttendanceView, FilterMode } from "./types";
 import {
@@ -70,6 +71,7 @@ export default function AllApplicantsPage() {
   const [filterMode, setFilterMode] = useState<FilterMode>(() =>
     linkedView || currentView ? "event" : "status",
   );
+  const eventTimeline = useEventTimeline(filterMode === "event");
 
   const [searchInput, setSearchInput] = useState(currentSearch);
   const [selectedApplicationId, setSelectedApplicationId] = useState<
@@ -168,6 +170,8 @@ export default function AllApplicantsPage() {
     <div className="flex flex-col gap-3 h-full min-h-0">
       <div className="shrink-0">
         <ApplicationsOverview
+          mode={filterMode}
+          eventTimeline={eventTimeline}
           stats={stats}
           statsLoading={statsLoading}
           points={timeline.points}

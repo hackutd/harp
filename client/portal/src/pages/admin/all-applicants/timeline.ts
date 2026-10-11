@@ -1,4 +1,4 @@
-import type { ApplicationTimelinePoint } from "./types";
+import type { ApplicationTimelinePoint, EventTimelinePoint } from "./types";
 
 export type TimelineRange = "7d" | "30d" | "90d" | "all";
 
@@ -119,4 +119,50 @@ export function sumSeries(series: ApplicationTimelinePoint[]): {
     }),
     { started: 0, submitted: 0 },
   );
+}
+
+const HOUR_MS = 60 * 60 * 1000;
+
+/** Hour keys are YYYY-MM-DDTHH wall-clock times; UTC arithmetic sidesteps DST. */
+function hourKeyToUTC(key: string): number {
+  return keyToUTC(key.slice(0, 10)) + Number(key.slice(11, 13)) * HOUR_MS;
+}
+
+function addHours(key: string, hours: number): string {
+  return new Date(hourKeyToUTC(key) + hours * HOUR_MS)
+    .toISOString()
+    .slice(0, 13);
+}
+
+/** "Sat, 2 PM" for a YYYY-MM-DDTHH key, independent of the host zone. */
+export function formatHourKey(key: string): string {
+  return new Date(hourKeyToUTC(key)).toLocaleString("en-US", {
+    weekday: "short",
+    hour: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+/**
+ * Dense hourly series across the event: every hour of the configured
+ * hackathon dates (zero when idle), or, before they are set, the span of
+ * the scans themselves.
+ */
+export function buildEventSeries(
+  points: EventTimelinePoint[],
+  startDate: string | null,
+  endDate: string | null,
+): EventTimelinePoint[] {
+  const ranged = !!startDate && !!endDate && startDate <= endDate;
+  if (!ranged && points.length === 0) return [];
+
+  const first = ranged ? `${startDate}T00` : points[0].hour;
+  const last = ranged ? `${endDate}T23` : points[points.length - 1].hour;
+  const byHour = new Map(points.map((p) => [p.hour, p]));
+  const series: EventTimelinePoint[] = [];
+
+  for (let hour = first; hour <= last; hour = addHours(hour, 1)) {
+    series.push(byHour.get(hour) ?? { hour, check_ins: 0, other_scans: 0 });
+  }
+  return series;
 }

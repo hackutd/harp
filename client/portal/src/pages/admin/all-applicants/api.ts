@@ -5,6 +5,7 @@ import type {
   ApplicationListResult,
   ApplicationStats,
   ApplicationTimeline,
+  EventTimeline,
   FetchParams,
 } from "./types";
 
@@ -95,6 +96,21 @@ export async function fetchApplicationTimeline(
   return getRequest<ApplicationTimeline>(
     `/admin/applications/stats/timeline?${qs}`,
     "application timeline",
+    signal,
+  );
+}
+
+/**
+ * Fetch per-hour check-in and other scan counts, bucketed by hour in timeZone
+ */
+export async function fetchEventTimeline(
+  timeZone: string,
+  signal?: AbortSignal,
+): Promise<ApiResponse<EventTimeline>> {
+  const qs = new URLSearchParams({ tz: timeZone }).toString();
+  return getRequest<EventTimeline>(
+    `/admin/applications/stats/event-timeline?${qs}`,
+    "event timeline",
     signal,
   );
 }

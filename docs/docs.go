@@ -217,6 +217,83 @@ const docTemplate = `{
                 }
             }
         },
+        "/admin/applications/stats/event-timeline": {
+            "get": {
+                "security": [
+                    {
+                        "CookieAuth": []
+                    }
+                ],
+                "description": "Returns per-hour counts of check-in scans and other scans, bucketed by clock hour in the given IANA time zone (default UTC), with the configured hackathon start and end dates. Hours with no scans are omitted.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin/applications"
+                ],
+                "summary": "Get event timeline (Admin)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "IANA time zone, e.g. America/Chicago",
+                        "name": "tz",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/main.EventTimelineResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/admin/applications/stats/timeline": {
             "get": {
                 "security": [
@@ -12998,6 +13075,26 @@ const docTemplate = `{
                 }
             }
         },
+        "main.EventTimelineResponse": {
+            "type": "object",
+            "properties": {
+                "end_date": {
+                    "type": "string"
+                },
+                "start_date": {
+                    "type": "string"
+                },
+                "time_zone": {
+                    "type": "string"
+                },
+                "timeline": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/store.EventTimelinePoint"
+                    }
+                }
+            }
+        },
         "main.FAQEditPermissionResponse": {
             "type": "object",
             "properties": {
@@ -15571,6 +15668,21 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "store.EventTimelinePoint": {
+            "type": "object",
+            "properties": {
+                "check_ins": {
+                    "type": "integer"
+                },
+                "hour": {
+                    "description": "YYYY-MM-DDTHH in the requested time zone",
+                    "type": "string"
+                },
+                "other_scans": {
                     "type": "integer"
                 }
             }

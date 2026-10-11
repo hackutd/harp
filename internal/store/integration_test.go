@@ -929,6 +929,34 @@ func seedCheckIns(t *testing.T, db *sql.DB) {
 	}
 }
 
+func TestIntegrationEventTimeline(t *testing.T) {
+	db := integrationDB(t)
+	defer db.Close()
+	seedIntegration(t, db)
+	seedCheckIns(t, db)
+	s := &ApplicationsStore{db: db}
+
+	// Chicago is UTC-6 in January. The renamed and the inactive check-in
+	// types both count as check-ins; lunch is the only other scan.
+	want := []EventTimelinePoint{
+		{Hour: "2026-01-01T04", CheckIns: 1, OtherScans: 0},
+		{Hour: "2026-01-01T05", CheckIns: 1, OtherScans: 0},
+		{Hour: "2026-01-01T06", CheckIns: 1, OtherScans: 0},
+		{Hour: "2026-01-01T07", CheckIns: 0, OtherScans: 1},
+	}
+	got, err := s.GetEventTimeline(context.Background(), "America/Chicago")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+
+	if _, err := s.GetEventTimeline(context.Background(), "Mars/Olympus"); !errors.Is(err, ErrInvalidTimezone) {
+		t.Errorf("unknown zone: err = %v, want ErrInvalidTimezone", err)
+	}
+}
+
 func TestIntegrationAttendance(t *testing.T) {
 	db := integrationDB(t)
 	defer db.Close()

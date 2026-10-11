@@ -178,6 +178,14 @@ func (m *MockApplicationStore) GetTimeline(ctx context.Context, tz string) ([]Ap
 	return args.Get(0).([]ApplicationTimelinePoint), args.Error(1)
 }
 
+func (m *MockApplicationStore) GetEventTimeline(ctx context.Context, tz string) ([]EventTimelinePoint, error) {
+	args := m.Called(tz)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]EventTimelinePoint), args.Error(1)
+}
+
 func (m *MockApplicationStore) CountSubmittedByStatus(ctx context.Context, before time.Time) (map[ApplicationStatus]int, error) {
 	args := m.Called(before)
 	if args.Get(0) == nil {

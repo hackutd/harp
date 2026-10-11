@@ -30,6 +30,8 @@ function renderOverview(
 ) {
   return render(
     <ApplicationsOverview
+      mode="status"
+      eventTimeline={{ data: null, loading: false, error: null }}
       stats={stats}
       statsLoading={false}
       points={points}
@@ -63,6 +65,32 @@ describe("ApplicationsOverview", () => {
     expect(
       screen.getByRole("combobox", { name: "Select a time range" }),
     ).toHaveTextContent("Last 30 days");
+  });
+
+  it("swaps in attendance stats and drops the range picker in event mode", () => {
+    renderOverview({
+      mode: "event",
+      stats: { ...stats, rsvp_confirmed: 41, checked_in: 37, no_shows: 4 },
+      eventTimeline: {
+        data: {
+          time_zone: "America/Chicago",
+          start_date: null,
+          end_date: null,
+          timeline: [],
+        },
+        loading: false,
+        error: null,
+      },
+    });
+
+    expect(screen.getByText("41")).toBeInTheDocument();
+    expect(screen.getByText("37")).toBeInTheDocument();
+    expect(screen.getByText("No-shows")).toBeInTheDocument();
+    expect(screen.queryByText("Acceptance rate")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("combobox", { name: "Select a time range" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("No scans yet")).toBeInTheDocument();
   });
 
   it("shows an empty state before anyone applies", () => {

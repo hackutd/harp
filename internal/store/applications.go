@@ -165,6 +165,15 @@ type ApplicationTimelinePoint struct {
 	Submitted int64  `json:"submitted"`
 }
 
+// EventTimelinePoint is one clock hour of scan activity during the event.
+// CheckIns counts scans of a check_in-category type; OtherScans counts the
+// rest (meals, workshops, swag).
+type EventTimelinePoint struct {
+	Hour       string `json:"hour"` // YYYY-MM-DDTHH in the requested time zone
+	CheckIns   int64  `json:"check_ins"`
+	OtherScans int64  `json:"other_scans"`
+}
+
 // ErrInvalidTimezone is returned when Postgres does not recognize the
 // time zone name used to bucket the timeline.
 var ErrInvalidTimezone = errors.New("invalid time zone")
@@ -1093,6 +1102,45 @@ func (s *ApplicationsStore) GetTimeline(ctx context.Context, tz string) ([]Appli
 	for rows.Next() {
 		var p ApplicationTimelinePoint
 		if err := rows.Scan(&p.Date, &p.Started, &p.Submitted); err != nil {
+			return nil, err
+		}
+		points = append(points, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, timezoneError(err)
+	}
+	return points, nil
+}
+
+// GetEventTimeline returns per-hour check-in and other scan counts, bucketed
+// by clock hour in tz. Hours with no scans are omitted; the client fills gaps.
+func (s *ApplicationsStore) GetEventTimeline(ctx context.Context, tz string) ([]EventTimelinePoint, error) {
+	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
+	defer cancel()
+
+	query := `
+		SELECT to_char(hour, 'YYYY-MM-DD"T"HH24'),
+			COUNT(*) FILTER (WHERE check_in),
+			COUNT(*) FILTER (WHERE NOT check_in)
+		FROM (
+			SELECT date_trunc('hour', scanned_at AT TIME ZONE $1) AS hour,
+				scan_type IN (` + checkInScanTypesSQL + `) AS check_in
+			FROM scans
+		) events
+		GROUP BY hour
+		ORDER BY hour
+	`
+
+	rows, err := s.db.QueryContext(ctx, query, tz)
+	if err != nil {
+		return nil, timezoneError(err)
+	}
+	defer rows.Close()
+
+	points := []EventTimelinePoint{}
+	for rows.Next() {
+		var p EventTimelinePoint
+		if err := rows.Scan(&p.Hour, &p.CheckIns, &p.OtherScans); err != nil {
 			return nil, err
 		}
 		points = append(points, p)
