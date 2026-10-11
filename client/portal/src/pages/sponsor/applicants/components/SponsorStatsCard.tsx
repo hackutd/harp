@@ -1,6 +1,7 @@
 import { IconMail, IconUsersGroup } from "@tabler/icons-react";
 import { memo } from "react";
 
+import { SponsorTierBadge } from "@/components/SponsorTierBadge";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -11,7 +12,6 @@ import {
 import { cn } from "@/shared/lib/utils";
 
 import { SponsorLogo } from "../../_shared/SponsorLogo";
-import { SponsorTierBadge } from "../../_shared/SponsorTierBadge";
 import type { SponsorApplicantStats, SponsorConfig } from "../types";
 
 interface SponsorStatsCardProps {

@@ -15,6 +15,11 @@ describe("SponsorTierBadge", () => {
     expect(screen.getByText(label)).toBeInTheDocument();
   });
 
+  it("shows the configured name with exactName", () => {
+    render(<SponsorTierBadge tier="Also Thanking" exactName />);
+    expect(screen.getByText("Also Thanking")).toBeInTheDocument();
+  });
+
   it("renders nothing without a tier", () => {
     const { container } = render(<SponsorTierBadge tier="  " />);
     expect(container).toBeEmptyDOMElement();

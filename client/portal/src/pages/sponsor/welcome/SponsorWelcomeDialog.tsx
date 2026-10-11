@@ -9,6 +9,7 @@ import {
 import { useNavigate, useSearchParams } from "react-router";
 
 import { fireAcceptedConfetti, PARTY_COLORS } from "@/components/confetti";
+import { SponsorTierBadge } from "@/components/SponsorTierBadge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -22,7 +23,6 @@ import { fetchHackathonConfig } from "@/pages/hacker/dashboard/api";
 import { useUserStore } from "@/shared/stores";
 
 import { SponsorLogo } from "../_shared/SponsorLogo";
-import { SponsorTierBadge } from "../_shared/SponsorTierBadge";
 import { useSponsorApplicantsStore } from "../applicants/store";
 import { SponsorTour, type TourStep } from "./SponsorTour";
 

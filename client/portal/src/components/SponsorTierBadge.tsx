@@ -48,12 +48,18 @@ const STYLES: Record<string, TierStyle> = {
 // Other Sponsors, Also Thanking, and any tier added later.
 const OTHER = "bg-blue-600 text-white";
 
-/** The sponsor's tier, dressed up the higher it ranks; nothing when unset. */
+/**
+ * The sponsor's tier, dressed up the higher it ranks; nothing when unset.
+ * `exactName` shows the tier as configured (admin tables) instead of the
+ * sponsor-facing label.
+ */
 export function SponsorTierBadge({
   tier,
+  exactName = false,
   className,
 }: {
   tier: string;
+  exactName?: boolean;
   className?: string;
 }) {
   const name = tier.trim();
@@ -70,7 +76,7 @@ export function SponsorTierBadge({
       )}
     >
       {Icon && <Icon aria-hidden className="size-3.5" strokeWidth={2} />}
-      {style ? style.label(name) : name}
+      {style && !exactName ? style.label(name) : name}
       {style?.shine && (
         <span
           aria-hidden

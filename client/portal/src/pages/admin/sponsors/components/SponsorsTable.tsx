@@ -8,6 +8,7 @@ import {
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { SponsorTierBadge } from "@/components/SponsorTierBadge";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -18,7 +19,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -42,22 +42,11 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { JsonPreviewPopover } from "@/pages/admin/_shared";
-import { BADGE_COLORS } from "@/shared/lib/badge-colors";
 import { cn } from "@/shared/lib/utils";
 
 import { ALLOWED_LOGO_TYPES, MAX_LOGO_SOURCE_BYTES } from "../constants";
 import type { Sponsor, SponsorPayload } from "../types";
 import { SponsorFormDialog } from "./SponsorFormDialog";
-
-const tierColors: Record<string, string> = {
-  Title: BADGE_COLORS.red,
-  Platinum: BADGE_COLORS.purple,
-  Gold: BADGE_COLORS.orange,
-  Silver: BADGE_COLORS.neutral,
-  Bronze: BADGE_COLORS.orange,
-  "Other Sponsors": BADGE_COLORS.blue,
-  "Also Thanking": BADGE_COLORS.green,
-};
 
 interface SponsorsTableProps {
   sponsors: Sponsor[];
@@ -282,11 +271,7 @@ export function SponsorsTable({
                         )}
                       </TableCell>
                       <TableCell>
-                        <Badge
-                          className={`text-xs px-1.5 py-0 ${tierColors[sponsor.tier] ?? BADGE_COLORS.blue}`}
-                        >
-                          {sponsor.tier}
-                        </Badge>
+                        <SponsorTierBadge tier={sponsor.tier} exactName />
                       </TableCell>
                       <TableCell className="tabular-nums">
                         {sponsor.display_order}
