@@ -1,4 +1,4 @@
-export type UserRole = "hacker" | "admin" | "super_admin";
+export type UserRole = "hacker" | "admin" | "super_admin" | "sponsor";
 
 export type FieldType =
   | "text"

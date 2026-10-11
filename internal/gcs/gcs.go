@@ -1,6 +1,9 @@
 package gcs
 
-import "context"
+import (
+	"context"
+	"io"
+)
 
 type Client interface {
 	GenerateUploadURL(ctx context.Context, objectPath string) (string, error)
@@ -8,6 +11,7 @@ type Client interface {
 	GenerateDownloadURL(ctx context.Context, objectPath string) (string, error)
 	ListObjects(ctx context.Context, prefix string) ([]string, error)
 	DeleteObject(ctx context.Context, objectPath string) error
+	OpenObject(ctx context.Context, objectPath string) (io.ReadCloser, error)
 	GeneratePublicURL(objectPath string) string
 	Close() error
 }

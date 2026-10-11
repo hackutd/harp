@@ -261,10 +261,16 @@ func (app *application) mount() http.Handler {
 			r.Put("/users/me/photo", app.setMyPhotoHandler)
 			r.Delete("/users/me/photo", app.deleteMyPhotoHandler)
 			r.Post("/users/me/photo-upload-url", app.generateMyPhotoUploadURLHandler)
-			r.Get("/wallet/apple-pass/status", app.getAppleWalletStatusHandler)
-			r.Get("/wallet/apple-pass", app.getAppleWalletPassHandler)
 
-			r.Route("/applications", func(r chi.Router) {
+			// Hacker-only: sponsors sit outside the role hierarchy, so this
+			// keeps them from creating an application or a wallet pass.
+			r.Group(func(r chi.Router) {
+				r.Use(app.RequireRoleMiddleware(store.RoleHacker))
+				r.Get("/wallet/apple-pass/status", app.getAppleWalletStatusHandler)
+				r.Get("/wallet/apple-pass", app.getAppleWalletPassHandler)
+			})
+
+			r.With(app.RequireRoleMiddleware(store.RoleHacker)).Route("/applications", func(r chi.Router) {
 				r.Get("/me", app.getOrCreateApplicationHandler)
 				r.Get("/enabled", app.getApplicationsEnabled)
 				// Viewing your own resume is allowed in any status,
@@ -295,6 +301,17 @@ func (app *application) mount() http.Handler {
 					r.Post("/me/resume-upload-url", app.generateResumeUploadURLHandler)
 					r.Delete("/me/resume", app.deleteResumeHandler)
 				})
+			})
+
+			// Sponsor portal: consented applicants only, read-only.
+			r.Route("/sponsor", func(r chi.Router) {
+				r.Use(app.RequireSponsorMiddleware)
+				r.Get("/config", app.getSponsorConfigHandler)
+				r.Get("/applicants", app.listSponsorApplicantsHandler)
+				r.Get("/applicants/export.csv", app.exportSponsorApplicantsCSVHandler)
+				r.Get("/applicants/resumes.zip", app.downloadSponsorResumesZipHandler)
+				r.Get("/applicants/{applicationID}", app.getSponsorApplicantHandler)
+				r.Get("/applicants/{applicationID}/resume-url", app.getSponsorApplicantResumeURLHandler)
 			})
 
 			r.Group(func(r chi.Router) {
@@ -465,6 +482,16 @@ func (app *application) mount() http.Handler {
 						r.Put("/meal-groups", app.updateMealGroups)
 						r.Get("/meal-groups/stats", app.getMealGroupStats)
 						r.Put("/applications-enabled", app.setApplicationsEnabled)
+						r.Get("/sponsor-portal", app.getSponsorPortalSettingsHandler)
+						r.Put("/sponsor-portal", app.setSponsorPortalSettingsHandler)
+					})
+
+					// Who may sign in as a sponsor
+					r.Route("/sponsor-access", func(r chi.Router) {
+						r.Get("/", app.listSponsorAccessHandler)
+						r.Post("/", app.createSponsorAccessHandler)
+						r.Put("/{accessID}", app.updateSponsorAccessHandler)
+						r.Delete("/{accessID}", app.deleteSponsorAccessHandler)
 					})
 
 					r.Route("/walk-ins", func(r chi.Router) {

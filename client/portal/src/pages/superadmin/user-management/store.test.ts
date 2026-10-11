@@ -53,7 +53,7 @@ describe("user-management store: fetchUsers params", () => {
     await useUserManagementStore.getState().fetchUsers();
     expect(api.fetchUsers).toHaveBeenCalledWith(
       expect.objectContaining({
-        roles: ["super_admin", "admin", "hacker"],
+        roles: ["super_admin", "admin", "hacker", "sponsor"],
       }),
     );
     expect(useUserManagementStore.getState().users).toHaveLength(2);

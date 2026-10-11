@@ -75,6 +75,9 @@ type Storage struct {
 		GetDecisionEmailStats(ctx context.Context) (*DecisionEmailStats, error)
 		SetMealGroup(ctx context.Context, id string, mealGroup string) (*string, error)
 		GetMealGroupByUserID(ctx context.Context, userID string) (*string, error)
+		ListForSponsor(ctx context.Context, q SponsorApplicantQuery, cursor *ApplicationCursor, direction PaginationDirection, limit int) (*SponsorApplicantListResult, error)
+		ListAllForSponsor(ctx context.Context, q SponsorApplicantQuery, max int) ([]SponsorApplicant, error)
+		GetForSponsor(ctx context.Context, id string, consentField string) (*SponsorApplicant, error)
 	}
 	Settings interface {
 		// GetMany reads several settings in one round trip and primes the
@@ -140,6 +143,8 @@ type Storage struct {
 		SetAdminFAQEditEnabled(ctx context.Context, enabled bool) error
 		GetAdminTrackEditEnabled(ctx context.Context) (bool, error)
 		SetAdminTrackEditEnabled(ctx context.Context, enabled bool) error
+		GetSponsorPortal(ctx context.Context) (SponsorPortalSettings, error)
+		SetSponsorPortal(ctx context.Context, settings SponsorPortalSettings) error
 	}
 	Hackathon interface {
 		Reset(ctx context.Context, opts ResetOptions) (*ResetPaths, error)
@@ -178,6 +183,13 @@ type Storage struct {
 		Delete(ctx context.Context, id string) error
 		GetByID(ctx context.Context, id string) (*Sponsor, error)
 		UpdateLogo(ctx context.Context, id string, logoData string, logoContentType string) error
+	}
+	SponsorAccess interface {
+		List(ctx context.Context) ([]SponsorAccess, error)
+		Create(ctx context.Context, access *SponsorAccess) error
+		Update(ctx context.Context, access *SponsorAccess) error
+		Delete(ctx context.Context, id string) error
+		FindActive(ctx context.Context, email string) (*SponsorAccess, error)
 	}
 	FAQs interface {
 		List(ctx context.Context) ([]FAQ, error)
@@ -255,6 +267,7 @@ func NewStorage(db *sql.DB) Storage {
 		Scans:                  &ScansStore{db: db},
 		Schedule:               &ScheduleStore{db: db},
 		Sponsors:               &SponsorsStore{db: db},
+		SponsorAccess:          &SponsorAccessStore{db: db},
 		FAQs:                   &FAQsStore{db: db},
 		Tracks:                 &TracksStore{db: db},
 		HackerLinks:            &HackerLinksStore{db: db},

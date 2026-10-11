@@ -23,6 +23,7 @@ import (
 type contextKey string
 
 const userContextKey contextKey = "user"
+const sponsorAccessContextKey contextKey = "sponsorAccess"
 
 // sessionUserIDResolver reports the SuperTokens user ID behind a request, or
 // false when the request carries no verifiable session.
@@ -211,6 +212,9 @@ var roleLevel = map[store.UserRole]int{
 	store.RoleHacker:     1,
 	store.RoleAdmin:      2,
 	store.RoleSuperAdmin: 3,
+	// Sponsors sit outside the hierarchy, so every RequireRoleMiddleware
+	// (hacker routes included) turns them away.
+	store.RoleSponsor: 0,
 }
 
 // Checks if the authenticated user has at least the specified role
@@ -231,6 +235,44 @@ func (app *application) RequireRoleMiddleware(minRole store.UserRole) func(http.
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+// RequireSponsorMiddleware admits sponsors whose access is still active, and
+// super admins so they can preview the portal. The sponsor's access entry is
+// re-checked on every request, so removing or expiring it locks them out at once.
+func (app *application) RequireSponsorMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		user := getUserFromContext(r.Context())
+		if user == nil {
+			app.unauthorizedErrorResponse(w, r, fmt.Errorf("user not in context"))
+			return
+		}
+
+		switch user.Role {
+		case store.RoleSuperAdmin:
+			next.ServeHTTP(w, r)
+		case store.RoleSponsor:
+			access, err := app.store.SponsorAccess.FindActive(r.Context(), user.Email)
+			if errors.Is(err, store.ErrNotFound) {
+				app.forbiddenResponse(w, r, errors.New("sponsor access has expired"))
+				return
+			}
+			if err != nil {
+				app.internalServerError(w, r, err)
+				return
+			}
+			ctx := context.WithValue(r.Context(), sponsorAccessContextKey, access)
+			next.ServeHTTP(w, r.WithContext(ctx))
+		default:
+			app.forbiddenResponse(w, r, fmt.Errorf("insufficient permissions"))
+		}
+	})
+}
+
+// getSponsorAccessFromContext is nil for a super admin previewing the portal.
+func getSponsorAccessFromContext(ctx context.Context) *store.SponsorAccess {
+	access, _ := ctx.Value(sponsorAccessContextKey).(*store.SponsorAccess)
+	return access
 }
 
 func getUserFromContext(ctx context.Context) *store.User {

@@ -1,5 +1,6 @@
 import {
   IconArrowUpRight,
+  IconBriefcase,
   IconCheck,
   IconChevronDown,
   IconEye,
@@ -75,7 +76,7 @@ export interface SidebarNavSection {
   items: SidebarNavItem[];
 }
 
-export type Portal = "hacker" | "admin";
+export type Portal = "hacker" | "admin" | "sponsor";
 
 interface PortalConfig {
   name: string;
@@ -102,6 +103,13 @@ const PORTALS: Record<Portal, PortalConfig> = {
     home: "/admin",
     other: { label: "Hacker view", to: "/app", icon: IconEye },
   },
+  sponsor: {
+    name: "Sponsor portal",
+    host: "harp.hackutd.co/sponsor",
+    icon: IconBriefcase,
+    home: "/sponsor",
+    other: { label: "Admin view", to: "/admin", icon: IconShieldCheck },
+  },
 };
 
 interface SidebarTone {
@@ -122,6 +130,7 @@ const ROLE_LABELS: Record<UserRole, string> = {
   hacker: "Hacker",
   admin: "Admin",
   super_admin: "Super admin",
+  sponsor: "Sponsor",
 };
 
 // The sidebar's own handler (components/ui/sidebar.tsx) accepts either

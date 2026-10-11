@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { PaginationControls } from "@/components/PaginationControls";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -9,7 +10,6 @@ import {
   CardHeader,
 } from "@/components/ui/card";
 import { SearchBar } from "@/pages/admin/_shared";
-import { PaginationControls } from "@/pages/admin/all-applicants/components/PaginationControls";
 import { useUserStore } from "@/shared/stores";
 
 import { DeleteUserDialog } from "./components/DeleteUserDialog";

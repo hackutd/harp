@@ -17,6 +17,8 @@ const (
 	RoleHacker     UserRole = "hacker"
 	RoleAdmin      UserRole = "admin"
 	RoleSuperAdmin UserRole = "super_admin"
+	// RoleSponsor is outside the hacker < admin < super_admin hierarchy.
+	RoleSponsor UserRole = "sponsor"
 )
 
 type AuthMethod string
@@ -38,7 +40,7 @@ type User struct {
 	ID                string     `json:"id"`
 	SuperTokensUserID string     `json:"supertokens_user_id" validate:"required"`
 	Email             string     `json:"email" validate:"required,email"`
-	Role              UserRole   `json:"role" validate:"required,oneof=hacker admin super_admin"`
+	Role              UserRole   `json:"role" validate:"required,oneof=hacker admin super_admin sponsor"`
 	AuthMethod        AuthMethod `json:"auth_method" validate:"required,oneof=passwordless google"`
 	ProfilePictureURL *string    `json:"profile_picture_url,omitempty"`
 	// PhotoPath is an uploaded profile photo, which wins over the Google

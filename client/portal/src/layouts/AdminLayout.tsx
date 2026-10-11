@@ -1,6 +1,7 @@
 import {
   IconAdjustmentsHorizontal,
   IconBell,
+  IconBriefcase,
   IconCalendar,
   IconChevronLeft,
   IconClipboardList,
@@ -86,6 +87,12 @@ const SUPER_ADMIN_NAV: SidebarNavItem[] = [
     label: "Referrals",
     to: "/admin/sa/referrals",
     icon: IconSpeakerphone,
+    end: false,
+  },
+  {
+    label: "Sponsor Portal",
+    to: "/admin/sa/sponsor-portal",
+    icon: IconBriefcase,
     end: false,
   },
   {

@@ -174,6 +174,7 @@ const SettingsKeyApplicationDueDate = "application_due_date"
 const SettingsKeyPriorityDeadline = "priority_deadline"
 const SettingsKeyPrivacyPolicyURL = "privacy_policy_url"
 const SettingsKeyTermsURL = "terms_url"
+const SettingsKeySponsorPortal = "sponsor_portal"
 
 type HackathonDateRange struct {
 	StartDate *string `json:"start_date"`
@@ -1244,4 +1245,32 @@ func (s *SettingsStore) GetTermsURL(ctx context.Context) (string, error) {
 // SetTermsURL updates the terms of service link shown on the login page.
 func (s *SettingsStore) SetTermsURL(ctx context.Context, url string) error {
 	return s.setSetting(ctx, SettingsKeyTermsURL, url)
+}
+
+// SponsorPortalSettings decides which applicants and answers sponsors see.
+// An empty ConsentField shows sponsors nobody.
+type SponsorPortalSettings struct {
+	ConsentField  string   `json:"consent_field"`
+	VisibleFields []string `json:"visible_fields"`
+}
+
+// GetSponsorPortal returns the sponsor portal settings (zero value when unset).
+func (s *SettingsStore) GetSponsorPortal(ctx context.Context) (SponsorPortalSettings, error) {
+	settings := SponsorPortalSettings{VisibleFields: []string{}}
+	value, found, err := s.getCachedRaw(ctx, SettingsKeySponsorPortal)
+	if err != nil || !found {
+		return settings, err
+	}
+	if err := json.Unmarshal(value, &settings); err != nil {
+		return SponsorPortalSettings{}, err
+	}
+	if settings.VisibleFields == nil {
+		settings.VisibleFields = []string{}
+	}
+	return settings, nil
+}
+
+// SetSponsorPortal updates the sponsor portal settings.
+func (s *SettingsStore) SetSponsorPortal(ctx context.Context, settings SponsorPortalSettings) error {
+	return s.setSetting(ctx, SettingsKeySponsorPortal, settings)
 }

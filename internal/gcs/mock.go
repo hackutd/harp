@@ -2,6 +2,7 @@ package gcs
 
 import (
 	"context"
+	"io"
 
 	"github.com/stretchr/testify/mock"
 )
@@ -31,6 +32,14 @@ func (m *MockClient) ListObjects(ctx context.Context, prefix string) ([]string, 
 		return nil, args.Error(1)
 	}
 	return args.Get(0).([]string), args.Error(1)
+}
+
+func (m *MockClient) OpenObject(ctx context.Context, objectPath string) (io.ReadCloser, error) {
+	args := m.Called(ctx, objectPath)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(io.ReadCloser), args.Error(1)
 }
 
 func (m *MockClient) DeleteObject(ctx context.Context, objectPath string) error {

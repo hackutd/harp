@@ -3,6 +3,7 @@ package gcs
 import (
 	"context"
 	"fmt"
+	"io"
 	"time"
 
 	"cloud.google.com/go/storage"
@@ -107,6 +108,10 @@ func (c *GCSClient) ListObjects(ctx context.Context, prefix string) ([]string, e
 
 func (c *GCSClient) DeleteObject(ctx context.Context, objectPath string) error {
 	return c.bucket.Object(objectPath).Delete(ctx)
+}
+
+func (c *GCSClient) OpenObject(ctx context.Context, objectPath string) (io.ReadCloser, error) {
+	return c.bucket.Object(objectPath).NewReader(ctx)
 }
 
 func (c *GCSClient) Close() error {
