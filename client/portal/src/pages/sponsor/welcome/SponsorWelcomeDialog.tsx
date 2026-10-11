@@ -9,7 +9,6 @@ import {
 import { useNavigate, useSearchParams } from "react-router";
 
 import { fireAcceptedConfetti, PARTY_COLORS } from "@/components/confetti";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -23,6 +22,7 @@ import { fetchHackathonConfig } from "@/pages/hacker/dashboard/api";
 import { useUserStore } from "@/shared/stores";
 
 import { SponsorLogo } from "../_shared/SponsorLogo";
+import { SponsorTierBadge } from "../_shared/SponsorTierBadge";
 import { useSponsorApplicantsStore } from "../applicants/store";
 import { SponsorTour, type TourStep } from "./SponsorTour";
 
@@ -49,9 +49,6 @@ function markSeen(userId: string): void {
     // localStorage unavailable — it will show again next time
   }
 }
-
-// Catch-all tiers that read oddly as "<tier> sponsor".
-const UNRANKED_TIERS = new Set(["Other Sponsors", "Also Thanking"]);
 
 function Key({ children }: { children: ReactNode }) {
   return (
@@ -198,7 +195,6 @@ export function SponsorWelcomeDialog() {
     navigate("/sponsor", { replace: true });
   };
 
-  const tier = config.sponsor_tier.trim();
   const hackathonName = hackathon?.name || "the hackathon";
   const contactEmail = hackathon?.contactEmail;
 
@@ -211,9 +207,7 @@ export function SponsorWelcomeDialog() {
               sponsorId={config.sponsor_id}
               className="mb-2 h-16 max-w-48"
             />
-            {tier && !UNRANKED_TIERS.has(tier) && (
-              <Badge variant="secondary">{tier} sponsor</Badge>
-            )}
+            <SponsorTierBadge tier={config.sponsor_tier} />
             <DialogTitle className="text-xl">
               {config.sponsor_name
                 ? `Thank you, ${config.sponsor_name}!`

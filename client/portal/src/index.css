@@ -483,6 +483,17 @@ body:not(.admin-portal)
   }
 }
 
+/* Sponsor tier badges: a highlight sweeping across the metal. */
+@keyframes tier-shine {
+  from {
+    transform: translateX(-120%);
+  }
+  60%,
+  to {
+    transform: translateX(120%);
+  }
+}
+
 /* Hacker page transition */
 @keyframes page-enter {
   from {

@@ -11,6 +11,7 @@ import {
 import { cn } from "@/shared/lib/utils";
 
 import { SponsorLogo } from "../../_shared/SponsorLogo";
+import { SponsorTierBadge } from "../../_shared/SponsorTierBadge";
 import type { SponsorApplicantStats, SponsorConfig } from "../types";
 
 interface SponsorStatsCardProps {
@@ -66,13 +67,15 @@ export const SponsorStatsCard = memo(function SponsorStatsCard({
   return (
     <Card className="shrink-0 py-0">
       <CardHeader className="flex items-center gap-2 space-y-0 py-0 sm:flex-row">
-        {/* Hidden while empty: SponsorLogo renders nothing when a logo fails. */}
+        {/* Hidden while empty: SponsorLogo renders nothing when a logo
+            fails, and the badge nothing without a tier. */}
         {config && (
-          <div className="hidden shrink-0 items-center self-stretch py-3 has-[>*]:flex sm:border-r sm:pr-4">
+          <div className="hidden shrink-0 flex-col items-center justify-center gap-1.5 self-stretch py-3 has-[>*]:flex sm:border-r sm:pr-4">
             <SponsorLogo
               sponsorId={config.sponsor_id}
               className="h-8 max-w-32"
             />
+            <SponsorTierBadge tier={config.sponsor_tier} />
           </div>
         )}
         <dl className="grid w-full flex-1 grid-cols-2 self-stretch sm:grid-cols-4">
