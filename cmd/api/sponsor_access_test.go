@@ -4,12 +4,15 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/hackutd/harp/internal/store"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
@@ -35,6 +38,24 @@ func withAccessParam(req *http.Request, id string) *http.Request {
 	return req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, rctx))
 }
 
+// noExistingUsers is the usual case: nobody has signed up with the granted
+// email or domain yet.
+func noExistingUsers(app *application) *store.MockUsersStore {
+	mockUsers := app.store.Users.(*store.MockUsersStore)
+	mockUsers.On("ListByEmailOrDomain", mock.Anything, mock.Anything, existingUsersLimit).
+		Return(&store.UserSearchResult{Users: []store.UserListItem{}}, nil).Maybe()
+	return mockUsers
+}
+
+func decodeSponsorAccessResponse(t *testing.T, rr *httptest.ResponseRecorder) SponsorAccessResponse {
+	t.Helper()
+	var body struct {
+		Data SponsorAccessResponse `json:"data"`
+	}
+	require.NoError(t, json.NewDecoder(rr.Body).Decode(&body))
+	return body.Data
+}
+
 func TestCreateSponsorAccess(t *testing.T) {
 	future := time.Now().Add(30 * 24 * time.Hour)
 
@@ -44,13 +65,56 @@ func TestCreateSponsorAccess(t *testing.T) {
 		mockAccess.On("Create", mock.MatchedBy(func(a *store.SponsorAccess) bool {
 			return a.Domain != nil && *a.Domain == "acme.com" && a.Email == nil && a.SponsorID == testSponsorID
 		})).Return(nil).Once()
+		mockUsers := app.store.Users.(*store.MockUsersStore)
+		mockUsers.On("ListByEmailOrDomain", "", "acme.com", existingUsersLimit).
+			Return(&store.UserSearchResult{Users: []store.UserListItem{}}, nil).Once()
 
 		req := jsonRequest(t, http.MethodPost, map[string]any{
 			"sponsor_id": testSponsorID, "domain": " @ACME.com ", "expires_at": future,
 		})
 		rr := executeRequest(req, http.HandlerFunc(app.createSponsorAccessHandler))
 		checkResponseCode(t, http.StatusCreated, rr.Code)
+
+		resp := decodeSponsorAccessResponse(t, rr)
+		assert.Equal(t, "acme.com", *resp.Domain)
+		assert.Empty(t, resp.ExistingUsers)
+		assert.Equal(t, 0, resp.ExistingUserCount)
 		mockAccess.AssertExpectations(t)
+		mockUsers.AssertExpectations(t)
+	})
+
+	t.Run("lists the accounts an email grant already matches", func(t *testing.T) {
+		app := newTestApplication(t)
+		app.store.SponsorAccess.(*store.MockSponsorAccessStore).On("Create", mock.Anything).Return(nil).Once()
+		existing := &store.UserSearchResult{
+			Users:      []store.UserListItem{{ID: "user-1", Email: "a@acme.com", Role: store.RoleHacker}},
+			TotalCount: 1,
+		}
+		mockUsers := app.store.Users.(*store.MockUsersStore)
+		mockUsers.On("ListByEmailOrDomain", "a@acme.com", "", existingUsersLimit).Return(existing, nil).Once()
+
+		req := jsonRequest(t, http.MethodPost, map[string]any{"sponsor_id": testSponsorID, "email": "A@acme.com", "expires_at": future})
+		rr := executeRequest(req, http.HandlerFunc(app.createSponsorAccessHandler))
+		checkResponseCode(t, http.StatusCreated, rr.Code)
+
+		resp := decodeSponsorAccessResponse(t, rr)
+		require.Len(t, resp.ExistingUsers, 1)
+		assert.Equal(t, "user-1", resp.ExistingUsers[0].ID)
+		assert.Equal(t, store.RoleHacker, resp.ExistingUsers[0].Role)
+		assert.Equal(t, 1, resp.ExistingUserCount)
+		mockUsers.AssertExpectations(t)
+	})
+
+	t.Run("does not grant when the account lookup fails", func(t *testing.T) {
+		app := newTestApplication(t)
+		mockAccess := app.store.SponsorAccess.(*store.MockSponsorAccessStore)
+		app.store.Users.(*store.MockUsersStore).On("ListByEmailOrDomain", "a@acme.com", "", existingUsersLimit).
+			Return(nil, errors.New("db down")).Once()
+
+		req := jsonRequest(t, http.MethodPost, map[string]any{"sponsor_id": testSponsorID, "email": "a@acme.com", "expires_at": future})
+		rr := executeRequest(req, http.HandlerFunc(app.createSponsorAccessHandler))
+		checkResponseCode(t, http.StatusInternalServerError, rr.Code)
+		mockAccess.AssertNotCalled(t, "Create", mock.Anything)
 	})
 
 	rejected := map[string]map[string]any{
@@ -71,6 +135,7 @@ func TestCreateSponsorAccess(t *testing.T) {
 
 	t.Run("unknown sponsor is a 404", func(t *testing.T) {
 		app := newTestApplication(t)
+		noExistingUsers(app)
 		app.store.SponsorAccess.(*store.MockSponsorAccessStore).On("Create", mock.Anything).Return(store.ErrNotFound)
 		req := jsonRequest(t, http.MethodPost, map[string]any{"sponsor_id": testSponsorID, "email": "a@acme.com", "expires_at": future})
 		rr := executeRequest(req, http.HandlerFunc(app.createSponsorAccessHandler))
@@ -79,6 +144,7 @@ func TestCreateSponsorAccess(t *testing.T) {
 
 	t.Run("duplicate is a 409", func(t *testing.T) {
 		app := newTestApplication(t)
+		noExistingUsers(app)
 		app.store.SponsorAccess.(*store.MockSponsorAccessStore).On("Create", mock.Anything).Return(store.ErrConflict)
 		req := jsonRequest(t, http.MethodPost, map[string]any{"sponsor_id": testSponsorID, "email": "a@acme.com", "expires_at": future})
 		rr := executeRequest(req, http.HandlerFunc(app.createSponsorAccessHandler))
@@ -89,8 +155,35 @@ func TestCreateSponsorAccess(t *testing.T) {
 func TestUpdateAndDeleteSponsorAccess(t *testing.T) {
 	future := time.Now().Add(24 * time.Hour)
 
+	t.Run("update returns the entry with the accounts it now matches", func(t *testing.T) {
+		app := newTestApplication(t)
+		app.store.SponsorAccess.(*store.MockSponsorAccessStore).
+			On("Update", mock.MatchedBy(func(a *store.SponsorAccess) bool { return a.ID == testSponsorAccessID })).
+			Return(nil).Once()
+		existing := &store.UserSearchResult{
+			Users: []store.UserListItem{
+				{ID: "admin-1", Email: "ops@acme.com", Role: store.RoleAdmin},
+				{ID: "user-1", Email: "a@acme.com", Role: store.RoleHacker},
+			},
+			TotalCount: 2,
+		}
+		app.store.Users.(*store.MockUsersStore).On("ListByEmailOrDomain", "", "acme.com", existingUsersLimit).Return(existing, nil).Once()
+
+		req := withAccessParam(jsonRequest(t, http.MethodPut, map[string]any{
+			"sponsor_id": testSponsorID, "domain": "acme.com", "expires_at": future,
+		}), testSponsorAccessID)
+		rr := executeRequest(req, http.HandlerFunc(app.updateSponsorAccessHandler))
+		checkResponseCode(t, http.StatusOK, rr.Code)
+
+		resp := decodeSponsorAccessResponse(t, rr)
+		assert.Equal(t, testSponsorAccessID, resp.ID)
+		assert.Len(t, resp.ExistingUsers, 2)
+		assert.Equal(t, 2, resp.ExistingUserCount)
+	})
+
 	t.Run("update of a missing entry is a 404", func(t *testing.T) {
 		app := newTestApplication(t)
+		noExistingUsers(app)
 		app.store.SponsorAccess.(*store.MockSponsorAccessStore).
 			On("Update", mock.MatchedBy(func(a *store.SponsorAccess) bool { return a.ID == testSponsorAccessID })).
 			Return(store.ErrNotFound)

@@ -15,6 +15,7 @@ type SponsorAccess struct {
 	ID          string    `json:"id"`
 	SponsorID   string    `json:"sponsor_id"`
 	SponsorName string    `json:"sponsor_name"`
+	SponsorTier string    `json:"sponsor_tier"`
 	Email       *string   `json:"email"`
 	Domain      *string   `json:"domain"`
 	ExpiresAt   time.Time `json:"expires_at"`
@@ -27,10 +28,10 @@ type SponsorAccessStore struct {
 }
 
 const sponsorAccessColumns = `
-	sa.id, sa.sponsor_id, s.name, sa.email, sa.domain, sa.expires_at, sa.created_at, sa.updated_at`
+	sa.id, sa.sponsor_id, s.name, s.tier, sa.email, sa.domain, sa.expires_at, sa.created_at, sa.updated_at`
 
 func scanSponsorAccess(row interface{ Scan(...any) error }, access *SponsorAccess) error {
-	return row.Scan(&access.ID, &access.SponsorID, &access.SponsorName, &access.Email, &access.Domain,
+	return row.Scan(&access.ID, &access.SponsorID, &access.SponsorName, &access.SponsorTier, &access.Email, &access.Domain,
 		&access.ExpiresAt, &access.CreatedAt, &access.UpdatedAt)
 }
 
@@ -81,7 +82,7 @@ func (s *SponsorAccessStore) Create(ctx context.Context, access *SponsorAccess) 
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	err := s.db.QueryRowContext(ctx, `
+	err := scanSponsorAccess(s.db.QueryRowContext(ctx, `
 		WITH sa AS (
 			INSERT INTO sponsor_access (sponsor_id, email, domain, expires_at)
 			VALUES ($1, $2, $3, $4)
@@ -90,8 +91,7 @@ func (s *SponsorAccessStore) Create(ctx context.Context, access *SponsorAccess) 
 		SELECT`+sponsorAccessColumns+`
 		FROM sa JOIN sponsors s ON s.id = sa.sponsor_id`,
 		access.SponsorID, access.Email, access.Domain, access.ExpiresAt,
-	).Scan(&access.ID, &access.SponsorID, &access.SponsorName, &access.Email, &access.Domain,
-		&access.ExpiresAt, &access.CreatedAt, &access.UpdatedAt)
+	), access)
 	return mapSponsorAccessError(err)
 }
 
@@ -99,7 +99,7 @@ func (s *SponsorAccessStore) Update(ctx context.Context, access *SponsorAccess) 
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	err := s.db.QueryRowContext(ctx, `
+	err := scanSponsorAccess(s.db.QueryRowContext(ctx, `
 		WITH sa AS (
 			UPDATE sponsor_access
 			SET sponsor_id = $1, email = $2, domain = $3, expires_at = $4
@@ -109,8 +109,7 @@ func (s *SponsorAccessStore) Update(ctx context.Context, access *SponsorAccess) 
 		SELECT`+sponsorAccessColumns+`
 		FROM sa JOIN sponsors s ON s.id = sa.sponsor_id`,
 		access.SponsorID, access.Email, access.Domain, access.ExpiresAt, access.ID,
-	).Scan(&access.ID, &access.SponsorID, &access.SponsorName, &access.Email, &access.Domain,
-		&access.ExpiresAt, &access.CreatedAt, &access.UpdatedAt)
+	), access)
 	return mapSponsorAccessError(err)
 }
 

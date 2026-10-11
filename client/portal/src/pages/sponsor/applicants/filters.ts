@@ -16,6 +16,8 @@ export const FILTER_OPS: Partial<Record<FieldType, FilterOp>> = {
 export const EMPTY_QUERY: SponsorQuery = {
   search: "",
   checkedIn: null,
+  starred: false,
+  viewed: null,
   filters: {},
 };
 
@@ -75,9 +77,16 @@ export function buildSponsorParams(
   if (query.checkedIn !== null) {
     params.set("checked_in", String(query.checkedIn));
   }
+  if (query.starred) params.set("starred", "true");
+  if (query.viewed !== null) params.set("viewed", String(query.viewed));
   const filters = Object.values(query.filters);
   if (filters.length > 0) params.set("filters", JSON.stringify(filters));
   if (page.cursor) params.set("cursor", page.cursor);
   if (page.direction) params.set("direction", page.direction);
   return params;
+}
+
+/** Download params for a bulk selection: exactly the ticked applicants. */
+export function selectionParams(ids: Iterable<string>): URLSearchParams {
+  return new URLSearchParams({ ids: [...ids].join(",") });
 }

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useSponsorPortalStore } from "./store";
-import type { SponsorAccess } from "./types";
+import type { ExistingUser, SavedSponsorAccess, SponsorAccess } from "./types";
 
 const api = vi.hoisted(() => ({
   createSponsorAccess: vi.fn(),
@@ -10,6 +10,7 @@ const api = vi.hoisted(() => ({
   fetchSponsorAccess: vi.fn(),
   fetchSponsorOptions: vi.fn(),
   fetchSponsorPortalSettings: vi.fn(),
+  makeUserSponsor: vi.fn(),
   saveSponsorPortalSettings: vi.fn(),
   updateSponsorAccess: vi.fn(),
 }));
@@ -32,6 +33,34 @@ function makeAccess(
     created_at: "2026-10-01T15:00:00Z",
     updated_at: "2026-10-01T15:00:00Z",
     ...overrides,
+  };
+}
+
+function makeUser(
+  id: string,
+  overrides: Partial<ExistingUser> = {},
+): ExistingUser {
+  return {
+    id,
+    email: `${id}@acme.com`,
+    role: "hacker",
+    first_name: null,
+    last_name: null,
+    ...overrides,
+  };
+}
+
+/** The server's save response: the entry plus whoever it already matches. */
+function saved(
+  id: string,
+  users: ExistingUser[] = [],
+  count = users.length,
+  overrides: Partial<SponsorAccess> = {},
+): SavedSponsorAccess {
+  return {
+    ...makeAccess(id, overrides),
+    existing_users: users,
+    existing_user_count: count,
   };
 }
 
@@ -96,17 +125,33 @@ describe("fetch", () => {
 });
 
 describe("access", () => {
-  it("adds a created entry", async () => {
+  it("adds a created entry without the accounts it matched", async () => {
     api.createSponsorAccess.mockResolvedValue({
       status: 201,
-      data: makeAccess("a1"),
+      data: saved("a1"),
     });
     expect(await useSponsorPortalStore.getState().createAccess(payload)).toBe(
       true,
     );
-    expect(useSponsorPortalStore.getState().access.map((a) => a.id)).toEqual([
-      "a1",
-    ]);
+    const state = useSponsorPortalStore.getState();
+    expect(state.access).toEqual([makeAccess("a1")]);
+    expect(state.existingAccounts).toBeNull();
+  });
+
+  it("surfaces existing accounts the new entry already matches", async () => {
+    const users = [makeUser("u1"), makeUser("u2", { role: "admin" })];
+    api.createSponsorAccess.mockResolvedValue({
+      status: 201,
+      data: saved("a1", users, 25),
+    });
+
+    await useSponsorPortalStore.getState().createAccess(payload);
+
+    expect(useSponsorPortalStore.getState().existingAccounts).toEqual({
+      access: makeAccess("a1"),
+      users,
+      count: 25,
+    });
   });
 
   it("shows the conflict and keeps the list on a duplicate", async () => {
@@ -121,16 +166,27 @@ describe("access", () => {
     expect(toast.error).toHaveBeenCalledWith("already has access");
   });
 
-  it("replaces an updated entry", async () => {
+  it("replaces an updated entry and surfaces its matches", async () => {
     useSponsorPortalStore.setState({ access: [makeAccess("a1")] });
     api.updateSponsorAccess.mockResolvedValue({
       status: 200,
-      data: makeAccess("a1", { domain: "acme.io" }),
+      data: saved("a1", [makeUser("u1")], 1, { domain: "acme.io" }),
     });
     expect(
       await useSponsorPortalStore.getState().updateAccess("a1", payload),
     ).toBe(true);
-    expect(useSponsorPortalStore.getState().access[0].domain).toBe("acme.io");
+    const state = useSponsorPortalStore.getState();
+    expect(state.access[0].domain).toBe("acme.io");
+    expect(state.access[0]).not.toHaveProperty("existing_users");
+    expect(state.existingAccounts?.users.map((u) => u.id)).toEqual(["u1"]);
+  });
+
+  it("dismisses the existing accounts", () => {
+    useSponsorPortalStore.setState({
+      existingAccounts: { access: makeAccess("a1"), users: [], count: 1 },
+    });
+    useSponsorPortalStore.getState().dismissExistingAccounts();
+    expect(useSponsorPortalStore.getState().existingAccounts).toBeNull();
   });
 
   it("removes a deleted entry", async () => {
@@ -171,5 +227,47 @@ describe("saveSettings", () => {
         .saveSettings({ consent_field: "major", visible_fields: [] }),
     ).toBe(false);
     expect(useSponsorPortalStore.getState().settings).toBeNull();
+  });
+});
+
+describe("makeSponsor", () => {
+  const existing = {
+    access: makeAccess("a1"),
+    users: [makeUser("u1"), makeUser("u2")],
+    count: 2,
+  };
+
+  it("marks the switched account a sponsor and clears the spinner", async () => {
+    useSponsorPortalStore.setState({ existingAccounts: existing });
+    let resolve: (value: unknown) => void = () => {};
+    api.makeUserSponsor.mockReturnValue(new Promise((r) => (resolve = r)));
+
+    const pending = useSponsorPortalStore.getState().makeSponsor("u1");
+    expect(useSponsorPortalStore.getState().switchingUserId).toBe("u1");
+
+    resolve({ status: 200, data: { user: { id: "u1", role: "sponsor" } } });
+    expect(await pending).toBe(true);
+
+    expect(api.makeUserSponsor).toHaveBeenCalledWith("u1");
+    const state = useSponsorPortalStore.getState();
+    expect(state.switchingUserId).toBeNull();
+    expect(state.existingAccounts?.users.map((u) => u.role)).toEqual([
+      "sponsor",
+      "hacker",
+    ]);
+  });
+
+  it("reports a refused switch and leaves the account as it was", async () => {
+    useSponsorPortalStore.setState({ existingAccounts: existing });
+    api.makeUserSponsor.mockResolvedValue({ status: 404, error: "gone" });
+
+    expect(await useSponsorPortalStore.getState().makeSponsor("u1")).toBe(
+      false,
+    );
+
+    expect(toast.error).toHaveBeenCalledWith("gone");
+    const state = useSponsorPortalStore.getState();
+    expect(state.switchingUserId).toBeNull();
+    expect(state.existingAccounts?.users[0].role).toBe("hacker");
   });
 });

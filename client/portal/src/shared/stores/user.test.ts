@@ -8,6 +8,7 @@ import { useUserStore } from "./user";
 const api = vi.hoisted(() => ({
   getRequest: vi.fn(),
   patchRequest: vi.fn(),
+  postRequest: vi.fn(),
   errorAlert: vi.fn(),
 }));
 vi.mock("@/shared/lib/api", () => api);
@@ -104,5 +105,74 @@ describe("updateTheme", () => {
     await useUserStore.getState().updateTheme("light");
 
     expect(api.patchRequest).not.toHaveBeenCalled();
+  });
+});
+
+describe("switchToSponsor", () => {
+  const offer = {
+    id: "access-1",
+    sponsorName: "Acme",
+    expiresAt: "2026-12-01T05:59:59Z",
+  };
+
+  it("replaces the user with the sponsor the server returns", async () => {
+    useUserStore.setState({ user: user({ sponsorAccess: offer }) });
+    const sponsor = user({ role: "sponsor" });
+    api.postRequest.mockResolvedValue({ status: 200, data: sponsor });
+
+    expect(await useUserStore.getState().switchToSponsor()).toBe(true);
+
+    expect(api.postRequest).toHaveBeenCalledWith(
+      "/users/me/sponsor-role",
+      {},
+      "sponsor access",
+    );
+    expect(useUserStore.getState().user).toEqual(sponsor);
+    expect(api.errorAlert).not.toHaveBeenCalled();
+  });
+
+  it("drops a stale offer when the server refuses with 403", async () => {
+    useUserStore.setState({ user: user({ sponsorAccess: offer }) });
+    const refusal = { status: 403, error: "no active sponsor access" };
+    api.postRequest.mockResolvedValue(refusal);
+
+    expect(await useUserStore.getState().switchToSponsor()).toBe(false);
+
+    expect(useUserStore.getState().user).toEqual(user());
+    expect(useUserStore.getState().user?.sponsorAccess).toBeUndefined();
+    expect(api.errorAlert).toHaveBeenCalledWith(refusal);
+  });
+
+  it("keeps the offer on any other failure so it can be retried", async () => {
+    useUserStore.setState({ user: user({ sponsorAccess: offer }) });
+    const failure = { status: 500, error: "boom" };
+    api.postRequest.mockResolvedValue(failure);
+
+    expect(await useUserStore.getState().switchToSponsor()).toBe(false);
+
+    expect(useUserStore.getState().user?.sponsorAccess).toEqual(offer);
+    expect(useUserStore.getState().user?.role).toBe("hacker");
+    expect(api.errorAlert).toHaveBeenCalledWith(failure);
+  });
+
+  it("does nothing without an offer", async () => {
+    useUserStore.setState({ user: user() });
+
+    expect(await useUserStore.getState().switchToSponsor()).toBe(false);
+
+    expect(api.postRequest).not.toHaveBeenCalled();
+  });
+
+  it("leaves a sign-out that happened mid-request alone", async () => {
+    useUserStore.setState({ user: user({ sponsorAccess: offer }) });
+    let resolve: (value: unknown) => void = () => {};
+    api.postRequest.mockReturnValue(new Promise((r) => (resolve = r)));
+
+    const pending = useUserStore.getState().switchToSponsor();
+    useUserStore.getState().clearUser();
+    resolve({ status: 200, data: user({ role: "sponsor" }) });
+
+    expect(await pending).toBe(false);
+    expect(useUserStore.getState().user).toBeNull();
   });
 });

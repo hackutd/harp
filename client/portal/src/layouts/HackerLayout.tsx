@@ -14,10 +14,12 @@ import { NavLink, Outlet, useLocation } from "react-router";
 
 import { InstallPromptHost } from "@/components/InstallPromptHost";
 import { PushPromptHost } from "@/components/PushPromptHost";
+import { SponsorAccessPromptHost } from "@/components/SponsorAccessPromptHost";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { UserSettingsDialog } from "@/pages/hacker/settings";
 import { themeClass, useApplyPortalTheme, useTheme } from "@/shared/hooks";
 import { cn } from "@/shared/lib/utils";
+import { useUserStore } from "@/shared/stores";
 
 import { PortalSidebar, type SidebarNavItem as NavItem } from "./PortalSidebar";
 
@@ -80,6 +82,11 @@ export default function HackerLayout() {
   const location = useLocation();
   const theme = useTheme();
   useApplyPortalTheme(theme);
+  // Someone with sponsor access is most likely here to recruit, so the
+  // hacker onboarding (install the app, allow push) waits until that offer
+  // is off the table rather than stacking a second dialog on top of it.
+  // Both remain reachable from Profile > Preferences in the meantime.
+  const hasSponsorOffer = useUserStore((s) => !!s.user?.sponsorAccess);
 
   const tabItems = NAV_ITEMS.filter((item) => item.to !== NOTIFICATIONS_PATH);
   const index = activeIndex(tabItems, location.pathname);
@@ -95,8 +102,14 @@ export default function HackerLayout() {
     >
       {/* Onboarding prompts live here, not in providers.tsx, so they never
           appear on the admin portal or the public auth pages. */}
-      <InstallPromptHost />
-      <PushPromptHost />
+      {hasSponsorOffer ? (
+        <SponsorAccessPromptHost />
+      ) : (
+        <>
+          <InstallPromptHost />
+          <PushPromptHost />
+        </>
+      )}
       <UserSettingsDialog />
       <PortalSidebar
         portal="hacker"

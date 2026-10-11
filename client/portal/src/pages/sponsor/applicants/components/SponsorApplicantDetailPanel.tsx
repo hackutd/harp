@@ -1,7 +1,12 @@
 import {
   IconChevronLeft,
   IconChevronRight,
+  IconClipboardText,
+  IconEye,
+  IconEyeCheck,
   IconFileText,
+  IconStar,
+  IconStarFilled,
 } from "@tabler/icons-react";
 import { memo } from "react";
 
@@ -23,6 +28,7 @@ import type { ApplicationSchemaField } from "@/types";
 import { fetchSponsorResumeURL } from "../api";
 import type { SponsorApplicant } from "../types";
 import { applicantName } from "../utils";
+import { SponsorNotesSection } from "./SponsorNotesSection";
 
 interface SponsorApplicantDetailPanelProps {
   applicant: SponsorApplicant | null;
@@ -31,6 +37,14 @@ interface SponsorApplicantDetailPanelProps {
   error: string | null;
   open: boolean;
   onClose: () => void;
+  starred: boolean;
+  /** Null for a super admin preview, which has no team to star or note for. */
+  onToggleStar: (() => void) | null;
+  viewed: boolean;
+  /** Null for a super admin preview, which cannot mark viewed. */
+  onToggleViewed: (() => void) | null;
+  /** Opens the grading view on this applicant. */
+  onGrade: () => void;
   canPrevious: boolean;
   canNext: boolean;
   onPrevious: () => void;
@@ -45,6 +59,11 @@ export const SponsorApplicantDetailPanel = memo(
     error,
     open,
     onClose,
+    starred,
+    onToggleStar,
+    viewed,
+    onToggleViewed,
+    onGrade,
     canPrevious,
     canNext,
     onPrevious,
@@ -74,9 +93,47 @@ export const SponsorApplicantDetailPanel = memo(
                   <SheetTitle className="text-lg">Applicant</SheetTitle>
                 )}
               </div>
-              {applicant && !loading && applicant.checked_in && (
-                <Badge variant="secondary">Checked in</Badge>
-              )}
+              <div className="flex shrink-0 items-center gap-2">
+                {applicant && !loading && applicant.checked_in && (
+                  <Badge variant="secondary">Checked in</Badge>
+                )}
+                {applicant && onToggleViewed && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    aria-pressed={viewed}
+                    onClick={onToggleViewed}
+                  >
+                    {viewed ? (
+                      <IconEyeCheck className="size-4 text-primary" />
+                    ) : (
+                      <IconEye className="size-4" />
+                    )}
+                    {viewed ? "Viewed" : "Mark viewed"}
+                  </Button>
+                )}
+                {applicant && onToggleStar && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    aria-pressed={starred}
+                    onClick={onToggleStar}
+                  >
+                    {starred ? (
+                      <IconStarFilled className="size-4 text-amber-500" />
+                    ) : (
+                      <IconStar className="size-4" />
+                    )}
+                    {starred ? "Starred" : "Star"}
+                  </Button>
+                )}
+                {applicant && !loading && (
+                  <Button size="sm" className="font-normal" onClick={onGrade}>
+                    <IconClipboardText className="size-4" />
+                    Grade
+                  </Button>
+                )}
+              </div>
             </div>
           </SheetHeader>
 
@@ -143,6 +200,14 @@ export const SponsorApplicantDetailPanel = memo(
                       </p>
                     )}
                   </div>
+                  {onToggleStar && (
+                    <div className="border-t pt-6">
+                      <SponsorNotesSection
+                        key={applicant.id}
+                        applicantId={applicant.id}
+                      />
+                    </div>
+                  )}
                 </div>
               ) : null}
             </div>

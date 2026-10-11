@@ -261,6 +261,9 @@ func (app *application) mount() http.Handler {
 			r.Put("/users/me/photo", app.setMyPhotoHandler)
 			r.Delete("/users/me/photo", app.deleteMyPhotoHandler)
 			r.Post("/users/me/photo-upload-url", app.generateMyPhotoUploadURLHandler)
+			// The handler itself insists on the hacker role: admins must not be
+			// able to demote themselves into the sponsor portal.
+			r.Post("/users/me/sponsor-role", app.switchToSponsorHandler)
 
 			// Hacker-only: sponsors sit outside the role hierarchy, so this
 			// keeps them from creating an application or a wallet pass.
@@ -308,10 +311,15 @@ func (app *application) mount() http.Handler {
 				r.Use(app.RequireSponsorMiddleware)
 				r.Get("/config", app.getSponsorConfigHandler)
 				r.Get("/applicants", app.listSponsorApplicantsHandler)
+				r.Get("/applicants/stats", app.getSponsorApplicantStatsHandler)
 				r.Get("/applicants/export.csv", app.exportSponsorApplicantsCSVHandler)
 				r.Get("/applicants/resumes.zip", app.downloadSponsorResumesZipHandler)
 				r.Get("/applicants/{applicationID}", app.getSponsorApplicantHandler)
 				r.Get("/applicants/{applicationID}/resume-url", app.getSponsorApplicantResumeURLHandler)
+				r.Get("/applicants/{applicationID}/notes", app.listSponsorNotesHandler)
+				r.Put("/applicants/{applicationID}/notes", app.saveSponsorNoteHandler)
+				r.Put("/applicants/{applicationID}/star", app.setSponsorStarHandler)
+				r.Put("/applicants/{applicationID}/viewed", app.setSponsorViewedHandler)
 			})
 
 			r.Group(func(r chi.Router) {

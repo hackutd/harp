@@ -1,3 +1,5 @@
+import type { UserRole } from "@/types";
+
 export interface SponsorAccess {
   id: string;
   sponsor_id: string;
@@ -15,6 +17,26 @@ export interface SponsorAccessPayload {
   email?: string;
   domain?: string;
   expires_at: string;
+}
+
+/** An account that already exists for a granted email or domain. */
+export interface ExistingUser {
+  id: string;
+  email: string;
+  role: UserRole;
+  first_name: string | null;
+  last_name: string | null;
+}
+
+/**
+ * What saving an access entry returns: the entry plus the accounts it
+ * already matches. Those keep their role; a hacker among them is offered the
+ * sponsor portal at sign-in, or can be switched to it here.
+ */
+export interface SavedSponsorAccess extends SponsorAccess {
+  existing_users: ExistingUser[];
+  /** All matches, even when existing_users is capped. */
+  existing_user_count: number;
 }
 
 export interface SponsorPortalSettings {

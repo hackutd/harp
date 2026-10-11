@@ -45,6 +45,7 @@ type Storage struct {
 		MarkNotificationsSeen(ctx context.Context, userID string) error
 		UpdateSuperTokensID(ctx context.Context, userID string, supertokensUserID string) (*User, error)
 		Search(ctx context.Context, query string, limit int, offset int) (*UserSearchResult, error)
+		ListByEmailOrDomain(ctx context.Context, email, domain string, limit int) (*UserSearchResult, error)
 		UpdateRole(ctx context.Context, userID string, role UserRole) (*User, error)
 		GetByRole(ctx context.Context, role UserRole) ([]User, error)
 		Delete(ctx context.Context, userID string) (*DeletedUserPaths, error)
@@ -77,7 +78,8 @@ type Storage struct {
 		GetMealGroupByUserID(ctx context.Context, userID string) (*string, error)
 		ListForSponsor(ctx context.Context, q SponsorApplicantQuery, cursor *ApplicationCursor, direction PaginationDirection, limit int) (*SponsorApplicantListResult, error)
 		ListAllForSponsor(ctx context.Context, q SponsorApplicantQuery, max int) ([]SponsorApplicant, error)
-		GetForSponsor(ctx context.Context, id string, consentField string) (*SponsorApplicant, error)
+		GetForSponsor(ctx context.Context, id string, consentField string, sponsorID string) (*SponsorApplicant, error)
+		StatsForSponsor(ctx context.Context, consentField string, sponsorID string) (*SponsorApplicantStats, error)
 	}
 	Settings interface {
 		// GetMany reads several settings in one round trip and primes the
@@ -184,6 +186,12 @@ type Storage struct {
 		GetByID(ctx context.Context, id string) (*Sponsor, error)
 		UpdateLogo(ctx context.Context, id string, logoData string, logoContentType string) error
 	}
+	SponsorTeam interface {
+		ListNotes(ctx context.Context, sponsorID, applicationID string) ([]SponsorApplicantNote, error)
+		SaveNote(ctx context.Context, sponsorID, applicationID, authorID, notes string) error
+		SetStar(ctx context.Context, sponsorID, applicationID, userID string, starred bool) error
+		SetViewed(ctx context.Context, sponsorID, applicationID, userID string, viewed bool) error
+	}
 	SponsorAccess interface {
 		List(ctx context.Context) ([]SponsorAccess, error)
 		Create(ctx context.Context, access *SponsorAccess) error
@@ -268,6 +276,7 @@ func NewStorage(db *sql.DB) Storage {
 		Schedule:               &ScheduleStore{db: db},
 		Sponsors:               &SponsorsStore{db: db},
 		SponsorAccess:          &SponsorAccessStore{db: db},
+		SponsorTeam:            &SponsorTeamStore{db: db},
 		FAQs:                   &FAQsStore{db: db},
 		Tracks:                 &TracksStore{db: db},
 		HackerLinks:            &HackerLinksStore{db: db},

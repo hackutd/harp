@@ -4473,7 +4473,7 @@ const docTemplate = `{
         },
         "/auth/me": {
             "get": {
-                "description": "Returns the authenticated user's profile",
+                "description": "Returns the authenticated user's profile. For a hacker whose email has active sponsor access, sponsorAccess describes the sponsor portal they can switch to.",
                 "consumes": [
                     "application/json"
                 ],
@@ -4493,6 +4493,17 @@ const docTemplate = `{
                     },
                     "401": {
                         "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
                         "schema": {
                             "type": "object",
                             "properties": {
@@ -5531,7 +5542,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Search name or email",
+                        "description": "Words to match against name, email and the visible answers; every word must match",
                         "name": "search",
                         "in": "query"
                     },
@@ -5545,6 +5556,24 @@ const docTemplate = `{
                         "type": "string",
                         "description": "JSON array of {field, op, values, min, max}",
                         "name": "filters",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Only applicants the sponsor's team starred",
+                        "name": "starred",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Only applicants the sponsor's team has (or has not) marked viewed",
+                        "name": "viewed",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Comma-separated application IDs to narrow to (at most 200)",
+                        "name": "ids",
                         "in": "query"
                     }
                 ],
@@ -5620,7 +5649,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Search name or email",
+                        "description": "Words to match against name, email and the visible answers; every word must match",
                         "name": "search",
                         "in": "query"
                     },
@@ -5634,6 +5663,24 @@ const docTemplate = `{
                         "type": "string",
                         "description": "JSON array of {field, op, values, min, max}",
                         "name": "filters",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Only applicants the sponsor's team starred",
+                        "name": "starred",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Only applicants the sponsor's team has (or has not) marked viewed",
+                        "name": "viewed",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Comma-separated application IDs to narrow to (at most 200)",
+                        "name": "ids",
                         "in": "query"
                     }
                 ],
@@ -5709,7 +5756,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Search name or email",
+                        "description": "Words to match against name, email and the visible answers; every word must match",
                         "name": "search",
                         "in": "query"
                     },
@@ -5723,6 +5770,24 @@ const docTemplate = `{
                         "type": "string",
                         "description": "JSON array of {field, op, values, min, max}",
                         "name": "filters",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Only applicants the sponsor's team starred",
+                        "name": "starred",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Only applicants the sponsor's team has (or has not) marked viewed",
+                        "name": "viewed",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Comma-separated application IDs to narrow to (at most 200)",
+                        "name": "ids",
                         "in": "query"
                     }
                 ],
@@ -5791,6 +5856,64 @@ const docTemplate = `{
                 }
             }
         },
+        "/sponsor/applicants/stats": {
+            "get": {
+                "security": [
+                    {
+                        "CookieAuth": []
+                    }
+                ],
+                "description": "Counts every applicant who agreed to share their information with sponsors, how many uploaded a resume, and how many the signed-in sponsor's team has starred and marked viewed",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "sponsor"
+                ],
+                "summary": "Get applicant stats (Sponsor)",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/store.SponsorApplicantStats"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/sponsor/applicants/{applicationID}": {
             "get": {
                 "security": [
@@ -5820,6 +5943,194 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/main.SponsorApplicantResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/sponsor/applicants/{applicationID}/notes": {
+            "get": {
+                "security": [
+                    {
+                        "CookieAuth": []
+                    }
+                ],
+                "description": "Returns the notes everyone at the signed-in sponsor wrote on one consented applicant, latest first. Empty for a super admin preview.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "sponsor"
+                ],
+                "summary": "List applicant notes (Sponsor)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Application ID",
+                        "name": "applicationID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/main.SponsorNotesResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "CookieAuth": []
+                    }
+                ],
+                "description": "Saves the signed-in recruiter's note on one consented applicant, visible to everyone at their sponsor. A blank note deletes it. Returns the team's notes.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "sponsor"
+                ],
+                "summary": "Save my applicant note (Sponsor)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Application ID",
+                        "name": "applicationID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Note",
+                        "name": "payload",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/main.SponsorNotePayload"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/main.SponsorNotesResponse"
                         }
                     },
                     "400": {
@@ -5980,6 +6291,208 @@ const docTemplate = `{
                 }
             }
         },
+        "/sponsor/applicants/{applicationID}/star": {
+            "put": {
+                "security": [
+                    {
+                        "CookieAuth": []
+                    }
+                ],
+                "description": "Stars or unstars one consented applicant for everyone at the signed-in sponsor",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "sponsor"
+                ],
+                "summary": "Star an applicant (Sponsor)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Application ID",
+                        "name": "applicationID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Star",
+                        "name": "payload",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/main.SponsorStarPayload"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/main.SponsorStarResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/sponsor/applicants/{applicationID}/viewed": {
+            "put": {
+                "security": [
+                    {
+                        "CookieAuth": []
+                    }
+                ],
+                "description": "Marks or unmarks one consented applicant as viewed for everyone at the signed-in sponsor, so a team can split the list",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "sponsor"
+                ],
+                "summary": "Mark an applicant viewed (Sponsor)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Application ID",
+                        "name": "applicationID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Viewed",
+                        "name": "payload",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/main.SponsorViewedPayload"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/main.SponsorViewedResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/sponsor/config": {
             "get": {
                 "security": [
@@ -5987,7 +6500,7 @@ const docTemplate = `{
                         "CookieAuth": []
                     }
                 ],
-                "description": "Returns the sponsor's name, when their access expires, and the application fields they can see and filter on",
+                "description": "Returns the sponsor's name, ID and tier, when their access expires, whether it was granted to their email or their whole domain, and the application fields they can see and filter on",
                 "produces": [
                     "application/json"
                 ],
@@ -12510,7 +13023,7 @@ const docTemplate = `{
                         "CookieAuth": []
                     }
                 ],
-                "description": "Allows one email, or every email on a domain, to sign in to the sponsor portal until expires_at. Set exactly one of email and domain.",
+                "description": "Allows one email, or every email on a domain, to sign in to the sponsor portal until expires_at. Set exactly one of email and domain. The response lists accounts that already exist for it; they keep their role, and a hacker among them is offered the switch at sign-in.",
                 "consumes": [
                     "application/json"
                 ],
@@ -12536,7 +13049,7 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/store.SponsorAccess"
+                            "$ref": "#/definitions/main.SponsorAccessResponse"
                         }
                     },
                     "400": {
@@ -12615,7 +13128,7 @@ const docTemplate = `{
                         "CookieAuth": []
                     }
                 ],
-                "description": "Replaces the sponsor, email or domain, and expiry of one sponsor access entry",
+                "description": "Replaces the sponsor, email or domain, and expiry of one sponsor access entry. The response lists accounts that already exist for the new email or domain.",
                 "consumes": [
                     "application/json"
                 ],
@@ -12648,7 +13161,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/store.SponsorAccess"
+                            "$ref": "#/definitions/main.SponsorAccessResponse"
                         }
                     },
                     "400": {
@@ -13506,6 +14019,75 @@ const docTemplate = `{
                     },
                     "503": {
                         "description": "Service Unavailable",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/users/me/sponsor-role": {
+            "post": {
+                "security": [
+                    {
+                        "CookieAuth": []
+                    }
+                ],
+                "description": "Changes the authenticated hacker's role to sponsor. Only allowed while their email has active sponsor access; admins and sponsors cannot use it. The hacker side, including their application, is no longer reachable afterwards; a super admin can switch them back.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "users"
+                ],
+                "summary": "Switch to the sponsor portal",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/main.UserResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
                         "schema": {
                             "type": "object",
                             "properties": {
@@ -15318,6 +15900,20 @@ const docTemplate = `{
                 }
             }
         },
+        "main.SponsorAccessOffer": {
+            "type": "object",
+            "properties": {
+                "expiresAt": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "sponsorName": {
+                    "type": "string"
+                }
+            }
+        },
         "main.SponsorAccessPayload": {
             "type": "object",
             "required": [
@@ -15341,6 +15937,47 @@ const docTemplate = `{
                 }
             }
         },
+        "main.SponsorAccessResponse": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "domain": {
+                    "type": "string"
+                },
+                "email": {
+                    "type": "string"
+                },
+                "existing_user_count": {
+                    "type": "integer"
+                },
+                "existing_users": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/store.UserListItem"
+                    }
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "sponsor_id": {
+                    "type": "string"
+                },
+                "sponsor_name": {
+                    "type": "string"
+                },
+                "sponsor_tier": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
         "main.SponsorApplicantResponse": {
             "type": "object",
             "properties": {
@@ -15352,6 +15989,13 @@ const docTemplate = `{
         "main.SponsorConfigResponse": {
             "type": "object",
             "properties": {
+                "access_domain": {
+                    "type": "string"
+                },
+                "access_email": {
+                    "description": "AccessEmail is set when only this exact address was granted access;\nAccessDomain when anyone with an address on the domain may sign in.\nExactly one is set for a sponsor, neither for a super admin preview.",
+                    "type": "string"
+                },
                 "consent_configured": {
                     "type": "boolean"
                 },
@@ -15365,8 +16009,15 @@ const docTemplate = `{
                         "$ref": "#/definitions/store.ApplicationSchemaField"
                     }
                 },
+                "sponsor_id": {
+                    "description": "SponsorID and SponsorTier are empty for a super admin previewing the portal.",
+                    "type": "string"
+                },
                 "sponsor_name": {
                     "description": "SponsorName is empty for a super admin previewing the portal.",
+                    "type": "string"
+                },
+                "sponsor_tier": {
                     "type": "string"
                 }
             }
@@ -15386,6 +16037,27 @@ const docTemplate = `{
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/store.Sponsor"
+                    }
+                }
+            }
+        },
+        "main.SponsorNotePayload": {
+            "type": "object",
+            "properties": {
+                "notes": {
+                    "description": "Blank deletes the author's note.",
+                    "type": "string",
+                    "maxLength": 5000
+                }
+            }
+        },
+        "main.SponsorNotesResponse": {
+            "type": "object",
+            "properties": {
+                "notes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/store.SponsorApplicantNote"
                     }
                 }
             }
@@ -15435,6 +16107,44 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                }
+            }
+        },
+        "main.SponsorStarPayload": {
+            "type": "object",
+            "required": [
+                "starred"
+            ],
+            "properties": {
+                "starred": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "main.SponsorStarResponse": {
+            "type": "object",
+            "properties": {
+                "starred": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "main.SponsorViewedPayload": {
+            "type": "object",
+            "required": [
+                "viewed"
+            ],
+            "properties": {
+                "viewed": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "main.SponsorViewedResponse": {
+            "type": "object",
+            "properties": {
+                "viewed": {
+                    "type": "boolean"
                 }
             }
         },
@@ -15976,6 +16686,14 @@ const docTemplate = `{
                 },
                 "role": {
                     "$ref": "#/definitions/store.UserRole"
+                },
+                "sponsorAccess": {
+                    "description": "SponsorAccess is set for a hacker whose email has been granted sponsor\naccess since their account was made, so the portal can offer them the\nsponsor side. Nil for everyone else, including admins, who are never\nmoved out of their role by a grant.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/main.SponsorAccessOffer"
+                        }
+                    ]
                 },
                 "theme": {
                     "$ref": "#/definitions/store.Theme"
@@ -17342,6 +18060,9 @@ const docTemplate = `{
                 "sponsor_name": {
                     "type": "string"
                 },
+                "sponsor_tier": {
+                    "type": "string"
+                },
                 "updated_at": {
                     "type": "string"
                 }
@@ -17371,6 +18092,12 @@ const docTemplate = `{
                 "responses": {
                     "type": "object",
                     "additionalProperties": {}
+                },
+                "starred": {
+                    "type": "boolean"
+                },
+                "viewed": {
+                    "type": "boolean"
                 }
             }
         },
@@ -17391,6 +18118,47 @@ const docTemplate = `{
                 },
                 "prev_cursor": {
                     "type": "string"
+                },
+                "resume_count": {
+                    "type": "integer"
+                },
+                "total_count": {
+                    "description": "TotalCount and ResumeCount cover every applicant the query matches,\nnot just this page: what an export or resume zip would contain.",
+                    "type": "integer"
+                }
+            }
+        },
+        "store.SponsorApplicantNote": {
+            "type": "object",
+            "properties": {
+                "author_email": {
+                    "type": "string"
+                },
+                "author_id": {
+                    "type": "string"
+                },
+                "notes": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "store.SponsorApplicantStats": {
+            "type": "object",
+            "properties": {
+                "starred": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                },
+                "viewed": {
+                    "type": "integer"
+                },
+                "with_resume": {
+                    "type": "integer"
                 }
             }
         },

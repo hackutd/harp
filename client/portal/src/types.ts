@@ -92,8 +92,19 @@ export interface User {
   googlePictureUrl?: string;
   authMethod?: "passwordless" | "google";
   theme: Theme;
+  /**
+   * Set for a hacker whose email has been granted sponsor access since they
+   * signed up: the sponsor portal they can switch to. Absent for everyone else.
+   */
+  sponsorAccess?: SponsorAccessOffer;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface SponsorAccessOffer {
+  id: string;
+  sponsorName: string;
+  expiresAt: string;
 }
 
 export type AIVerdict = "human" | "ai" | "ai_edited" | "humanized";

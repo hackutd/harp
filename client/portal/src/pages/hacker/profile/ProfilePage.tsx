@@ -4,6 +4,7 @@ import { Link } from "react-router";
 
 import { AdminPortalButton } from "@/components/AdminPortalButton";
 import { ProfilePhotoEditor } from "@/components/ProfilePhotoEditor";
+import { SponsorPortalButton } from "@/components/SponsorPortalButton";
 import { getRequest } from "@/shared/lib/api";
 import {
   usePointsConfigStore,
@@ -182,6 +183,9 @@ export default function ProfilePage() {
       <div className="mt-6">
         <AdminPortalButton />
       </div>
+
+      {/* Renders nothing, gap included, unless this hacker has sponsor access. */}
+      <SponsorPortalButton className="mt-6" />
 
       <div className="mt-6">
         <SettingsGroup className={GROUP_CLASS}>

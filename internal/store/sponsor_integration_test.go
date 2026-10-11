@@ -57,7 +57,7 @@ func TestIntegrationListForSponsor(t *testing.T) {
 	ctx := context.Background()
 	min2 := 2.0
 	yes, no := true, false
-	bob := "bob"
+	visible := []string{"major", "level", "skills"}
 
 	cases := []struct {
 		name string
@@ -76,7 +76,15 @@ func TestIntegrationListForSponsor(t *testing.T) {
 			{Field: "hackathons", Op: SponsorOpRange, Min: &min2}}}, want: []string{"Alice"}},
 		{name: "checked false", q: SponsorApplicantQuery{ConsentField: "share", Filters: []SponsorFieldFilter{
 			{Field: "share", Op: SponsorOpChecked, Values: []string{"false"}}}}, want: nil},
-		{name: "search", q: SponsorApplicantQuery{ConsentField: "share", Search: &bob}, want: []string{"Bob"}},
+		{name: "search", q: SponsorApplicantQuery{ConsentField: "share", Search: []string{"bob"}}, want: []string{"Bob"}},
+		{name: "search answers, every word", q: SponsorApplicantQuery{ConsentField: "share",
+			Search: []string{"computer", "JUNIOR"}, SearchFields: visible}, want: []string{"Alice"}},
+		{name: "search multi-select", q: SponsorApplicantQuery{ConsentField: "share",
+			Search: []string{"python"}, SearchFields: visible}, want: []string{"Bob"}},
+		{name: "search skips fields not listed", q: SponsorApplicantQuery{ConsentField: "share",
+			Search: []string{"lots"}, SearchFields: visible}, want: nil},
+		{name: "search wildcards are literal", q: SponsorApplicantQuery{ConsentField: "share",
+			Search: []string{"%"}, SearchFields: visible}, want: nil},
 		{name: "checked in", q: SponsorApplicantQuery{ConsentField: "share", CheckedIn: &yes}, want: nil},
 		{name: "not checked in", q: SponsorApplicantQuery{ConsentField: "share", CheckedIn: &no}, want: []string{"Alice", "Bob"}},
 	}
@@ -107,6 +115,10 @@ func TestIntegrationListForSponsor(t *testing.T) {
 		if len(first.Applicants) != 1 || !first.HasMore || first.NextCursor == nil {
 			t.Fatalf("first page: %+v", first)
 		}
+		// The counts span every match, not the one-row page.
+		if first.TotalCount != 2 || first.ResumeCount != 0 {
+			t.Fatalf("counts: total %d, resumes %d", first.TotalCount, first.ResumeCount)
+		}
 		cursor, err := DecodeCursor(*first.NextCursor)
 		if err != nil {
 			t.Fatal(err)
@@ -131,18 +143,187 @@ func TestIntegrationListForSponsor(t *testing.T) {
 	})
 
 	t.Run("get refuses drafts and non-consenting applicants", func(t *testing.T) {
-		if _, err := s.GetForSponsor(ctx, "aaaaaaaa-0000-0000-0000-000000000003", "share"); !errors.Is(err, ErrNotFound) {
+		if _, err := s.GetForSponsor(ctx, "aaaaaaaa-0000-0000-0000-000000000003", "share", ""); !errors.Is(err, ErrNotFound) {
 			t.Fatalf("draft: got %v, want ErrNotFound", err)
 		}
-		if _, err := s.GetForSponsor(ctx, "aaaaaaaa-0000-0000-0000-000000000005", "share"); !errors.Is(err, ErrNotFound) {
+		if _, err := s.GetForSponsor(ctx, "aaaaaaaa-0000-0000-0000-000000000005", "share", ""); !errors.Is(err, ErrNotFound) {
 			t.Fatalf("no consent: got %v, want ErrNotFound", err)
 		}
-		alice, err := s.GetForSponsor(ctx, "aaaaaaaa-0000-0000-0000-000000000001", "share")
+		alice, err := s.GetForSponsor(ctx, "aaaaaaaa-0000-0000-0000-000000000001", "share", "")
 		if err != nil {
 			t.Fatal(err)
 		}
 		if alice.Email != "alice@example.com" || alice.HasResume || alice.Responses["major"] != "Computer Science" {
 			t.Fatalf("got %+v", alice)
+		}
+	})
+}
+
+func TestIntegrationSponsorTeam(t *testing.T) {
+	s := seedSponsorIntegration(t)
+	ctx := context.Background()
+	if _, err := s.db.ExecContext(ctx, `TRUNCATE sponsors CASCADE`); err != nil {
+		t.Fatal(err)
+	}
+	sponsors := &SponsorsStore{db: s.db}
+	acme, other := &Sponsor{Name: "Acme"}, &Sponsor{Name: "Other"}
+	for _, sp := range []*Sponsor{acme, other} {
+		if err := sponsors.Create(ctx, sp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	team := &SponsorTeamStore{db: s.db}
+	const (
+		alice     = "aaaaaaaa-0000-0000-0000-000000000001"
+		bob       = "aaaaaaaa-0000-0000-0000-000000000002"
+		recruiter = "11111111-1111-1111-1111-111111111111"
+		teammate  = "22222222-2222-2222-2222-222222222222"
+	)
+
+	t.Run("stars are per sponsor and filter the list", func(t *testing.T) {
+		if err := team.SetStar(ctx, acme.ID, alice, recruiter, true); err != nil {
+			t.Fatal(err)
+		}
+		// Starring twice is a no-op, not a conflict.
+		if err := team.SetStar(ctx, acme.ID, alice, teammate, true); err != nil {
+			t.Fatal(err)
+		}
+		starred, err := s.ListForSponsor(ctx, SponsorApplicantQuery{ConsentField: "share", SponsorID: acme.ID, StarredOnly: true}, nil, DirectionForward, 50)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(starred.Applicants) != 1 || !starred.Applicants[0].Starred || starred.Applicants[0].ID != alice {
+			t.Fatalf("acme starred: %+v", starred.Applicants)
+		}
+		theirs, err := s.ListForSponsor(ctx, SponsorApplicantQuery{ConsentField: "share", SponsorID: other.ID, StarredOnly: true}, nil, DirectionForward, 50)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(theirs.Applicants) != 0 {
+			t.Fatalf("another sponsor sees acme's stars: %+v", theirs.Applicants)
+		}
+		got, err := s.GetForSponsor(ctx, alice, "share", acme.ID)
+		if err != nil || !got.Starred {
+			t.Fatalf("get: %+v, %v", got, err)
+		}
+		if err := team.SetStar(ctx, acme.ID, alice, recruiter, false); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := s.GetForSponsor(ctx, alice, "share", acme.ID); got.Starred {
+			t.Fatal("still starred after unstarring")
+		}
+	})
+
+	t.Run("viewed marks are per sponsor and filter the list", func(t *testing.T) {
+		if err := team.SetViewed(ctx, acme.ID, alice, recruiter, true); err != nil {
+			t.Fatal(err)
+		}
+		// Marking twice is a no-op, not a conflict.
+		if err := team.SetViewed(ctx, acme.ID, alice, teammate, true); err != nil {
+			t.Fatal(err)
+		}
+		yes, no := true, false
+		viewed, err := s.ListForSponsor(ctx, SponsorApplicantQuery{ConsentField: "share", SponsorID: acme.ID, Viewed: &yes}, nil, DirectionForward, 50)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(viewed.Applicants) != 1 || !viewed.Applicants[0].Viewed || viewed.Applicants[0].ID != alice {
+			t.Fatalf("acme viewed: %+v", viewed.Applicants)
+		}
+		unviewed, err := s.ListForSponsor(ctx, SponsorApplicantQuery{ConsentField: "share", SponsorID: acme.ID, Viewed: &no}, nil, DirectionForward, 50)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(unviewed.Applicants) != 1 || unviewed.Applicants[0].Viewed || unviewed.Applicants[0].ID != bob {
+			t.Fatalf("acme not viewed: %+v", unviewed.Applicants)
+		}
+		theirs, err := s.ListForSponsor(ctx, SponsorApplicantQuery{ConsentField: "share", SponsorID: other.ID, Viewed: &yes}, nil, DirectionForward, 50)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(theirs.Applicants) != 0 {
+			t.Fatalf("another sponsor sees acme's viewed marks: %+v", theirs.Applicants)
+		}
+		if err := team.SetViewed(ctx, acme.ID, alice, recruiter, false); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := s.GetForSponsor(ctx, alice, "share", acme.ID); got.Viewed {
+			t.Fatal("still viewed after unmarking")
+		}
+	})
+
+	t.Run("stats count the consented pool and the sponsor's own marks", func(t *testing.T) {
+		if err := team.SetStar(ctx, acme.ID, alice, recruiter, true); err != nil {
+			t.Fatal(err)
+		}
+		if err := team.SetViewed(ctx, acme.ID, bob, recruiter, true); err != nil {
+			t.Fatal(err)
+		}
+		if err := team.SetViewed(ctx, other.ID, alice, teammate, true); err != nil {
+			t.Fatal(err)
+		}
+		stats, err := s.StatsForSponsor(ctx, "share", acme.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Alice and Bob consent; Carol is a draft and Dave did not consent.
+		if stats.Total != 2 || stats.Starred != 1 || stats.Viewed != 1 || stats.WithResume != 0 {
+			t.Fatalf("acme stats: %+v", stats)
+		}
+		preview, err := s.StatsForSponsor(ctx, "share", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if preview.Total != 2 || preview.Starred != 0 || preview.Viewed != 0 {
+			t.Fatalf("preview stats: %+v", preview)
+		}
+		none, err := s.StatsForSponsor(ctx, "", acme.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if none.Total != 0 {
+			t.Fatalf("no consent field should count nobody: %+v", none)
+		}
+	})
+
+	t.Run("a bulk selection narrows the export", func(t *testing.T) {
+		all, err := s.ListAllForSponsor(ctx, SponsorApplicantQuery{ConsentField: "share", IDs: []string{bob}}, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(all) != 1 || all[0].ID != bob {
+			t.Fatalf("got %+v", all)
+		}
+	})
+
+	t.Run("notes are one per author, shared with the team, blank deletes", func(t *testing.T) {
+		for _, n := range []struct{ author, text string }{
+			{recruiter, "first draft"}, {recruiter, "Strong Go"}, {teammate, "Met at booth"},
+		} {
+			if err := team.SaveNote(ctx, acme.ID, alice, n.author, n.text); err != nil {
+				t.Fatal(err)
+			}
+		}
+		notes, err := team.ListNotes(ctx, acme.ID, alice)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(notes) != 2 {
+			t.Fatalf("want one note per author, got %+v", notes)
+		}
+		for _, n := range notes {
+			if n.AuthorID == recruiter && n.Notes != "Strong Go" {
+				t.Fatalf("edit did not replace the note: %+v", n)
+			}
+		}
+		if theirs, _ := team.ListNotes(ctx, other.ID, alice); len(theirs) != 0 {
+			t.Fatalf("another sponsor sees acme's notes: %+v", theirs)
+		}
+		if err := team.SaveNote(ctx, acme.ID, alice, recruiter, "  "); err != nil {
+			t.Fatal(err)
+		}
+		if notes, _ := team.ListNotes(ctx, acme.ID, alice); len(notes) != 1 {
+			t.Fatalf("blank note should delete, got %+v", notes)
 		}
 	})
 }
@@ -210,5 +391,70 @@ func TestIntegrationSponsorAccessFindActive(t *testing.T) {
 		if got.SponsorName != want {
 			t.Errorf("%s: got sponsor %q, want %q", email, got.SponsorName, want)
 		}
+	}
+}
+
+func TestIntegrationUsersListByEmailOrDomain(t *testing.T) {
+	db := integrationDB(t)
+	defer db.Close()
+	ctx := context.Background()
+	if _, err := db.ExecContext(ctx, `TRUNCATE users CASCADE`); err != nil {
+		t.Fatal(err)
+	}
+	for i, row := range [][2]string{
+		{"Recruiter@Acme.com", "hacker"}, {"ops@acme.com", "admin"}, {"vip@acme.com", "sponsor"},
+		{"x@evilacme.com", "hacker"}, {"acme.com@gmail.com", "hacker"}, {"someone@example.com", "hacker"},
+	} {
+		if _, err := db.ExecContext(ctx, `INSERT INTO users (supertokens_user_id, email, role) VALUES ($1, $2, $3)`,
+			"st-"+string(rune('a'+i)), row[0], row[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	users := &UsersStore{db: db}
+
+	emails := func(r *UserSearchResult) []string {
+		out := make([]string, len(r.Users))
+		for i, u := range r.Users {
+			out[i] = u.Email
+		}
+		return out
+	}
+
+	byDomain, err := users.ListByEmailOrDomain(ctx, "", "ACME.com", 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := emails(byDomain); len(got) != 3 || got[0] != "ops@acme.com" || got[1] != "Recruiter@Acme.com" || got[2] != "vip@acme.com" {
+		t.Fatalf("domain match, want the three acme.com accounts by email, got %v", got)
+	}
+	if byDomain.TotalCount != 3 {
+		t.Fatalf("domain total: got %d, want 3", byDomain.TotalCount)
+	}
+	if byDomain.Users[0].Role != RoleAdmin || byDomain.Users[2].Role != RoleSponsor {
+		t.Fatalf("roles not carried through: %+v", byDomain.Users)
+	}
+
+	capped, err := users.ListByEmailOrDomain(ctx, "", "acme.com", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(capped.Users) != 1 || capped.TotalCount != 3 {
+		t.Fatalf("limit 1: want 1 row of 3, got %d of %d", len(capped.Users), capped.TotalCount)
+	}
+
+	byEmail, err := users.ListByEmailOrDomain(ctx, "recruiter@acme.com", "", 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := emails(byEmail); len(got) != 1 || got[0] != "Recruiter@Acme.com" || byEmail.TotalCount != 1 {
+		t.Fatalf("email match should be case-insensitive and exact, got %v", got)
+	}
+
+	none, err := users.ListByEmailOrDomain(ctx, "nobody@acme.com", "", 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(none.Users) != 0 || none.TotalCount != 0 {
+		t.Fatalf("no match: got %+v", none)
 	}
 }

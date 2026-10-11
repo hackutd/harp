@@ -58,8 +58,13 @@ import {
 } from "@/components/ui/table";
 import { BADGE_COLORS } from "@/shared/lib/badge-colors";
 
+import { ExistingAccountsDialog } from "./components/ExistingAccountsDialog";
 import { useSponsorPortalStore } from "./store";
-import type { SponsorAccess, SponsorPortalSettings } from "./types";
+import type {
+  ExistingUser,
+  SponsorAccess,
+  SponsorPortalSettings,
+} from "./types";
 
 // Radix Select has no empty value, so "no consent field" needs a stand-in.
 const NO_CONSENT = "__none__";
@@ -104,6 +109,12 @@ export default function SponsorPortalPage() {
   const createAccess = useSponsorPortalStore((s) => s.createAccess);
   const updateAccess = useSponsorPortalStore((s) => s.updateAccess);
   const deleteAccess = useSponsorPortalStore((s) => s.deleteAccess);
+  const existingAccounts = useSponsorPortalStore((s) => s.existingAccounts);
+  const switchingUserId = useSponsorPortalStore((s) => s.switchingUserId);
+  const dismissExistingAccounts = useSponsorPortalStore(
+    (s) => s.dismissExistingAccounts,
+  );
+  const makeSponsor = useSponsorPortalStore((s) => s.makeSponsor);
 
   const [draft, setDraft] = useState<SponsorPortalSettings | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -206,6 +217,12 @@ export default function SponsorPortalPage() {
     setDeleteOpen(false);
   };
 
+  const handleMakeSponsor = async (user: ExistingUser) => {
+    if (await makeSponsor(user.id)) {
+      toast.success(`${user.email} is now a sponsor`);
+    }
+  };
+
   if (loading && !settings) {
     return <Skeleton className="h-72 w-full" />;
   }
@@ -218,8 +235,9 @@ export default function SponsorPortalPage() {
           <CardDescription>
             Anyone signing in with a listed email, or any email on a listed
             domain, gets the sponsor portal until the expiry date. Removing a
-            row cuts access straight away. Existing accounts keep their role;
-            change those in Users.
+            row cuts access straight away. Existing accounts keep their role: a
+            hacker is offered the switch when they next open the app, and you
+            can switch them yourself when you add the access or in Users.
           </CardDescription>
           <CardAction>
             <Button size="sm" onClick={handleStartCreate} disabled={saving}>
@@ -480,6 +498,13 @@ export default function SponsorPortalPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ExistingAccountsDialog
+        existing={existingAccounts}
+        switchingUserId={switchingUserId}
+        onMakeSponsor={handleMakeSponsor}
+        onDismiss={dismissExistingAccounts}
+      />
 
       <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
         <AlertDialogContent>

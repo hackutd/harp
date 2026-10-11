@@ -1,12 +1,14 @@
 import type { ReactNode } from "react";
 import { memo } from "react";
 
+import { ResumeInlinePreview } from "@/components/ResumeInlinePreview";
 import { Skeleton } from "@/components/ui/skeleton";
+import { fetchApplicationResumeURL } from "@/pages/admin/all-applicants/api";
 import {
-  LinksSection,
   SchemaDetailRenderer,
   TimelineSection,
 } from "@/pages/admin/all-applicants/components/detail-sections";
+import { useRedactApplicants } from "@/shared/hooks";
 import type { Application } from "@/types";
 
 interface GradingDetailsPanelProps {
@@ -20,6 +22,8 @@ export const GradingDetailsPanel = memo(function GradingDetailsPanel({
   loading,
   children,
 }: GradingDetailsPanelProps) {
+  const redact = useRedactApplicants();
+
   if (loading) {
     return (
       <div className="space-y-8 p-8">
@@ -38,8 +42,16 @@ export const GradingDetailsPanel = memo(function GradingDetailsPanel({
 
   return (
     <div className="space-y-8 p-8 pb-10 text-base">
+      {/* Inline and first, not behind a button: graders read it for every
+          applicant before the answers. */}
+      {!redact && application.resume_path && (
+        <ResumeInlinePreview
+          key={application.id}
+          applicationId={application.id}
+          loadUrl={fetchApplicationResumeURL}
+        />
+      )}
       <SchemaDetailRenderer application={application} />
-      <LinksSection application={application} />
       <TimelineSection application={application} />
       {children}
     </div>

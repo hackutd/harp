@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/hackutd/harp/internal/store"
 	"github.com/stretchr/testify/assert"
@@ -82,9 +83,11 @@ func TestCheckEmailAuthMethod(t *testing.T) {
 
 func TestGetCurrentUser(t *testing.T) {
 	app := newTestApplication(t)
+	mockAccess := app.store.SponsorAccess.(*store.MockSponsorAccessStore)
 
 	t.Run("should return user when in context", func(t *testing.T) {
 		user := newTestUser()
+		mockAccess.On("FindActive", user.Email).Return(nil, store.ErrNotFound).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/v1/auth/me", nil)
 		require.NoError(t, err)
@@ -104,6 +107,59 @@ func TestGetCurrentUser(t *testing.T) {
 		assert.Equal(t, user.Email, body.Data.Email)
 		assert.Equal(t, user.Role, body.Data.Role)
 		assert.Equal(t, store.ThemeDark, body.Data.Theme)
+		assert.Nil(t, body.Data.SponsorAccess)
+		mockAccess.AssertExpectations(t)
+	})
+
+	t.Run("offers the sponsor portal to a hacker with active access", func(t *testing.T) {
+		user := newTestUser()
+		expires := time.Now().Add(24 * time.Hour).Truncate(time.Second)
+		mockAccess.On("FindActive", user.Email).Return(&store.SponsorAccess{
+			ID: testSponsorAccessID, SponsorName: "Acme", ExpiresAt: expires,
+		}, nil).Once()
+
+		req, err := http.NewRequest(http.MethodGet, "/v1/auth/me", nil)
+		require.NoError(t, err)
+		rr := executeRequest(setUserContext(req, user), http.HandlerFunc(app.getCurrentUserHandler))
+		checkResponseCode(t, http.StatusOK, rr.Code)
+
+		var body struct {
+			Data UserResponse `json:"data"`
+		}
+		require.NoError(t, json.NewDecoder(rr.Body).Decode(&body))
+		require.NotNil(t, body.Data.SponsorAccess)
+		assert.Equal(t, testSponsorAccessID, body.Data.SponsorAccess.ID)
+		assert.Equal(t, "Acme", body.Data.SponsorAccess.SponsorName)
+		assert.True(t, expires.Equal(body.Data.SponsorAccess.ExpiresAt))
+		mockAccess.AssertExpectations(t)
+	})
+
+	t.Run("never offers it to admins or sponsors", func(t *testing.T) {
+		for _, user := range []*store.User{newAdminUser(), newSuperAdminUser(), newSponsorUser()} {
+			req, err := http.NewRequest(http.MethodGet, "/v1/auth/me", nil)
+			require.NoError(t, err)
+			rr := executeRequest(setUserContext(req, user), http.HandlerFunc(app.getCurrentUserHandler))
+			checkResponseCode(t, http.StatusOK, rr.Code)
+
+			var body struct {
+				Data UserResponse `json:"data"`
+			}
+			require.NoError(t, json.NewDecoder(rr.Body).Decode(&body))
+			assert.Nil(t, body.Data.SponsorAccess, "role %s", user.Role)
+		}
+		// No FindActive expectation was set, so a lookup would have failed the test.
+		mockAccess.AssertExpectations(t)
+	})
+
+	t.Run("should return 500 when the access lookup fails", func(t *testing.T) {
+		user := newTestUser()
+		mockAccess.On("FindActive", user.Email).Return(nil, assert.AnError).Once()
+
+		req, err := http.NewRequest(http.MethodGet, "/v1/auth/me", nil)
+		require.NoError(t, err)
+		rr := executeRequest(setUserContext(req, user), http.HandlerFunc(app.getCurrentUserHandler))
+		checkResponseCode(t, http.StatusInternalServerError, rr.Code)
+		mockAccess.AssertExpectations(t)
 	})
 
 	t.Run("should return 401 when no user in context", func(t *testing.T) {

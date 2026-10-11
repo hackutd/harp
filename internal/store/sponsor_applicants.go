@@ -32,7 +32,19 @@ type SponsorFieldFilter struct {
 // the optional search, check-in and field filters.
 type SponsorApplicantQuery struct {
 	ConsentField string
-	Search       *string
+	// SponsorID is the viewer's sponsor, whose stars and viewed marks come
+	// back on each row. Empty for a super admin preview, which has neither.
+	SponsorID   string
+	StarredOnly bool
+	// Viewed narrows to applicants the team has (true) or has not (false)
+	// marked viewed; nil means no narrowing.
+	Viewed *bool
+	// IDs narrows to a bulk selection; nil means no narrowing.
+	IDs []string
+	// Search terms: each must appear in the name, email or an answer to one
+	// of SearchFields, so "cs junior python" narrows like stacked filters.
+	Search       []string
+	SearchFields []string
 	CheckedIn    *bool
 	Filters      []SponsorFieldFilter
 }
@@ -46,6 +58,8 @@ type SponsorApplicant struct {
 	Email      string         `json:"email"`
 	HasResume  bool           `json:"has_resume"`
 	CheckedIn  bool           `json:"checked_in"`
+	Starred    bool           `json:"starred"`
+	Viewed     bool           `json:"viewed"`
 	Responses  map[string]any `json:"responses"`
 	ResumePath *string        `json:"-"`
 	CreatedAt  time.Time      `json:"-"`
@@ -56,17 +70,50 @@ type SponsorApplicantListResult struct {
 	NextCursor *string            `json:"next_cursor,omitempty"`
 	PrevCursor *string            `json:"prev_cursor,omitempty"`
 	HasMore    bool               `json:"has_more"`
+	// TotalCount and ResumeCount cover every applicant the query matches,
+	// not just this page: what an export or resume zip would contain.
+	TotalCount  int64 `json:"total_count"`
+	ResumeCount int64 `json:"resume_count"`
 }
 
-const sponsorApplicantCols = `
+// SponsorApplicantStats counts the consented pool for one sponsor's overview.
+// Starred and Viewed are the viewing sponsor's own marks.
+type SponsorApplicantStats struct {
+	Total      int64 `json:"total"`
+	WithResume int64 `json:"with_resume"`
+	Starred    int64 `json:"starred"`
+	Viewed     int64 `json:"viewed"`
+}
+
+// sponsorApplicantJoins is the FROM clause every sponsor query shares: the
+// applicant, their user, and the viewing sponsor's star and viewed mark. Each
+// join hits its table's primary key, so together they cost two index probes
+// per row.
+func sponsorApplicantJoins(sponsorID string, param func(any) string) string {
+	sponsor := "NULLIF(" + param(sponsorID) + "::text, '')::uuid"
+	return `
+	FROM applications a
+	INNER JOIN users u ON a.user_id = u.id
+	LEFT JOIN sponsor_applicant_stars st
+	       ON st.application_id = a.id
+	      AND st.sponsor_id = ` + sponsor + `
+	LEFT JOIN sponsor_applicant_views vw
+	       ON vw.application_id = a.id
+	      AND vw.sponsor_id = ` + sponsor
+}
+
+// sponsorApplicantFrom selects applicant rows for scanSponsorApplicants.
+func sponsorApplicantFrom(sponsorID string, param func(any) string) string {
+	return `
 	SELECT a.id, a.responses->>'first_name', a.responses->>'last_name', u.email,
 	       a.resume_path,
 	       EXISTS (SELECT 1 FROM scans s
 	               WHERE s.user_id = a.user_id
 	                 AND s.scan_type IN (` + checkInScanTypesSQL + `)),
-	       a.responses, a.created_at
-	FROM applications a
-	INNER JOIN users u ON a.user_id = u.id`
+	       st.application_id IS NOT NULL,
+	       vw.application_id IS NOT NULL,
+	       a.responses, a.created_at` + sponsorApplicantJoins(sponsorID, param)
+}
 
 // sponsorConds builds the WHERE predicates for q. Every field key and value is
 // bound as a parameter, never spliced into the SQL.
@@ -78,13 +125,36 @@ func sponsorConds(q SponsorApplicantQuery, param func(any) string) []string {
 	}
 	conds = append(conds, "a.responses->>"+param(q.ConsentField)+"::text = 'true'")
 
-	if q.Search != nil {
-		p := param(*q.Search) + "::text"
-		conds = append(conds, fmt.Sprintf(`(
-			u.email ILIKE '%%' || %s || '%%'
-			OR a.responses->>'first_name' ILIKE '%%' || %s || '%%'
-			OR a.responses->>'last_name' ILIKE '%%' || %s || '%%'
-		)`, p, p, p))
+	if len(q.Search) > 0 {
+		patterns := make([]string, len(q.Search))
+		for i, term := range q.Search {
+			patterns[i] = "%" + likeEscaper.Replace(term) + "%"
+		}
+		fields := q.SearchFields
+		if fields == nil {
+			fields = []string{}
+		}
+		// One text per row, built once and matched against every term together.
+		// Arrays (multi-selects) come through as JSON text, so "rust" still
+		// matches ["Go","Rust"].
+		conds = append(conds, fmt.Sprintf(`concat_ws(' ', u.email,
+			a.responses->>'first_name', a.responses->>'last_name',
+			(SELECT string_agg(r.value, ' ') FROM jsonb_each_text(a.responses) r
+			 WHERE r.key = ANY(%s::text[])))
+			ILIKE ALL (%s::text[])`, param(fields), param(patterns)))
+	}
+	if q.StarredOnly {
+		conds = append(conds, "st.application_id IS NOT NULL")
+	}
+	if q.Viewed != nil {
+		if *q.Viewed {
+			conds = append(conds, "vw.application_id IS NOT NULL")
+		} else {
+			conds = append(conds, "vw.application_id IS NULL")
+		}
+	}
+	if q.IDs != nil {
+		conds = append(conds, "a.id = ANY("+param(q.IDs)+"::uuid[])")
 	}
 	if q.CheckedIn != nil {
 		checkedIn := `EXISTS (SELECT 1 FROM scans s
@@ -126,13 +196,16 @@ func sponsorConds(q SponsorApplicantQuery, param func(any) string) []string {
 	return conds
 }
 
+// likeEscaper makes a search term match literally: % and _ are LIKE wildcards.
+var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+
 func scanSponsorApplicants(rows *sql.Rows) ([]SponsorApplicant, error) {
 	items := []SponsorApplicant{}
 	for rows.Next() {
 		var item SponsorApplicant
 		var responses []byte
 		if err := rows.Scan(&item.ID, &item.FirstName, &item.LastName, &item.Email,
-			&item.ResumePath, &item.CheckedIn, &responses, &item.CreatedAt); err != nil {
+			&item.ResumePath, &item.CheckedIn, &item.Starred, &item.Viewed, &responses, &item.CreatedAt); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal(responses, &item.Responses); err != nil {
@@ -164,6 +237,7 @@ func (s *ApplicationsStore) ListForSponsor(
 		args = append(args, v)
 		return fmt.Sprintf("$%d", len(args))
 	}
+	from := sponsorApplicantFrom(q.SponsorID, param)
 	conds := sponsorConds(q, param)
 
 	asc := direction == DirectionBackward && cursor != nil
@@ -179,7 +253,7 @@ func (s *ApplicationsStore) ListForSponsor(
 	query := fmt.Sprintf(`%s
 		WHERE %s
 		ORDER BY a.created_at %s, a.id %s
-		LIMIT %s`, sponsorApplicantCols, strings.Join(conds, " AND "), orderDir, orderDir, param(limit+1))
+		LIMIT %s`, from, strings.Join(conds, " AND "), orderDir, orderDir, param(limit+1))
 
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -203,6 +277,9 @@ func (s *ApplicationsStore) ListForSponsor(
 	}
 
 	result := &SponsorApplicantListResult{Applicants: items, HasMore: hasMore}
+	if result.TotalCount, result.ResumeCount, err = s.countForSponsor(ctx, q); err != nil {
+		return nil, err
+	}
 	if len(items) > 0 {
 		first, last := items[0], items[len(items)-1]
 		// Same cursor rules as List: backward pages always have a next page,
@@ -219,6 +296,23 @@ func (s *ApplicationsStore) ListForSponsor(
 	return result, nil
 }
 
+// countForSponsor counts every applicant q selects, and how many of them
+// uploaded a resume, ignoring pagination.
+func (s *ApplicationsStore) countForSponsor(ctx context.Context, q SponsorApplicantQuery) (total, withResume int64, err error) {
+	args := []any{}
+	param := func(v any) string {
+		args = append(args, v)
+		return fmt.Sprintf("$%d", len(args))
+	}
+	joins := sponsorApplicantJoins(q.SponsorID, param)
+	conds := sponsorConds(q, param)
+	err = s.db.QueryRowContext(ctx, `
+		SELECT count(*), count(a.resume_path)`+joins+`
+		WHERE `+strings.Join(conds, " AND "), args...,
+	).Scan(&total, &withResume)
+	return total, withResume, err
+}
+
 // ListAllForSponsor returns every applicant q selects, up to max, for exports.
 func (s *ApplicationsStore) ListAllForSponsor(ctx context.Context, q SponsorApplicantQuery, max int) ([]SponsorApplicant, error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*QueryTimeoutDuration)
@@ -229,11 +323,12 @@ func (s *ApplicationsStore) ListAllForSponsor(ctx context.Context, q SponsorAppl
 		args = append(args, v)
 		return fmt.Sprintf("$%d", len(args))
 	}
+	from := sponsorApplicantFrom(q.SponsorID, param)
 	conds := sponsorConds(q, param)
 	query := fmt.Sprintf(`%s
 		WHERE %s
 		ORDER BY a.responses->>'last_name', a.responses->>'first_name', a.id
-		LIMIT %s`, sponsorApplicantCols, strings.Join(conds, " AND "), param(max))
+		LIMIT %s`, from, strings.Join(conds, " AND "), param(max))
 
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -243,9 +338,9 @@ func (s *ApplicationsStore) ListAllForSponsor(ctx context.Context, q SponsorAppl
 	return scanSponsorApplicants(rows)
 }
 
-// GetForSponsor returns one applicant, or ErrNotFound when it is a draft or
-// has not consented to sponsor sharing.
-func (s *ApplicationsStore) GetForSponsor(ctx context.Context, id string, consentField string) (*SponsorApplicant, error) {
+// StatsForSponsor counts the whole consented pool, with sponsorID's stars and
+// viewed marks. An empty sponsorID (a super admin preview) counts neither.
+func (s *ApplicationsStore) StatsForSponsor(ctx context.Context, consentField string, sponsorID string) (*SponsorApplicantStats, error) {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
@@ -254,10 +349,39 @@ func (s *ApplicationsStore) GetForSponsor(ctx context.Context, id string, consen
 		args = append(args, v)
 		return fmt.Sprintf("$%d", len(args))
 	}
+	joins := sponsorApplicantJoins(sponsorID, param)
+	conds := sponsorConds(SponsorApplicantQuery{ConsentField: consentField}, param)
+
+	var stats SponsorApplicantStats
+	err := s.db.QueryRowContext(ctx, `
+		SELECT count(*),
+		       count(a.resume_path),
+		       count(st.application_id),
+		       count(vw.application_id)`+joins+`
+		WHERE `+strings.Join(conds, " AND "), args...,
+	).Scan(&stats.Total, &stats.WithResume, &stats.Starred, &stats.Viewed)
+	if err != nil {
+		return nil, err
+	}
+	return &stats, nil
+}
+
+// GetForSponsor returns one applicant, with sponsorID's star and viewed mark,
+// or ErrNotFound when it is a draft or has not consented to sponsor sharing.
+func (s *ApplicationsStore) GetForSponsor(ctx context.Context, id string, consentField string, sponsorID string) (*SponsorApplicant, error) {
+	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
+	defer cancel()
+
+	args := []any{}
+	param := func(v any) string {
+		args = append(args, v)
+		return fmt.Sprintf("$%d", len(args))
+	}
+	from := sponsorApplicantFrom(sponsorID, param)
 	conds := sponsorConds(SponsorApplicantQuery{ConsentField: consentField}, param)
 	conds = append(conds, "a.id = "+param(id)+"::uuid")
 
-	rows, err := s.db.QueryContext(ctx, sponsorApplicantCols+" WHERE "+strings.Join(conds, " AND "), args...)
+	rows, err := s.db.QueryContext(ctx, from+" WHERE "+strings.Join(conds, " AND "), args...)
 	if err != nil {
 		return nil, err
 	}

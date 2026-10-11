@@ -176,8 +176,54 @@ func TestParseSponsorQuery(t *testing.T) {
 		})
 	}
 
+	t.Run("search splits words and only looks at visible fields", func(t *testing.T) {
+		q, err := view.parseSponsorQuery(httpGet(t, "/?search="+url.QueryEscape("  cs   junior ")))
+		require.NoError(t, err)
+		assert.Equal(t, []string{"cs", "junior"}, q.Search)
+		assert.Equal(t, []string{"major", "level_of_study", "skills", "hackathons_attended"}, q.SearchFields)
+	})
+
+	t.Run("rejects too many search words", func(t *testing.T) {
+		_, err := view.parseSponsorQuery(httpGet(t, "/?search="+url.QueryEscape(strings.Repeat("a ", maxSponsorSearchTerms+1))))
+		assert.Error(t, err)
+	})
+
+	t.Run("reads starred and a bulk selection", func(t *testing.T) {
+		q, err := view.parseSponsorQuery(httpGet(t, "/?starred=true&ids="+testApplicantID))
+		require.NoError(t, err)
+		assert.True(t, q.StarredOnly)
+		assert.Equal(t, []string{testApplicantID}, q.IDs)
+	})
+
+	t.Run("rejects ids that are not application IDs", func(t *testing.T) {
+		_, err := view.parseSponsorQuery(httpGet(t, "/?ids="+testApplicantID+",not-a-uuid"))
+		assert.Error(t, err)
+	})
+
+	t.Run("rejects a selection over the cap", func(t *testing.T) {
+		ids := strings.TrimSuffix(strings.Repeat(testApplicantID+",", maxSponsorSelection+1), ",")
+		_, err := view.parseSponsorQuery(httpGet(t, "/?ids="+ids))
+		assert.Error(t, err)
+	})
+
 	t.Run("rejects a non-boolean checked_in", func(t *testing.T) {
 		_, err := view.parseSponsorQuery(httpGet(t, "/?checked_in=maybe"))
+		assert.Error(t, err)
+	})
+
+	t.Run("reads viewed either way", func(t *testing.T) {
+		q, err := view.parseSponsorQuery(httpGet(t, "/?viewed=false"))
+		require.NoError(t, err)
+		require.NotNil(t, q.Viewed)
+		assert.False(t, *q.Viewed)
+
+		q, err = view.parseSponsorQuery(httpGet(t, "/"))
+		require.NoError(t, err)
+		assert.Nil(t, q.Viewed)
+	})
+
+	t.Run("rejects a non-boolean viewed", func(t *testing.T) {
+		_, err := view.parseSponsorQuery(httpGet(t, "/?viewed=maybe"))
 		assert.Error(t, err)
 	})
 }
@@ -212,13 +258,41 @@ func TestListSponsorApplicants(t *testing.T) {
 	})
 }
 
+func TestGetSponsorApplicantStats(t *testing.T) {
+	t.Run("counts the pool for the sponsor's team", func(t *testing.T) {
+		app := newTestApplication(t)
+		expectSponsorView(app)
+		app.store.Application.(*store.MockApplicationStore).
+			On("StatsForSponsor", "opt_in_sponsors", testSponsorID).
+			Return(&store.SponsorApplicantStats{Total: 310, WithResume: 287, Starred: 24, Viewed: 130}, nil)
+
+		req := sponsorRequest(t, "/")
+		req = req.WithContext(context.WithValue(req.Context(), sponsorAccessContextKey,
+			&store.SponsorAccess{SponsorID: testSponsorID, SponsorName: "Acme", ExpiresAt: time.Now().Add(time.Hour)}))
+		rr := executeRequest(req, http.HandlerFunc(app.getSponsorApplicantStatsHandler))
+		checkResponseCode(t, http.StatusOK, rr.Code)
+		assert.JSONEq(t, `{"data":{"total":310,"with_resume":287,"starred":24,"viewed":130}}`, rr.Body.String())
+	})
+
+	t.Run("a super admin preview counts without a team", func(t *testing.T) {
+		app := newTestApplication(t)
+		expectSponsorView(app)
+		app.store.Application.(*store.MockApplicationStore).
+			On("StatsForSponsor", "opt_in_sponsors", "").
+			Return(&store.SponsorApplicantStats{Total: 310, WithResume: 287}, nil)
+
+		rr := executeRequest(setUserContext(httpGet(t, "/"), newSuperAdminUser()), http.HandlerFunc(app.getSponsorApplicantStatsHandler))
+		checkResponseCode(t, http.StatusOK, rr.Code)
+	})
+}
+
 func TestGetSponsorApplicant(t *testing.T) {
 	t.Run("returns the applicant without hidden answers", func(t *testing.T) {
 		app := newTestApplication(t)
 		expectSponsorView(app)
 		a := testApplicant()
 		app.store.Application.(*store.MockApplicationStore).
-			On("GetForSponsor", testApplicantID, "opt_in_sponsors").Return(&a, nil)
+			On("GetForSponsor", testApplicantID, "opt_in_sponsors", "").Return(&a, nil)
 
 		req := withApplicantParam(sponsorRequest(t, "/"), testApplicantID)
 		rr := executeRequest(req, http.HandlerFunc(app.getSponsorApplicantHandler))
@@ -230,7 +304,7 @@ func TestGetSponsorApplicant(t *testing.T) {
 		app := newTestApplication(t)
 		expectSponsorView(app)
 		app.store.Application.(*store.MockApplicationStore).
-			On("GetForSponsor", testApplicantID, "opt_in_sponsors").Return(nil, store.ErrNotFound)
+			On("GetForSponsor", testApplicantID, "opt_in_sponsors", "").Return(nil, store.ErrNotFound)
 
 		req := withApplicantParam(sponsorRequest(t, "/"), testApplicantID)
 		rr := executeRequest(req, http.HandlerFunc(app.getSponsorApplicantHandler))
@@ -252,7 +326,7 @@ func TestGetSponsorApplicantResumeURL(t *testing.T) {
 		expectSponsorView(app)
 		a := testApplicant()
 		app.store.Application.(*store.MockApplicationStore).
-			On("GetForSponsor", testApplicantID, "opt_in_sponsors").Return(&a, nil)
+			On("GetForSponsor", testApplicantID, "opt_in_sponsors", "").Return(&a, nil)
 		app.gcsClient.(*gcs.MockClient).
 			On("GenerateDownloadURL", mock.Anything, *a.ResumePath).Return("https://signed", nil)
 
@@ -268,7 +342,7 @@ func TestGetSponsorApplicantResumeURL(t *testing.T) {
 		a := testApplicant()
 		a.ResumePath = nil
 		app.store.Application.(*store.MockApplicationStore).
-			On("GetForSponsor", testApplicantID, "opt_in_sponsors").Return(&a, nil)
+			On("GetForSponsor", testApplicantID, "opt_in_sponsors", "").Return(&a, nil)
 
 		req := withApplicantParam(sponsorRequest(t, "/"), testApplicantID)
 		rr := executeRequest(req, http.HandlerFunc(app.getSponsorApplicantResumeURLHandler))
@@ -280,7 +354,7 @@ func TestGetSponsorApplicantResumeURL(t *testing.T) {
 		expectSponsorView(app)
 		a := testApplicant()
 		app.store.Application.(*store.MockApplicationStore).
-			On("GetForSponsor", testApplicantID, "opt_in_sponsors").Return(&a, nil)
+			On("GetForSponsor", testApplicantID, "opt_in_sponsors", "").Return(&a, nil)
 		app.gcsClient = nil
 
 		req := withApplicantParam(sponsorRequest(t, "/"), testApplicantID)
@@ -387,9 +461,10 @@ func TestSponsorConfig(t *testing.T) {
 	expectSponsorView(app)
 	expires := time.Now().Add(24 * time.Hour)
 
+	domain := "acme.com"
 	req := sponsorRequest(t, "/")
 	req = req.WithContext(context.WithValue(req.Context(), sponsorAccessContextKey,
-		&store.SponsorAccess{SponsorName: "Acme", ExpiresAt: expires}))
+		&store.SponsorAccess{SponsorID: "sp-1", SponsorName: "Acme", SponsorTier: "Gold", Domain: &domain, ExpiresAt: expires}))
 	rr := executeRequest(req, http.HandlerFunc(app.getSponsorConfigHandler))
 	checkResponseCode(t, http.StatusOK, rr.Code)
 
@@ -398,10 +473,43 @@ func TestSponsorConfig(t *testing.T) {
 	}
 	require.NoError(t, json.NewDecoder(rr.Body).Decode(&body))
 	assert.Equal(t, "Acme", body.Data.SponsorName)
+	assert.Equal(t, "sp-1", body.Data.SponsorID)
+	assert.Equal(t, "Gold", body.Data.SponsorTier)
+	assert.Equal(t, "acme.com", body.Data.AccessDomain)
+	assert.Empty(t, body.Data.AccessEmail)
 	assert.True(t, body.Data.ConsentConfigured)
 	ids := []string{}
 	for _, f := range body.Data.Fields {
 		ids = append(ids, f.ID)
 	}
 	assert.Equal(t, []string{"major", "level_of_study", "skills", "hackathons_attended"}, ids, "schema order, hidden fields left out")
+
+	t.Run("an email grant reports the email", func(t *testing.T) {
+		email := "recruiter@acme.com"
+		req := sponsorRequest(t, "/")
+		req = req.WithContext(context.WithValue(req.Context(), sponsorAccessContextKey,
+			&store.SponsorAccess{SponsorID: "sp-1", SponsorName: "Acme", Email: &email, ExpiresAt: expires}))
+		rr := executeRequest(req, http.HandlerFunc(app.getSponsorConfigHandler))
+		checkResponseCode(t, http.StatusOK, rr.Code)
+
+		var body struct {
+			Data SponsorConfigResponse `json:"data"`
+		}
+		require.NoError(t, json.NewDecoder(rr.Body).Decode(&body))
+		assert.Equal(t, "recruiter@acme.com", body.Data.AccessEmail)
+		assert.Empty(t, body.Data.AccessDomain)
+	})
+
+	t.Run("a super admin preview has neither", func(t *testing.T) {
+		rr := executeRequest(setUserContext(httpGet(t, "/"), newSuperAdminUser()), http.HandlerFunc(app.getSponsorConfigHandler))
+		checkResponseCode(t, http.StatusOK, rr.Code)
+
+		var body struct {
+			Data SponsorConfigResponse `json:"data"`
+		}
+		require.NoError(t, json.NewDecoder(rr.Body).Decode(&body))
+		assert.Empty(t, body.Data.AccessEmail)
+		assert.Empty(t, body.Data.AccessDomain)
+		assert.Nil(t, body.Data.ExpiresAt)
+	})
 }

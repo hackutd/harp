@@ -1,5 +1,10 @@
-import { IconDownload, IconFileZip } from "@tabler/icons-react";
+import {
+  IconClipboardText,
+  IconDownload,
+  IconFileZip,
+} from "@tabler/icons-react";
 import { useCallback, useEffect, useState } from "react";
+import { useNavigate } from "react-router";
 
 import { PaginationControls } from "@/components/PaginationControls";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -11,14 +16,20 @@ import {
   CardDescription,
   CardHeader,
 } from "@/components/ui/card";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { FilterTabs, SearchBar } from "@/pages/admin/_shared";
 import { useAdjacentSelection, useDebouncedChange } from "@/shared/hooks";
 
 import { sponsorDownloadURL } from "./api";
-import { FieldFilters } from "./components/FieldFilters";
+import { FieldFiltersDialog } from "./components/FieldFiltersDialog";
 import { SponsorApplicantDetailPanel } from "./components/SponsorApplicantDetailPanel";
 import { SponsorApplicantsTable } from "./components/SponsorApplicantsTable";
-import { buildSponsorParams, EMPTY_QUERY } from "./filters";
+import { SponsorStatsCard } from "./components/SponsorStatsCard";
+import { buildSponsorParams, EMPTY_QUERY, selectionParams } from "./filters";
 import { useSponsorApplicantDetail } from "./hooks/useSponsorApplicantDetail";
 import { useSponsorApplicantsStore } from "./store";
 import type { FieldFilter } from "./types";
@@ -29,28 +40,61 @@ const CHECK_IN_OPTIONS = [
   { value: "false", label: "Not checked in" },
 ];
 
-export default function SponsorApplicantsPage() {
+// Viewed and starred share one control: "starred" is its own choice rather
+// than a viewed state, so picking it clears the viewed narrowing.
+const VIEWED_OPTIONS = [
+  { value: "any", label: "All" },
+  { value: "false", label: "Not viewed" },
+  { value: "true", label: "Viewed" },
+  { value: "starred", label: "Starred" },
+];
+
+interface SponsorApplicantsPageProps {
+  /** The Starred tab: only applicants the sponsor's team starred. */
+  starredOnly?: boolean;
+}
+
+export default function SponsorApplicantsPage({
+  starredOnly = false,
+}: SponsorApplicantsPageProps) {
+  const navigate = useNavigate();
   const config = useSponsorApplicantsStore((s) => s.config);
+  const stats = useSponsorApplicantsStore((s) => s.stats);
+  const statsLoading = useSponsorApplicantsStore((s) => s.statsLoading);
   const applicants = useSponsorApplicantsStore((s) => s.applicants);
   const loading = useSponsorApplicantsStore((s) => s.loading);
   const nextCursor = useSponsorApplicantsStore((s) => s.nextCursor);
   const prevCursor = useSponsorApplicantsStore((s) => s.prevCursor);
+  const totalCount = useSponsorApplicantsStore((s) => s.totalCount);
+  const resumeCount = useSponsorApplicantsStore((s) => s.resumeCount);
   const query = useSponsorApplicantsStore((s) => s.query);
+  const page = useSponsorApplicantsStore((s) => s.page);
   const fetchConfig = useSponsorApplicantsStore((s) => s.fetchConfig);
+  const fetchStats = useSponsorApplicantsStore((s) => s.fetchStats);
   const fetchApplicants = useSponsorApplicantsStore((s) => s.fetchApplicants);
+  const toggleStar = useSponsorApplicantsStore((s) => s.toggleStar);
+  const toggleViewed = useSponsorApplicantsStore((s) => s.toggleViewed);
 
   const fields = config?.fields ?? [];
   const [searchInput, setSearchInput] = useState(query.search);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const detail = useSponsorApplicantDetail(selectedId);
   const clearDetail = detail.clear;
+  // Ticked rows for a bulk export; kept across pages, never saved.
+  const [checkedIds, setCheckedIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  // A super admin previewing has no sponsor team to star or note for.
+  const canUseTeam = !!config?.sponsor_id;
 
   useEffect(() => {
     const controller = new AbortController();
     fetchConfig(controller.signal);
-    fetchApplicants(undefined, undefined, controller.signal);
+    // The overview only shows on Applicants; Starred is a slice of it.
+    if (!starredOnly) fetchStats(controller.signal);
+    fetchApplicants({ starred: starredOnly }, undefined, controller.signal);
     return () => controller.abort();
-  }, [fetchConfig, fetchApplicants]);
+  }, [fetchConfig, fetchStats, fetchApplicants, starredOnly]);
 
   useDebouncedChange(searchInput, 500, (search) => fetchApplicants({ search }));
 
@@ -66,13 +110,50 @@ export default function SponsorApplicantsPage() {
 
   const handleClearFilters = useCallback(() => {
     setSearchInput("");
-    fetchApplicants(EMPTY_QUERY);
-  }, [fetchApplicants]);
+    fetchApplicants({ ...EMPTY_QUERY, starred: starredOnly });
+  }, [fetchApplicants, starredOnly]);
+
+  const handleClearFieldFilters = useCallback(
+    () => fetchApplicants({ filters: {} }),
+    [fetchApplicants],
+  );
+
+  const handleCheckedChange = useCallback((ids: string[], checked: boolean) => {
+    setCheckedIds((prev) => {
+      const next = new Set(prev);
+      for (const id of ids) {
+        if (checked) next.add(id);
+        else next.delete(id);
+      }
+      return next;
+    });
+  }, []);
+
+  const handleToggleStar = useCallback(
+    (id: string, starred: boolean) => void toggleStar(id, starred),
+    [toggleStar],
+  );
+
+  const handleToggleViewed = useCallback(
+    (id: string, viewed: boolean) => void toggleViewed(id, viewed),
+    [toggleViewed],
+  );
 
   const handleClosePanel = useCallback(() => {
     setSelectedId(null);
     clearDetail();
   }, [clearDetail]);
+
+  // Grades one applicant within the list as it stands: same filters, same
+  // page, opened on them, with next/prev continuing down the list.
+  const handleGrade = useCallback(
+    (id: string) => {
+      const params = buildSponsorParams(query, page);
+      params.set("start", id);
+      navigate(`/sponsor/grade?${params.toString()}`);
+    },
+    [navigate, query, page],
+  );
 
   const adjacent = useAdjacentSelection(applicants, selectedId, setSelectedId);
 
@@ -80,9 +161,44 @@ export default function SponsorApplicantsPage() {
   const hasFilters =
     activeFilters.length > 0 ||
     query.checkedIn !== null ||
+    query.viewed !== null ||
+    (query.starred && !starredOnly) ||
     query.search.length > 0;
-  // Downloads cover every match, not just this page.
-  const downloadParams = buildSponsorParams(query);
+  // Downloads cover every match, not just this page, or exactly the ticked
+  // rows when there are any.
+  const selectionCount = checkedIds.size;
+  const downloadParams =
+    selectionCount > 0
+      ? selectionParams(checkedIds)
+      : buildSponsorParams(query);
+  // Who the exports and Grade act on, for their tooltips: the ticked rows,
+  // else every match of the filters (or of the Starred tab), with counts
+  // that span every page.
+  const scope =
+    selectionCount > 0
+      ? "selected"
+      : hasFilters
+        ? "filtered"
+        : starredOnly
+          ? "starred"
+          : "";
+  const actCount = selectionCount > 0 ? selectionCount : totalCount;
+  const exportTip = [
+    actCount,
+    scope,
+    actCount === 1 ? "applicant" : "applicants",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  // A selection may span pages, so how many of them have resumes is unknown.
+  const resumesTip =
+    selectionCount > 0
+      ? `Resumes of ${selectionCount} selected`
+      : [resumeCount, scope, resumeCount === 1 ? "resume" : "resumes"]
+          .filter(Boolean)
+          .join(" ");
+  const gradeTip = ["Review", actCount, scope || "applicants"].join(" ");
+  const selectedApplicant = applicants.find((a) => a.id === selectedId);
 
   return (
     <div className="flex flex-col gap-3 h-full min-h-0">
@@ -95,8 +211,16 @@ export default function SponsorApplicantsPage() {
         </Alert>
       )}
 
-      {/* @container: the check-in tabs fold into a dropdown when this row is
-          narrow (see FilterTabs). */}
+      {!starredOnly && (
+        <SponsorStatsCard
+          stats={stats}
+          loading={statsLoading}
+          config={config}
+        />
+      )}
+
+      {/* @container: the tabs fold into dropdowns when this row is narrow
+          (see FilterTabs). */}
       <div className="@container shrink-0 flex flex-wrap items-center gap-3">
         <FilterTabs
           aria-label="Check-in"
@@ -108,75 +232,170 @@ export default function SponsorApplicantsPage() {
             })
           }
         />
+        {canUseTeam && (
+          <>
+            <div className="h-5 w-px bg-border shrink-0" />
+            <FilterTabs
+              aria-label="Viewed and starred"
+              // The Starred tab already shows only stars, so the choice is
+              // left out there.
+              options={
+                starredOnly
+                  ? VIEWED_OPTIONS.filter((o) => o.value !== "starred")
+                  : VIEWED_OPTIONS
+              }
+              value={
+                query.starred && !starredOnly
+                  ? "starred"
+                  : query.viewed === null
+                    ? "any"
+                    : String(query.viewed)
+              }
+              onValueChange={(value) =>
+                fetchApplicants(
+                  value === "starred"
+                    ? { starred: true, viewed: null }
+                    : {
+                        starred: starredOnly,
+                        viewed: value === "any" ? null : value === "true",
+                      },
+                )
+              }
+            />
+          </>
+        )}
         <div className="h-5 w-px bg-border shrink-0" />
-        <SearchBar value={searchInput} onChange={setSearchInput} />
-        <div className="h-5 w-px bg-border shrink-0" />
-        <div className="flex flex-wrap items-center gap-2">
-          <FieldFilters
-            fields={fields}
-            filters={query.filters}
-            onFilterChange={handleFilterChange}
-          />
-          {hasFilters && (
-            <Button variant="ghost" size="sm" onClick={handleClearFilters}>
-              Clear filters
+        <FieldFiltersDialog
+          fields={fields}
+          filters={query.filters}
+          onFilterChange={handleFilterChange}
+          onClearAll={handleClearFieldFilters}
+        />
+        <SearchBar
+          value={searchInput}
+          onChange={setSearchInput}
+          placeholder="Search name, major, skills..."
+        />
+        {hasFilters && (
+          <Button variant="ghost" size="sm" onClick={handleClearFilters}>
+            Clear filters
+          </Button>
+        )}
+        <div className="ml-auto flex items-center gap-2">
+          {selectionCount > 0 && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setCheckedIds(new Set())}
+            >
+              Clear {selectionCount} selected
             </Button>
           )}
-        </div>
-        <div className="ml-auto flex items-center gap-2">
-          <Button asChild variant="outline" size="sm">
-            <a href={sponsorDownloadURL("export.csv", downloadParams)} download>
-              <IconDownload className="size-4" />
-              Export CSV
-            </a>
-          </Button>
-          <Button asChild variant="outline" size="sm">
-            <a
-              href={sponsorDownloadURL("resumes.zip", downloadParams)}
-              download
-            >
-              <IconFileZip className="size-4" />
-              Download resumes
-            </a>
-          </Button>
-          <PaginationControls
-            prevCursor={prevCursor}
-            nextCursor={nextCursor}
-            loading={loading}
-            onPrevPage={() =>
-              prevCursor &&
-              fetchApplicants(undefined, {
-                cursor: prevCursor,
-                direction: "backward",
-              })
-            }
-            onNextPage={() =>
-              nextCursor && fetchApplicants(undefined, { cursor: nextCursor })
-            }
-          />
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                asChild
+                variant="outline"
+                size="sm"
+                className="font-normal"
+              >
+                <a
+                  href={sponsorDownloadURL("export.csv", downloadParams)}
+                  download
+                >
+                  <IconDownload className="size-4" />
+                  {selectionCount > 0
+                    ? `Export ${selectionCount}`
+                    : "Export CSV"}
+                </a>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{exportTip}</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                asChild
+                variant="outline"
+                size="sm"
+                className="font-normal"
+              >
+                <a
+                  href={sponsorDownloadURL("resumes.zip", downloadParams)}
+                  download
+                >
+                  <IconFileZip className="size-4" />
+                  {selectionCount > 0
+                    ? `Download ${selectionCount} resumes`
+                    : "Download resumes"}
+                </a>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{resumesTip}</TooltipContent>
+          </Tooltip>
+          {/* Steps through the same applicants the downloads cover: the
+              ticked rows, or every match of the current filters. */}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                size="sm"
+                className="font-normal"
+                disabled={applicants.length === 0 && selectionCount === 0}
+                onClick={() =>
+                  navigate(`/sponsor/grade?${downloadParams.toString()}`)
+                }
+              >
+                <IconClipboardText className="size-4" />
+                {selectionCount > 0 ? `Grade ${selectionCount}` : "Grade"}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{gradeTip}</TooltipContent>
+          </Tooltip>
         </div>
       </div>
 
       <div className="flex flex-1 min-h-0">
         <Card className="overflow-hidden flex flex-col w-full">
-          <CardHeader className="shrink-0">
-            <CardDescription className="font-light flex flex-wrap items-center gap-1.5">
-              <span>{applicants.length} applicant(s) on this page</span>
+          <CardHeader className="shrink-0 flex flex-wrap items-center gap-3">
+            <CardDescription className="font-light flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+              <span>
+                {applicants.length} {starredOnly ? "starred " : ""}
+                applicant(s) on this page
+              </span>
               {activeFilters.length > 0 && <span>filtered by</span>}
               {activeFilters.map((filter) => (
-                <Badge key={filter.field} variant="secondary">
+                <Badge key={filter.field}>
                   {fields.find((f) => f.id === filter.field)?.label ??
                     filter.field}
                 </Badge>
               ))}
               {query.search && <span>matching "{query.search}"</span>}
+            </CardDescription>
+            {/* Paging sits with the page summary it changes. */}
+            <div className="ml-auto flex items-center gap-3 text-sm font-light text-muted-foreground">
               {config?.expires_at && (
-                <span className="ml-auto">
+                <span>
                   {config.sponsor_name} access until{" "}
                   {new Date(config.expires_at).toLocaleDateString()}
                 </span>
               )}
-            </CardDescription>
+              <PaginationControls
+                prevCursor={prevCursor}
+                nextCursor={nextCursor}
+                loading={loading}
+                onPrevPage={() =>
+                  prevCursor &&
+                  fetchApplicants(undefined, {
+                    cursor: prevCursor,
+                    direction: "backward",
+                  })
+                }
+                onNextPage={() =>
+                  nextCursor &&
+                  fetchApplicants(undefined, { cursor: nextCursor })
+                }
+              />
+            </div>
           </CardHeader>
           <hr className="border-border -mb-2" />
           <CardContent className="p-0 flex-1 overflow-auto">
@@ -186,6 +405,16 @@ export default function SponsorApplicantsPage() {
               loading={loading}
               selectedId={selectedId}
               onSelectApplicant={setSelectedId}
+              onGrade={handleGrade}
+              checkedIds={checkedIds}
+              onCheckedChange={handleCheckedChange}
+              onToggleStar={canUseTeam ? handleToggleStar : null}
+              onToggleViewed={canUseTeam ? handleToggleViewed : null}
+              emptyMessage={
+                starredOnly && !hasFilters
+                  ? "No starred applicants yet. Star someone from Applicants to keep them here."
+                  : undefined
+              }
             />
           </CardContent>
         </Card>
@@ -198,6 +427,27 @@ export default function SponsorApplicantsPage() {
         error={detail.error}
         open={!!selectedId}
         onClose={handleClosePanel}
+        starred={selectedApplicant?.starred ?? detail.detail?.starred ?? false}
+        onToggleStar={
+          canUseTeam && selectedId
+            ? () =>
+                handleToggleStar(
+                  selectedId,
+                  !(selectedApplicant?.starred ?? detail.detail?.starred),
+                )
+            : null
+        }
+        viewed={selectedApplicant?.viewed ?? detail.detail?.viewed ?? false}
+        onToggleViewed={
+          canUseTeam && selectedId
+            ? () =>
+                handleToggleViewed(
+                  selectedId,
+                  !(selectedApplicant?.viewed ?? detail.detail?.viewed),
+                )
+            : null
+        }
+        onGrade={() => selectedId && handleGrade(selectedId)}
         {...adjacent}
       />
     </div>

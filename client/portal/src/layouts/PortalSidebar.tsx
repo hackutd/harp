@@ -191,7 +191,7 @@ function SidebarToggle() {
         className="flex items-center gap-2"
       >
         {label}
-        <Kbd className="!bg-ink/10 !text-ink/70">{TOGGLE_SHORTCUT}</Kbd>
+        <Kbd>{TOGGLE_SHORTCUT}</Kbd>
       </TooltipContent>
     </Tooltip>
   );

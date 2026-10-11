@@ -7,6 +7,7 @@ import {
   EMPTY_QUERY,
   filterCount,
   makeFieldFilter,
+  selectionParams,
 } from "./filters";
 
 function field(type: FieldType, id = "f"): ApplicationSchemaField {
@@ -70,17 +71,25 @@ describe("buildSponsorParams", () => {
       {
         search: " ada ",
         checkedIn: false,
+        starred: true,
+        viewed: false,
         filters: { major: { field: "major", op: "contains", values: ["cs"] } },
       },
       { cursor: "abc", direction: "backward" },
     );
     expect(params.get("search")).toBe("ada");
     expect(params.get("checked_in")).toBe("false");
+    expect(params.get("starred")).toBe("true");
+    expect(params.get("viewed")).toBe("false");
     expect(JSON.parse(params.get("filters") ?? "")).toEqual([
       { field: "major", op: "contains", values: ["cs"] },
     ]);
     expect(params.get("cursor")).toBe("abc");
     expect(params.get("direction")).toBe("backward");
+  });
+
+  it("selection params send only the ticked ids", () => {
+    expect(selectionParams(new Set(["a", "b"])).toString()).toBe("ids=a%2Cb");
   });
 
   it("skips a one-letter search", () => {

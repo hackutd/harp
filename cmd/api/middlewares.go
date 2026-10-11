@@ -275,6 +275,15 @@ func getSponsorAccessFromContext(ctx context.Context) *store.SponsorAccess {
 	return access
 }
 
+// sponsorIDFromContext is the signed-in sponsor's ID, or "" for a super admin
+// previewing the portal.
+func sponsorIDFromContext(ctx context.Context) string {
+	if access := getSponsorAccessFromContext(ctx); access != nil {
+		return access.SponsorID
+	}
+	return ""
+}
+
 func getUserFromContext(ctx context.Context) *store.User {
 	user, _ := ctx.Value(userContextKey).(*store.User)
 	return user

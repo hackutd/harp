@@ -30,6 +30,31 @@ type SponsorAccessListResponse struct {
 	Access []store.SponsorAccess `json:"access"`
 }
 
+// existingUsersLimit caps how many matching accounts a grant lists; the
+// total count still says how many there are.
+const existingUsersLimit = 20
+
+// SponsorAccessResponse is a saved entry plus the accounts that already
+// exist for its email or domain. Those keep their role: a hacker among them
+// is offered the sponsor portal at sign-in, or can be switched from Users.
+type SponsorAccessResponse struct {
+	store.SponsorAccess
+	ExistingUsers     []store.UserListItem `json:"existing_users"`
+	ExistingUserCount int                  `json:"existing_user_count"`
+}
+
+// existingUsersFor lists the accounts an access entry would admit.
+func (app *application) existingUsersFor(r *http.Request, access *store.SponsorAccess) (*store.UserSearchResult, error) {
+	var email, domain string
+	if access.Email != nil {
+		email = *access.Email
+	}
+	if access.Domain != nil {
+		domain = *access.Domain
+	}
+	return app.store.Users.ListByEmailOrDomain(r.Context(), email, domain, existingUsersLimit)
+}
+
 // toSponsorAccess validates the payload and builds the entry it describes.
 func (p SponsorAccessPayload) toSponsorAccess() (*store.SponsorAccess, error) {
 	p.Email = strings.ToLower(strings.TrimSpace(p.Email))
@@ -82,12 +107,12 @@ func (app *application) listSponsorAccessHandler(w http.ResponseWriter, r *http.
 // createSponsorAccessHandler allows an email or domain to sign in as a sponsor.
 //
 //	@Summary		Create sponsor access (Super Admin)
-//	@Description	Allows one email, or every email on a domain, to sign in to the sponsor portal until expires_at. Set exactly one of email and domain.
+//	@Description	Allows one email, or every email on a domain, to sign in to the sponsor portal until expires_at. Set exactly one of email and domain. The response lists accounts that already exist for it; they keep their role, and a hacker among them is offered the switch at sign-in.
 //	@Tags			superadmin/sponsor-access
 //	@Accept			json
 //	@Produce		json
 //	@Param			access	body		SponsorAccessPayload	true	"Access to grant"
-//	@Success		201		{object}	store.SponsorAccess
+//	@Success		201		{object}	SponsorAccessResponse
 //	@Failure		400		{object}	object{error=string}
 //	@Failure		401		{object}	object{error=string}
 //	@Failure		403		{object}	object{error=string}
@@ -108,11 +133,19 @@ func (app *application) createSponsorAccessHandler(w http.ResponseWriter, r *htt
 		return
 	}
 
+	// Looked up before the write so a lookup failure never leaves a grant
+	// behind that the UI reported as failed.
+	existing, err := app.existingUsersFor(r, access)
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
 	if err := app.store.SponsorAccess.Create(r.Context(), access); err != nil {
 		app.sponsorAccessStoreError(w, r, err)
 		return
 	}
-	if err := app.jsonResponse(w, http.StatusCreated, access); err != nil {
+	resp := SponsorAccessResponse{SponsorAccess: *access, ExistingUsers: existing.Users, ExistingUserCount: existing.TotalCount}
+	if err := app.jsonResponse(w, http.StatusCreated, resp); err != nil {
 		app.internalServerError(w, r, err)
 	}
 }
@@ -120,13 +153,13 @@ func (app *application) createSponsorAccessHandler(w http.ResponseWriter, r *htt
 // updateSponsorAccessHandler replaces one sponsor access entry.
 //
 //	@Summary		Update sponsor access (Super Admin)
-//	@Description	Replaces the sponsor, email or domain, and expiry of one sponsor access entry
+//	@Description	Replaces the sponsor, email or domain, and expiry of one sponsor access entry. The response lists accounts that already exist for the new email or domain.
 //	@Tags			superadmin/sponsor-access
 //	@Accept			json
 //	@Produce		json
 //	@Param			accessID	path		string					true	"Sponsor access ID"
 //	@Param			access		body		SponsorAccessPayload	true	"Updated access"
-//	@Success		200			{object}	store.SponsorAccess
+//	@Success		200			{object}	SponsorAccessResponse
 //	@Failure		400			{object}	object{error=string}
 //	@Failure		401			{object}	object{error=string}
 //	@Failure		403			{object}	object{error=string}
@@ -153,11 +186,17 @@ func (app *application) updateSponsorAccessHandler(w http.ResponseWriter, r *htt
 	}
 	access.ID = id
 
+	existing, err := app.existingUsersFor(r, access)
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
 	if err := app.store.SponsorAccess.Update(r.Context(), access); err != nil {
 		app.sponsorAccessStoreError(w, r, err)
 		return
 	}
-	if err := app.jsonResponse(w, http.StatusOK, access); err != nil {
+	resp := SponsorAccessResponse{SponsorAccess: *access, ExistingUsers: existing.Users, ExistingUserCount: existing.TotalCount}
+	if err := app.jsonResponse(w, http.StatusOK, resp); err != nil {
 		app.internalServerError(w, r, err)
 	}
 }

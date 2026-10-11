@@ -1,16 +1,25 @@
-import { IconChevronDown } from "@tabler/icons-react";
+import { IconAdjustmentsHorizontal } from "@tabler/icons-react";
 import { memo, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import type { ApplicationSchemaField } from "@/types";
 
 import {
@@ -26,35 +35,88 @@ const CHECKBOX_OPTIONS = [
   { value: "false", label: "No" },
 ];
 
-interface FieldFiltersProps {
+interface FieldFiltersDialogProps {
   fields: ApplicationSchemaField[];
   filters: Record<string, FieldFilter>;
   onFilterChange: (fieldId: string, filter: FieldFilter | null) => void;
+  onClearAll: () => void;
 }
 
-/** One filter button per visible field, each opening the control its type needs. */
-export const FieldFilters = memo(function FieldFilters({
+/**
+ * The Filters button and its dialog: one section per visible field, each
+ * with the control its type needs. Changes apply as they are made.
+ */
+export const FieldFiltersDialog = memo(function FieldFiltersDialog({
   fields,
   filters,
   onFilterChange,
-}: FieldFiltersProps) {
+  onClearAll,
+}: FieldFiltersDialogProps) {
+  const filterable = fields.filter((field) => FILTER_OPS[field.type]);
+  const active = Object.keys(filters).length;
+
   return (
-    <>
-      {fields
-        .filter((field) => FILTER_OPS[field.type])
-        .map((field) => (
-          <FieldFilterButton
-            key={field.id}
-            field={field}
-            filter={filters[field.id]}
-            onChange={(filter) => onFilterChange(field.id, filter)}
-          />
-        ))}
-    </>
+    <Dialog>
+      {/* Active filters turn the button the site blue, like the badges. */}
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DialogTrigger asChild>
+            <Button
+              variant={active > 0 ? "default" : "outline"}
+              size="sm"
+              className="gap-1.5 font-normal"
+              disabled={filterable.length === 0}
+            >
+              <IconAdjustmentsHorizontal className="size-4" />
+              Filters
+              {active > 0 && (
+                <Badge className="border-transparent bg-white/25 px-1.5 py-0 text-xs text-white">
+                  {active}
+                </Badge>
+              )}
+            </Button>
+          </DialogTrigger>
+        </TooltipTrigger>
+        <TooltipContent>
+          {active > 0 ? `${active} active` : "Filter by answers"}
+        </TooltipContent>
+      </Tooltip>
+      <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-5xl">
+        <DialogHeader>
+          <DialogTitle>Filters</DialogTitle>
+          <DialogDescription>
+            Narrow applicants by their answers. Every filter must match.
+          </DialogDescription>
+        </DialogHeader>
+        {/* One scrolling column of fields; two side by side from md up. The
+            grid draws the dividers: a line between rows, and from md a line
+            down the middle (left border on every right-hand cell). */}
+        <div className="-mx-6 grid min-h-0 flex-1 content-start overflow-y-auto border-y md:grid-cols-2 [&>*+*]:border-t md:[&>*:nth-child(2)]:border-t-0 md:[&>*:nth-child(even)]:border-l">
+          {filterable.map((field) => (
+            <FieldFilterSection
+              key={field.id}
+              field={field}
+              filter={filters[field.id]}
+              onChange={(filter) => onFilterChange(field.id, filter)}
+            />
+          ))}
+        </div>
+        <DialogFooter>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={active === 0}
+            onClick={onClearAll}
+          >
+            Clear all
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 });
 
-function FieldFilterButton({
+function FieldFilterSection({
   field,
   filter,
   onChange,
@@ -63,73 +125,51 @@ function FieldFilterButton({
   filter: FieldFilter | undefined;
   onChange: (filter: FieldFilter | null) => void;
 }) {
-  const [open, setOpen] = useState(false);
   const count = filterCount(filter);
   const apply = (input: FilterInput) => onChange(makeFieldFilter(field, input));
+  const op = FILTER_OPS[field.type];
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          variant={count > 0 ? "secondary" : "outline"}
-          size="sm"
-          className="max-w-56 gap-1.5"
-        >
-          <span className="truncate">{field.label}</span>
-          {count > 0 && (
-            <Badge variant="outline" className="px-1.5 py-0 text-xs">
-              {count}
-            </Badge>
-          )}
-          <IconChevronDown className="size-3.5 shrink-0 opacity-60" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="start" className="w-72 space-y-3">
-        <p className="text-sm font-medium">{field.label}</p>
-        {FILTER_OPS[field.type] === "range" ? (
-          <RangeControl
-            filter={filter}
-            onApply={(input) => {
-              apply(input);
-              setOpen(false);
-            }}
-          />
-        ) : FILTER_OPS[field.type] === "contains" ? (
-          <ContainsControl
-            filter={filter}
-            onApply={(input) => {
-              apply(input);
-              setOpen(false);
-            }}
-          />
-        ) : (
-          <OptionsControl
-            idPrefix={`filter-${field.id}`}
-            options={
-              field.type === "checkbox"
-                ? CHECKBOX_OPTIONS
-                : (field.options ?? []).map((o) => ({ value: o, label: o }))
-            }
-            single={field.type === "checkbox"}
-            selected={filter?.values ?? []}
-            onChange={(values) => apply({ values })}
-          />
-        )}
+    <section className="space-y-3 px-6 py-4">
+      <div className="flex items-center justify-between gap-2">
+        <p className="flex items-center gap-2 text-sm font-medium">
+          {field.label}
+          {count > 0 && <Badge className="px-1.5 py-0 text-xs">{count}</Badge>}
+        </p>
         {filter && (
           <Button
             variant="ghost"
             size="sm"
-            className="w-full"
-            onClick={() => {
-              onChange(null);
-              setOpen(false);
-            }}
+            className="h-7"
+            onClick={() => onChange(null)}
           >
             Clear
           </Button>
         )}
-      </PopoverContent>
-    </Popover>
+      </div>
+      {/* key: a cleared filter resets the typed text and bounds */}
+      {op === "range" ? (
+        <RangeControl key={String(!!filter)} filter={filter} onApply={apply} />
+      ) : op === "contains" ? (
+        <ContainsControl
+          key={String(!!filter)}
+          filter={filter}
+          onApply={apply}
+        />
+      ) : (
+        <OptionsControl
+          idPrefix={`filter-${field.id}`}
+          options={
+            field.type === "checkbox"
+              ? CHECKBOX_OPTIONS
+              : (field.options ?? []).map((o) => ({ value: o, label: o }))
+          }
+          single={field.type === "checkbox"}
+          selected={filter?.values ?? []}
+          onChange={(values) => apply({ values })}
+        />
+      )}
+    </section>
   );
 }
 
@@ -162,7 +202,7 @@ function OptionsControl({
       );
   };
   return (
-    <div className="max-h-64 space-y-2 overflow-y-auto">
+    <div className="grid max-h-48 gap-2 overflow-y-auto sm:grid-cols-2">
       {options.map((option) => {
         const id = `${idPrefix}-${option.value}`;
         return (
@@ -201,7 +241,6 @@ function ContainsControl({
       }}
     >
       <Input
-        autoFocus
         value={text}
         onChange={(e) => setText(e.target.value)}
         placeholder="Contains…"

@@ -81,6 +81,12 @@ const SponsorLayout = lazy(() => import("@/layouts/SponsorLayout"));
 const SponsorApplicantsPage = lazy(
   () => import("@/pages/sponsor/applicants/SponsorApplicantsPage"),
 );
+const SponsorProfilePage = lazy(
+  () => import("@/pages/sponsor/profile/SponsorProfilePage"),
+);
+const SponsorGradePage = lazy(
+  () => import("@/pages/sponsor/grade/SponsorGradePage"),
+);
 const SuperAdminWalkInQueuePage = lazy(
   () => import("@/pages/superadmin/walk-in-queue/WalkInQueuePage"),
 );
@@ -461,7 +467,42 @@ export const router = createBrowserRouter([
             index: true,
             element: (
               <Suspense fallback={<PageLoader />}>
-                <SponsorApplicantsPage />
+                <SponsorApplicantsPage key="all" />
+              </Suspense>
+            ),
+          },
+          {
+            path: "starred",
+            element: (
+              <Suspense fallback={<PageLoader />}>
+                {/* key: a fresh page (and selection) apart from Applicants */}
+                <SponsorApplicantsPage key="starred" starredOnly />
+              </Suspense>
+            ),
+          },
+          // One applicant at a time, like the admin review grading page
+          {
+            path: "grade",
+            element: (
+              <Suspense fallback={<PageLoader />}>
+                <SponsorGradePage />
+              </Suspense>
+            ),
+          },
+          // Same read-only schedule hackers see
+          {
+            path: "schedule",
+            element: (
+              <Suspense fallback={<PageLoader />}>
+                <HackerSchedulePage />
+              </Suspense>
+            ),
+          },
+          {
+            path: "profile",
+            element: (
+              <Suspense fallback={<PageLoader />}>
+                <SponsorProfilePage />
               </Suspense>
             ),
           },

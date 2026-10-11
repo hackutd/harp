@@ -89,11 +89,6 @@ export default function AuthVerify() {
     <main className="zero-login relative isolate min-h-svh overflow-hidden bg-black text-white">
       <SkyBackdrop />
 
-      <div className="pointer-events-none absolute inset-x-5 top-5 z-30 flex items-center justify-between font-mono text-[9px] tracking-[0.28em] text-white/55 uppercase sm:inset-x-8 sm:text-[10px]">
-        <span>HackUTD // Secure portal</span>
-        <span>MMXXVI</span>
-      </div>
-
       <div className="relative z-30 flex min-h-svh items-center justify-center px-5 py-16">
         <div className="w-full max-w-[520px]">
           <img
@@ -145,10 +140,6 @@ export default function AuthVerify() {
               </div>
             </div>
           </section>
-
-          <p className="mt-4 text-center font-mono text-[9px] tracking-[0.25em] text-white/40 uppercase">
-            Zero Day Harp // Verification node
-          </p>
         </div>
       </div>
     </main>
