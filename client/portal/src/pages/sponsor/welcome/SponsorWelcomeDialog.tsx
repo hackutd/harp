@@ -209,10 +209,8 @@ export function SponsorWelcomeDialog() {
                 : "Welcome to the sponsor portal"}
             </DialogTitle>
             <DialogDescription>
-              Thank you for sponsoring {hackathon}. Your support makes the event
-              possible. Here you can browse hackers who chose to share their
-              profile with sponsors, download their resumes, and follow the
-              event schedule.
+              Thanks for sponsoring {hackathon}. Browse the hackers who opted in
+              and download their resumes.
             </DialogDescription>
           </DialogHeader>
 
@@ -220,7 +218,6 @@ export function SponsorWelcomeDialog() {
               their notes, or by a colleague being turned away. */}
           {config.sponsor_name && (
             <AccessExplainer
-              sponsorName={config.sponsor_name}
               email={config.access_email}
               domain={config.access_domain}
               expiresAt={config.expires_at}
@@ -240,47 +237,37 @@ export function SponsorWelcomeDialog() {
 }
 
 function AccessExplainer({
-  sponsorName,
   email,
   domain,
   expiresAt,
 }: {
-  sponsorName: string;
   email: string;
   domain: string;
   expiresAt: string | null;
 }) {
   const until = expiresAt
-    ? ` until ${new Date(expiresAt).toLocaleDateString()}`
+    ? ` until ${new Date(expiresAt).toLocaleDateString(undefined, {
+        month: "short",
+        day: "numeric",
+      })}`
     : "";
   const Icon = domain ? IconUsersGroup : IconMail;
 
   return (
-    <div className="flex gap-3 rounded-lg border bg-muted/40 p-4 text-left text-sm">
-      <Icon className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
-      <div className="space-y-2">
-        {domain ? (
-          <>
-            <p className="font-medium">Shared with your whole team</p>
-            <p className="text-muted-foreground">
-              Anyone with an <span className="font-medium">@{domain}</span>{" "}
-              email can sign in to {sponsorName}&apos;s portal{until}. Stars,
-              viewed marks and notes are shared, so your team can split the list
-              and see what colleagues thought of each hacker.
-            </p>
-          </>
-        ) : (
-          <>
-            <p className="font-medium">Access tied to your email</p>
-            <p className="text-muted-foreground">
-              Only <span className="font-medium">{email}</span> can sign in to
-              this portal{until}. If a colleague needs access too, ask the
-              organizers to add them; anyone else they add for {sponsorName}{" "}
-              will see your stars, viewed marks and notes.
-            </p>
-          </>
-        )}
-      </div>
+    <div className="flex items-start gap-3 rounded-lg border bg-muted/40 px-4 py-3 text-left text-sm text-muted-foreground">
+      <Icon className="mt-0.5 size-4 shrink-0" />
+      {domain ? (
+        <p>
+          Anyone with an{" "}
+          <span className="font-medium text-foreground">@{domain}</span> email
+          can sign in{until}. Stars and notes are shared with your team.
+        </p>
+      ) : (
+        <p>
+          Only <span className="font-medium text-foreground">{email}</span> can
+          sign in{until}. Ask the organizers to add colleagues.
+        </p>
+      )}
     </div>
   );
 }

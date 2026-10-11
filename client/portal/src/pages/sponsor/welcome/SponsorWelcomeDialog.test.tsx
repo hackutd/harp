@@ -77,7 +77,7 @@ describe("SponsorWelcomeDialog", () => {
     renderAt("/sponsor");
 
     expect(await screen.findByText("Thank you, Acme!")).toBeInTheDocument();
-    expect(screen.getByText("Shared with your whole team")).toBeInTheDocument();
+    expect(screen.getByText("@acme.com")).toBeInTheDocument();
     expect(localStorage.getItem("harp-sponsor-welcome:u1")).toBe("true");
   });
 
@@ -120,7 +120,7 @@ describe("SponsorWelcomeDialog", () => {
     expect(
       await screen.findByText("Welcome to the sponsor portal"),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/Shared with your whole team/)).toBeNull();
+    expect(screen.queryByText(/can sign in/)).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Skip" }));
     expect(router.state.location.search).toBe("");
