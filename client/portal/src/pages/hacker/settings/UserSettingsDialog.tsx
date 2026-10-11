@@ -61,6 +61,8 @@ export function UserSettingsDialog() {
   const open = useSettingsDialogStore((s) => s.open);
   const setOpen = useSettingsDialogStore((s) => s.setOpen);
   const email = useUserStore((s) => s.user?.email);
+  // The FAQ lives in the hacker portal, which sends sponsors back to /sponsor.
+  const showFaq = useUserStore((s) => s.user?.role !== "sponsor");
   const [legal, setLegal] = useState<LegalConfig | null>(null);
 
   useEffect(() => {
@@ -107,15 +109,20 @@ export function UserSettingsDialog() {
         </DialogHeader>
         <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5">
           <SettingsGroup title="Help" className={GROUP_CLASS}>
-            <Link
-              to="/app/faq"
-              onClick={() => setOpen(false)}
-              className={ROW_CLASS}
-            >
-              <IconHelpCircle className={ICON_CLASS} strokeWidth={1.5} />
-              <RowText title="FAQ" />
-              <IconChevronRight className={TRAILING_CLASS} strokeWidth={1.5} />
-            </Link>
+            {showFaq && (
+              <Link
+                to="/app/faq"
+                onClick={() => setOpen(false)}
+                className={ROW_CLASS}
+              >
+                <IconHelpCircle className={ICON_CLASS} strokeWidth={1.5} />
+                <RowText title="FAQ" />
+                <IconChevronRight
+                  className={TRAILING_CLASS}
+                  strokeWidth={1.5}
+                />
+              </Link>
+            )}
             {legal?.contact_email && (
               <a href={`mailto:${legal.contact_email}`} className={ROW_CLASS}>
                 <IconMessageCircle className={ICON_CLASS} strokeWidth={1.5} />

@@ -222,65 +222,68 @@ export default function SponsorApplicantsPage({
       {/* @container: the tabs fold into dropdowns when this row is narrow
           (see FilterTabs). */}
       <div className="@container shrink-0 flex flex-wrap items-center gap-3">
-        <FilterTabs
-          aria-label="Check-in"
-          options={CHECK_IN_OPTIONS}
-          value={query.checkedIn === null ? "any" : String(query.checkedIn)}
-          onValueChange={(value) =>
-            fetchApplicants({
-              checkedIn: value === "any" ? null : value === "true",
-            })
-          }
-        />
-        {canUseTeam && (
-          <>
-            <div className="h-5 w-px bg-border shrink-0" />
-            <FilterTabs
-              aria-label="Viewed and starred"
-              // The Starred tab already shows only stars, so the choice is
-              // left out there.
-              options={
-                starredOnly
-                  ? VIEWED_OPTIONS.filter((o) => o.value !== "starred")
-                  : VIEWED_OPTIONS
-              }
-              value={
-                query.starred && !starredOnly
-                  ? "starred"
-                  : query.viewed === null
-                    ? "any"
-                    : String(query.viewed)
-              }
-              onValueChange={(value) =>
-                fetchApplicants(
-                  value === "starred"
-                    ? { starred: true, viewed: null }
-                    : {
-                        starred: starredOnly,
-                        viewed: value === "any" ? null : value === "true",
-                      },
-                )
-              }
-            />
-          </>
-        )}
-        <div className="h-5 w-px bg-border shrink-0" />
-        <FieldFiltersDialog
-          fields={fields}
-          filters={query.filters}
-          onFilterChange={handleFilterChange}
-          onClearAll={handleClearFieldFilters}
-        />
-        <SearchBar
-          value={searchInput}
-          onChange={setSearchInput}
-          placeholder="Search name, major, skills..."
-        />
-        {hasFilters && (
-          <Button variant="ghost" size="sm" onClick={handleClearFilters}>
-            Clear filters
-          </Button>
-        )}
+        {/* data-tour: stops on the sponsor walkthrough (SponsorTour). */}
+        <div data-tour="filters" className="flex flex-wrap items-center gap-3">
+          <FilterTabs
+            aria-label="Check-in"
+            options={CHECK_IN_OPTIONS}
+            value={query.checkedIn === null ? "any" : String(query.checkedIn)}
+            onValueChange={(value) =>
+              fetchApplicants({
+                checkedIn: value === "any" ? null : value === "true",
+              })
+            }
+          />
+          {canUseTeam && (
+            <>
+              <div className="h-5 w-px bg-border shrink-0" />
+              <FilterTabs
+                aria-label="Viewed and starred"
+                // The Starred tab already shows only stars, so the choice is
+                // left out there.
+                options={
+                  starredOnly
+                    ? VIEWED_OPTIONS.filter((o) => o.value !== "starred")
+                    : VIEWED_OPTIONS
+                }
+                value={
+                  query.starred && !starredOnly
+                    ? "starred"
+                    : query.viewed === null
+                      ? "any"
+                      : String(query.viewed)
+                }
+                onValueChange={(value) =>
+                  fetchApplicants(
+                    value === "starred"
+                      ? { starred: true, viewed: null }
+                      : {
+                          starred: starredOnly,
+                          viewed: value === "any" ? null : value === "true",
+                        },
+                  )
+                }
+              />
+            </>
+          )}
+          <div className="h-5 w-px bg-border shrink-0" />
+          <FieldFiltersDialog
+            fields={fields}
+            filters={query.filters}
+            onFilterChange={handleFilterChange}
+            onClearAll={handleClearFieldFilters}
+          />
+          <SearchBar
+            value={searchInput}
+            onChange={setSearchInput}
+            placeholder="Search name, major, skills..."
+          />
+          {hasFilters && (
+            <Button variant="ghost" size="sm" onClick={handleClearFilters}>
+              Clear filters
+            </Button>
+          )}
+        </div>
         <div className="ml-auto flex items-center gap-2">
           {selectionCount > 0 && (
             <Button
@@ -302,6 +305,7 @@ export default function SponsorApplicantsPage({
                 <a
                   href={sponsorDownloadURL("export.csv", downloadParams)}
                   download
+                  data-tour="export"
                 >
                   <IconDownload className="size-4" />
                   {selectionCount > 0
@@ -323,6 +327,7 @@ export default function SponsorApplicantsPage({
                 <a
                   href={sponsorDownloadURL("resumes.zip", downloadParams)}
                   download
+                  data-tour="resumes"
                 >
                   <IconFileZip className="size-4" />
                   {selectionCount > 0
@@ -338,6 +343,7 @@ export default function SponsorApplicantsPage({
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
+                data-tour="grade"
                 size="sm"
                 className="font-normal"
                 disabled={applicants.length === 0 && selectionCount === 0}
@@ -356,7 +362,8 @@ export default function SponsorApplicantsPage({
 
       <div className="flex flex-1 min-h-0">
         <Card className="overflow-hidden flex flex-col w-full">
-          <CardHeader className="shrink-0 flex flex-wrap items-center gap-3">
+          {/* pb-2 matches the card's top padding: 16px above and below. */}
+          <CardHeader className="shrink-0 flex flex-wrap items-center gap-3 pb-2">
             <CardDescription className="font-light flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
               <span>
                 {applicants.length} {starredOnly ? "starred " : ""}

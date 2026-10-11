@@ -73,7 +73,7 @@ export const SponsorApplicantsTable = memo(function SponsorApplicantsTable({
       <Table className="border-collapse table-fixed min-w-[900px] [&_th]:border-r [&_th]:border-border [&_td]:border-r [&_td]:border-border [&_th:last-child]:border-r-0 [&_td:last-child]:border-r-0 [&_th]:overflow-hidden [&_th]:text-ellipsis [&_td]:overflow-hidden [&_td]:text-ellipsis">
         <TableHeader className="sticky top-0 bg-card z-10">
           <TableRow>
-            <TableHead className="w-10">
+            <TableHead className="w-10" data-tour="select">
               <Checkbox
                 aria-label="Select everyone on this page"
                 disabled={pageIds.length === 0}
@@ -231,6 +231,7 @@ function StarButton({
       onClick={onToggle ?? undefined}
       className="flex rounded-md p-0.5 text-muted-foreground hover:text-foreground disabled:pointer-events-none disabled:opacity-40 data-[starred=true]:text-amber-500"
       data-starred={starred}
+      data-tour="star"
     >
       <Icon className="size-4" />
     </button>

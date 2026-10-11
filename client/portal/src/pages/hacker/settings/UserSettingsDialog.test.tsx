@@ -105,4 +105,13 @@ describe("UserSettingsDialog", () => {
     );
     expect(screen.queryByText("Back to Zero Day")).not.toBeInTheDocument();
   });
+
+  it("leaves out the hacker FAQ for sponsors", () => {
+    useUserStore.setState({ user: user({ role: "sponsor" }) });
+    useSettingsDialogStore.setState({ open: true });
+
+    renderDialog();
+
+    expect(screen.queryByRole("link", { name: "FAQ" })).not.toBeInTheDocument();
+  });
 });
