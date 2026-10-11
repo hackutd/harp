@@ -24,7 +24,7 @@ const STYLES: Record<string, TierStyle> = {
   Platinum: {
     label: ranked,
     icon: IconSparkles,
-    shine: "animate-[tier-shine_2.8s_ease-in-out_infinite]",
+    shine: "animate-[tier-shine_7s_ease-in-out_infinite]",
     className:
       "bg-[linear-gradient(135deg,#9AA3AD,#F4F6F8_35%,#C9CFD6_55%,#FFFFFF_70%,#9AA3AD)] text-[#2B3138] shadow-[0_0_10px_rgb(200_210_220/0.7)] ring-1 ring-white/80",
   },
