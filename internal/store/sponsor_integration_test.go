@@ -157,6 +157,74 @@ func TestIntegrationListForSponsor(t *testing.T) {
 			t.Fatalf("got %+v", alice)
 		}
 	})
+
+	t.Run("priority narrows to submissions by the deadline", func(t *testing.T) {
+		// Alice came in a day before Bob; the deadline sits between them.
+		stmts := []string{
+			`UPDATE applications SET submitted_at = '2026-09-01 20:00Z' WHERE id = 'aaaaaaaa-0000-0000-0000-000000000001'`,
+			`UPDATE applications SET submitted_at = '2026-09-02 15:00Z' WHERE id = 'aaaaaaaa-0000-0000-0000-000000000002'`,
+		}
+		for _, stmt := range stmts {
+			if _, err := s.db.ExecContext(ctx, stmt); err != nil {
+				t.Fatal(err)
+			}
+		}
+		deadline := time.Date(2026, 9, 2, 0, 0, 0, 0, time.UTC)
+		result, err := s.ListForSponsor(ctx, SponsorApplicantQuery{ConsentField: "share", PriorityOnly: true, PriorityDeadline: &deadline}, nil, DirectionForward, 50)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := sponsorIDs(result.Applicants); len(got) != 1 || !got["Alice"] || result.TotalCount != 1 {
+			t.Fatalf("got %v (total %d), want Alice", got, result.TotalCount)
+		}
+		if result.Applicants[0].SubmittedAt == nil || !result.Applicants[0].SubmittedAt.Equal(time.Date(2026, 9, 1, 20, 0, 0, 0, time.UTC)) {
+			t.Fatalf("submitted_at: %v", result.Applicants[0].SubmittedAt)
+		}
+		// Without a deadline nobody is priority.
+		none, err := s.ListForSponsor(ctx, SponsorApplicantQuery{ConsentField: "share", PriorityOnly: true}, nil, DirectionForward, 50)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(none.Applicants) != 0 || none.TotalCount != 0 {
+			t.Fatalf("got %+v, want nobody", none)
+		}
+	})
+
+	t.Run("resumes come in stable parts, oldest application first", func(t *testing.T) {
+		stmts := []string{
+			`UPDATE applications SET resume_path = 'r/alice.pdf', created_at = '2026-08-02 00:00Z' WHERE id = 'aaaaaaaa-0000-0000-0000-000000000001'`,
+			`UPDATE applications SET resume_path = 'r/bob.pdf', created_at = '2026-08-01 00:00Z' WHERE id = 'aaaaaaaa-0000-0000-0000-000000000002'`,
+			`UPDATE applications SET resume_path = 'r/carol.pdf' WHERE id = 'aaaaaaaa-0000-0000-0000-000000000003'`,
+		}
+		for _, stmt := range stmts {
+			if _, err := s.db.ExecContext(ctx, stmt); err != nil {
+				t.Fatal(err)
+			}
+		}
+		q := SponsorApplicantQuery{ConsentField: "share"}
+		first, err := s.ListResumesForSponsor(ctx, q, 0, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(first) != 1 || deref(first[0].FirstName) != "Bob" {
+			t.Fatalf("first part: %+v", first)
+		}
+		second, err := s.ListResumesForSponsor(ctx, q, 1, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(second) != 1 || deref(second[0].FirstName) != "Alice" {
+			t.Fatalf("second part: %+v", second)
+		}
+		// Carol is a draft, so she is never a third part.
+		third, err := s.ListResumesForSponsor(ctx, q, 2, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(third) != 0 {
+			t.Fatalf("third part: %+v", third)
+		}
+	})
 }
 
 func TestIntegrationSponsorTeam(t *testing.T) {

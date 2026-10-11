@@ -78,6 +78,7 @@ type Storage struct {
 		GetMealGroupByUserID(ctx context.Context, userID string) (*string, error)
 		ListForSponsor(ctx context.Context, q SponsorApplicantQuery, cursor *ApplicationCursor, direction PaginationDirection, limit int) (*SponsorApplicantListResult, error)
 		ListAllForSponsor(ctx context.Context, q SponsorApplicantQuery, max int) ([]SponsorApplicant, error)
+		ListResumesForSponsor(ctx context.Context, q SponsorApplicantQuery, offset, limit int) ([]SponsorApplicant, error)
 		GetForSponsor(ctx context.Context, id string, consentField string, sponsorID string) (*SponsorApplicant, error)
 		StatsForSponsor(ctx context.Context, consentField string, sponsorID string) (*SponsorApplicantStats, error)
 	}

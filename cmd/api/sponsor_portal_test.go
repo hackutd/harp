@@ -52,6 +52,7 @@ func expectSponsorView(app *application) {
 		VisibleFields: []string{"major", "level_of_study", "skills", "hackathons_attended"},
 	}, nil)
 	settings.On("GetApplicationSchema").Return(testSponsorSchema, nil)
+	settings.On("GetPriorityDeadline").Return((*time.Time)(nil), nil)
 }
 
 func withApplicantParam(req *http.Request, id string) *http.Request {
@@ -208,6 +209,30 @@ func TestParseSponsorQuery(t *testing.T) {
 
 	t.Run("rejects a non-boolean checked_in", func(t *testing.T) {
 		_, err := view.parseSponsorQuery(httpGet(t, "/?checked_in=maybe"))
+		assert.Error(t, err)
+	})
+
+	t.Run("priority carries the deadline, nil when none is set", func(t *testing.T) {
+		q, err := view.parseSponsorQuery(httpGet(t, "/?priority=true"))
+		require.NoError(t, err)
+		assert.True(t, q.PriorityOnly)
+		assert.Nil(t, q.PriorityDeadline)
+
+		deadline := time.Date(2026, 10, 1, 5, 0, 0, 0, time.UTC)
+		withDeadline := *view
+		withDeadline.priorityDeadline = &deadline
+		q, err = withDeadline.parseSponsorQuery(httpGet(t, "/?priority=true"))
+		require.NoError(t, err)
+		assert.True(t, q.PriorityOnly)
+		assert.Equal(t, &deadline, q.PriorityDeadline)
+
+		q, err = withDeadline.parseSponsorQuery(httpGet(t, "/"))
+		require.NoError(t, err)
+		assert.False(t, q.PriorityOnly)
+	})
+
+	t.Run("rejects a non-boolean priority", func(t *testing.T) {
+		_, err := view.parseSponsorQuery(httpGet(t, "/?priority=maybe"))
 		assert.Error(t, err)
 	})
 
@@ -394,30 +419,53 @@ func TestDownloadSponsorResumesZip(t *testing.T) {
 	broken.ID = "99999999-2222-3333-4444-555555555555"
 	brokenPath := "hackathons/x/resumes/broken.pdf"
 	broken.ResumePath = &brokenPath
-	noResume := testApplicant()
-	noResume.ResumePath = nil
 
-	app.store.Application.(*store.MockApplicationStore).
-		On("ListAllForSponsor", mock.Anything, maxSponsorExportRows).
-		Return([]store.SponsorApplicant{ok, broken, noResume}, nil)
+	apps := app.store.Application.(*store.MockApplicationStore)
+	apps.On("ListResumesForSponsor", mock.Anything, 0, sponsorZipPartSize).
+		Return([]store.SponsorApplicant{ok, broken}, nil)
+	apps.On("ListResumesForSponsor", mock.Anything, 2*sponsorZipPartSize, sponsorZipPartSize).
+		Return([]store.SponsorApplicant{ok}, nil)
+	apps.On("ListResumesForSponsor", mock.Anything, 3*sponsorZipPartSize, sponsorZipPartSize).
+		Return([]store.SponsorApplicant{}, nil)
 	mockGCS := app.gcsClient.(*gcs.MockClient)
 	mockGCS.On("OpenObject", mock.Anything, *ok.ResumePath).Return(io.NopCloser(strings.NewReader("%PDF-ada")), nil)
 	mockGCS.On("OpenObject", mock.Anything, brokenPath).Return(nil, errors.New("object gone"))
 
-	rr := executeRequest(sponsorRequest(t, "/"), http.HandlerFunc(app.downloadSponsorResumesZipHandler))
-	checkResponseCode(t, http.StatusOK, rr.Code)
-	assert.Equal(t, "application/zip", rr.Header().Get("Content-Type"))
+	t.Run("first part by default", func(t *testing.T) {
+		rr := executeRequest(sponsorRequest(t, "/"), http.HandlerFunc(app.downloadSponsorResumesZipHandler))
+		checkResponseCode(t, http.StatusOK, rr.Code)
+		assert.Equal(t, "application/zip", rr.Header().Get("Content-Type"))
+		assert.Equal(t, `attachment; filename="resumes_1-2.zip"`, rr.Header().Get("Content-Disposition"))
 
-	body := rr.Body.Bytes()
-	zr, err := zip.NewReader(bytes.NewReader(body), int64(len(body)))
-	require.NoError(t, err)
-	require.Len(t, zr.File, 1, "the broken object is skipped and the applicant without a resume is left out")
-	assert.Equal(t, "Lovelace_Ada_11111111.pdf", zr.File[0].Name)
-	f, err := zr.File[0].Open()
-	require.NoError(t, err)
-	content, err := io.ReadAll(f)
-	require.NoError(t, err)
-	assert.Equal(t, "%PDF-ada", string(content))
+		body := rr.Body.Bytes()
+		zr, err := zip.NewReader(bytes.NewReader(body), int64(len(body)))
+		require.NoError(t, err)
+		require.Len(t, zr.File, 1, "the broken object is skipped")
+		assert.Equal(t, "Lovelace_Ada_11111111.pdf", zr.File[0].Name)
+		f, err := zr.File[0].Open()
+		require.NoError(t, err)
+		content, err := io.ReadAll(f)
+		require.NoError(t, err)
+		assert.Equal(t, "%PDF-ada", string(content))
+	})
+
+	t.Run("a later part skips the earlier ones and is named by its range", func(t *testing.T) {
+		rr := executeRequest(sponsorRequest(t, "/?part=3"), http.HandlerFunc(app.downloadSponsorResumesZipHandler))
+		checkResponseCode(t, http.StatusOK, rr.Code)
+		assert.Equal(t, `attachment; filename="resumes_401-401.zip"`, rr.Header().Get("Content-Disposition"))
+	})
+
+	t.Run("a part past the end is a 404", func(t *testing.T) {
+		rr := executeRequest(sponsorRequest(t, "/?part=4"), http.HandlerFunc(app.downloadSponsorResumesZipHandler))
+		checkResponseCode(t, http.StatusNotFound, rr.Code)
+	})
+
+	t.Run("a bad part is a 400", func(t *testing.T) {
+		for _, part := range []string{"0", "-1", "two"} {
+			rr := executeRequest(sponsorRequest(t, "/?part="+part), http.HandlerFunc(app.downloadSponsorResumesZipHandler))
+			checkResponseCode(t, http.StatusBadRequest, rr.Code)
+		}
+	})
 }
 
 func TestResumeFileName(t *testing.T) {

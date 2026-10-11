@@ -26,6 +26,7 @@ function makeApplicant(id: string): SponsorApplicant {
     last_name: "Lovelace",
     email: `${id}@utd.edu`,
     has_resume: false,
+    submitted_at: null,
     checked_in: false,
     starred: false,
     viewed: false,

@@ -47,22 +47,29 @@ type SponsorApplicantQuery struct {
 	SearchFields []string
 	CheckedIn    *bool
 	Filters      []SponsorFieldFilter
+	// PriorityOnly narrows to applications submitted by PriorityDeadline.
+	// With no deadline set nobody is priority, so it then matches nothing.
+	PriorityOnly     bool
+	PriorityDeadline *time.Time
 }
 
 // SponsorApplicant is one applicant as a sponsor sees it. Responses holds every
 // answer; the handler strips the fields sponsors may not see.
 type SponsorApplicant struct {
-	ID         string         `json:"id"`
-	FirstName  *string        `json:"first_name"`
-	LastName   *string        `json:"last_name"`
-	Email      string         `json:"email"`
-	HasResume  bool           `json:"has_resume"`
-	CheckedIn  bool           `json:"checked_in"`
-	Starred    bool           `json:"starred"`
-	Viewed     bool           `json:"viewed"`
-	Responses  map[string]any `json:"responses"`
-	ResumePath *string        `json:"-"`
-	CreatedAt  time.Time      `json:"-"`
+	ID        string         `json:"id"`
+	FirstName *string        `json:"first_name"`
+	LastName  *string        `json:"last_name"`
+	Email     string         `json:"email"`
+	HasResume bool           `json:"has_resume"`
+	CheckedIn bool           `json:"checked_in"`
+	Starred   bool           `json:"starred"`
+	Viewed    bool           `json:"viewed"`
+	Responses map[string]any `json:"responses"`
+	// SubmittedAt lets the portal mark priority applicants against the
+	// deadline in the sponsor config.
+	SubmittedAt *time.Time `json:"submitted_at"`
+	ResumePath  *string    `json:"-"`
+	CreatedAt   time.Time  `json:"-"`
 }
 
 type SponsorApplicantListResult struct {
@@ -112,7 +119,7 @@ func sponsorApplicantFrom(sponsorID string, param func(any) string) string {
 	                 AND s.scan_type IN (` + checkInScanTypesSQL + `)),
 	       st.application_id IS NOT NULL,
 	       vw.application_id IS NOT NULL,
-	       a.responses, a.created_at` + sponsorApplicantJoins(sponsorID, param)
+	       a.responses, a.submitted_at, a.created_at` + sponsorApplicantJoins(sponsorID, param)
 }
 
 // sponsorConds builds the WHERE predicates for q. Every field key and value is
@@ -155,6 +162,13 @@ func sponsorConds(q SponsorApplicantQuery, param func(any) string) []string {
 	}
 	if q.IDs != nil {
 		conds = append(conds, "a.id = ANY("+param(q.IDs)+"::uuid[])")
+	}
+	if q.PriorityOnly {
+		if q.PriorityDeadline == nil {
+			conds = append(conds, "FALSE")
+		} else {
+			conds = append(conds, "a.submitted_at <= "+param(*q.PriorityDeadline))
+		}
 	}
 	if q.CheckedIn != nil {
 		checkedIn := `EXISTS (SELECT 1 FROM scans s
@@ -205,7 +219,7 @@ func scanSponsorApplicants(rows *sql.Rows) ([]SponsorApplicant, error) {
 		var item SponsorApplicant
 		var responses []byte
 		if err := rows.Scan(&item.ID, &item.FirstName, &item.LastName, &item.Email,
-			&item.ResumePath, &item.CheckedIn, &item.Starred, &item.Viewed, &responses, &item.CreatedAt); err != nil {
+			&item.ResumePath, &item.CheckedIn, &item.Starred, &item.Viewed, &responses, &item.SubmittedAt, &item.CreatedAt); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal(responses, &item.Responses); err != nil {
@@ -329,6 +343,34 @@ func (s *ApplicationsStore) ListAllForSponsor(ctx context.Context, q SponsorAppl
 		WHERE %s
 		ORDER BY a.responses->>'last_name', a.responses->>'first_name', a.id
 		LIMIT %s`, from, strings.Join(conds, " AND "), param(max))
+
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanSponsorApplicants(rows)
+}
+
+// ListResumesForSponsor returns one part of a resume zip: the applicants q
+// selects who uploaded a resume, oldest application first, skipping offset
+// rows and returning at most limit. New submissions land at the end, so the
+// parts a sponsor already downloaded keep their contents.
+func (s *ApplicationsStore) ListResumesForSponsor(ctx context.Context, q SponsorApplicantQuery, offset, limit int) ([]SponsorApplicant, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*QueryTimeoutDuration)
+	defer cancel()
+
+	args := []any{}
+	param := func(v any) string {
+		args = append(args, v)
+		return fmt.Sprintf("$%d", len(args))
+	}
+	from := sponsorApplicantFrom(q.SponsorID, param)
+	conds := append(sponsorConds(q, param), "a.resume_path IS NOT NULL")
+	query := fmt.Sprintf(`%s
+		WHERE %s
+		ORDER BY a.created_at, a.id
+		LIMIT %s OFFSET %s`, from, strings.Join(conds, " AND "), param(limit), param(offset))
 
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {

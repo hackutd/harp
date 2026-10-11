@@ -20,6 +20,13 @@ export interface SponsorConfig {
   consent_configured: boolean;
   /** The application fields sponsors can see and filter on, in form order. */
   fields: ApplicationSchemaField[];
+  /**
+   * Applications submitted by this instant are priority. Null when the
+   * organizers set none, in which case nobody is and the filter is hidden.
+   */
+  priority_deadline: string | null;
+  /** How many resumes one zip download holds; a pool is downloaded in parts. */
+  zip_part_size: number;
 }
 
 export interface SponsorApplicant {
@@ -33,6 +40,8 @@ export interface SponsorApplicant {
   starred: boolean;
   /** Marked viewed by anyone at the viewer's sponsor. */
   viewed: boolean;
+  /** When they first submitted; priority when by the deadline. */
+  submitted_at: string | null;
   /** Only the answers to the fields in SponsorConfig.fields. */
   responses: Record<string, unknown>;
 }
@@ -74,6 +83,8 @@ export interface SponsorQuery {
   starred: boolean;
   /** Only applicants the team has (true) or has not (false) marked viewed. */
   viewed: boolean | null;
+  /** Only applicants who submitted by the priority deadline. */
+  priority: boolean;
   /** Keyed by field id; a field without an entry is not filtered. */
   filters: Record<string, FieldFilter>;
 }

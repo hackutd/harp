@@ -108,12 +108,16 @@ export async function setSponsorViewed(
 
 /**
  * A plain link to a download, so the browser streams the file itself rather
- * than holding a large zip in memory.
+ * than holding a large zip in memory. A resume zip holds one `part` of the
+ * matching resumes (SponsorConfig.zip_part_size each), counted from 1.
  */
 export function sponsorDownloadURL(
   file: "export.csv" | "resumes.zip",
   params: URLSearchParams,
+  part?: number,
 ): string {
-  const qs = params.toString();
+  const withPart = new URLSearchParams(params);
+  if (part !== undefined) withPart.set("part", String(part));
+  const qs = withPart.toString();
   return buildUrl(`/sponsor/applicants/${file}${qs ? `?${qs}` : ""}`);
 }

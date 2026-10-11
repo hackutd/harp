@@ -85,7 +85,7 @@ const TOUR_STEPS: TourStep[] = [
   {
     target: '[data-tour="resumes"]',
     title: "Download resumes",
-    body: "One zip of their resumes (up to 200 selected).",
+    body: "Zips of their resumes, 200 at a time, with a tally of which parts you have.",
   },
   {
     target: '[data-tour="grade"]',

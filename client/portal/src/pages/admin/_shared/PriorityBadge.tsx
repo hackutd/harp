@@ -10,8 +10,20 @@ interface PriorityBadgeProps {
 }
 
 /** Renders nothing unless the application was submitted by the priority deadline. */
-export function PriorityBadge({ submittedAt, className }: PriorityBadgeProps) {
+export function PriorityBadge(props: PriorityBadgeProps) {
   const deadline = usePriorityDeadline();
+  return <PriorityBadgeFor deadline={deadline} {...props} />;
+}
+
+/**
+ * The badge against a deadline the caller already has, for views like the
+ * sponsor portal that cannot read the admin setting.
+ */
+export function PriorityBadgeFor({
+  submittedAt,
+  deadline,
+  className,
+}: PriorityBadgeProps & { deadline: Date | null }) {
   if (!deadline || !isPriorityApplication(submittedAt, deadline)) return null;
   return (
     <Badge
