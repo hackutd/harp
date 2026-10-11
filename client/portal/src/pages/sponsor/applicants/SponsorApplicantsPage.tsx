@@ -1,4 +1,9 @@
-import { IconClipboardText, IconDownload } from "@tabler/icons-react";
+import {
+  IconBolt,
+  IconClipboardText,
+  IconDownload,
+  IconX,
+} from "@tabler/icons-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 
@@ -12,6 +17,7 @@ import {
   CardDescription,
   CardHeader,
 } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Tooltip,
   TooltipContent,
@@ -44,11 +50,6 @@ const VIEWED_OPTIONS = [
   { value: "false", label: "Not viewed" },
   { value: "true", label: "Viewed" },
   { value: "starred", label: "Starred" },
-];
-
-const PRIORITY_OPTIONS = [
-  { value: "any", label: "All" },
-  { value: "true", label: "Priority" },
 ];
 
 interface SponsorApplicantsPageProps {
@@ -278,14 +279,17 @@ export default function SponsorApplicantsPage({
           {priorityDeadline && (
             <>
               <div className="h-5 w-px bg-border shrink-0" />
-              <FilterTabs
-                aria-label="Priority"
-                options={PRIORITY_OPTIONS}
-                value={query.priority ? "true" : "any"}
-                onValueChange={(value) =>
-                  fetchApplicants({ priority: value === "true" })
-                }
-              />
+              <label className="flex h-8 cursor-pointer select-none items-center gap-2 rounded-md border border-input bg-background px-3 text-sm font-medium shadow-xs has-[[data-state=checked]]:border-primary/40 has-[[data-state=checked]]:bg-primary/5">
+                <Checkbox
+                  aria-label="Priority only"
+                  checked={query.priority}
+                  onCheckedChange={(checked) =>
+                    fetchApplicants({ priority: checked === true })
+                  }
+                />
+                <IconBolt className="size-4 text-muted-foreground" />
+                Priority
+              </label>
             </>
           )}
           <div className="h-5 w-px bg-border shrink-0" />
@@ -301,8 +305,14 @@ export default function SponsorApplicantsPage({
             placeholder="Search name, major, skills..."
           />
           {hasFilters && (
-            <Button variant="ghost" size="sm" onClick={handleClearFilters}>
-              Clear filters
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={handleClearFilters}
+              className="text-muted-foreground"
+            >
+              <IconX />
+              Clear
             </Button>
           )}
         </div>
