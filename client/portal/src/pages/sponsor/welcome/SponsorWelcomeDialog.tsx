@@ -8,7 +8,7 @@ import {
 } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 
-import { fireAcceptedConfetti } from "@/components/confetti";
+import { fireAcceptedConfetti, PARTY_COLORS } from "@/components/confetti";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -170,7 +170,7 @@ export function SponsorWelcomeDialog() {
     fired.current = true;
     if (firstVisit && user) markSeen(user.id);
     if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      void fireAcceptedConfetti();
+      void fireAcceptedConfetti(PARTY_COLORS);
     }
   }, [open, firstVisit, user]);
 

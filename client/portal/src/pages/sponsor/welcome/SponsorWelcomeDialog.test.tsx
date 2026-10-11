@@ -10,7 +10,10 @@ import { useSponsorApplicantsStore } from "../applicants/store";
 import type { SponsorConfig } from "../applicants/types";
 import { SponsorWelcomeDialog } from "./SponsorWelcomeDialog";
 
-vi.mock("@/components/confetti", () => ({ fireAcceptedConfetti: vi.fn() }));
+vi.mock("@/components/confetti", () => ({
+  fireAcceptedConfetti: vi.fn(),
+  PARTY_COLORS: ["#fff"],
+}));
 vi.mock("@/pages/hacker/dashboard/api", () => ({
   fetchHackathonConfig: vi.fn(async () => ({
     status: 200,

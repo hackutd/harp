@@ -5,6 +5,17 @@ const BLUE = "#0081E6";
 const NAVY = "#001E4D";
 const INK = "#FFFFFF";
 
+/** Classic party confetti, for celebrations outside the hacker palette. */
+export const PARTY_COLORS = [
+  "#FF4D6D",
+  "#FFB703",
+  "#FFE14D",
+  "#2DD881",
+  "#26CCFF",
+  "#7B61FF",
+  "#FF5BD1",
+];
+
 /**
  * Fires a confetti burst using canvas-confetti.
  * Dynamically imported so the library is only loaded when needed.
@@ -32,8 +43,9 @@ export function fireSubmitConfetti(): void {
 
 /**
  * Accepted variant — blue and white plus the success green, multi-angle.
+ * `colors` replaces that palette in every burst.
  */
-export async function fireAcceptedConfetti(): Promise<void> {
+export async function fireAcceptedConfetti(colors?: string[]): Promise<void> {
   const confettiModule = await import("canvas-confetti");
   const confetti = confettiModule.default;
   const accentColor = getComputedStyle(document.documentElement)
@@ -49,7 +61,7 @@ export async function fireAcceptedConfetti(): Promise<void> {
     gravity: 0.7,
     scalar: 1,
     shapes: ["square", "circle"],
-    colors: [BLUE, INK, accentColor],
+    colors: colors ?? [BLUE, INK, accentColor],
   });
 
   // Second burst — slight delay, from the left
@@ -63,7 +75,7 @@ export async function fireAcceptedConfetti(): Promise<void> {
       gravity: 0.6,
       scalar: 0.9,
       shapes: ["square"],
-      colors: [INK, accentColor, BLUE],
+      colors: colors ?? [INK, accentColor, BLUE],
     });
   }, 150);
 
@@ -78,7 +90,7 @@ export async function fireAcceptedConfetti(): Promise<void> {
       gravity: 0.6,
       scalar: 0.9,
       shapes: ["square"],
-      colors: [INK, accentColor, BLUE],
+      colors: colors ?? [INK, accentColor, BLUE],
     });
   }, 300);
 
@@ -92,7 +104,7 @@ export async function fireAcceptedConfetti(): Promise<void> {
       gravity: 0.5,
       scalar: 1.1,
       shapes: ["square", "circle"],
-      colors: [BLUE, INK, accentColor],
+      colors: colors ?? [BLUE, INK, accentColor],
     });
   }, 500);
 }
