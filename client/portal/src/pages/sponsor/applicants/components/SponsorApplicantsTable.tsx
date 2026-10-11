@@ -154,12 +154,14 @@ export const SponsorApplicantsTable = memo(function SponsorApplicantsTable({
                   />
                 </TableCell>
                 <TableCell className="relative" title={name}>
-                  {name}
-                  <PriorityBadgeFor
-                    submittedAt={applicant.submitted_at}
-                    deadline={priorityDeadline}
-                    className="ml-2 align-middle"
-                  />
+                  <span className="flex items-center gap-2">
+                    <span className="truncate">{name}</span>
+                    <PriorityBadgeFor
+                      submittedAt={applicant.submitted_at}
+                      deadline={priorityDeadline}
+                      className="shrink-0"
+                    />
+                  </span>
                   {/* The row opens the side panel; this shortcut, shown on
                       hover, jumps straight to grading them instead. */}
                   <Tooltip>
