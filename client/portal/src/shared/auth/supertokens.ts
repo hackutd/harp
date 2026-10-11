@@ -10,6 +10,7 @@ import {
 } from "@/shared/lib/referral";
 
 import { withAccountSelection } from "./account-selection";
+import { withSharedOAuthState } from "./oauth-state";
 
 export const isGoogleAuthEnabled =
   import.meta.env.VITE_GOOGLE_AUTH_ENABLED === "true";
@@ -47,7 +48,10 @@ export function initSuperTokens() {
       ...(isGoogleAuthEnabled
         ? [
             ThirdParty.init({
-              override: { functions: withAccountSelection },
+              override: {
+                functions: (original) =>
+                  withSharedOAuthState(withAccountSelection(original)),
+              },
               preAPIHook: async (context) =>
                 context.action === "THIRD_PARTY_SIGN_IN_UP"
                   ? {
