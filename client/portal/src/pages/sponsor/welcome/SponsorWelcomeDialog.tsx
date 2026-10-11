@@ -65,53 +65,51 @@ function Key({ children }: { children: ReactNode }) {
 const TOUR_STEPS: TourStep[] = [
   {
     target: '[data-tour="filters"]',
-    title: "Find the right people",
-    body: "Filter by check-in, by what your team has viewed or starred, and by any field hackers shared. Search covers names, majors and skills.",
+    title: "Filter and search",
+    body: "Narrow by check-in, viewed, starred, or any field hackers shared.",
   },
   {
     target: '[data-tour="select"]',
-    title: "Pick specific people",
-    body: "Tick rows to build a selection. Exports and Grade then act on just those people instead of the whole list.",
+    title: "Select",
+    body: "Tick rows to export or grade just those people.",
     side: "right",
   },
   {
     target: '[data-tour="star"]',
-    title: "Star your favourites",
-    body: "Stars are shared with your team, and everyone you star lands in the Starred tab.",
+    title: "Star",
+    body: "Stars are shared with your team.",
     side: "right",
   },
   {
     target: '[data-tour="export"]',
     title: "Export CSV",
-    body: "Downloads a spreadsheet of everyone in the list, or just your selection, with every field they shared.",
+    body: "A spreadsheet of the list, or of your selection.",
   },
   {
     target: '[data-tour="resumes"]',
     title: "Download resumes",
-    body: "Downloads their resumes as one zip. A selection holds up to 200 people.",
+    body: "One zip of their resumes (up to 200 selected).",
   },
   {
     target: '[data-tour="grade"]',
-    title: "Review one at a time",
+    title: "Grade",
     body: (
       <>
-        Steps through each hacker&apos;s profile and resume. Press <Key>⌘K</Key>{" "}
-        to mark them viewed, <Key>⌘J</Key> to star them, or <Key>⌘L</Key> to
-        mark viewed and move on (Ctrl on Windows). Notes you leave there are
-        shared with your team.
+        Review hackers one by one: <Key>⌘K</Key> viewed, <Key>⌘J</Key> star,{" "}
+        <Key>⌘L</Key> viewed and next.
       </>
     ),
   },
   {
     target: 'a[href="/sponsor/starred"]',
-    title: "Your shortlist",
-    body: "Everyone your team starred, with the same exports and Grade.",
+    title: "Starred",
+    body: "Your team's shortlist.",
     side: "right",
   },
   {
     target: 'a[href="/sponsor/profile"]',
-    title: "Need a refresher?",
-    body: "Your profile has a link to take this tour again.",
+    title: "Profile",
+    body: "Take this tour again from here.",
     side: "right",
   },
 ];
@@ -131,7 +129,11 @@ export function SponsorWelcomeDialog() {
 
   const [pending, setPending] = useState(() => !!user && !hasSeen(user.id));
   const [touring, setTouring] = useState(false);
-  const [hackathonName, setHackathonName] = useState<string>();
+  // Undefined until /hackathon-config answers.
+  const [hackathon, setHackathon] = useState<{
+    name: string;
+    contactEmail: string;
+  }>();
   const fired = useRef(false);
   const wanted = pending || replay;
 
@@ -143,13 +145,16 @@ export function SponsorWelcomeDialog() {
     }
     void fetchHackathonConfig(controller.signal).then((res) => {
       if (!controller.signal.aborted) {
-        setHackathonName(res.data?.hackathon_name ?? "");
+        setHackathon({
+          name: res.data?.hackathon_name ?? "",
+          contactEmail: res.data?.contact_email ?? "",
+        });
       }
     });
     return () => controller.abort();
   }, [wanted, fetchConfig]);
 
-  const ready = !!config && hackathonName !== undefined;
+  const ready = !!config && hackathon !== undefined;
   // Only real sponsors on their own: a super admin previewing has no sponsor
   // name, but can still replay it from the profile.
   const firstVisit = pending && ready && !!config.sponsor_name;
@@ -189,7 +194,8 @@ export function SponsorWelcomeDialog() {
   };
 
   const tier = config.sponsor_tier.trim();
-  const hackathon = hackathonName || "the hackathon";
+  const hackathonName = hackathon?.name || "the hackathon";
+  const contactEmail = hackathon?.contactEmail;
 
   return (
     <>
@@ -209,8 +215,11 @@ export function SponsorWelcomeDialog() {
                 : "Welcome to the sponsor portal"}
             </DialogTitle>
             <DialogDescription>
-              Thanks for sponsoring {hackathon}. Browse the hackers who opted in
-              and download their resumes.
+              Thanks for sponsoring{" "}
+              <span className="font-semibold text-foreground">
+                {hackathonName}
+              </span>
+              . Browse the hackers who opted in and download their resumes.
             </DialogDescription>
           </DialogHeader>
 
@@ -222,6 +231,18 @@ export function SponsorWelcomeDialog() {
               domain={config.access_domain}
               expiresAt={config.expires_at}
             />
+          )}
+          {contactEmail && (
+            <p className="text-center text-sm text-muted-foreground">
+              Something not working? Email us at{" "}
+              <a
+                href={`mailto:${contactEmail}`}
+                className="font-medium text-foreground underline underline-offset-4"
+              >
+                {contactEmail}
+              </a>
+              .
+            </p>
           )}
           <DialogFooter className="sm:justify-center">
             <Button variant="ghost" onClick={close}>

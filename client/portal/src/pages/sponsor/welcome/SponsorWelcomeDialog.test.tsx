@@ -13,7 +13,7 @@ vi.mock("@/components/confetti", () => ({ fireAcceptedConfetti: vi.fn() }));
 vi.mock("@/pages/hacker/dashboard/api", () => ({
   fetchHackathonConfig: vi.fn(async () => ({
     status: 200,
-    data: { hackathon_name: "HackUTD" },
+    data: { hackathon_name: "HackUTD", contact_email: "hello@hackutd.co" },
   })),
 }));
 vi.mock("../_shared/SponsorLogo", () => ({ SponsorLogo: () => null }));
@@ -78,6 +78,9 @@ describe("SponsorWelcomeDialog", () => {
 
     expect(await screen.findByText("Thank you, Acme!")).toBeInTheDocument();
     expect(screen.getByText("@acme.com")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "hello@hackutd.co" }),
+    ).toHaveAttribute("href", "mailto:hello@hackutd.co");
     expect(localStorage.getItem("harp-sponsor-welcome:u1")).toBe("true");
   });
 
@@ -99,7 +102,7 @@ describe("SponsorWelcomeDialog", () => {
 
     expect(router.state.location.pathname).toBe("/sponsor");
     expect(
-      await screen.findByRole("dialog", { name: "Find the right people" }),
+      await screen.findByRole("dialog", { name: "Filter and search" }),
     ).toBeInTheDocument();
     vi.restoreAllMocks();
   });
