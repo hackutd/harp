@@ -385,10 +385,6 @@ func TestExportSponsorApplicantsCSV(t *testing.T) {
 	assert.NotContains(t, strings.Join(rows[1], ","), "secret", "hidden answers stay out")
 }
 
-type erroringReader struct{}
-
-func (erroringReader) Read([]byte) (int, error) { return 0, errors.New("boom") }
-
 func TestDownloadSponsorResumesZip(t *testing.T) {
 	app := newTestApplication(t)
 	expectSponsorView(app)
