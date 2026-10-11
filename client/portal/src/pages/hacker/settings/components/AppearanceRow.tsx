@@ -16,7 +16,7 @@ export function AppearanceRow() {
   const Icon = dark ? IconMoon : IconSun;
 
   return (
-    <div className="flex min-h-[68px] items-center justify-between gap-3 px-5 py-4">
+    <div className="flex min-h-15 items-center justify-between gap-3 px-5 py-3.5">
       <div className="flex items-center gap-3">
         <Icon className="size-4.5 text-ink" strokeWidth={1.5} />
         <div>

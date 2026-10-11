@@ -52,6 +52,11 @@ func (m *MockUsersStore) UpdateTheme(ctx context.Context, userID string, theme T
 	return args.Error(0)
 }
 
+func (m *MockUsersStore) MarkNotificationsSeen(ctx context.Context, userID string) error {
+	args := m.Called(userID)
+	return args.Error(0)
+}
+
 func (m *MockUsersStore) SetPhoto(ctx context.Context, userID string, photoPath *string) (*string, error) {
 	args := m.Called(userID, photoPath)
 	if args.Get(0) == nil {

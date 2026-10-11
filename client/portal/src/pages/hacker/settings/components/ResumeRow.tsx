@@ -115,7 +115,7 @@ export function ResumeRow({
     : `${hasResume ? "On file" : "Not uploaded"}${!canEdit && application ? " · Locked" : ""}`;
 
   return (
-    <div className="relative flex min-h-[68px] flex-col justify-center px-5 py-4">
+    <div className="relative flex min-h-15 flex-col justify-center px-5 py-3.5">
       {!loading &&
         (hasResume ? (
           <ResumePreviewDialog

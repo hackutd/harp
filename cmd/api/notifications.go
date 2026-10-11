@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/hackutd/harp/internal/store"
 )
@@ -24,6 +25,8 @@ type UnsubscribePushPayload struct {
 
 type NotificationFeedResponse struct {
 	Notifications []store.ScheduledNotification `json:"notifications"`
+	// SeenAt is when the user last opened their notifications (null if never).
+	SeenAt *time.Time `json:"seen_at"`
 }
 
 const notificationFeedLimit = 50
@@ -52,9 +55,39 @@ func (app *application) getNotificationFeedHandler(w http.ResponseWriter, r *htt
 		return
 	}
 
-	if err := app.jsonResponse(w, http.StatusOK, NotificationFeedResponse{Notifications: notifications}); err != nil {
+	if err := app.jsonResponse(w, http.StatusOK, NotificationFeedResponse{Notifications: notifications, SeenAt: user.NotificationsSeenAt}); err != nil {
 		app.internalServerError(w, r, err)
 	}
+}
+
+// markNotificationsSeenHandler records that the current user has viewed their notifications.
+//
+//	@Summary		Mark notifications seen
+//	@Description	Marks every notification sent so far as seen for the current user
+//	@Tags			hackers
+//	@Success		204
+//	@Failure		401	{object}	object{error=string}
+//	@Failure		404	{object}	object{error=string}
+//	@Failure		500	{object}	object{error=string}
+//	@Security		CookieAuth
+//	@Router			/notifications/seen [post]
+func (app *application) markNotificationsSeenHandler(w http.ResponseWriter, r *http.Request) {
+	user := getUserFromContext(r.Context())
+	if user == nil {
+		app.unauthorizedErrorResponse(w, r, errors.New("user not in context"))
+		return
+	}
+
+	if err := app.store.Users.MarkNotificationsSeen(r.Context(), user.ID); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			app.notFoundResponse(w, r, err)
+			return
+		}
+		app.internalServerError(w, r, err)
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // getVapidPublicKeyHandler returns the VAPID public key for push subscription.

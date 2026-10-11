@@ -29,7 +29,7 @@ export function PushNotificationsRow() {
   };
 
   return (
-    <div className="flex min-h-[68px] items-center justify-between px-5 py-4">
+    <div className="flex min-h-15 items-center justify-between px-5 py-3.5">
       <div className="flex items-center gap-3">
         <IconBell className="size-4.5 text-ink" strokeWidth={1.5} />
         <div>
@@ -53,6 +53,7 @@ export function PushNotificationsRow() {
         checked={push.enabled}
         disabled={!push.supported || push.loading}
         onCheckedChange={handleToggle}
+        className="data-[state=checked]:bg-input"
       />
     </div>
   );

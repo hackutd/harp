@@ -43,10 +43,13 @@ type User struct {
 	ProfilePictureURL *string    `json:"profile_picture_url,omitempty"`
 	// PhotoPath is an uploaded profile photo, which wins over the Google
 	// picture wherever the user is shown.
-	PhotoPath *string   `json:"-"`
-	Theme     Theme     `json:"theme"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	PhotoPath *string `json:"-"`
+	Theme     Theme   `json:"theme"`
+	// NotificationsSeenAt is when the user last opened their notifications;
+	// anything sent after it shows as unseen.
+	NotificationsSeenAt *time.Time `json:"-"`
+	CreatedAt           time.Time  `json:"created_at"`
+	UpdatedAt           time.Time  `json:"updated_at"`
 }
 
 type UsersStore struct {
@@ -54,7 +57,7 @@ type UsersStore struct {
 }
 
 // userSelectCols is the standard column list for loading a full User.
-const userSelectCols = `id, supertokens_user_id, email, role, auth_method, profile_picture_url, photo_path, theme, created_at, updated_at`
+const userSelectCols = `id, supertokens_user_id, email, role, auth_method, profile_picture_url, photo_path, theme, notifications_seen_at, created_at, updated_at`
 
 // scanUser scans a row selected with userSelectCols into a User.
 func scanUser(row interface{ Scan(dest ...any) error }, user *User) error {
@@ -67,6 +70,7 @@ func scanUser(row interface{ Scan(dest ...any) error }, user *User) error {
 		&user.ProfilePictureURL,
 		&user.PhotoPath,
 		&user.Theme,
+		&user.NotificationsSeenAt,
 		&user.CreatedAt,
 		&user.UpdatedAt,
 	)
@@ -410,6 +414,28 @@ func (s *UsersStore) UpdateTheme(ctx context.Context, userID string, theme Theme
 	`
 
 	result, err := s.db.ExecContext(ctx, query, userID, theme)
+	if err != nil {
+		return err
+	}
+
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+
+	if rows == 0 {
+		return ErrNotFound
+	}
+
+	return nil
+}
+
+// MarkNotificationsSeen records that the user has just viewed their notifications.
+func (s *UsersStore) MarkNotificationsSeen(ctx context.Context, userID string) error {
+	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
+	defer cancel()
+
+	result, err := s.db.ExecContext(ctx, `UPDATE users SET notifications_seen_at = NOW() WHERE id = $1`, userID)
 	if err != nil {
 		return err
 	}

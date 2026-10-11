@@ -6,6 +6,8 @@ COPY client/portal/package.json client/portal/package-lock.json ./
 RUN npm ci
 
 COPY client/portal/ ./
+# Shown in the Settings dialog; vite.config.ts reads it from the repo root.
+COPY version.txt /app/version.txt
 
 ARG VITE_GOOGLE_AUTH_ENABLED=true
 ENV VITE_GOOGLE_AUTH_ENABLED=$VITE_GOOGLE_AUTH_ENABLED

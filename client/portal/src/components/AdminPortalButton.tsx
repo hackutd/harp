@@ -28,7 +28,7 @@ export function AdminPortalButton() {
       <div className="divide-y divide-ink/10 overflow-hidden rounded-xl bg-surface theme-light:border theme-light:border-ink/10">
         <Link
           to={target}
-          className="flex min-h-[68px] w-full items-center gap-3 px-5 py-4 text-left transition-colors hover:bg-surface-2"
+          className="flex min-h-15 w-full items-center gap-3 px-5 py-3.5 text-left transition-colors outline-none hover:bg-surface-2 focus-visible:bg-surface-2"
         >
           <IconShieldCheck className="size-4.5 text-ink" strokeWidth={1.5} />
           <span className="text-sm font-normal text-ink">Admin Portal</span>

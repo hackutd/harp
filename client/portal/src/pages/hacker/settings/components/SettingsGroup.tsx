@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { cn } from "@/shared/lib/utils";
 
 interface SettingsGroupProps {
-  title: string;
+  title?: string;
   /** The list's surface: a filled card on the page, an outline in a dialog. */
   className?: string;
   children: ReactNode;
@@ -17,7 +17,9 @@ export function SettingsGroup({
 }: SettingsGroupProps) {
   return (
     <section>
-      <h2 className="mb-2 text-sm font-light text-ink/65">{title}</h2>
+      {title && (
+        <h2 className="mb-2 text-sm font-light text-ink/65">{title}</h2>
+      )}
       <div
         className={cn(
           "divide-y divide-ink/10 overflow-hidden rounded-xl",

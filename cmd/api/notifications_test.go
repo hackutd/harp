@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hackutd/harp/internal/store"
 	"github.com/stretchr/testify/assert"
@@ -22,9 +23,13 @@ func TestGetNotificationFeed(t *testing.T) {
 		}
 		mockNotifs.On("ListSentForRole", store.RoleHacker, notificationFeedLimit).Return(notifications, nil).Once()
 
+		seenAt := time.Date(2026, 10, 11, 12, 0, 0, 0, time.UTC)
+		user := newTestUser()
+		user.NotificationsSeenAt = &seenAt
+
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
-		req = setUserContext(req, newTestUser())
+		req = setUserContext(req, user)
 
 		rr := executeRequest(req, http.HandlerFunc(app.getNotificationFeedHandler))
 		checkResponseCode(t, http.StatusOK, rr.Code)
@@ -36,6 +41,8 @@ func TestGetNotificationFeed(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, body.Data.Notifications, 1)
 		assert.Equal(t, "n-1", body.Data.Notifications[0].ID)
+		require.NotNil(t, body.Data.SeenAt)
+		assert.True(t, seenAt.Equal(*body.Data.SeenAt))
 
 		mockNotifs.AssertExpectations(t)
 	})
@@ -55,6 +62,35 @@ func TestGetNotificationFeed(t *testing.T) {
 
 		mockNotifs.AssertExpectations(t)
 	})
+}
+
+func TestMarkNotificationsSeen(t *testing.T) {
+	cases := []struct {
+		name     string
+		storeErr error
+		wantCode int
+	}{
+		{"marks notifications seen", nil, http.StatusNoContent},
+		{"returns 404 when the user is gone", store.ErrNotFound, http.StatusNotFound},
+		{"returns 500 when the store fails", assert.AnError, http.StatusInternalServerError},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			app := newTestApplication(t)
+			mockUsers := app.store.Users.(*store.MockUsersStore)
+			mockUsers.On("MarkNotificationsSeen", "user-1").Return(tc.storeErr).Once()
+
+			req, err := http.NewRequest(http.MethodPost, "/", nil)
+			require.NoError(t, err)
+			req = setUserContext(req, newTestUser())
+
+			rr := executeRequest(req, http.HandlerFunc(app.markNotificationsSeenHandler))
+			checkResponseCode(t, tc.wantCode, rr.Code)
+
+			mockUsers.AssertExpectations(t)
+		})
+	}
 }
 
 func TestGetVapidPublicKey(t *testing.T) {

@@ -1,8 +1,10 @@
-import { getRequest } from "@/shared/lib/api";
+import { getRequest, postRequest } from "@/shared/lib/api";
 import type { ApiResponse, NotificationFeedItem } from "@/types";
 
 export interface NotificationFeedResponse {
   notifications: NotificationFeedItem[];
+  /** When the user last opened Notifications; null if never. */
+  seen_at: string | null;
 }
 
 export async function getNotificationFeed(
@@ -13,4 +15,8 @@ export async function getNotificationFeed(
     "notifications",
     signal,
   );
+}
+
+export async function markNotificationsSeen(): Promise<ApiResponse<void>> {
+  return postRequest<void>("/notifications/seen", null, "notifications");
 }

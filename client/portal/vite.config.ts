@@ -66,6 +66,12 @@ function zeroDayEmailAsset(): Plugin {
 }
 
 export default defineConfig({
+  // The release version (bumped by release-please), shown in Settings.
+  define: {
+    "import.meta.env.VITE_APP_VERSION": JSON.stringify(
+      readFileSync(path.resolve(__dirname, "../../version.txt"), "utf8").trim(),
+    ),
+  },
   plugins: [
     react(),
     tailwindcss(),

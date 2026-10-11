@@ -3,8 +3,10 @@ import { type MouseEvent, useEffect, useState } from "react";
 import { toast } from "sonner";
 import Session from "supertokens-auth-react/recipe/session";
 
+import { getRequest } from "@/shared/lib/api";
 import { cn } from "@/shared/lib/utils";
-import { useUserStore } from "@/shared/stores";
+import { usePointsConfigStore, useUserStore } from "@/shared/stores";
+import type { Application } from "@/types";
 
 import { APPLE_WALLET_PASS_URL, getAppleWalletStatus } from "../api";
 import { QrCity } from "./QrCity";
@@ -16,6 +18,12 @@ function isIOS(): boolean {
   return /iPhone|iPod/.test(navigator.userAgent);
 }
 
+// Matches the profile page's points / group strip.
+const TILE_CLASS = "flex flex-col items-center gap-1.5 px-1 py-2 text-center";
+const TILE_VALUE_CLASS =
+  "flex h-6 items-center text-xl leading-none font-light text-ink tabular-nums";
+const TILE_LABEL_CLASS = "max-w-full truncate text-xs font-normal text-ink";
+
 interface MyCodeViewProps {
   className?: string;
 }
@@ -25,6 +33,24 @@ export function MyCodeView({ className }: MyCodeViewProps) {
   const [walletAvailableForUser, setWalletAvailableForUser] = useState<
     string | null
   >(null);
+  const [application, setApplication] = useState<Application | null>(null);
+
+  const pointsName = usePointsConfigStore((s) => s.pointsName);
+  const pointsEnabled = usePointsConfigStore((s) => s.pointsEnabled);
+  const fetchPointsConfig = usePointsConfigStore((s) => s.fetchPointsConfig);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void getRequest<Application>(
+      "/applications/me",
+      "application",
+      controller.signal,
+    ).then((res) => {
+      if (res.status === 200 && res.data) setApplication(res.data);
+    });
+    fetchPointsConfig(controller.signal);
+    return () => controller.abort();
+  }, [fetchPointsConfig]);
 
   useEffect(() => {
     if (!user?.id || !isIOS()) return;
@@ -73,6 +99,27 @@ export function MyCodeView({ className }: MyCodeViewProps) {
       {user?.email && (
         <p className="mt-6 text-xs font-light text-ink/65">{user.email}</p>
       )}
+
+      <div className="mt-5 flex w-full max-w-xs divide-x divide-ink/10 *:flex-1">
+        {/* Hidden entirely when super admins turn the points system off */}
+        {pointsEnabled && (
+          <div className={TILE_CLASS}>
+            <span className={TILE_VALUE_CLASS}>{application?.points ?? 0}</span>
+            <span className={TILE_LABEL_CLASS}>{pointsName}</span>
+          </div>
+        )}
+        {/* Assigned at check-in, so a dash until then */}
+        <div className={TILE_CLASS}>
+          <span className={TILE_VALUE_CLASS}>
+            {application?.meal_group ?? (
+              <span className="text-ink/40" aria-label="Not assigned yet">
+                –
+              </span>
+            )}
+          </span>
+          <span className={TILE_LABEL_CLASS}>Group</span>
+        </div>
+      </div>
 
       {walletAvailableForUser === user?.id && (
         <a
