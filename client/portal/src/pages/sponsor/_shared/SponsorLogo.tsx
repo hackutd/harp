@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { HarpMark } from "@/components/HarpMark";
 import { cn } from "@/shared/lib/utils";
 
 interface SponsorLogoProps {
@@ -7,10 +8,16 @@ interface SponsorLogoProps {
   className?: string;
 }
 
-/** The sponsor's uploaded logo; renders nothing when they have none. */
+/**
+ * The sponsor's uploaded logo; renders nothing when they have none. A super
+ * admin previewing has no sponsor, so they see the HARP mark instead.
+ */
 export function SponsorLogo({ sponsorId, className }: SponsorLogoProps) {
   const [failed, setFailed] = useState(false);
-  if (!sponsorId || failed) return null;
+  if (!sponsorId) {
+    return <HarpMark className={cn("block aspect-square", className)} />;
+  }
+  if (failed) return null;
 
   return (
     <img

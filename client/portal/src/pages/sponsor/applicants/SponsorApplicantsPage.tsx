@@ -362,7 +362,8 @@ export default function SponsorApplicantsPage({
 
       <div className="flex flex-1 min-h-0">
         <Card className="overflow-hidden flex flex-col w-full">
-          <CardHeader className="shrink-0 flex flex-wrap items-center gap-3">
+          {/* pb-2 matches the card's top padding: 16px above and below. */}
+          <CardHeader className="shrink-0 flex flex-wrap items-center gap-3 pb-2">
             <CardDescription className="font-light flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
               <span>
                 {applicants.length} {starredOnly ? "starred " : ""}

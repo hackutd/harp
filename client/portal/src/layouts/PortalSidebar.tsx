@@ -18,7 +18,7 @@ import {
 } from "@tabler/icons-react";
 import { Link, useLocation, useNavigate } from "react-router";
 
-import harpMark from "@/assets/harp-mark.png";
+import { HarpMark } from "@/components/HarpMark";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -194,22 +194,6 @@ function SidebarToggle() {
         <Kbd>{TOGGLE_SHORTCUT}</Kbd>
       </TooltipContent>
     </Tooltip>
-  );
-}
-
-/** The Harp mark, masked so it takes the ink colour: black on light, white on dark. */
-function HarpMark({ className }: { className?: string }) {
-  return (
-    <span
-      aria-hidden
-      className={cn("shrink-0 bg-ink", className)}
-      style={{
-        maskImage: `url(${harpMark})`,
-        maskSize: "contain",
-        maskRepeat: "no-repeat",
-        maskPosition: "center",
-      }}
-    />
   );
 }
 
