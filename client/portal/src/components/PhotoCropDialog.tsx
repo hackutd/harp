@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/dialog";
 import { Slider } from "@/components/ui/slider";
 import { detectPlatform } from "@/shared/install";
+import { GoogleIcon } from "@/shared/lib/hacker-link-brand-icons";
 import { cn } from "@/shared/lib/utils";
 import {
   CENTERED_CROP,
@@ -52,6 +53,8 @@ interface PhotoCropDialogProps {
   fallback: string;
   busy: boolean;
   onSave: (file: File) => Promise<boolean>;
+  /** Drops the upload for the Google picture; only passed when there is one. */
+  onUseGoogle?: () => Promise<boolean>;
 }
 
 // The OS photo picker is the gallery on phones: an image-only file input opens
@@ -110,6 +113,7 @@ export function PhotoCropDialog({
   fallback,
   busy,
   onSave,
+  onUseGoogle,
 }: PhotoCropDialogProps) {
   const [source, setSource] = useState<PhotoSource | null>(null);
   const [crop, setCrop] = useState<PhotoCrop>(CENTERED_CROP);
@@ -393,6 +397,20 @@ export function PhotoCropDialog({
             </figcaption>
           </figure>
         </div>
+
+        {onUseGoogle && (
+          <button
+            type="button"
+            disabled={busy || loading}
+            onClick={async () => {
+              if (await onUseGoogle()) onClose();
+            }}
+            className="mx-auto inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-ink/15 px-4 text-xs font-normal text-ink transition-colors hover:bg-surface-2 disabled:opacity-50"
+          >
+            <GoogleIcon className="size-3.5" />
+            Use Google photo
+          </button>
+        )}
 
         <input
           ref={fileRef}

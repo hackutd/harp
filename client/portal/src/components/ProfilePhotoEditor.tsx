@@ -17,13 +17,14 @@ interface ProfilePhotoEditorProps {
 
 // The user's one photo, edited on the Profile page. The sidebar shows the
 // same photo, so changing it here changes it everywhere. Switching back to
-// the Google photo lives in Settings (PhotoSourceRow).
+// the Google photo is offered here and in Settings (PhotoSourceRow).
 export function ProfilePhotoEditor({
   fallback,
   children,
   className,
 }: ProfilePhotoEditorProps) {
-  const { photoUrl, busy, upload } = useProfilePhoto();
+  const { photoUrl, custom, googleUrl, busy, upload, remove } =
+    useProfilePhoto();
   const [framing, setFraming] = useState(false);
 
   return (
@@ -63,6 +64,7 @@ export function ProfilePhotoEditor({
           fallback={fallback}
           busy={busy}
           onSave={upload}
+          onUseGoogle={custom && googleUrl ? remove : undefined}
         />
       )}
 

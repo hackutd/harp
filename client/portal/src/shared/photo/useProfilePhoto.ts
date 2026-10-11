@@ -24,7 +24,7 @@ export interface UseProfilePhotoResult {
   busy: boolean;
   /** Resolves true once the photo is saved. */
   upload: (file: File) => Promise<boolean>;
-  remove: () => Promise<void>;
+  remove: () => Promise<boolean>;
 }
 
 // The one place a user's photo changes. The user store is updated in place,
@@ -80,9 +80,10 @@ export function useProfilePhoto(): UseProfilePhotoResult {
       toast.success(
         res.data.googlePictureUrl ? "Using your Google photo" : "Photo removed",
       );
-    } else {
-      errorAlert(res);
+      return true;
     }
+    errorAlert(res);
+    return false;
   };
 
   return {
