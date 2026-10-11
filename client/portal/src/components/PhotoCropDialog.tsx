@@ -202,17 +202,19 @@ export function PhotoCropDialog({
     }
   };
 
+  // Between the first two touches; null until there are two.
   const distance = () => {
     const [a, b] = [...pointers.current.values()];
-    return Math.hypot(a.x - b.x, a.y - b.y);
+    return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : null;
   };
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (!source) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pointers.current.size === 2) {
-      pinch.current = { distance: distance(), zoom: crop.zoom };
+    const start = distance();
+    if (pointers.current.size === 2 && start) {
+      pinch.current = { distance: start, zoom: crop.zoom };
     }
   };
 
@@ -223,13 +225,12 @@ export function PhotoCropDialog({
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
     if (pointers.current.size >= 2 && pinch.current) {
-      const start = pinch.current;
-      setCrop((c) =>
-        clampCrop(source.size, {
-          ...c,
-          zoom: start.zoom * (distance() / start.distance),
-        }),
-      );
+      // Measure now, not inside the updater: React may run that after a
+      // finger has already lifted and left the map with one pointer.
+      const now = distance();
+      if (now === null) return;
+      const zoom = (pinch.current.zoom * now) / pinch.current.distance;
+      setCrop((c) => clampCrop(source.size, { ...c, zoom }));
       return;
     }
     const width = frame.getBoundingClientRect().width;
