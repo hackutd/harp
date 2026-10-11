@@ -1,5 +1,42 @@
 # Changelog
 
+## [0.18.0](https://github.com/hackutd/harp/compare/v0.17.0...v0.18.0) (2026-10-11)
+
+
+### Features
+
+* add priority to important dates ([f232f9f](https://github.com/hackutd/harp/commit/f232f9f1e39cb4ff4d86280c30f66df8d0180840))
+* add waves of releases for decisions  ([#226](https://github.com/hackutd/harp/issues/226)) ([9001d36](https://github.com/hackutd/harp/commit/9001d36cd7524d1c74a093f1c0d6984fc962494e))
+* let super admins hide schema fields from applicants ([#216](https://github.com/hackutd/harp/issues/216)) ([0fd297f](https://github.com/hackutd/harp/commit/0fd297fa4c3857a92001967489f8be68338500c4))
+* moveable city qr code ([#227](https://github.com/hackutd/harp/issues/227)) ([22250ab](https://github.com/hackutd/harp/commit/22250abeb906ad8db3b76bc6cd5b2b2f3e871b8b))
+* **portal:** 3D QR city on the hacker scan page ([14aafe0](https://github.com/hackutd/harp/commit/14aafe0469353d9c4f57bec252c160be4d3c31e1))
+* **portal:** enlarge the QR city card and zoom the iso view ([882f5df](https://github.com/hackutd/harp/commit/882f5df02ee9f2fe89546acdd28850833da663e4))
+* **portal:** event stats and hourly scan chart on all applicants ([1ace1b5](https://github.com/hackutd/harp/commit/1ace1b54f7c922a75d66fe57d69a24f822b9b495))
+* **portal:** grow QR city buildings into wide footprint slabs and lower the framing ([89fe0f3](https://github.com/hackutd/harp/commit/89fe0f3e91b3afac32479290060f5e064bcaf94f))
+* **portal:** login sky, facade tints, billboards, cranes and helicopter for the QR city ([0763b9a](https://github.com/hackutd/harp/commit/0763b9a1b62b901ab1155deffe11b0ff62e8ba06))
+* **portal:** merge QR city blocks, taller skyline, transparent canvas ([8bd4d0f](https://github.com/hackutd/harp/commit/8bd4d0f8092809f97c8583f0e39367246d443298))
+* **portal:** notification seen dots, settings refresh, schedule polish ([#235](https://github.com/hackutd/harp/issues/235)) ([e9ba40b](https://github.com/hackutd/harp/commit/e9ba40b368ae4d22554e398062859a5d0b0a4e6d))
+* **portal:** sponsor onboarding tour ([#239](https://github.com/hackutd/harp/issues/239)) ([316113b](https://github.com/hackutd/harp/commit/316113beb4b684e87925f958c0b22bf7eed12312))
+* **portal:** upload and crop a profile photo ([#225](https://github.com/hackutd/harp/issues/225)) ([930c0fd](https://github.com/hackutd/harp/commit/930c0fd49ce6b70d4edcfcdc505013d78e8d110c))
+* **portal:** Zero Day reskin, unified sidebar, and light/dark theme ([#222](https://github.com/hackutd/harp/issues/222)) ([8d2a8dd](https://github.com/hackutd/harp/commit/8d2a8dd962704b085ba2d58a6522e0e6116bbc27))
+* **push:** decision alerts and Chrome FCM endpoint support ([#215](https://github.com/hackutd/harp/issues/215)) ([6d09a3e](https://github.com/hackutd/harp/commit/6d09a3efa70291eb6ba783fd63a95985e04adf48))
+* sponsor portal with consented applicant search and resume zip ([#236](https://github.com/hackutd/harp/issues/236)) ([6f5adb8](https://github.com/hackutd/harp/commit/6f5adb8d171c911842538e94a152d052b3ceb27d))
+
+
+### Bug Fixes
+
+* **api:** drop unused erroringReader test helper flagged by staticcheck ([#237](https://github.com/hackutd/harp/issues/237)) ([2ab4710](https://github.com/hackutd/harp/commit/2ab47100c67d820b36bafff5f56b4a453f75bfb5))
+* **deps:** bump golang.org/x/net to v0.60.0 and Go to 1.27.2 for the http2 vulnerabilities ([#220](https://github.com/hackutd/harp/issues/220)) ([2cabc57](https://github.com/hackutd/harp/commit/2cabc57536afe2f15b76cfc6a6e7622b23ffb461))
+* honour sponsor and schedule edit toggles; audit cleanup ([#234](https://github.com/hackutd/harp/issues/234)) ([71c31e9](https://github.com/hackutd/harp/commit/71c31e92284311ad4e0999c8564a5fa8f7c28fd7))
+* **portal:** error page on auth failure; hide travel until accepted ([#238](https://github.com/hackutd/harp/issues/238)) ([6269ee2](https://github.com/hackutd/harp/commit/6269ee2f26a1bf499050cf90c07d7519999a954c))
+* **portal:** fit the photo cropper dialog on one screen ([a2eeaba](https://github.com/hackutd/harp/commit/a2eeabae8f560e3886265b3306379df05e23269f))
+* **portal:** glass day strip and filter toggle on the hacker schedule, red today disc ([#229](https://github.com/hackutd/harp/issues/229)) ([1ca8ed5](https://github.com/hackutd/harp/commit/1ca8ed563464744c19a655181c6f1b213acc36ec))
+* **portal:** keep Google sign-in state across windows ([#240](https://github.com/hackutd/harp/issues/240)) ([74d8f3f](https://github.com/hackutd/harp/commit/74d8f3fc0b03a212855d2d3c5d8e16b681514b97))
+* **portal:** keep the RSVP and travel cards under the night sky ([#228](https://github.com/hackutd/harp/issues/228)) ([bd6ecd0](https://github.com/hackutd/harp/commit/bd6ecd0d72af0d86de981b5eaeac2d6ad51bebd6))
+* **portal:** schedule filter snaps from the month title to the day strip; photo cropper fits one screen ([#230](https://github.com/hackutd/harp/issues/230)) ([c758215](https://github.com/hackutd/harp/commit/c758215ba60316c657078fed968e1357495ad111))
+* **portal:** steady Saving state on the photo cropper save button ([#233](https://github.com/hackutd/harp/issues/233)) ([871f16c](https://github.com/hackutd/harp/commit/871f16c939ee9b8a596cefefe04b6b3137ac43d7))
+* **portal:** white check mark in the schedule filter checkboxes ([#232](https://github.com/hackutd/harp/issues/232)) ([7e8cff8](https://github.com/hackutd/harp/commit/7e8cff844f67e8c7b899105fbc4e1f52dd9831ec))
+
 ## [0.17.0](https://github.com/hackutd/harp/compare/v0.16.0...v0.17.0) (2026-10-07)
 
 
