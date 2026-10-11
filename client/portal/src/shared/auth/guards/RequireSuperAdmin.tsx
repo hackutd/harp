@@ -11,7 +11,8 @@ interface RequireSuperAdminProps {
 
 const RequireSuperAdmin = ({ children }: RequireSuperAdminProps) => {
   const session = useSessionContext();
-  const { user, loading, fetchUser } = useUserStore();
+  const { user, loading, authError, fetchUser, clearAuthError } =
+    useUserStore();
   const fetchInitiated = useRef(false);
 
   useEffect(() => {
@@ -28,6 +29,10 @@ const RequireSuperAdmin = ({ children }: RequireSuperAdminProps) => {
     }
   }, [session, user, loading, fetchUser]);
 
+  // Drop a failure once its error page replaces this guard, so a remount
+  // (Go back / Go home) fetches again instead of rethrowing it.
+  useEffect(() => clearAuthError, [clearAuthError]);
+
   // Show loading if session is loading or actively fetching user data
   if (session.loading || loading) {
     return (
@@ -42,6 +47,11 @@ const RequireSuperAdmin = ({ children }: RequireSuperAdminProps) => {
   // No session means not authenticated
   if (!session.doesSessionExist) {
     return <Navigate to="/" replace />;
+  }
+
+  // The /auth/me fetch failed: show the router error page, not an endless loader.
+  if (authError) {
+    throw new Error(authError.message);
   }
 
   // Session exists but no user data - show loading while fetch happens
