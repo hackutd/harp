@@ -17,6 +17,8 @@ import {
   CardDescription,
   CardHeader,
 } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
 import {
   Tooltip,
   TooltipContent,
@@ -101,14 +103,19 @@ export default function SponsorApplicantsPage({
       fetchConfig(controller.signal);
       fetchApplicants({ starred: starredOnly }, undefined, controller.signal);
     } else {
-      // First visit: Priority starts ticked, but only once a deadline is set,
-      // since with none it matches nobody and the checkbox is hidden.
+      // First visit: Priority and Interest start ticked, but only once a
+      // deadline (and for Interest, its question) is set, since without one
+      // they match nobody and their controls are hidden.
       fetchConfig(controller.signal).then(() => {
         if (controller.signal.aborted) return;
-        const deadline =
-          useSponsorApplicantsStore.getState().config?.priority_deadline;
+        const config = useSponsorApplicantsStore.getState().config;
+        const deadline = !!config?.priority_deadline;
         fetchApplicants(
-          { starred: starredOnly, priority: !!deadline },
+          {
+            starred: starredOnly,
+            priority: deadline,
+            interest: deadline && !!config?.interest_configured,
+          },
           undefined,
           controller.signal,
         );
@@ -184,6 +191,7 @@ export default function SponsorApplicantsPage({
     query.checkedIn !== null ||
     query.viewed !== null ||
     query.priority ||
+    query.interest ||
     (query.starred && !starredOnly) ||
     query.search.length > 0;
   // Downloads cover every match, not just this page, or exactly the ticked
@@ -268,6 +276,23 @@ export default function SponsorApplicantsPage({
                   fetchApplicants({ priority: value === "priority" })
                 }
               />
+              {config?.interest_configured && (
+                <div className="flex items-center gap-2">
+                  <Checkbox
+                    id="sponsor-interest"
+                    checked={query.interest}
+                    onCheckedChange={(checked) =>
+                      fetchApplicants({ interest: checked === true })
+                    }
+                  />
+                  <Label
+                    htmlFor="sponsor-interest"
+                    className="font-normal cursor-pointer"
+                  >
+                    Interest
+                  </Label>
+                </div>
+              )}
               <div className="h-5 w-px bg-border shrink-0" />
             </>
           )}

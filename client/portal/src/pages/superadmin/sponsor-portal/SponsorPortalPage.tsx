@@ -66,8 +66,8 @@ import type {
   SponsorPortalSettings,
 } from "./types";
 
-// Radix Select has no empty value, so "no consent field" needs a stand-in.
-const NO_CONSENT = "__none__";
+// Radix Select has no empty value, so "no field" needs a stand-in.
+const NONE = "__none__";
 // Name and email are always shown, so they are not offered as fields.
 const ALWAYS_SHOWN = new Set(["first_name", "last_name"]);
 
@@ -135,6 +135,9 @@ export default function SponsorPortalPage() {
   }, [settings]);
 
   const checkboxFields = fields.filter((f) => f.type === "checkbox");
+  const selectFields = fields.filter((f) => f.type === "select");
+  const interestOptions =
+    fields.find((f) => f.id === draft?.interest_field)?.options ?? [];
   const offeredFields = fields.filter(
     (f) => !ALWAYS_SHOWN.has(f.id) && f.id !== draft?.consent_field,
   );
@@ -344,11 +347,11 @@ export default function SponsorPortalPage() {
             <div className="space-y-1.5">
               <Label htmlFor="consent-field">Consent question</Label>
               <Select
-                value={draft.consent_field || NO_CONSENT}
+                value={draft.consent_field || NONE}
                 onValueChange={(value) =>
                   setDraft({
                     ...draft,
-                    consent_field: value === NO_CONSENT ? "" : value,
+                    consent_field: value === NONE ? "" : value,
                   })
                 }
               >
@@ -356,7 +359,7 @@ export default function SponsorPortalPage() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={NO_CONSENT}>None (show nobody)</SelectItem>
+                  <SelectItem value={NONE}>None (show nobody)</SelectItem>
                   {checkboxFields.map((f) => (
                     <SelectItem key={f.id} value={f.id}>
                       <span className="truncate">{f.label}</span>
@@ -367,6 +370,62 @@ export default function SponsorPortalPage() {
               <p className="text-xs text-muted-foreground">
                 A checkbox on the application form.
               </p>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="interest-field">Interest question</Label>
+                <Select
+                  value={draft.interest_field || NONE}
+                  onValueChange={(value) => {
+                    const field = selectFields.find((f) => f.id === value);
+                    setDraft({
+                      ...draft,
+                      interest_field: field?.id ?? "",
+                      interest_option: field?.options?.[0] ?? "",
+                    });
+                  }}
+                >
+                  <SelectTrigger id="interest-field" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NONE}>
+                      None (no Interest filter)
+                    </SelectItem>
+                    {selectFields.map((f) => (
+                      <SelectItem key={f.id} value={f.id}>
+                        <span className="truncate">{f.label}</span>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">
+                  Sponsors get an Interest filter, on by default, for applicants
+                  who gave this answer and submitted by the priority deadline.
+                </p>
+              </div>
+              {draft.interest_field && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="interest-option">Interested answer</Label>
+                  <Select
+                    value={draft.interest_option}
+                    onValueChange={(value) =>
+                      setDraft({ ...draft, interest_option: value })
+                    }
+                  >
+                    <SelectTrigger id="interest-option" className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {interestOptions.map((option) => (
+                        <SelectItem key={option} value={option}>
+                          <span className="truncate">{option}</span>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
             </div>
             <div className="space-y-2">
               <Label>Visible fields</Label>

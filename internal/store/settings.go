@@ -1248,10 +1248,13 @@ func (s *SettingsStore) SetTermsURL(ctx context.Context, url string) error {
 }
 
 // SponsorPortalSettings decides which applicants and answers sponsors see.
-// An empty ConsentField shows sponsors nobody.
+// An empty ConsentField shows sponsors nobody. InterestField (a select) and
+// InterestOption back the sponsors' Interest filter; empty hides it.
 type SponsorPortalSettings struct {
-	ConsentField  string   `json:"consent_field"`
-	VisibleFields []string `json:"visible_fields"`
+	ConsentField   string   `json:"consent_field"`
+	VisibleFields  []string `json:"visible_fields"`
+	InterestField  string   `json:"interest_field"`
+	InterestOption string   `json:"interest_option"`
 }
 
 // GetSponsorPortal returns the sponsor portal settings (zero value when unset).

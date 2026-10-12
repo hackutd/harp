@@ -19,6 +19,7 @@ export const EMPTY_QUERY: SponsorQuery = {
   starred: false,
   viewed: null,
   priority: false,
+  interest: false,
   filters: {},
 };
 
@@ -81,6 +82,7 @@ export function buildSponsorParams(
   if (query.starred) params.set("starred", "true");
   if (query.viewed !== null) params.set("viewed", String(query.viewed));
   if (query.priority) params.set("priority", "true");
+  if (query.interest) params.set("interest", "true");
   const filters = Object.values(query.filters);
   if (filters.length > 0) params.set("filters", JSON.stringify(filters));
   if (page.cursor) params.set("cursor", page.cursor);

@@ -33,6 +33,7 @@ function config(overrides: Partial<SponsorConfig> = {}): SponsorConfig {
     consent_configured: true,
     fields: [],
     priority_deadline: null,
+    interest_configured: false,
     zip_part_size: 200,
     ...overrides,
   };

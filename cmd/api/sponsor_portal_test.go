@@ -233,6 +233,28 @@ func TestParseSponsorQuery(t *testing.T) {
 		assert.False(t, q.PriorityOnly)
 	})
 
+	t.Run("interest adds the hidden answer and the deadline", func(t *testing.T) {
+		_, err := view.parseSponsorQuery(httpGet(t, "/?interest=true"))
+		assert.Error(t, err, "no interest question is set")
+
+		deadline := time.Date(2026, 10, 1, 5, 0, 0, 0, time.UTC)
+		withInterest := *view
+		withInterest.priorityDeadline = &deadline
+		withInterest.interestField = "race" // not visible to sponsors
+		withInterest.interestOption = "Yes"
+		q, err := withInterest.parseSponsorQuery(httpGet(t, "/?interest=true&filters="+url.QueryEscape(`[{"field":"major","op":"contains","values":["comp"]}]`)))
+		require.NoError(t, err)
+		assert.True(t, q.PriorityOnly)
+		assert.Equal(t, &deadline, q.PriorityDeadline)
+		require.Len(t, q.Filters, 2)
+		assert.Equal(t, store.SponsorFieldFilter{Field: "race", Op: store.SponsorOpIn, Values: []string{"Yes"}}, q.Filters[1])
+
+		q, err = withInterest.parseSponsorQuery(httpGet(t, "/?interest=false"))
+		require.NoError(t, err)
+		assert.False(t, q.PriorityOnly)
+		assert.Empty(t, q.Filters)
+	})
+
 	t.Run("rejects a non-boolean priority", func(t *testing.T) {
 		_, err := view.parseSponsorQuery(httpGet(t, "/?priority=maybe"))
 		assert.Error(t, err)

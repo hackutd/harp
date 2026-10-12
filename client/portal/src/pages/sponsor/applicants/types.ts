@@ -25,6 +25,8 @@ export interface SponsorConfig {
    * organizers set none, in which case nobody is and the filter is hidden.
    */
   priority_deadline: string | null;
+  /** True once the organizers pick the interest question; shows the filter. */
+  interest_configured: boolean;
   /** How many resumes one zip download holds; a pool is downloaded in parts. */
   zip_part_size: number;
 }
@@ -85,6 +87,8 @@ export interface SponsorQuery {
   viewed: boolean | null;
   /** Only applicants who submitted by the priority deadline. */
   priority: boolean;
+  /** Only applicants who asked for interviews, submitted by the deadline. */
+  interest: boolean;
   /** Keyed by field id; a field without an entry is not filtered. */
   filters: Record<string, FieldFilter>;
 }

@@ -41,12 +41,15 @@ const (
 
 // sponsorView is what the sponsor portal settings let sponsors see: the
 // consent field that admits an applicant, the schema fields shown, and the
-// priority deadline that marks early applicants.
+// priority deadline that marks early applicants, and the select answer that
+// means interested in interviews.
 type sponsorView struct {
 	consentField     string
 	fields           []store.ApplicationSchemaField
 	byID             map[string]store.ApplicationSchemaField
 	priorityDeadline *time.Time
+	interestField    string
+	interestOption   string
 }
 
 func (app *application) loadSponsorView(r *http.Request) (*sponsorView, error) {
@@ -72,6 +75,8 @@ func (app *application) loadSponsorView(r *http.Request) (*sponsorView, error) {
 		fields:           []store.ApplicationSchemaField{},
 		byID:             map[string]store.ApplicationSchemaField{},
 		priorityDeadline: priorityDeadline,
+		interestField:    settings.InterestField,
+		interestOption:   settings.InterestOption,
 	}
 	for _, f := range schema {
 		if want[f.ID] {
@@ -167,10 +172,20 @@ func (v *sponsorView) parseSponsorQuery(r *http.Request) (store.SponsorApplicant
 		q.PriorityOnly = priority
 		q.PriorityDeadline = v.priorityDeadline
 	}
+	interest := false
+	if value := query.Get("interest"); value != "" {
+		var err error
+		if interest, err = strconv.ParseBool(value); err != nil {
+			return q, errors.New("interest must be true or false")
+		}
+		if interest && v.interestField == "" {
+			return q, errors.New("no interest question is set")
+		}
+	}
 
 	raw := query.Get("filters")
 	if raw == "" {
-		return q, nil
+		return v.withInterest(q, interest), nil
 	}
 	if err := json.Unmarshal([]byte(raw), &q.Filters); err != nil {
 		return q, errors.New("filters must be a JSON array")
@@ -213,7 +228,19 @@ func (v *sponsorView) parseSponsorQuery(r *http.Request) (store.SponsorApplicant
 			}
 		}
 	}
-	return q, nil
+	return v.withInterest(q, interest), nil
+}
+
+// withInterest narrows q to the interest answer submitted by the priority
+// deadline. It goes in after the filters are checked, since the interest
+// question need not be a field sponsors can see.
+func (v *sponsorView) withInterest(q store.SponsorApplicantQuery, interest bool) store.SponsorApplicantQuery {
+	if interest {
+		q.Filters = append(q.Filters, store.SponsorFieldFilter{Field: v.interestField, Op: store.SponsorOpIn, Values: []string{v.interestOption}})
+		q.PriorityOnly = true
+		q.PriorityDeadline = v.priorityDeadline
+	}
+	return q
 }
 
 type SponsorConfigResponse struct {
@@ -227,10 +254,13 @@ type SponsorConfigResponse struct {
 	// AccessEmail is set when only this exact address was granted access;
 	// AccessDomain when anyone with an address on the domain may sign in.
 	// Exactly one is set for a sponsor, neither for a super admin preview.
-	AccessEmail       string                         `json:"access_email"`
-	AccessDomain      string                         `json:"access_domain"`
-	ConsentConfigured bool                           `json:"consent_configured"`
-	Fields            []store.ApplicationSchemaField `json:"fields"`
+	AccessEmail       string `json:"access_email"`
+	AccessDomain      string `json:"access_domain"`
+	ConsentConfigured bool   `json:"consent_configured"`
+	// InterestConfigured is true once the organizers pick the interest
+	// question, which shows the Interest filter.
+	InterestConfigured bool                           `json:"interest_configured"`
+	Fields             []store.ApplicationSchemaField `json:"fields"`
 	// PriorityDeadline marks applicants submitted by it as priority; null
 	// when the organizers set none, in which case the filter is hidden.
 	PriorityDeadline *time.Time `json:"priority_deadline"`
@@ -258,10 +288,11 @@ func (app *application) getSponsorConfigHandler(w http.ResponseWriter, r *http.R
 	}
 
 	resp := SponsorConfigResponse{
-		ConsentConfigured: view.consentField != "",
-		Fields:            view.fields,
-		PriorityDeadline:  view.priorityDeadline,
-		ZipPartSize:       sponsorZipPartSize,
+		ConsentConfigured:  view.consentField != "",
+		InterestConfigured: view.interestField != "",
+		Fields:             view.fields,
+		PriorityDeadline:   view.priorityDeadline,
+		ZipPartSize:        sponsorZipPartSize,
 	}
 	if access := getSponsorAccessFromContext(r.Context()); access != nil {
 		resp.SponsorName = access.SponsorName
@@ -288,6 +319,7 @@ func (app *application) getSponsorConfigHandler(w http.ResponseWriter, r *http.R
 //	@Param			search		query		string	false	"Words to match against name, email and the visible answers; every word must match"
 //	@Param			checked_in	query		bool	false	"Only applicants who have (or have not) checked in"
 //	@Param			priority	query		bool	false	"Only applicants who submitted by the priority deadline"
+//	@Param			interest	query		bool	false	"Only applicants who gave the interest answer and submitted by the priority deadline"
 //	@Param			filters		query		string	false	"JSON array of {field, op, values, min, max}"
 //	@Param			starred		query		bool	false	"Only applicants the sponsor's team starred"
 //	@Param			viewed		query		bool	false	"Only applicants the sponsor's team has (or has not) marked viewed"
@@ -525,6 +557,7 @@ func csvCell(value any) string {
 //	@Param			search		query		string	false	"Words to match against name, email and the visible answers; every word must match"
 //	@Param			checked_in	query		bool	false	"Only applicants who have (or have not) checked in"
 //	@Param			priority	query		bool	false	"Only applicants who submitted by the priority deadline"
+//	@Param			interest	query		bool	false	"Only applicants who gave the interest answer and submitted by the priority deadline"
 //	@Param			filters		query		string	false	"JSON array of {field, op, values, min, max}"
 //	@Param			starred		query		bool	false	"Only applicants the sponsor's team starred"
 //	@Param			viewed		query		bool	false	"Only applicants the sponsor's team has (or has not) marked viewed"
@@ -606,6 +639,7 @@ func resumeFileName(a store.SponsorApplicant) string {
 //	@Param			search		query		string	false	"Words to match against name, email and the visible answers; every word must match"
 //	@Param			checked_in	query		bool	false	"Only applicants who have (or have not) checked in"
 //	@Param			priority	query		bool	false	"Only applicants who submitted by the priority deadline"
+//	@Param			interest	query		bool	false	"Only applicants who gave the interest answer and submitted by the priority deadline"
 //	@Param			filters		query		string	false	"JSON array of {field, op, values, min, max}"
 //	@Param			starred		query		bool	false	"Only applicants the sponsor's team starred"
 //	@Param			viewed		query		bool	false	"Only applicants the sponsor's team has (or has not) marked viewed"

@@ -74,6 +74,7 @@ describe("buildSponsorParams", () => {
         starred: true,
         viewed: false,
         priority: true,
+        interest: true,
         filters: { major: { field: "major", op: "contains", values: ["cs"] } },
       },
       { cursor: "abc", direction: "backward" },
@@ -83,6 +84,7 @@ describe("buildSponsorParams", () => {
     expect(params.get("starred")).toBe("true");
     expect(params.get("viewed")).toBe("false");
     expect(params.get("priority")).toBe("true");
+    expect(params.get("interest")).toBe("true");
     expect(JSON.parse(params.get("filters") ?? "")).toEqual([
       { field: "major", op: "contains", values: ["cs"] },
     ]);
