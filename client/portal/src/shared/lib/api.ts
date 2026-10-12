@@ -87,6 +87,69 @@ export const deleteRequest = <T>(
 ) => request<T>("DELETE", "delete", endpoint, body, errorContext, signal);
 
 /**
+ * Requests a download and drops it as soon as the headers arrive. A plain
+ * download link can't show the server's error (the browser just saves a
+ * failed file), so check first and only then hand the link to the browser.
+ */
+export async function checkDownload(url: string): Promise<ApiResponse<null>> {
+  const controller = new AbortController();
+  try {
+    const response = await fetch(url, {
+      credentials: "include", // cookies for SuperTokens session
+      signal: controller.signal,
+    });
+    if (response.ok) return { status: response.status };
+    const json = await response.json().catch(() => null);
+    return {
+      status: response.status,
+      error: json?.error || "The download failed. Please try again.",
+    };
+  } catch (error) {
+    return {
+      status: 500,
+      error: error instanceof Error ? error.message : "Network error",
+    };
+  } finally {
+    controller.abort();
+  }
+}
+
+/**
+ * Fetches a small file whole and saves it as `fileName`, so the caller can
+ * show progress until it is ready and the server's error if it fails. Large
+ * files should go through checkDownload and a plain link instead.
+ */
+export async function downloadFile(
+  url: string,
+  fileName: string,
+): Promise<ApiResponse<null>> {
+  try {
+    const response = await fetch(url, {
+      credentials: "include", // cookies for SuperTokens session
+    });
+    if (!response.ok) {
+      const json = await response.json().catch(() => null);
+      return {
+        status: response.status,
+        error: json?.error || "The download failed. Please try again.",
+      };
+    }
+    const objectURL = URL.createObjectURL(await response.blob());
+    const link = document.createElement("a");
+    link.href = objectURL;
+    link.download = fileName;
+    link.click();
+    URL.revokeObjectURL(objectURL);
+    return { status: response.status };
+  } catch (error) {
+    return {
+      status: 500,
+      error: error instanceof Error ? error.message : "Network error",
+    };
+  }
+}
+
+/**
  * Display error toast to user
  */
 export function errorAlert(res: ApiResponse, customMessage?: string): void {
