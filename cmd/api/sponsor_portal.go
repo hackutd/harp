@@ -50,6 +50,9 @@ type sponsorView struct {
 	priorityDeadline *time.Time
 	interestField    string
 	interestOption   string
+	// onsiteInterviews: the viewer may use the interest filter, which picks
+	// out hackers who asked for on-site interviews. True for a super admin.
+	onsiteInterviews bool
 }
 
 func (app *application) loadSponsorView(r *http.Request) (*sponsorView, error) {
@@ -77,6 +80,10 @@ func (app *application) loadSponsorView(r *http.Request) (*sponsorView, error) {
 		priorityDeadline: priorityDeadline,
 		interestField:    settings.InterestField,
 		interestOption:   settings.InterestOption,
+		onsiteInterviews: true,
+	}
+	if access := getSponsorAccessFromContext(r.Context()); access != nil {
+		view.onsiteInterviews = access.CanInterviewOnsite()
 	}
 	for _, f := range schema {
 		if want[f.ID] {
@@ -109,7 +116,7 @@ var sponsorFilterOp = map[string]string{
 	"checkbox":     store.SponsorOpChecked,
 }
 
-// parseSponsorQuery reads search, checked_in, priority, and the JSON filters
+// parseSponsorQuery reads search, checked_in, priority, status, and the JSON filters
 // param, and rejects any filter on a field the sponsor cannot see or with the
 // wrong shape.
 func (v *sponsorView) parseSponsorQuery(r *http.Request) (store.SponsorApplicantQuery, error) {
@@ -172,6 +179,14 @@ func (v *sponsorView) parseSponsorQuery(r *http.Request) (store.SponsorApplicant
 		q.PriorityOnly = priority
 		q.PriorityDeadline = v.priorityDeadline
 	}
+	if value := query.Get("status"); value != "" {
+		switch status := store.ApplicationStatus(value); status {
+		case store.StatusSubmitted, store.StatusAccepted, store.StatusWaitlisted, store.StatusRejected:
+			q.Status = status
+		default:
+			return q, errors.New("status must be submitted, accepted, waitlisted or rejected")
+		}
+	}
 	interest := false
 	if value := query.Get("interest"); value != "" {
 		var err error
@@ -180,6 +195,9 @@ func (v *sponsorView) parseSponsorQuery(r *http.Request) (store.SponsorApplicant
 		}
 		if interest && v.interestField == "" {
 			return q, errors.New("no interest question is set")
+		}
+		if interest && !v.onsiteInterviews {
+			return q, errors.New("on-site interviews are only for Title and Platinum sponsors, or by special offer")
 		}
 	}
 
@@ -259,8 +277,12 @@ type SponsorConfigResponse struct {
 	ConsentConfigured bool   `json:"consent_configured"`
 	// InterestConfigured is true once the organizers pick the interest
 	// question, which shows the Interest filter.
-	InterestConfigured bool                           `json:"interest_configured"`
-	Fields             []store.ApplicationSchemaField `json:"fields"`
+	InterestConfigured bool `json:"interest_configured"`
+	// OnsiteInterviews is true when this sponsor may interview on site:
+	// Title and Platinum, a special offer, or a super admin preview. It
+	// gates the interest filter.
+	OnsiteInterviews bool                           `json:"onsite_interviews"`
+	Fields           []store.ApplicationSchemaField `json:"fields"`
 	// PriorityDeadline marks applicants submitted by it as priority; null
 	// when the organizers set none, in which case the filter is hidden.
 	PriorityDeadline *time.Time `json:"priority_deadline"`
@@ -271,7 +293,7 @@ type SponsorConfigResponse struct {
 // getSponsorConfigHandler returns the fields a sponsor can see and filter on.
 //
 //	@Summary		Get sponsor portal config (Sponsor)
-//	@Description	Returns the sponsor's name, ID and tier, when their access expires, whether it was granted to their email or their whole domain, the application fields they can see and filter on, the priority deadline, and how many resumes one zip holds
+//	@Description	Returns the sponsor's name, ID and tier, when their access expires, whether it was granted to their email or their whole domain, the application fields they can see and filter on, the priority deadline, whether they may interview on site, and how many resumes one zip holds
 //	@Tags			sponsor
 //	@Produce		json
 //	@Success		200	{object}	SponsorConfigResponse
@@ -290,6 +312,7 @@ func (app *application) getSponsorConfigHandler(w http.ResponseWriter, r *http.R
 	resp := SponsorConfigResponse{
 		ConsentConfigured:  view.consentField != "",
 		InterestConfigured: view.interestField != "",
+		OnsiteInterviews:   view.onsiteInterviews,
 		Fields:             view.fields,
 		PriorityDeadline:   view.priorityDeadline,
 		ZipPartSize:        sponsorZipPartSize,
@@ -320,6 +343,7 @@ func (app *application) getSponsorConfigHandler(w http.ResponseWriter, r *http.R
 //	@Param			checked_in	query		bool	false	"Only applicants who have (or have not) checked in"
 //	@Param			priority	query		bool	false	"Only applicants who submitted by the priority deadline"
 //	@Param			interest	query		bool	false	"Only applicants who gave the interest answer and submitted by the priority deadline"
+//	@Param			status		query		string	false	"Only applicants with this review status, released or not"	Enums(submitted, accepted, waitlisted, rejected)
 //	@Param			filters		query		string	false	"JSON array of {field, op, values, min, max}"
 //	@Param			starred		query		bool	false	"Only applicants the sponsor's team starred"
 //	@Param			viewed		query		bool	false	"Only applicants the sponsor's team has (or has not) marked viewed"
@@ -558,6 +582,7 @@ func csvCell(value any) string {
 //	@Param			checked_in	query		bool	false	"Only applicants who have (or have not) checked in"
 //	@Param			priority	query		bool	false	"Only applicants who submitted by the priority deadline"
 //	@Param			interest	query		bool	false	"Only applicants who gave the interest answer and submitted by the priority deadline"
+//	@Param			status		query		string	false	"Only applicants with this review status, released or not"	Enums(submitted, accepted, waitlisted, rejected)
 //	@Param			filters		query		string	false	"JSON array of {field, op, values, min, max}"
 //	@Param			starred		query		bool	false	"Only applicants the sponsor's team starred"
 //	@Param			viewed		query		bool	false	"Only applicants the sponsor's team has (or has not) marked viewed"
@@ -640,6 +665,7 @@ func resumeFileName(a store.SponsorApplicant) string {
 //	@Param			checked_in	query		bool	false	"Only applicants who have (or have not) checked in"
 //	@Param			priority	query		bool	false	"Only applicants who submitted by the priority deadline"
 //	@Param			interest	query		bool	false	"Only applicants who gave the interest answer and submitted by the priority deadline"
+//	@Param			status		query		string	false	"Only applicants with this review status, released or not"	Enums(submitted, accepted, waitlisted, rejected)
 //	@Param			filters		query		string	false	"JSON array of {field, op, values, min, max}"
 //	@Param			starred		query		bool	false	"Only applicants the sponsor's team starred"
 //	@Param			viewed		query		bool	false	"Only applicants the sponsor's team has (or has not) marked viewed"

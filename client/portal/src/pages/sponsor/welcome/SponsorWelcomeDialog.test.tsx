@@ -34,6 +34,7 @@ function config(overrides: Partial<SponsorConfig> = {}): SponsorConfig {
     fields: [],
     priority_deadline: null,
     interest_configured: false,
+    onsite_interviews: false,
     zip_part_size: 200,
     ...overrides,
   };
@@ -89,6 +90,23 @@ describe("SponsorWelcomeDialog", () => {
       screen.getByRole("link", { name: "hello@hackutd.co" }),
     ).toHaveAttribute("href", "mailto:hello@hackutd.co");
     expect(localStorage.getItem("harp-sponsor-welcome:u1")).toBe("true");
+  });
+
+  it("tells a sponsor whether they may interview on site", async () => {
+    renderAt("/sponsor");
+    expect(
+      await screen.findByText(/aren't part of your sponsorship/),
+    ).toBeInTheDocument();
+  });
+
+  it("invites a Title, Platinum or special-offer sponsor to interview on site", async () => {
+    useSponsorApplicantsStore.setState({
+      config: config({ sponsor_tier: "Platinum", onsite_interviews: true }),
+    });
+    renderAt("/sponsor");
+    expect(
+      await screen.findByText(/As a Platinum sponsor, you can interview/),
+    ).toBeInTheDocument();
   });
 
   it("tours the applicants page from Show me around", async () => {

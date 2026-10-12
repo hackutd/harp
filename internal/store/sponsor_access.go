@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -19,8 +20,17 @@ type SponsorAccess struct {
 	Email       *string   `json:"email"`
 	Domain      *string   `json:"domain"`
 	ExpiresAt   time.Time `json:"expires_at"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	// OnsiteInterviews grants on-site interviews to a sponsor below Title and
+	// Platinum, which always have them (see CanInterviewOnsite).
+	OnsiteInterviews bool      `json:"onsite_interviews"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
+}
+
+// CanInterviewOnsite reports whether this sponsor may interview hackers at the
+// event: Title and Platinum always may, anyone else only by special offer.
+func (a *SponsorAccess) CanInterviewOnsite() bool {
+	return a.OnsiteInterviews || strings.EqualFold(a.SponsorTier, "Title") || strings.EqualFold(a.SponsorTier, "Platinum")
 }
 
 type SponsorAccessStore struct {
@@ -28,11 +38,11 @@ type SponsorAccessStore struct {
 }
 
 const sponsorAccessColumns = `
-	sa.id, sa.sponsor_id, s.name, s.tier, sa.email, sa.domain, sa.expires_at, sa.created_at, sa.updated_at`
+	sa.id, sa.sponsor_id, s.name, s.tier, sa.email, sa.domain, sa.expires_at, sa.onsite_interviews, sa.created_at, sa.updated_at`
 
 func scanSponsorAccess(row interface{ Scan(...any) error }, access *SponsorAccess) error {
 	return row.Scan(&access.ID, &access.SponsorID, &access.SponsorName, &access.SponsorTier, &access.Email, &access.Domain,
-		&access.ExpiresAt, &access.CreatedAt, &access.UpdatedAt)
+		&access.ExpiresAt, &access.OnsiteInterviews, &access.CreatedAt, &access.UpdatedAt)
 }
 
 // mapSponsorAccessError turns a duplicate email/domain into ErrConflict and an
@@ -84,13 +94,13 @@ func (s *SponsorAccessStore) Create(ctx context.Context, access *SponsorAccess) 
 
 	err := scanSponsorAccess(s.db.QueryRowContext(ctx, `
 		WITH sa AS (
-			INSERT INTO sponsor_access (sponsor_id, email, domain, expires_at)
-			VALUES ($1, $2, $3, $4)
+			INSERT INTO sponsor_access (sponsor_id, email, domain, expires_at, onsite_interviews)
+			VALUES ($1, $2, $3, $4, $5)
 			RETURNING *
 		)
 		SELECT`+sponsorAccessColumns+`
 		FROM sa JOIN sponsors s ON s.id = sa.sponsor_id`,
-		access.SponsorID, access.Email, access.Domain, access.ExpiresAt,
+		access.SponsorID, access.Email, access.Domain, access.ExpiresAt, access.OnsiteInterviews,
 	), access)
 	return mapSponsorAccessError(err)
 }
@@ -102,13 +112,13 @@ func (s *SponsorAccessStore) Update(ctx context.Context, access *SponsorAccess) 
 	err := scanSponsorAccess(s.db.QueryRowContext(ctx, `
 		WITH sa AS (
 			UPDATE sponsor_access
-			SET sponsor_id = $1, email = $2, domain = $3, expires_at = $4
-			WHERE id = $5
+			SET sponsor_id = $1, email = $2, domain = $3, expires_at = $4, onsite_interviews = $5
+			WHERE id = $6
 			RETURNING *
 		)
 		SELECT`+sponsorAccessColumns+`
 		FROM sa JOIN sponsors s ON s.id = sa.sponsor_id`,
-		access.SponsorID, access.Email, access.Domain, access.ExpiresAt, access.ID,
+		access.SponsorID, access.Email, access.Domain, access.ExpiresAt, access.OnsiteInterviews, access.ID,
 	), access)
 	return mapSponsorAccessError(err)
 }

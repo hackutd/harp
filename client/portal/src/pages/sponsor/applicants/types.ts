@@ -1,4 +1,4 @@
-import type { ApplicationSchemaField } from "@/types";
+import type { ApplicationSchemaField, ApplicationStatus } from "@/types";
 
 export interface SponsorConfig {
   /** Empty for a super admin previewing the portal. */
@@ -27,6 +27,11 @@ export interface SponsorConfig {
   priority_deadline: string | null;
   /** True once the organizers pick the interest question; shows the filter. */
   interest_configured: boolean;
+  /**
+   * May interview on site: Title, Platinum, a special offer, or a super admin
+   * preview. Without it the interest filter is hidden and refused.
+   */
+  onsite_interviews: boolean;
   /** How many resumes one zip download holds; a pool is downloaded in parts. */
   zip_part_size: number;
 }
@@ -89,6 +94,8 @@ export interface SponsorQuery {
   priority: boolean;
   /** Only applicants who asked for interviews, submitted by the deadline. */
   interest: boolean;
+  /** Only this review status, unreleased decisions included; null is all. */
+  status: ApplicationStatus | null;
   /** Keyed by field id; a field without an entry is not filtered. */
   filters: Record<string, FieldFilter>;
 }

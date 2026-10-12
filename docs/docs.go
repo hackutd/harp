@@ -5565,6 +5565,18 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
+                        "enum": [
+                            "submitted",
+                            "accepted",
+                            "waitlisted",
+                            "rejected"
+                        ],
+                        "type": "string",
+                        "description": "Only applicants with this review status, released or not",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
                         "type": "string",
                         "description": "JSON array of {field, op, values, min, max}",
                         "name": "filters",
@@ -5684,6 +5696,18 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
+                        "enum": [
+                            "submitted",
+                            "accepted",
+                            "waitlisted",
+                            "rejected"
+                        ],
+                        "type": "string",
+                        "description": "Only applicants with this review status, released or not",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
                         "type": "string",
                         "description": "JSON array of {field, op, values, min, max}",
                         "name": "filters",
@@ -5800,6 +5824,18 @@ const docTemplate = `{
                         "type": "boolean",
                         "description": "Only applicants who gave the interest answer and submitted by the priority deadline",
                         "name": "interest",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "submitted",
+                            "accepted",
+                            "waitlisted",
+                            "rejected"
+                        ],
+                        "type": "string",
+                        "description": "Only applicants with this review status, released or not",
+                        "name": "status",
                         "in": "query"
                     },
                     {
@@ -6564,7 +6600,7 @@ const docTemplate = `{
                         "CookieAuth": []
                     }
                 ],
-                "description": "Returns the sponsor's name, ID and tier, when their access expires, whether it was granted to their email or their whole domain, the application fields they can see and filter on, the priority deadline, and how many resumes one zip holds",
+                "description": "Returns the sponsor's name, ID and tier, when their access expires, whether it was granted to their email or their whole domain, the application fields they can see and filter on, the priority deadline, whether they may interview on site, and how many resumes one zip holds",
                 "produces": [
                     "application/json"
                 ],
@@ -15996,6 +16032,10 @@ const docTemplate = `{
                 "expires_at": {
                     "type": "string"
                 },
+                "onsite_interviews": {
+                    "description": "OnsiteInterviews is the special offer for a sponsor below Title and\nPlatinum, which have on-site interviews regardless.",
+                    "type": "boolean"
+                },
                 "sponsor_id": {
                     "type": "string"
                 }
@@ -16027,6 +16067,10 @@ const docTemplate = `{
                 },
                 "id": {
                     "type": "string"
+                },
+                "onsite_interviews": {
+                    "description": "OnsiteInterviews grants on-site interviews to a sponsor below Title and\nPlatinum, which always have them (see CanInterviewOnsite).",
+                    "type": "boolean"
                 },
                 "sponsor_id": {
                     "type": "string"
@@ -16075,6 +16119,10 @@ const docTemplate = `{
                 },
                 "interest_configured": {
                     "description": "InterestConfigured is true once the organizers pick the interest\nquestion, which shows the Interest filter.",
+                    "type": "boolean"
+                },
+                "onsite_interviews": {
+                    "description": "OnsiteInterviews is true when this sponsor may interview on site:\nTitle and Platinum, a special offer, or a super admin preview. It\ngates the interest filter.",
                     "type": "boolean"
                 },
                 "priority_deadline": {
@@ -18138,6 +18186,10 @@ const docTemplate = `{
                 },
                 "id": {
                     "type": "string"
+                },
+                "onsite_interviews": {
+                    "description": "OnsiteInterviews grants on-site interviews to a sponsor below Title and\nPlatinum, which always have them (see CanInterviewOnsite).",
+                    "type": "boolean"
                 },
                 "sponsor_id": {
                     "type": "string"

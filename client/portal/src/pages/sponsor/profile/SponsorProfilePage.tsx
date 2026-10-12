@@ -10,7 +10,6 @@ import {
 } from "@/pages/hacker/settings";
 import { useUserStore } from "@/shared/stores";
 
-import { SponsorLogo } from "../_shared/SponsorLogo";
 import { useSponsorApplicantsStore } from "../applicants/store";
 
 // Matches the hacker Profile page's cards.
@@ -60,18 +59,7 @@ export default function SponsorProfilePage() {
       {sponsorName && (
         <div className="mt-8">
           <SettingsGroup title="Sponsor" className={GROUP_CLASS}>
-            <DetailRow
-              label="Company"
-              value={
-                <>
-                  <SponsorLogo
-                    sponsorId={config.sponsor_id}
-                    className="h-6 max-w-24"
-                  />
-                  {sponsorName}
-                </>
-              }
-            />
+            <DetailRow label="Company" value={sponsorName} />
             {config.sponsor_tier && (
               <DetailRow label="Tier" value={config.sponsor_tier} />
             )}

@@ -1,6 +1,12 @@
 import type { ApplicationSchemaField, FieldType } from "@/types";
 
-import type { FieldFilter, FilterOp, PageParams, SponsorQuery } from "./types";
+import type {
+  FieldFilter,
+  FilterOp,
+  PageParams,
+  SponsorConfig,
+  SponsorQuery,
+} from "./types";
 
 /** The one operator the API accepts for each filterable field type. */
 export const FILTER_OPS: Partial<Record<FieldType, FilterOp>> = {
@@ -20,8 +26,46 @@ export const EMPTY_QUERY: SponsorQuery = {
   viewed: null,
   priority: false,
   interest: false,
+  status: null,
   filters: {},
 };
+
+/**
+ * What the list opens on, and what Reset returns to: accepted applicants,
+ * plus Priority and Interest once a deadline (and for Interest, its question
+ * and on-site interviews) is set, since without one they match nobody.
+ */
+export function defaultQuery(
+  config: SponsorConfig | null,
+  starredOnly: boolean,
+): SponsorQuery {
+  const deadline = !!config?.priority_deadline;
+  return {
+    ...EMPTY_QUERY,
+    starred: starredOnly,
+    status: "accepted",
+    priority: deadline,
+    interest:
+      deadline && !!config?.interest_configured && !!config.onsite_interviews,
+  };
+}
+
+/** Whether the query is still the default one, so Reset has nothing to do. */
+export function isDefaultQuery(
+  query: SponsorQuery,
+  defaults: SponsorQuery,
+): boolean {
+  return (
+    query.search.trim() === "" &&
+    Object.keys(query.filters).length === 0 &&
+    query.checkedIn === defaults.checkedIn &&
+    query.starred === defaults.starred &&
+    query.viewed === defaults.viewed &&
+    query.priority === defaults.priority &&
+    query.interest === defaults.interest &&
+    query.status === defaults.status
+  );
+}
 
 export interface FilterInput {
   values?: readonly string[];
@@ -68,6 +112,52 @@ export function filterCount(filter: FieldFilter | undefined): number {
   return filter.values?.length ?? 0;
 }
 
+/**
+ * One short label per active filter, for the summary above the list. Search
+ * is left out: the summary quotes it separately.
+ */
+export function describeFilters(
+  query: SponsorQuery,
+  fields: readonly ApplicationSchemaField[],
+  starredOnly: boolean,
+): string[] {
+  const labels: string[] = [];
+  if (query.status) {
+    labels.push(query.status[0].toUpperCase() + query.status.slice(1));
+  }
+  if (query.priority) labels.push("Priority");
+  if (query.interest) labels.push("On-site interviews interest");
+  if (query.checkedIn !== null) {
+    labels.push(query.checkedIn ? "Checked in" : "Not checked in");
+  }
+  if (query.starred && !starredOnly) labels.push("Starred");
+  if (query.viewed !== null) {
+    labels.push(query.viewed ? "Viewed" : "Not viewed");
+  }
+  for (const filter of Object.values(query.filters)) {
+    const name =
+      fields.find((f) => f.id === filter.field)?.label ?? filter.field;
+    const values = filter.values ?? [];
+    if (filter.op === "range") {
+      const { min, max } = filter;
+      const bound =
+        min !== undefined && max !== undefined
+          ? `${min}–${max}`
+          : min !== undefined
+            ? `≥ ${min}`
+            : `≤ ${max}`;
+      labels.push(`${name}: ${bound}`);
+    } else if (filter.op === "contains") {
+      labels.push(`${name} contains "${values[0]}"`);
+    } else if (filter.op === "checked") {
+      labels.push(`${name}: ${values[0] === "true" ? "Yes" : "No"}`);
+    } else {
+      labels.push(`${name}: ${values.join(", ")}`);
+    }
+  }
+  return labels;
+}
+
 /** Query params for the list, the CSV export, and the resume zip. */
 export function buildSponsorParams(
   query: SponsorQuery,
@@ -83,6 +173,7 @@ export function buildSponsorParams(
   if (query.viewed !== null) params.set("viewed", String(query.viewed));
   if (query.priority) params.set("priority", "true");
   if (query.interest) params.set("interest", "true");
+  if (query.status) params.set("status", query.status);
   const filters = Object.values(query.filters);
   if (filters.length > 0) params.set("filters", JSON.stringify(filters));
   if (page.cursor) params.set("cursor", page.cursor);

@@ -107,7 +107,7 @@ export function SponsorTour({
       <PopoverAnchor asChild>
         <div
           aria-hidden
-          className="pointer-events-none fixed z-50 rounded-md shadow-[0_0_0_9999px_rgb(0_0_0/0.55)] ring-2 ring-primary transition-all duration-200"
+          className="pointer-events-none fixed z-50 rounded-md shadow-[0_0_0_9999px_rgb(0_0_0/0.55)] transition-all duration-200"
           style={{
             top: rect.top - PAD,
             left: rect.left - PAD,
