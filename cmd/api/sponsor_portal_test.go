@@ -7,10 +7,12 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -440,19 +442,25 @@ func TestDownloadSponsorResumesZip(t *testing.T) {
 		body := rr.Body.Bytes()
 		zr, err := zip.NewReader(bytes.NewReader(body), int64(len(body)))
 		require.NoError(t, err)
-		require.Len(t, zr.File, 1, "the broken object is skipped")
+		require.Len(t, zr.File, 2, "the broken object is skipped")
 		assert.Equal(t, "Lovelace_Ada_11111111.pdf", zr.File[0].Name)
-		f, err := zr.File[0].Open()
-		require.NoError(t, err)
-		content, err := io.ReadAll(f)
-		require.NoError(t, err)
-		assert.Equal(t, "%PDF-ada", string(content))
+		assert.Equal(t, "%PDF-ada", readZipFile(t, zr.File[0]))
+		assert.Equal(t, "missing.txt", zr.File[1].Name)
+		assert.Contains(t, readZipFile(t, zr.File[1]), "Lovelace_Ada_99999999.pdf")
 	})
 
 	t.Run("a later part skips the earlier ones and is named by its range", func(t *testing.T) {
 		rr := executeRequest(sponsorRequest(t, "/?part=3"), http.HandlerFunc(app.downloadSponsorResumesZipHandler))
 		checkResponseCode(t, http.StatusOK, rr.Code)
 		assert.Equal(t, `attachment; filename="resumes_401-401.zip"`, rr.Header().Get("Content-Disposition"))
+	})
+
+	t.Run("a part where no resume can be fetched is an error, not an empty zip", func(t *testing.T) {
+		apps.On("ListResumesForSponsor", mock.Anything, sponsorZipPartSize, sponsorZipPartSize).
+			Return([]store.SponsorApplicant{broken}, nil)
+		rr := executeRequest(sponsorRequest(t, "/?part=2"), http.HandlerFunc(app.downloadSponsorResumesZipHandler))
+		checkResponseCode(t, http.StatusBadGateway, rr.Code)
+		assert.Empty(t, rr.Header().Get("Content-Disposition"))
 	})
 
 	t.Run("a part past the end is a 404", func(t *testing.T) {
@@ -466,6 +474,78 @@ func TestDownloadSponsorResumesZip(t *testing.T) {
 			checkResponseCode(t, http.StatusBadRequest, rr.Code)
 		}
 	})
+}
+
+func readZipFile(t *testing.T, f *zip.File) string {
+	t.Helper()
+	rc, err := f.Open()
+	require.NoError(t, err)
+	defer rc.Close()
+	content, err := io.ReadAll(rc)
+	require.NoError(t, err)
+	return string(content)
+}
+
+// countingGCS tracks how many objects are open at once.
+type countingGCS struct {
+	*gcs.MockClient
+	open, peak atomic.Int32
+}
+
+type countedObject struct {
+	io.Reader
+	gcs *countingGCS
+}
+
+func (o *countedObject) Close() error {
+	o.gcs.open.Add(-1)
+	return nil
+}
+
+func (c *countingGCS) OpenObject(_ context.Context, objectPath string) (io.ReadCloser, error) {
+	n := c.open.Add(1)
+	for {
+		peak := c.peak.Load()
+		if n <= peak || c.peak.CompareAndSwap(peak, n) {
+			break
+		}
+	}
+	time.Sleep(time.Millisecond)
+	return &countedObject{Reader: strings.NewReader(objectPath), gcs: c}, nil
+}
+
+func TestDownloadSponsorResumesZipPrefetch(t *testing.T) {
+	app := newTestApplication(t)
+	expectSponsorView(app)
+	fake := &countingGCS{MockClient: &gcs.MockClient{}}
+	app.gcsClient = fake
+
+	applicants := make([]store.SponsorApplicant, 30)
+	for i := range applicants {
+		a := testApplicant()
+		a.ID = fmt.Sprintf("%08d-0000-0000-0000-000000000000", i)
+		path := fmt.Sprintf("hackathons/x/resumes/%d.pdf", i)
+		a.ResumePath = &path
+		applicants[i] = a
+	}
+	app.store.Application.(*store.MockApplicationStore).
+		On("ListResumesForSponsor", mock.Anything, 0, sponsorZipPartSize).Return(applicants, nil)
+
+	rr := executeRequest(sponsorRequest(t, "/"), http.HandlerFunc(app.downloadSponsorResumesZipHandler))
+	checkResponseCode(t, http.StatusOK, rr.Code)
+
+	body := rr.Body.Bytes()
+	zr, err := zip.NewReader(bytes.NewReader(body), int64(len(body)))
+	require.NoError(t, err)
+	require.Len(t, zr.File, len(applicants))
+	for i, f := range zr.File {
+		assert.Equal(t, resumeFileName(applicants[i]), f.Name, "entries keep the list order")
+		assert.Equal(t, *applicants[i].ResumePath, readZipFile(t, f))
+	}
+	assert.Zero(t, fake.open.Load(), "every object is closed")
+	assert.Greater(t, fake.peak.Load(), int32(1), "objects are opened ahead")
+	// The one being written plus the ones opened ahead of it.
+	assert.LessOrEqual(t, fake.peak.Load(), int32(sponsorZipPrefetch+1))
 }
 
 func TestResumeFileName(t *testing.T) {
