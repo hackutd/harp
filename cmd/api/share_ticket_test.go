@@ -75,6 +75,7 @@ func TestShareTicketPage(t *testing.T) {
 		page := rr.Body.String()
 		assert.Contains(t, page, `<meta property="og:title" content="Ada &lt;Lovelace&gt; is going to HackUTD Zero Day">`)
 		assert.Contains(t, page, `content="https://harp.example.com/t/`+testTicketAppID+`/ticket.jpg"`)
+		assert.Contains(t, page, `url=/ticket/`+testTicketAppID+`"`)
 	})
 
 	t.Run("sends dead links to the portal", func(t *testing.T) {
@@ -88,6 +89,34 @@ func TestShareTicketPage(t *testing.T) {
 			rr := executeRequest(httptest.NewRequest(http.MethodGet, path, nil), app.mount())
 			checkResponseCode(t, http.StatusFound, rr.Code)
 			assert.Equal(t, "/", rr.Header().Get("Location"))
+		}
+	})
+}
+
+func TestSharedTicket(t *testing.T) {
+	t.Run("returns the ticket's name and the dates", func(t *testing.T) {
+		app := newTestApplication(t)
+		start, end := "2026-11-07", "2026-11-08"
+		app.store.Application.(*store.MockApplicationStore).On("GetByID", testTicketAppID).Return(acceptedTicketApp(), nil).Once()
+		app.store.Settings.(*store.MockSettingsStore).On("GetHackathonDateRange").Return(store.HackathonDateRange{StartDate: &start, EndDate: &end}, nil).Once()
+
+		rr := executeRequest(httptest.NewRequest(http.MethodGet, "/v1/tickets/"+testTicketAppID, nil), app.mount())
+
+		checkResponseCode(t, http.StatusOK, rr.Code)
+		var body struct{ Data SharedTicketResponse }
+		require.NoError(t, json.NewDecoder(rr.Body).Decode(&body))
+		assert.Equal(t, SharedTicketResponse{FirstName: "Ada", Name: "Ada <Lovelace>", StartDate: &start, EndDate: &end}, body.Data)
+	})
+
+	t.Run("404s unless the released decision is accepted", func(t *testing.T) {
+		app := newTestApplication(t)
+		unreleased := acceptedTicketApp()
+		unreleased.ReleasedStatus = nil
+		app.store.Application.(*store.MockApplicationStore).On("GetByID", testTicketAppID).Return(unreleased, nil).Once()
+
+		for _, id := range []string{testTicketAppID, "not-a-uuid"} {
+			rr := executeRequest(httptest.NewRequest(http.MethodGet, "/v1/tickets/"+id, nil), app.mount())
+			checkResponseCode(t, http.StatusNotFound, rr.Code)
 		}
 	})
 }

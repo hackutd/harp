@@ -10,6 +10,7 @@ import {
   AuthOAuthCallbackPage,
   AuthVerifyPage,
   LoginPage,
+  SharedTicketPage,
 } from "@/pages/public";
 import {
   RequireAdmin,
@@ -118,6 +119,10 @@ export const router = createBrowserRouter([
       {
         path: "/auth/callback/google",
         element: <AuthOAuthCallbackPage />,
+      },
+      {
+        path: "/ticket/:id",
+        element: <SharedTicketPage />,
       },
 
       // Hacker routes with shared layout (bottom nav mobile / sidebar desktop)

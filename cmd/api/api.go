@@ -221,6 +221,10 @@ func (app *application) mount() http.Handler {
 		// yet, and the rate limiter above bounds how far a count can be padded.
 		r.Post("/referrals/{code}/visit", app.recordReferralVisitHandler)
 
+		// The page a shared ticket link lands on (share_ticket.go). Public:
+		// anyone the hacker shared it with can open it.
+		r.Get("/tickets/{applicationID}", app.getSharedTicketHandler)
+
 		// Auth endpoints not handled by SuperTokens
 		r.Get("/auth/check-email", app.checkEmailAuthMethodHandler)
 		r.With(app.AuthRequiredMiddleware).Get("/auth/me", app.getCurrentUserHandler)
