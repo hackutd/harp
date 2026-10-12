@@ -101,8 +101,9 @@ export const FieldFiltersDialog = memo(function FieldFiltersDialog({
         </DialogHeader>
         {/* One scrolling column of fields; two side by side from md up. The
             grid draws the dividers: a line between rows, and from md a line
-            down the middle (left border on every right-hand cell). */}
-        <div className="-mx-6 grid min-h-0 flex-1 content-start overflow-y-auto border-y md:grid-cols-2 [&>*+*]:border-t md:[&>*:nth-child(2)]:border-t-0 md:[&>*:nth-child(even)]:border-l">
+            down the middle (left border on every right-hand cell, and a right
+            border on a lone last cell so the line still runs past it). */}
+        <div className="-mx-6 grid min-h-0 flex-1 content-start overflow-y-auto border-y md:grid-cols-2 [&>*+*]:border-t md:[&>*:nth-child(2)]:border-t-0 md:[&>*:nth-child(even)]:border-l md:[&>*:last-child:nth-child(odd)]:border-r">
           <section className="space-y-3 px-6 py-4">
             <p id="filter-check-in" className="text-sm font-medium">
               Check-in
@@ -311,29 +312,27 @@ function RangeControl({
   const [max, setMax] = useState(filter?.max?.toString() ?? "");
   return (
     <form
-      className="space-y-2"
+      className="flex gap-2"
       onSubmit={(e) => {
         e.preventDefault();
         onApply({ min: toNumber(min), max: toNumber(max) });
       }}
     >
-      <div className="flex gap-2">
-        <Input
-          type="number"
-          value={min}
-          onChange={(e) => setMin(e.target.value)}
-          placeholder="Min"
-          aria-label="Minimum"
-        />
-        <Input
-          type="number"
-          value={max}
-          onChange={(e) => setMax(e.target.value)}
-          placeholder="Max"
-          aria-label="Maximum"
-        />
-      </div>
-      <Button type="submit" size="sm" className="w-full">
+      <Input
+        type="number"
+        value={min}
+        onChange={(e) => setMin(e.target.value)}
+        placeholder="Min"
+        aria-label="Minimum"
+      />
+      <Input
+        type="number"
+        value={max}
+        onChange={(e) => setMax(e.target.value)}
+        placeholder="Max"
+        aria-label="Maximum"
+      />
+      <Button type="submit" size="sm">
         Apply
       </Button>
     </form>
