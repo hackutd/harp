@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -242,6 +243,10 @@ func (app *application) sponsorAccessStoreError(w http.ResponseWriter, r *http.R
 type SponsorPortalSettingsPayload struct {
 	ConsentField  string   `json:"consent_field" validate:"max=100"`
 	VisibleFields []string `json:"visible_fields" validate:"required,max=100,dive,required,max=100"`
+	// InterestField is a select question; InterestOption is the answer that
+	// means interested. Both empty hide the sponsors' Interest filter.
+	InterestField  string `json:"interest_field" validate:"max=100,required_with=InterestOption"`
+	InterestOption string `json:"interest_option" validate:"max=500,required_with=InterestField"`
 }
 
 // getSponsorPortalSettingsHandler returns the sponsor portal settings.
@@ -270,7 +275,7 @@ func (app *application) getSponsorPortalSettingsHandler(w http.ResponseWriter, r
 // setSponsorPortalSettingsHandler updates the sponsor portal settings.
 //
 //	@Summary		Update sponsor portal settings (Super Admin)
-//	@Description	Sets the consent checkbox that admits an applicant to the sponsor portal (empty hides everyone) and the fields sponsors can see. Every field must exist in the application schema.
+//	@Description	Sets the consent checkbox that admits an applicant to the sponsor portal (empty hides everyone) and the fields sponsors can see, and the select answer behind the sponsors' Interest filter. Every field must exist in the application schema.
 //	@Tags			superadmin/settings
 //	@Accept			json
 //	@Produce		json
@@ -299,8 +304,10 @@ func (app *application) setSponsorPortalSettingsHandler(w http.ResponseWriter, r
 		return
 	}
 	types := make(map[string]string, len(schema))
+	options := make(map[string][]string, len(schema))
 	for _, f := range schema {
 		types[f.ID] = f.Type
+		options[f.ID] = f.Options
 	}
 	if payload.ConsentField != "" && types[payload.ConsentField] != "checkbox" {
 		app.badRequestResponse(w, r, fmt.Errorf("consent field %q must be a checkbox in the application form", payload.ConsentField))
@@ -312,8 +319,23 @@ func (app *application) setSponsorPortalSettingsHandler(w http.ResponseWriter, r
 			return
 		}
 	}
+	if payload.InterestField != "" {
+		if types[payload.InterestField] != "select" {
+			app.badRequestResponse(w, r, fmt.Errorf("interest field %q must be a select in the application form", payload.InterestField))
+			return
+		}
+		if !slices.Contains(options[payload.InterestField], payload.InterestOption) {
+			app.badRequestResponse(w, r, fmt.Errorf("interest option %q is not an option of %q", payload.InterestOption, payload.InterestField))
+			return
+		}
+	}
 
-	settings := store.SponsorPortalSettings{ConsentField: payload.ConsentField, VisibleFields: payload.VisibleFields}
+	settings := store.SponsorPortalSettings{
+		ConsentField:   payload.ConsentField,
+		VisibleFields:  payload.VisibleFields,
+		InterestField:  payload.InterestField,
+		InterestOption: payload.InterestOption,
+	}
 	if err := app.store.Settings.SetSponsorPortal(r.Context(), settings); err != nil {
 		app.internalServerError(w, r, err)
 		return

@@ -205,7 +205,12 @@ describe("access", () => {
 
 describe("saveSettings", () => {
   it("stores what the server saved", async () => {
-    const saved = { consent_field: "share", visible_fields: ["major"] };
+    const saved = {
+      consent_field: "share",
+      visible_fields: ["major"],
+      interest_field: "",
+      interest_option: "",
+    };
     api.saveSponsorPortalSettings.mockResolvedValue({
       status: 200,
       data: saved,
@@ -222,9 +227,12 @@ describe("saveSettings", () => {
       error: "not a checkbox",
     });
     expect(
-      await useSponsorPortalStore
-        .getState()
-        .saveSettings({ consent_field: "major", visible_fields: [] }),
+      await useSponsorPortalStore.getState().saveSettings({
+        consent_field: "major",
+        visible_fields: [],
+        interest_field: "",
+        interest_option: "",
+      }),
     ).toBe(false);
     expect(useSponsorPortalStore.getState().settings).toBeNull();
   });

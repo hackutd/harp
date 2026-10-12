@@ -5559,6 +5559,12 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
+                        "type": "boolean",
+                        "description": "Only applicants who gave the interest answer and submitted by the priority deadline",
+                        "name": "interest",
+                        "in": "query"
+                    },
+                    {
                         "type": "string",
                         "description": "JSON array of {field, op, values, min, max}",
                         "name": "filters",
@@ -5672,6 +5678,12 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
+                        "type": "boolean",
+                        "description": "Only applicants who gave the interest answer and submitted by the priority deadline",
+                        "name": "interest",
+                        "in": "query"
+                    },
+                    {
                         "type": "string",
                         "description": "JSON array of {field, op, values, min, max}",
                         "name": "filters",
@@ -5782,6 +5794,12 @@ const docTemplate = `{
                         "type": "boolean",
                         "description": "Only applicants who submitted by the priority deadline",
                         "name": "priority",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Only applicants who gave the interest answer and submitted by the priority deadline",
+                        "name": "interest",
                         "in": "query"
                     },
                     {
@@ -12374,7 +12392,7 @@ const docTemplate = `{
                         "CookieAuth": []
                     }
                 ],
-                "description": "Sets the consent checkbox that admits an applicant to the sponsor portal (empty hides everyone) and the fields sponsors can see. Every field must exist in the application schema.",
+                "description": "Sets the consent checkbox that admits an applicant to the sponsor portal (empty hides everyone) and the fields sponsors can see, and the select answer behind the sponsors' Interest filter. Every field must exist in the application schema.",
                 "consumes": [
                     "application/json"
                 ],
@@ -16055,6 +16073,10 @@ const docTemplate = `{
                         "$ref": "#/definitions/store.ApplicationSchemaField"
                     }
                 },
+                "interest_configured": {
+                    "description": "InterestConfigured is true once the organizers pick the interest\nquestion, which shows the Interest filter.",
+                    "type": "boolean"
+                },
                 "priority_deadline": {
                     "description": "PriorityDeadline marks applicants submitted by it as priority; null\nwhen the organizers set none, in which case the filter is hidden.",
                     "type": "string"
@@ -16154,6 +16176,15 @@ const docTemplate = `{
                 "consent_field": {
                     "type": "string",
                     "maxLength": 100
+                },
+                "interest_field": {
+                    "description": "InterestField is a select question; InterestOption is the answer that\nmeans interested. Both empty hide the sponsors' Interest filter.",
+                    "type": "string",
+                    "maxLength": 100
+                },
+                "interest_option": {
+                    "type": "string",
+                    "maxLength": 500
                 },
                 "visible_fields": {
                     "type": "array",
@@ -18224,6 +18255,12 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "consent_field": {
+                    "type": "string"
+                },
+                "interest_field": {
+                    "type": "string"
+                },
+                "interest_option": {
                     "type": "string"
                 },
                 "visible_fields": {

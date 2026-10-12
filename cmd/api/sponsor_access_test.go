@@ -226,10 +226,27 @@ func TestSetSponsorPortalSettings(t *testing.T) {
 		settings.AssertExpectations(t)
 	})
 
+	t.Run("saves a select interest answer", func(t *testing.T) {
+		app := newTestApplication(t)
+		settings := app.store.Settings.(*store.MockSettingsStore)
+		settings.On("GetApplicationSchema").Return(testSponsorSchema, nil)
+		want := store.SponsorPortalSettings{VisibleFields: []string{}, InterestField: "level_of_study", InterestOption: "Senior"}
+		settings.On("SetSponsorPortal", want).Return(nil).Once()
+
+		rr := executeRequest(jsonRequest(t, http.MethodPut, map[string]any{
+			"visible_fields": []string{}, "interest_field": "level_of_study", "interest_option": "Senior",
+		}), http.HandlerFunc(app.setSponsorPortalSettingsHandler))
+		checkResponseCode(t, http.StatusOK, rr.Code)
+		settings.AssertExpectations(t)
+	})
+
 	rejected := map[string]map[string]any{
-		"non-checkbox consent": {"consent_field": "major", "visible_fields": []string{"major"}},
-		"unknown consent":      {"consent_field": "nope", "visible_fields": []string{"major"}},
-		"unknown field":        {"consent_field": "", "visible_fields": []string{"nope"}},
+		"non-select interest":     {"visible_fields": []string{}, "interest_field": "major", "interest_option": "CS"},
+		"unknown interest option": {"visible_fields": []string{}, "interest_field": "level_of_study", "interest_option": "PhD"},
+		"interest without option": {"visible_fields": []string{}, "interest_field": "level_of_study"},
+		"non-checkbox consent":    {"consent_field": "major", "visible_fields": []string{"major"}},
+		"unknown consent":         {"consent_field": "nope", "visible_fields": []string{"major"}},
+		"unknown field":           {"consent_field": "", "visible_fields": []string{"nope"}},
 	}
 	for name, body := range rejected {
 		t.Run("rejects "+name, func(t *testing.T) {

@@ -43,6 +43,10 @@ export interface SponsorPortalSettings {
   /** The application checkbox an applicant ticks to be shown; "" shows nobody. */
   consent_field: string;
   visible_fields: string[];
+  /** The select question behind the sponsors' Interest filter; "" hides it. */
+  interest_field: string;
+  /** The answer to interest_field that means interested. */
+  interest_option: string;
 }
 
 export interface SponsorOption {
