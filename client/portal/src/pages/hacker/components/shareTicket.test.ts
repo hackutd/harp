@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   isTouchDevice,
   linkedInShareURL,
+  renderUntil,
   shareTicketImage,
   TICKET_FILE_NAME,
 } from "./shareTicket";
@@ -83,5 +84,27 @@ describe("shareTicketImage", () => {
       share: () => Promise.reject(new Error("no sheet")),
     });
     await expect(shareTicketImage(file)).rejects.toThrow("no sheet");
+  });
+});
+
+describe("renderUntil", () => {
+  it("renders again until the shot has its images", async () => {
+    const render = vi
+      .fn()
+      .mockResolvedValueOnce("text only")
+      .mockResolvedValueOnce("text only")
+      .mockResolvedValue("with art");
+    await expect(renderUntil(render, (s) => s === "with art")).resolves.toBe(
+      "with art",
+    );
+    expect(render).toHaveBeenCalledTimes(3);
+  });
+
+  it("settles for the last shot rather than never finishing", async () => {
+    const render = vi.fn().mockResolvedValue("text only");
+    await expect(renderUntil(render, () => false, 4)).resolves.toBe(
+      "text only",
+    );
+    expect(render).toHaveBeenCalledTimes(4);
   });
 });
