@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
   Tooltip,
   TooltipContent,
@@ -30,6 +31,12 @@ import {
 } from "../filters";
 import type { FieldFilter } from "../types";
 
+const CHECK_IN_OPTIONS = [
+  { value: "any", label: "Any check-in status" },
+  { value: "true", label: "Checked in" },
+  { value: "false", label: "Not checked in" },
+];
+
 const CHECKBOX_OPTIONS = [
   { value: "true", label: "Yes" },
   { value: "false", label: "No" },
@@ -38,22 +45,26 @@ const CHECKBOX_OPTIONS = [
 interface FieldFiltersDialogProps {
   fields: ApplicationSchemaField[];
   filters: Record<string, FieldFilter>;
+  checkedIn: boolean | null;
+  onCheckedInChange: (checkedIn: boolean | null) => void;
   onFilterChange: (fieldId: string, filter: FieldFilter | null) => void;
   onClearAll: () => void;
 }
 
 /**
- * The Filters button and its dialog: one section per visible field, each
- * with the control its type needs. Changes apply as they are made.
+ * The Filters button and its dialog: check-in, then one section per visible
+ * field, each with the control its type needs. Changes apply as they are made.
  */
 export const FieldFiltersDialog = memo(function FieldFiltersDialog({
   fields,
   filters,
+  checkedIn,
+  onCheckedInChange,
   onFilterChange,
   onClearAll,
 }: FieldFiltersDialogProps) {
   const filterable = fields.filter((field) => FILTER_OPS[field.type]);
-  const active = Object.keys(filters).length;
+  const active = Object.keys(filters).length + (checkedIn === null ? 0 : 1);
 
   return (
     <Dialog>
@@ -65,7 +76,6 @@ export const FieldFiltersDialog = memo(function FieldFiltersDialog({
               variant={active > 0 ? "default" : "outline"}
               size="sm"
               className="gap-1.5 font-normal"
-              disabled={filterable.length === 0}
             >
               <IconAdjustmentsHorizontal className="size-4" />
               Filters
@@ -78,20 +88,50 @@ export const FieldFiltersDialog = memo(function FieldFiltersDialog({
           </DialogTrigger>
         </TooltipTrigger>
         <TooltipContent>
-          {active > 0 ? `${active} active` : "Filter by answers"}
+          {active > 0 ? `${active} active` : "Filter by check-in or answers"}
         </TooltipContent>
       </Tooltip>
       <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-5xl">
         <DialogHeader>
           <DialogTitle>Filters</DialogTitle>
           <DialogDescription>
-            Narrow applicants by their answers. Every filter must match.
+            Narrow applicants by check-in or their answers. Every filter must
+            match.
           </DialogDescription>
         </DialogHeader>
         {/* One scrolling column of fields; two side by side from md up. The
             grid draws the dividers: a line between rows, and from md a line
             down the middle (left border on every right-hand cell). */}
         <div className="-mx-6 grid min-h-0 flex-1 content-start overflow-y-auto border-y md:grid-cols-2 [&>*+*]:border-t md:[&>*:nth-child(2)]:border-t-0 md:[&>*:nth-child(even)]:border-l">
+          <section className="space-y-3 px-6 py-4">
+            <p id="filter-check-in" className="text-sm font-medium">
+              Check-in
+            </p>
+            <RadioGroup
+              aria-labelledby="filter-check-in"
+              value={checkedIn === null ? "any" : String(checkedIn)}
+              onValueChange={(value) =>
+                onCheckedInChange(value === "any" ? null : value === "true")
+              }
+              className="gap-2"
+            >
+              {CHECK_IN_OPTIONS.map((option) => (
+                <div key={option.value} className="flex items-center gap-2">
+                  <RadioGroupItem
+                    id={`filter-check-in-${option.value}`}
+                    value={option.value}
+                    className="cursor-pointer"
+                  />
+                  <Label
+                    htmlFor={`filter-check-in-${option.value}`}
+                    className="cursor-pointer font-normal"
+                  >
+                    {option.label}
+                  </Label>
+                </div>
+              ))}
+            </RadioGroup>
+          </section>
           {filterable.map((field) => (
             <FieldFilterSection
               key={field.id}
