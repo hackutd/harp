@@ -60,7 +60,8 @@ export const useSponsorApplicantsStore = create<SponsorApplicantsState>(
     stats: null,
     statsLoading: false,
     applicants: [],
-    loading: false,
+    // The first fetch waits on the config, so start loading, not empty.
+    loading: true,
     error: null,
     nextCursor: null,
     prevCursor: null,

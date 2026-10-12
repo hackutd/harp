@@ -1,9 +1,4 @@
-import {
-  IconBolt,
-  IconClipboardText,
-  IconDownload,
-  IconX,
-} from "@tabler/icons-react";
+import { IconClipboardText, IconDownload, IconX } from "@tabler/icons-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 
@@ -17,7 +12,6 @@ import {
   CardDescription,
   CardHeader,
 } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Tooltip,
   TooltipContent,
@@ -37,10 +31,9 @@ import { useSponsorApplicantDetail } from "./hooks/useSponsorApplicantDetail";
 import { useSponsorApplicantsStore } from "./store";
 import type { FieldFilter } from "./types";
 
-const CHECK_IN_OPTIONS = [
-  { value: "any", label: "All" },
-  { value: "true", label: "Checked in" },
-  { value: "false", label: "Not checked in" },
+const PRIORITY_OPTIONS = [
+  { value: "all", label: "All" },
+  { value: "priority", label: "Priority" },
 ];
 
 // Viewed and starred share one control: "starred" is its own choice rather
@@ -96,10 +89,25 @@ export default function SponsorApplicantsPage({
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchConfig(controller.signal);
     // The overview only shows on Applicants; Starred is a slice of it.
     if (!starredOnly) fetchStats(controller.signal);
-    fetchApplicants({ starred: starredOnly }, undefined, controller.signal);
+    if (useSponsorApplicantsStore.getState().config) {
+      fetchConfig(controller.signal);
+      fetchApplicants({ starred: starredOnly }, undefined, controller.signal);
+    } else {
+      // First visit: Priority starts ticked, but only once a deadline is set,
+      // since with none it matches nobody and the checkbox is hidden.
+      fetchConfig(controller.signal).then(() => {
+        if (controller.signal.aborted) return;
+        const deadline =
+          useSponsorApplicantsStore.getState().config?.priority_deadline;
+        fetchApplicants(
+          { starred: starredOnly, priority: !!deadline },
+          undefined,
+          controller.signal,
+        );
+      });
+    }
     return () => controller.abort();
   }, [fetchConfig, fetchStats, fetchApplicants, starredOnly]);
 
@@ -121,7 +129,7 @@ export default function SponsorApplicantsPage({
   }, [fetchApplicants, starredOnly]);
 
   const handleClearFieldFilters = useCallback(
-    () => fetchApplicants({ filters: {} }),
+    () => fetchApplicants({ filters: {}, checkedIn: null }),
     [fetchApplicants],
   );
 
@@ -232,19 +240,23 @@ export default function SponsorApplicantsPage({
       <div className="@container shrink-0 flex flex-wrap items-center gap-3">
         {/* data-tour: stops on the sponsor walkthrough (SponsorTour). */}
         <div data-tour="filters" className="flex flex-wrap items-center gap-3">
-          <FilterTabs
-            aria-label="Check-in"
-            options={CHECK_IN_OPTIONS}
-            value={query.checkedIn === null ? "any" : String(query.checkedIn)}
-            onValueChange={(value) =>
-              fetchApplicants({
-                checkedIn: value === "any" ? null : value === "true",
-              })
-            }
-          />
+          {/* Hidden until the organizers set a deadline: nobody is priority
+              before then. */}
+          {priorityDeadline && (
+            <>
+              <FilterTabs
+                aria-label="Priority"
+                options={PRIORITY_OPTIONS}
+                value={query.priority ? "priority" : "all"}
+                onValueChange={(value) =>
+                  fetchApplicants({ priority: value === "priority" })
+                }
+              />
+              <div className="h-5 w-px bg-border shrink-0" />
+            </>
+          )}
           {canUseTeam && (
             <>
-              <div className="h-5 w-px bg-border shrink-0" />
               <FilterTabs
                 aria-label="Viewed and starred"
                 // The Starred tab already shows only stars, so the choice is
@@ -272,30 +284,14 @@ export default function SponsorApplicantsPage({
                   )
                 }
               />
-            </>
-          )}
-          {/* Hidden until the organizers set a deadline: nobody is priority
-              before then. */}
-          {priorityDeadline && (
-            <>
               <div className="h-5 w-px bg-border shrink-0" />
-              <label className="flex h-8 cursor-pointer select-none items-center gap-2 rounded-md border border-input bg-background px-3 text-sm font-medium shadow-xs has-[[data-state=checked]]:border-primary/40 has-[[data-state=checked]]:bg-primary/5">
-                <Checkbox
-                  aria-label="Priority only"
-                  checked={query.priority}
-                  onCheckedChange={(checked) =>
-                    fetchApplicants({ priority: checked === true })
-                  }
-                />
-                <IconBolt className="size-4 text-muted-foreground" />
-                Priority
-              </label>
             </>
           )}
-          <div className="h-5 w-px bg-border shrink-0" />
           <FieldFiltersDialog
             fields={fields}
             filters={query.filters}
+            checkedIn={query.checkedIn}
+            onCheckedInChange={(checkedIn) => fetchApplicants({ checkedIn })}
             onFilterChange={handleFilterChange}
             onClearAll={handleClearFieldFilters}
           />
