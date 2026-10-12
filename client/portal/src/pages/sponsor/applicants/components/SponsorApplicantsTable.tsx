@@ -20,6 +20,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { PriorityBadgeFor } from "@/pages/admin/_shared";
 import { formatResponseValue } from "@/shared/lib/schema-utils";
 import type { ApplicationSchemaField } from "@/types";
 
@@ -35,6 +36,8 @@ interface SponsorApplicantsTableProps {
   applicants: SponsorApplicant[];
   fields: ApplicationSchemaField[];
   loading: boolean;
+  /** Marks rows submitted by it as priority; null when none is set. */
+  priorityDeadline: Date | null;
   selectedId: string | null;
   onSelectApplicant: (id: string) => void;
   /** Opens the grading view on one applicant. */
@@ -53,6 +56,7 @@ export const SponsorApplicantsTable = memo(function SponsorApplicantsTable({
   applicants,
   fields,
   loading,
+  priorityDeadline,
   selectedId,
   onSelectApplicant,
   onGrade,
@@ -150,7 +154,14 @@ export const SponsorApplicantsTable = memo(function SponsorApplicantsTable({
                   />
                 </TableCell>
                 <TableCell className="relative" title={name}>
-                  {name}
+                  <span className="flex items-center gap-2">
+                    <span className="truncate">{name}</span>
+                    <PriorityBadgeFor
+                      submittedAt={applicant.submitted_at}
+                      deadline={priorityDeadline}
+                      className="shrink-0"
+                    />
+                  </span>
                   {/* The row opens the side panel; this shortcut, shown on
                       hover, jumps straight to grading them instead. */}
                   <Tooltip>

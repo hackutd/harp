@@ -18,8 +18,11 @@ import (
 )
 
 const (
-	// maxSponsorExportRows caps one CSV or resume zip.
-	maxSponsorExportRows  = 5000
+	// maxSponsorExportRows caps one CSV.
+	maxSponsorExportRows = 5000
+	// sponsorZipPartSize is how many resumes one zip holds; a sponsor
+	// downloads a large pool one part at a time.
+	sponsorZipPartSize    = 200
 	maxSponsorFilters     = 20
 	maxSponsorValues      = 50
 	maxSponsorValueLen    = 200
@@ -32,11 +35,13 @@ const (
 )
 
 // sponsorView is what the sponsor portal settings let sponsors see: the
-// consent field that admits an applicant, and the schema fields shown.
+// consent field that admits an applicant, the schema fields shown, and the
+// priority deadline that marks early applicants.
 type sponsorView struct {
-	consentField string
-	fields       []store.ApplicationSchemaField
-	byID         map[string]store.ApplicationSchemaField
+	consentField     string
+	fields           []store.ApplicationSchemaField
+	byID             map[string]store.ApplicationSchemaField
+	priorityDeadline *time.Time
 }
 
 func (app *application) loadSponsorView(r *http.Request) (*sponsorView, error) {
@@ -48,15 +53,20 @@ func (app *application) loadSponsorView(r *http.Request) (*sponsorView, error) {
 	if err != nil {
 		return nil, err
 	}
+	priorityDeadline, err := app.store.Settings.GetPriorityDeadline(r.Context())
+	if err != nil {
+		return nil, err
+	}
 
 	want := make(map[string]bool, len(settings.VisibleFields))
 	for _, id := range settings.VisibleFields {
 		want[id] = true
 	}
 	view := &sponsorView{
-		consentField: settings.ConsentField,
-		fields:       []store.ApplicationSchemaField{},
-		byID:         map[string]store.ApplicationSchemaField{},
+		consentField:     settings.ConsentField,
+		fields:           []store.ApplicationSchemaField{},
+		byID:             map[string]store.ApplicationSchemaField{},
+		priorityDeadline: priorityDeadline,
 	}
 	for _, f := range schema {
 		if want[f.ID] {
@@ -89,8 +99,9 @@ var sponsorFilterOp = map[string]string{
 	"checkbox":     store.SponsorOpChecked,
 }
 
-// parseSponsorQuery reads search, checked_in, and the JSON filters param, and
-// rejects any filter on a field the sponsor cannot see or with the wrong shape.
+// parseSponsorQuery reads search, checked_in, priority, and the JSON filters
+// param, and rejects any filter on a field the sponsor cannot see or with the
+// wrong shape.
 func (v *sponsorView) parseSponsorQuery(r *http.Request) (store.SponsorApplicantQuery, error) {
 	query := r.URL.Query()
 	q := store.SponsorApplicantQuery{ConsentField: v.consentField, SponsorID: sponsorIDFromContext(r.Context())}
@@ -142,6 +153,14 @@ func (v *sponsorView) parseSponsorQuery(r *http.Request) (store.SponsorApplicant
 			return q, errors.New("checked_in must be true or false")
 		}
 		q.CheckedIn = &checkedIn
+	}
+	if value := query.Get("priority"); value != "" {
+		priority, err := strconv.ParseBool(value)
+		if err != nil {
+			return q, errors.New("priority must be true or false")
+		}
+		q.PriorityOnly = priority
+		q.PriorityDeadline = v.priorityDeadline
 	}
 
 	raw := query.Get("filters")
@@ -207,12 +226,17 @@ type SponsorConfigResponse struct {
 	AccessDomain      string                         `json:"access_domain"`
 	ConsentConfigured bool                           `json:"consent_configured"`
 	Fields            []store.ApplicationSchemaField `json:"fields"`
+	// PriorityDeadline marks applicants submitted by it as priority; null
+	// when the organizers set none, in which case the filter is hidden.
+	PriorityDeadline *time.Time `json:"priority_deadline"`
+	// ZipPartSize is how many resumes one zip download holds.
+	ZipPartSize int `json:"zip_part_size"`
 }
 
 // getSponsorConfigHandler returns the fields a sponsor can see and filter on.
 //
 //	@Summary		Get sponsor portal config (Sponsor)
-//	@Description	Returns the sponsor's name, ID and tier, when their access expires, whether it was granted to their email or their whole domain, and the application fields they can see and filter on
+//	@Description	Returns the sponsor's name, ID and tier, when their access expires, whether it was granted to their email or their whole domain, the application fields they can see and filter on, the priority deadline, and how many resumes one zip holds
 //	@Tags			sponsor
 //	@Produce		json
 //	@Success		200	{object}	SponsorConfigResponse
@@ -231,6 +255,8 @@ func (app *application) getSponsorConfigHandler(w http.ResponseWriter, r *http.R
 	resp := SponsorConfigResponse{
 		ConsentConfigured: view.consentField != "",
 		Fields:            view.fields,
+		PriorityDeadline:  view.priorityDeadline,
+		ZipPartSize:       sponsorZipPartSize,
 	}
 	if access := getSponsorAccessFromContext(r.Context()); access != nil {
 		resp.SponsorName = access.SponsorName
@@ -256,6 +282,7 @@ func (app *application) getSponsorConfigHandler(w http.ResponseWriter, r *http.R
 //	@Param			direction	query		string	false	"Pagination direction: forward (default) or backward"
 //	@Param			search		query		string	false	"Words to match against name, email and the visible answers; every word must match"
 //	@Param			checked_in	query		bool	false	"Only applicants who have (or have not) checked in"
+//	@Param			priority	query		bool	false	"Only applicants who submitted by the priority deadline"
 //	@Param			filters		query		string	false	"JSON array of {field, op, values, min, max}"
 //	@Param			starred		query		bool	false	"Only applicants the sponsor's team starred"
 //	@Param			viewed		query		bool	false	"Only applicants the sponsor's team has (or has not) marked viewed"
@@ -492,6 +519,7 @@ func csvCell(value any) string {
 //	@Produce		text/csv
 //	@Param			search		query		string	false	"Words to match against name, email and the visible answers; every word must match"
 //	@Param			checked_in	query		bool	false	"Only applicants who have (or have not) checked in"
+//	@Param			priority	query		bool	false	"Only applicants who submitted by the priority deadline"
 //	@Param			filters		query		string	false	"JSON array of {field, op, values, min, max}"
 //	@Param			starred		query		bool	false	"Only applicants the sponsor's team starred"
 //	@Param			viewed		query		bool	false	"Only applicants the sponsor's team has (or has not) marked viewed"
@@ -563,22 +591,26 @@ func resumeFileName(a store.SponsorApplicant) string {
 	return name + "_" + id + ".pdf"
 }
 
-// downloadSponsorResumesZipHandler streams every matching resume as one zip.
+// downloadSponsorResumesZipHandler streams one part of the matching resumes
+// as a zip.
 //
 //	@Summary		Download resumes as a zip (Sponsor)
-//	@Description	Streams the resumes of every applicant matching the filters (up to 5000) as one zip file
+//	@Description	Streams one part of the resumes of the applicants matching the filters as a zip file: 200 resumes per part, oldest application first, so a large pool is downloaded part by part
 //	@Tags			sponsor
 //	@Produce		application/zip
 //	@Param			search		query		string	false	"Words to match against name, email and the visible answers; every word must match"
 //	@Param			checked_in	query		bool	false	"Only applicants who have (or have not) checked in"
+//	@Param			priority	query		bool	false	"Only applicants who submitted by the priority deadline"
 //	@Param			filters		query		string	false	"JSON array of {field, op, values, min, max}"
 //	@Param			starred		query		bool	false	"Only applicants the sponsor's team starred"
 //	@Param			viewed		query		bool	false	"Only applicants the sponsor's team has (or has not) marked viewed"
 //	@Param			ids			query		string	false	"Comma-separated application IDs to narrow to (at most 200)"
+//	@Param			part		query		int		false	"Which 200-resume part to download, starting at 1 (default)"
 //	@Success		200			{file}		file
 //	@Failure		400			{object}	object{error=string}
 //	@Failure		401			{object}	object{error=string}
 //	@Failure		403			{object}	object{error=string}
+//	@Failure		404			{object}	object{error=string}
 //	@Failure		500			{object}	object{error=string}
 //	@Failure		503			{object}	object{error=string}
 //	@Security		CookieAuth
@@ -598,17 +630,23 @@ func (app *application) downloadSponsorResumesZipHandler(w http.ResponseWriter, 
 		app.badRequestResponse(w, r, err)
 		return
 	}
-	applicants, err := app.store.Application.ListAllForSponsor(r.Context(), q, maxSponsorExportRows)
+	part := 1
+	if value := r.URL.Query().Get("part"); value != "" {
+		part, err = strconv.Atoi(value)
+		if err != nil || part < 1 {
+			app.badRequestResponse(w, r, errors.New("part must be a whole number from 1"))
+			return
+		}
+	}
+	offset := (part - 1) * sponsorZipPartSize
+	withResume, err := app.store.Application.ListResumesForSponsor(r.Context(), q, offset, sponsorZipPartSize)
 	if err != nil {
 		app.internalServerError(w, r, err)
 		return
 	}
-
-	withResume := applicants[:0]
-	for _, a := range applicants {
-		if a.ResumePath != nil {
-			withResume = append(withResume, a)
-		}
+	if len(withResume) == 0 {
+		app.notFoundResponse(w, r, fmt.Errorf("no resumes in part %d", part))
+		return
 	}
 	app.logSponsorExport(r, "resume_zip", len(withResume))
 
@@ -618,7 +656,8 @@ func (app *application) downloadSponsorResumesZipHandler(w http.ResponseWriter, 
 	}
 
 	w.Header().Set("Content-Type", "application/zip")
-	w.Header().Set("Content-Disposition", `attachment; filename="resumes.zip"`)
+	// The range in the name keeps the parts apart in a downloads folder.
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="resumes_%d-%d.zip"`, offset+1, offset+len(withResume)))
 
 	// Headers are sent with the first entry, so from here a failed object can
 	// only be skipped and logged, not reported as an error status.

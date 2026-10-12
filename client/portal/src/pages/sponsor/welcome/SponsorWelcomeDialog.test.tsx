@@ -32,6 +32,8 @@ function config(overrides: Partial<SponsorConfig> = {}): SponsorConfig {
     access_domain: "acme.com",
     consent_configured: true,
     fields: [],
+    priority_deadline: null,
+    zip_part_size: 200,
     ...overrides,
   };
 }

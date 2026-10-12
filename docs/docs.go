@@ -5553,6 +5553,12 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
+                        "type": "boolean",
+                        "description": "Only applicants who submitted by the priority deadline",
+                        "name": "priority",
+                        "in": "query"
+                    },
+                    {
                         "type": "string",
                         "description": "JSON array of {field, op, values, min, max}",
                         "name": "filters",
@@ -5660,6 +5666,12 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
+                        "type": "boolean",
+                        "description": "Only applicants who submitted by the priority deadline",
+                        "name": "priority",
+                        "in": "query"
+                    },
+                    {
                         "type": "string",
                         "description": "JSON array of {field, op, values, min, max}",
                         "name": "filters",
@@ -5745,7 +5757,7 @@ const docTemplate = `{
                         "CookieAuth": []
                     }
                 ],
-                "description": "Streams the resumes of every applicant matching the filters (up to 5000) as one zip file",
+                "description": "Streams one part of the resumes of the applicants matching the filters as a zip file: 200 resumes per part, oldest application first, so a large pool is downloaded part by part",
                 "produces": [
                     "application/zip"
                 ],
@@ -5764,6 +5776,12 @@ const docTemplate = `{
                         "type": "boolean",
                         "description": "Only applicants who have (or have not) checked in",
                         "name": "checked_in",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Only applicants who submitted by the priority deadline",
+                        "name": "priority",
                         "in": "query"
                     },
                     {
@@ -5788,6 +5806,12 @@ const docTemplate = `{
                         "type": "string",
                         "description": "Comma-separated application IDs to narrow to (at most 200)",
                         "name": "ids",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Which 200-resume part to download, starting at 1 (default)",
+                        "name": "part",
                         "in": "query"
                     }
                 ],
@@ -5822,6 +5846,17 @@ const docTemplate = `{
                     },
                     "403": {
                         "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "type": "object",
                             "properties": {
@@ -6500,7 +6535,7 @@ const docTemplate = `{
                         "CookieAuth": []
                     }
                 ],
-                "description": "Returns the sponsor's name, ID and tier, when their access expires, whether it was granted to their email or their whole domain, and the application fields they can see and filter on",
+                "description": "Returns the sponsor's name, ID and tier, when their access expires, whether it was granted to their email or their whole domain, the application fields they can see and filter on, the priority deadline, and how many resumes one zip holds",
                 "produces": [
                     "application/json"
                 ],
@@ -16009,6 +16044,10 @@ const docTemplate = `{
                         "$ref": "#/definitions/store.ApplicationSchemaField"
                     }
                 },
+                "priority_deadline": {
+                    "description": "PriorityDeadline marks applicants submitted by it as priority; null\nwhen the organizers set none, in which case the filter is hidden.",
+                    "type": "string"
+                },
                 "sponsor_id": {
                     "description": "SponsorID and SponsorTier are empty for a super admin previewing the portal.",
                     "type": "string"
@@ -16019,6 +16058,10 @@ const docTemplate = `{
                 },
                 "sponsor_tier": {
                     "type": "string"
+                },
+                "zip_part_size": {
+                    "description": "ZipPartSize is how many resumes one zip download holds.",
+                    "type": "integer"
                 }
             }
         },
@@ -18095,6 +18138,10 @@ const docTemplate = `{
                 },
                 "starred": {
                     "type": "boolean"
+                },
+                "submitted_at": {
+                    "description": "SubmittedAt lets the portal mark priority applicants against the\ndeadline in the sponsor config.",
+                    "type": "string"
                 },
                 "viewed": {
                     "type": "boolean"

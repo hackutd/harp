@@ -1,9 +1,10 @@
 import {
+  IconBolt,
   IconClipboardText,
   IconDownload,
-  IconFileZip,
+  IconX,
 } from "@tabler/icons-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 
 import { PaginationControls } from "@/components/PaginationControls";
@@ -16,16 +17,18 @@ import {
   CardDescription,
   CardHeader,
 } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { FilterTabs, SearchBar } from "@/pages/admin/_shared";
+import { FilterTabs, parseDeadline, SearchBar } from "@/pages/admin/_shared";
 import { useAdjacentSelection, useDebouncedChange } from "@/shared/hooks";
 
 import { sponsorDownloadURL } from "./api";
 import { FieldFiltersDialog } from "./components/FieldFiltersDialog";
+import { ResumeDownloadDialog } from "./components/ResumeDownloadDialog";
 import { SponsorApplicantDetailPanel } from "./components/SponsorApplicantDetailPanel";
 import { SponsorApplicantsTable } from "./components/SponsorApplicantsTable";
 import { SponsorStatsCard } from "./components/SponsorStatsCard";
@@ -76,6 +79,10 @@ export default function SponsorApplicantsPage({
   const toggleViewed = useSponsorApplicantsStore((s) => s.toggleViewed);
 
   const fields = config?.fields ?? [];
+  const priorityDeadline = useMemo(
+    () => parseDeadline(config?.priority_deadline),
+    [config?.priority_deadline],
+  );
   const [searchInput, setSearchInput] = useState(query.search);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const detail = useSponsorApplicantDetail(selectedId);
@@ -162,6 +169,7 @@ export default function SponsorApplicantsPage({
     activeFilters.length > 0 ||
     query.checkedIn !== null ||
     query.viewed !== null ||
+    query.priority ||
     (query.starred && !starredOnly) ||
     query.search.length > 0;
   // Downloads cover every match, not just this page, or exactly the ticked
@@ -266,6 +274,24 @@ export default function SponsorApplicantsPage({
               />
             </>
           )}
+          {/* Hidden until the organizers set a deadline: nobody is priority
+              before then. */}
+          {priorityDeadline && (
+            <>
+              <div className="h-5 w-px bg-border shrink-0" />
+              <label className="flex h-8 cursor-pointer select-none items-center gap-2 rounded-md border border-input bg-background px-3 text-sm font-medium shadow-xs has-[[data-state=checked]]:border-primary/40 has-[[data-state=checked]]:bg-primary/5">
+                <Checkbox
+                  aria-label="Priority only"
+                  checked={query.priority}
+                  onCheckedChange={(checked) =>
+                    fetchApplicants({ priority: checked === true })
+                  }
+                />
+                <IconBolt className="size-4 text-muted-foreground" />
+                Priority
+              </label>
+            </>
+          )}
           <div className="h-5 w-px bg-border shrink-0" />
           <FieldFiltersDialog
             fields={fields}
@@ -279,8 +305,14 @@ export default function SponsorApplicantsPage({
             placeholder="Search name, major, skills..."
           />
           {hasFilters && (
-            <Button variant="ghost" size="sm" onClick={handleClearFilters}>
-              Clear filters
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={handleClearFilters}
+              className="text-muted-foreground"
+            >
+              <IconX />
+              Clear
             </Button>
           )}
         </div>
@@ -316,28 +348,18 @@ export default function SponsorApplicantsPage({
             </TooltipTrigger>
             <TooltipContent>{exportTip}</TooltipContent>
           </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                asChild
-                variant="outline"
-                size="sm"
-                className="font-normal"
-              >
-                <a
-                  href={sponsorDownloadURL("resumes.zip", downloadParams)}
-                  download
-                  data-tour="resumes"
-                >
-                  <IconFileZip className="size-4" />
-                  {selectionCount > 0
-                    ? `Download ${selectionCount} resumes`
-                    : "Download resumes"}
-                </a>
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>{resumesTip}</TooltipContent>
-          </Tooltip>
+          {/* key: a new query is a new pool, so the parts no longer line up
+              and the tally of downloaded ones starts over. */}
+          <ResumeDownloadDialog
+            key={downloadParams.toString()}
+            params={downloadParams}
+            // A selection is at most one part, so its unknown resume count
+            // does not matter.
+            resumeCount={selectionCount > 0 ? null : resumeCount}
+            partSize={config?.zip_part_size ?? 200}
+            selectionCount={selectionCount}
+            tooltip={resumesTip}
+          />
           {/* Steps through the same applicants the downloads cover: the
               ticked rows, or every match of the current filters. */}
           <Tooltip>
@@ -410,6 +432,7 @@ export default function SponsorApplicantsPage({
               applicants={applicants}
               fields={fields}
               loading={loading}
+              priorityDeadline={priorityDeadline}
               selectedId={selectedId}
               onSelectApplicant={setSelectedId}
               onGrade={handleGrade}
@@ -431,6 +454,7 @@ export default function SponsorApplicantsPage({
         applicant={detail.detail}
         fields={fields}
         loading={detail.loading}
+        priorityDeadline={priorityDeadline}
         error={detail.error}
         open={!!selectedId}
         onClose={handleClosePanel}

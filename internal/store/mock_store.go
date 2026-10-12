@@ -191,6 +191,14 @@ func (m *MockApplicationStore) ListAllForSponsor(ctx context.Context, q SponsorA
 	return args.Get(0).([]SponsorApplicant), args.Error(1)
 }
 
+func (m *MockApplicationStore) ListResumesForSponsor(ctx context.Context, q SponsorApplicantQuery, offset, limit int) ([]SponsorApplicant, error) {
+	args := m.Called(q, offset, limit)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]SponsorApplicant), args.Error(1)
+}
+
 func (m *MockApplicationStore) GetForSponsor(ctx context.Context, id string, consentField string, sponsorID string) (*SponsorApplicant, error) {
 	args := m.Called(id, consentField, sponsorID)
 	if args.Get(0) == nil {

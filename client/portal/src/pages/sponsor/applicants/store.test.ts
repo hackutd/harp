@@ -22,6 +22,7 @@ function makeApplicant(id: string): SponsorApplicant {
     checked_in: false,
     starred: false,
     viewed: false,
+    submitted_at: null,
     responses: { major: "CS" },
   };
 }
@@ -73,6 +74,7 @@ describe("fetchApplicants", () => {
         checkedIn: null,
         starred: false,
         viewed: null,
+        priority: false,
         filters: {},
       },
     });
@@ -157,6 +159,8 @@ describe("fetchConfig", () => {
         expires_at: null,
         consent_configured: true,
         fields: [],
+        priority_deadline: null,
+        zip_part_size: 200,
       },
     });
 

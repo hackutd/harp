@@ -22,6 +22,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
+import { PriorityBadgeFor } from "@/pages/admin/_shared";
 import { SchemaDetailRenderer } from "@/pages/admin/all-applicants/components/detail-sections/SchemaDetailRenderer";
 import type { ApplicationSchemaField } from "@/types";
 
@@ -34,6 +35,8 @@ interface SponsorApplicantDetailPanelProps {
   applicant: SponsorApplicant | null;
   fields: ApplicationSchemaField[];
   loading: boolean;
+  /** Marks the applicant priority when they submitted by it. */
+  priorityDeadline: Date | null;
   error: string | null;
   open: boolean;
   onClose: () => void;
@@ -56,6 +59,7 @@ export const SponsorApplicantDetailPanel = memo(
     applicant,
     fields,
     loading,
+    priorityDeadline,
     error,
     open,
     onClose,
@@ -94,6 +98,12 @@ export const SponsorApplicantDetailPanel = memo(
                 )}
               </div>
               <div className="flex shrink-0 items-center gap-2">
+                {applicant && !loading && (
+                  <PriorityBadgeFor
+                    submittedAt={applicant.submitted_at}
+                    deadline={priorityDeadline}
+                  />
+                )}
                 {applicant && !loading && applicant.checked_in && (
                   <Badge variant="secondary">Checked in</Badge>
                 )}
