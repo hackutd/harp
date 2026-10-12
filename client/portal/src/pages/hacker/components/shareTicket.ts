@@ -58,6 +58,30 @@ export function downloadTicketImage(file: File) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
+/**
+ * Renders until `ready` passes, or returns the last try. WebKit (every iOS
+ * browser) paints the <img>s inside html-to-image's SVG only once an earlier
+ * render has decoded them, so a first shot can come out as bare text.
+ */
+export async function renderUntil<T>(
+  render: () => Promise<T>,
+  ready: (shot: T) => boolean,
+  attempts = 4,
+): Promise<T> {
+  for (let i = 1; ; i++) {
+    const shot = await render();
+    if (i >= attempts || ready(shot)) return shot;
+  }
+}
+
+/** The art is opaque on the stub, right of every line of text. */
+function artPainted(shot: HTMLCanvasElement): boolean {
+  const pixel = shot
+    .getContext("2d")
+    ?.getImageData(Math.floor(shot.width * 0.92), shot.height >> 1, 1, 1);
+  return !pixel || pixel.data[3] > 0;
+}
+
 /** The printed ticket as a JPEG, centred on black at LinkedIn's size. */
 async function snapshotTicket(ticket: HTMLElement): Promise<File> {
   // The ticket may have just mounted; its height comes from the art.
@@ -67,11 +91,15 @@ async function snapshotTicket(ticket: HTMLElement): Promise<File> {
       img.decode().catch(() => {}),
     ),
   ]);
-  const shot = await toCanvas(ticket, {
-    pixelRatio: Math.max(2, IMAGE_WIDTH / ticket.offsetWidth),
-    // The live ticket may still be mid-print; snapshot it at rest.
-    style: { animation: "none", transform: "none", filter: "none" },
-  });
+  const shot = await renderUntil(
+    () =>
+      toCanvas(ticket, {
+        pixelRatio: Math.max(2, IMAGE_WIDTH / ticket.offsetWidth),
+        // The live ticket may still be mid-print; snapshot it at rest.
+        style: { animation: "none", transform: "none", filter: "none" },
+      }),
+    artPainted,
+  );
   const canvas = document.createElement("canvas");
   canvas.width = IMAGE_WIDTH;
   canvas.height = IMAGE_HEIGHT;
