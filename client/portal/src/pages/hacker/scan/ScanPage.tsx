@@ -17,6 +17,12 @@ const TABS: { value: ScanTab; label: string }[] = [
 // (p-1) and the pill's inset-y, mirroring the bottom nav in HackerLayout.
 const TAB_PAD = 0.25;
 
+// Mobile: hug the top so the whole view fits without scrolling (the QR city
+// shrinks to the room left, see --scan-chrome in MyCodeView). Desktop: centre
+// it in the viewport, never closer than 4rem to the top.
+const PAGE_CLASS =
+  "mx-auto flex w-full max-w-2xl flex-col px-5 pt-6 pb-4 md:min-h-svh md:justify-center md:px-10 md:py-16";
+
 export default function ScanPage() {
   const { user } = useUserStore();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -34,14 +40,14 @@ export default function ScanPage() {
 
   if (!isAdmin) {
     return (
-      <div className="mx-auto w-full max-w-2xl px-5 pt-16 md:px-10">
-        <MyCodeView className="min-h-[70svh]" />
+      <div className={cn(PAGE_CLASS, "[--scan-reserve:25rem]")}>
+        <MyCodeView />
       </div>
     );
   }
 
   return (
-    <div className="mx-auto w-full max-w-2xl px-5 pt-22 pb-8 md:px-10">
+    <div className={cn(PAGE_CLASS, "[--scan-reserve:29rem]")}>
       {/* Admins toggle between their own QR code and the mobile scanner */}
       <div className="relative mx-auto flex w-full max-w-xs rounded-full bg-surface p-1">
         <span
@@ -71,11 +77,7 @@ export default function ScanPage() {
       </div>
 
       <div className="mt-6">
-        {tab === "scanner" ? (
-          <ScannerView />
-        ) : (
-          <MyCodeView className="min-h-[65svh]" />
-        )}
+        {tab === "scanner" ? <ScannerView /> : <MyCodeView />}
       </div>
     </div>
   );
