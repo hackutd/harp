@@ -21,6 +21,15 @@
   font-display: swap;
 }
 
+/* Elevon 500 (TwoG), the marketing site's date face. TRIAL file: needs the
+   purchased licence and retail woff2 before the site's own launch does. */
+@font-face {
+  font-family: "Elevon";
+  src: url("./assets/fonts/elevon-trial-twog.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+
 @custom-variant dark (&:is(.dark *));
 /* The user's portal theme (see .theme-dark below). Use for the odd colour
    that a token can't carry, e.g. text on a fixed tint. */
@@ -73,6 +82,7 @@
   --font-sans: "Satoshi", ui-sans-serif, system-ui, sans-serif;
   --font-satoshi: "Satoshi", ui-sans-serif, system-ui, sans-serif;
   --font-hypik: "Hypik", "Satoshi", ui-sans-serif, sans-serif;
+  --font-elevon: "Elevon", "Satoshi", ui-sans-serif, sans-serif;
 
   --color-canvas: var(--hacker-canvas);
   --color-surface: var(--hacker-surface);
@@ -524,6 +534,204 @@ body:not(.admin-portal)
 
 .animate-celebration-fade-in {
   animation: celebration-fade-in 0.3s ease-out;
+}
+
+/* Acceptance ticket (pages/hacker/components/AcceptanceTicket.tsx): the reader
+   stands upright and prints the ticket downward out of its slot, then the
+   ticket swings level and lifts to centre stage in front of the reader. Base
+   styles are the final frame and the lift only declares `from`, so reduced
+   motion (animation: none) lands on it directly. Positions are measured off
+   assets/ticket-reader.webp (1298x860) turned a quarter clockwise, so the
+   stage is 860 wide by 1298 tall; the lift's 3.5s delay matches
+   CONFETTI_AT_MS. */
+/* Outranks the dark theme's surface colour on every dialog (further down), so
+   the reader floats on the overlay. */
+body.theme-dark .ticket-dialog[data-slot="dialog-content"] {
+  border-color: transparent;
+  background-color: transparent;
+}
+
+.ticket-stage {
+  position: relative;
+  width: min(56vw, 480px, calc(70svh * 860 / 1298));
+  aspect-ratio: 860 / 1298;
+  container-type: inline-size;
+  animation: ticket-rise 0.5s ease-out both;
+}
+
+/* Everything waits on the print button; a paused animation holds its
+   delayed `from` frame. */
+.ticket-stage:not([data-printing]) *,
+.ticket-stage:not([data-printing]) + .ticket-caption {
+  animation-play-state: paused;
+}
+
+.ticket-machine {
+  position: absolute;
+  inset: 0;
+}
+
+/* The landscape art, sized to the stage turned sideways and rotated into it. */
+.ticket-reader {
+  position: absolute;
+  left: -25.465cqw;
+  top: 25.465cqw;
+  width: 150.93cqw;
+  height: 100cqw;
+  max-width: none;
+  rotate: 90deg;
+}
+
+.ticket-screen {
+  position: absolute;
+  left: 23.7%;
+  top: 17.5%;
+  width: 50.6%;
+  height: 17%;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-elevon);
+  font-weight: 500;
+  font-size: 3.2cqw;
+  text-align: center;
+  color: #00ffa8;
+  text-shadow: 0 0 2cqw rgb(0 255 168 / 0.7);
+}
+
+.ticket-screen > span {
+  grid-area: 1 / 1;
+}
+
+.ticket-screen-ready {
+  opacity: 0;
+  animation: ticket-ready-out 0.2s both;
+}
+
+.ticket-screen-verifying {
+  opacity: 0;
+  animation: ticket-verifying 1s 0.4s forwards;
+}
+
+.ticket-screen-granted {
+  animation: ticket-rise 0.25s 1.4s both;
+}
+
+/* The print button, in the dark margin beside the screen; pressing it starts
+   the whole sequence. */
+.ticket-button {
+  position: absolute;
+  left: 87%;
+  top: 26%;
+  width: 8cqw;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #c8ffec, #00ffa8 40%, #0e7c66);
+  box-shadow:
+    0 0 0 0.6cqw #04211b,
+    0 0 0 0.9cqw #0bd99a,
+    0 0 3cqw rgb(0 255 168 / 0.7);
+  cursor: var(--cp-hand);
+  animation: ticket-button-press 0.4s ease-in-out both;
+}
+
+.ticket-button:focus-visible {
+  outline: 0.5cqw solid #d6f9ff;
+  outline-offset: 1.4cqw;
+}
+
+/* Sits on the slot, turned so the ticket feeds downward; the clip hides
+   whatever of the ticket is still inside until it lifts. */
+.ticket-slot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 61.4%;
+  translate: -50% -50%;
+  scale: 2.6;
+  clip-path: inset(-50% -300% -50% -50%);
+  animation: ticket-lift 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) 3.5s both;
+}
+
+.ticket-paper {
+  position: relative;
+  container-type: inline-size;
+  filter: drop-shadow(0 0 3cqw rgb(0 255 168 / 0.35));
+  animation: ticket-print 1.8s ease-in-out 1.5s both;
+}
+
+.ticket-caption {
+  animation: ticket-rise 0.5s ease-out 4.3s both;
+}
+
+@keyframes ticket-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+@keyframes ticket-ready-out {
+  from {
+    opacity: 1;
+  }
+}
+
+@keyframes ticket-verifying {
+  0%,
+  50%,
+  99% {
+    opacity: 1;
+  }
+  25%,
+  75% {
+    opacity: 0.2;
+  }
+}
+
+/* Feeds out in two pushes, like a thermal printer. */
+@keyframes ticket-print {
+  0% {
+    transform: translateX(-100%);
+  }
+  30% {
+    transform: translateX(-62%);
+  }
+  40% {
+    transform: translateX(-60%);
+  }
+  75% {
+    transform: translateX(-14%);
+  }
+  85% {
+    transform: translateX(-12%);
+  }
+}
+
+@keyframes ticket-lift {
+  from {
+    translate: calc(-50% - 0.93cqw) calc(-50% + 28.43cqw);
+    rotate: 90deg;
+    scale: 1;
+    /* Flush with the slot while printing; opens up as it lifts so the glow's
+       left edge isn't cut off. */
+    clip-path: inset(-50% -300% -50% 0);
+  }
+}
+
+@keyframes ticket-button-press {
+  40% {
+    scale: 0.82;
+    filter: brightness(1.5);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ticket-stage,
+  .ticket-stage *,
+  .ticket-caption {
+    animation: none;
+  }
 }
 
 /* ---------------------------------------------------------------------------

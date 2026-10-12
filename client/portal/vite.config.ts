@@ -168,6 +168,11 @@ export default defineConfig({
         target: apiTarget,
         changeOrigin: true,
       },
+      // Public ticket share links (cmd/api/share_ticket.go).
+      "^/t/": {
+        target: apiTarget,
+        changeOrigin: true,
+      },
     },
   },
   build: {

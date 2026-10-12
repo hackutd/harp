@@ -279,6 +279,7 @@ func (app *application) mount() http.Handler {
 				// Viewing your own resume is allowed in any status,
 				// even after applications close.
 				r.Get("/me/resume-url", app.getMyResumeDownloadURLHandler)
+				r.Post("/me/ticket-upload-url", app.generateShareTicketUploadURLHandler)
 
 				// RSVP is gated by its own toggle, not ApplicationsEnabled:
 				// applications are typically closed by the time acceptances go out.
@@ -561,6 +562,16 @@ func (app *application) mount() http.Handler {
 				})
 			})
 		})
+	})
+
+	// Public ticket share links (share_ticket.go). Unauthenticated and outside
+	// /v1, so they get the limiter here.
+	r.Group(func(r chi.Router) {
+		if app.config.rateLimiter.Enabled {
+			r.Use(app.RateLimiterMiddleware)
+		}
+		r.Get("/t/{applicationID}", app.shareTicketPageHandler)
+		r.Get("/t/{applicationID}/ticket.jpg", app.shareTicketImageHandler)
 	})
 
 	// frontend static files

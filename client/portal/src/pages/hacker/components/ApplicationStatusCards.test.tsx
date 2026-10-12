@@ -1,14 +1,11 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
+import { useAcceptanceTicketStore } from "@/shared/stores";
 import type { Application } from "@/types";
 
 import { ApplicationStatusCards } from "./ApplicationStatusCards";
-
-vi.mock("@/components/CelebrationEffect", () => ({
-  CelebrationEffect: () => null,
-}));
 
 function application(overrides: Partial<Application> = {}): Application {
   return {
@@ -66,4 +63,24 @@ describe("travel card", () => {
       expect(screen.queryByText(/^Travel/)).not.toBeInTheDocument();
     },
   );
+});
+
+describe("status card", () => {
+  it("replays the acceptance ticket for an accepted hacker", () => {
+    renderCards(
+      application({ responses: { first_name: "Ada", last_name: "Lovelace" } }),
+    );
+    useAcceptanceTicketStore.getState().close();
+    fireEvent.click(screen.getByRole("button", { name: "Replay animation" }));
+    expect(useAcceptanceTicketStore.getState().ticket?.name).toBe(
+      "Ada Lovelace",
+    );
+  });
+
+  it("offers no replay before an acceptance", () => {
+    renderCards(application({ status: "submitted" }));
+    expect(
+      screen.queryByRole("button", { name: "Replay animation" }),
+    ).toBeNull();
+  });
 });

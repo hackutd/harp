@@ -1,0 +1,127 @@
+package main
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"cloud.google.com/go/storage"
+	"github.com/hackutd/harp/internal/gcs"
+	"github.com/hackutd/harp/internal/store"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
+)
+
+const testTicketAppID = "0b6f2c1e-4d6a-4f43-9a51-2a8f0c9d7e11"
+
+func acceptedTicketApp() *store.Application {
+	released := store.StatusAccepted
+	return &store.Application{
+		ID:             testTicketAppID,
+		UserID:         "user-1",
+		Status:         store.StatusAccepted,
+		ReleasedStatus: &released,
+		Responses:      json.RawMessage(`{"first_name":" Ada ","last_name":"<Lovelace>"}`),
+	}
+}
+
+func TestShareTicketUploadURL(t *testing.T) {
+	t.Run("signs the application's image path and returns the share link", func(t *testing.T) {
+		app := newTestApplication(t)
+		app.config.frontendURL = "https://harp.example.com"
+		app.store.Application.(*store.MockApplicationStore).On("GetByUserID", "user-1").Return(acceptedTicketApp(), nil).Once()
+		app.store.Settings.(*store.MockSettingsStore).On("GetHackathonName").Return("HackUTD Zero Day", nil).Once()
+		mockGCS := app.gcsClient.(*gcs.MockClient)
+		mockGCS.On("GenerateImageUploadURL", mock.Anything,
+			"hackathons/hackutd-zero-day/share-tickets/"+testTicketAppID+".jpg", "image/jpeg").
+			Return("https://upload.example.com", nil).Once()
+
+		req := setUserContext(httptest.NewRequest(http.MethodPost, "/", nil), newTestUser())
+		rr := executeRequest(req, http.HandlerFunc(app.generateShareTicketUploadURLHandler))
+
+		checkResponseCode(t, http.StatusOK, rr.Code)
+		var body struct{ Data ShareTicketUploadURLResponse }
+		require.NoError(t, json.NewDecoder(rr.Body).Decode(&body))
+		assert.Equal(t, "https://harp.example.com/t/"+testTicketAppID, body.Data.ShareURL)
+		mockGCS.AssertExpectations(t)
+	})
+
+	t.Run("refuses an acceptance that isn't released yet", func(t *testing.T) {
+		app := newTestApplication(t)
+		a := acceptedTicketApp()
+		a.ReleasedStatus = nil
+		app.store.Application.(*store.MockApplicationStore).On("GetByUserID", "user-1").Return(a, nil).Once()
+
+		req := setUserContext(httptest.NewRequest(http.MethodPost, "/", nil), newTestUser())
+		rr := executeRequest(req, http.HandlerFunc(app.generateShareTicketUploadURLHandler))
+		checkResponseCode(t, http.StatusForbidden, rr.Code)
+	})
+}
+
+func TestShareTicketPage(t *testing.T) {
+	t.Run("serves escaped Open Graph tags for an accepted hacker", func(t *testing.T) {
+		app := newTestApplication(t)
+		app.config.frontendURL = "https://harp.example.com"
+		app.store.Application.(*store.MockApplicationStore).On("GetByID", testTicketAppID).Return(acceptedTicketApp(), nil).Once()
+		app.store.Settings.(*store.MockSettingsStore).On("GetHackathonName").Return("HackUTD Zero Day", nil).Once()
+
+		rr := executeRequest(httptest.NewRequest(http.MethodGet, "/t/"+testTicketAppID, nil), app.mount())
+
+		checkResponseCode(t, http.StatusOK, rr.Code)
+		page := rr.Body.String()
+		assert.Contains(t, page, `<meta property="og:title" content="Ada &lt;Lovelace&gt; is going to HackUTD Zero Day">`)
+		assert.Contains(t, page, `content="https://harp.example.com/t/`+testTicketAppID+`/ticket.jpg"`)
+	})
+
+	t.Run("sends dead links to the portal", func(t *testing.T) {
+		app := newTestApplication(t)
+		rejected := acceptedTicketApp()
+		released := store.StatusRejected
+		rejected.ReleasedStatus = &released
+		app.store.Application.(*store.MockApplicationStore).On("GetByID", testTicketAppID).Return(rejected, nil).Once()
+
+		for _, path := range []string{"/t/" + testTicketAppID, "/t/not-a-uuid"} {
+			rr := executeRequest(httptest.NewRequest(http.MethodGet, path, nil), app.mount())
+			checkResponseCode(t, http.StatusFound, rr.Code)
+			assert.Equal(t, "/", rr.Header().Get("Location"))
+		}
+	})
+}
+
+func TestShareTicketImage(t *testing.T) {
+	setup := func(t *testing.T) (*application, *gcs.MockClient) {
+		app := newTestApplication(t)
+		app.store.Application.(*store.MockApplicationStore).On("GetByID", testTicketAppID).Return(acceptedTicketApp(), nil).Once()
+		app.store.Settings.(*store.MockSettingsStore).On("GetHackathonName").Return("HackUTD Zero Day", nil).Once()
+		return app, app.gcsClient.(*gcs.MockClient)
+	}
+	path := "hackathons/hackutd-zero-day/share-tickets/" + testTicketAppID + ".jpg"
+
+	t.Run("streams the uploaded snapshot", func(t *testing.T) {
+		app, mockGCS := setup(t)
+		mockGCS.On("OpenObject", mock.Anything, path).Return(io.NopCloser(strings.NewReader("jpeg")), nil).Once()
+
+		rr := executeRequest(httptest.NewRequest(http.MethodGet, "/t/"+testTicketAppID+"/ticket.jpg", nil), app.mount())
+
+		checkResponseCode(t, http.StatusOK, rr.Code)
+		assert.Equal(t, "image/jpeg", rr.Header().Get("Content-Type"))
+		assert.Equal(t, "jpeg", rr.Body.String())
+	})
+
+	t.Run("404s before anything was uploaded", func(t *testing.T) {
+		app, mockGCS := setup(t)
+		mockGCS.On("OpenObject", mock.Anything, path).Return(nil, storage.ErrObjectNotExist).Once()
+
+		rr := executeRequest(httptest.NewRequest(http.MethodGet, "/t/"+testTicketAppID+"/ticket.jpg", nil), app.mount())
+		checkResponseCode(t, http.StatusNotFound, rr.Code)
+	})
+}
+
+func TestShareTicketsAreResetWithTheHackathon(t *testing.T) {
+	assert.True(t, isHackathonUploadPath("hackathons/hackutd-zero-day/share-tickets/"+testTicketAppID+".jpg"))
+	assert.False(t, isHackathonUploadPath("profile-photos/user-1/x.jpg"))
+}

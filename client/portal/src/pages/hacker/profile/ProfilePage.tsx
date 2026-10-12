@@ -1,4 +1,9 @@
-import { IconSettings, IconTicket } from "@tabler/icons-react";
+import {
+  IconChevronRight,
+  IconConfetti,
+  IconSettings,
+  IconTicket,
+} from "@tabler/icons-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Link } from "react-router";
 
@@ -7,12 +12,14 @@ import { ProfilePhotoEditor } from "@/components/ProfilePhotoEditor";
 import { SponsorPortalButton } from "@/components/SponsorPortalButton";
 import { getRequest } from "@/shared/lib/api";
 import {
+  useAcceptanceTicketStore,
   usePointsConfigStore,
   useSettingsDialogStore,
   useUserStore,
 } from "@/shared/stores";
 import type { Application } from "@/types";
 
+import { ticketFor } from "../components/ticket";
 import {
   AppearanceRow,
   InstallAppRow,
@@ -67,6 +74,7 @@ function initials(name: string | null, email?: string): string {
 export default function ProfilePage() {
   const user = useUserStore((s) => s.user);
   const openSettings = useSettingsDialogStore((s) => s.setOpen);
+  const playTicket = useAcceptanceTicketStore((s) => s.play);
 
   const pointsName = usePointsConfigStore((s) => s.pointsName);
   const pointsEnabled = usePointsConfigStore((s) => s.pointsEnabled);
@@ -169,6 +177,30 @@ export default function ProfilePage() {
             loading={applicationLoading}
             onApplicationChange={setApplication}
           />
+          {application?.status === "accepted" && (
+            <button
+              type="button"
+              onClick={() => playTicket(ticketFor(application))}
+              className="flex min-h-15 w-full items-center gap-3 px-5 py-3.5 text-left transition-colors outline-none hover:bg-ink/5 focus-visible:bg-ink/5"
+            >
+              <IconConfetti
+                className="size-4.5 shrink-0 text-ink"
+                strokeWidth={1.5}
+              />
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-normal text-ink">
+                  Replay acceptance
+                </span>
+                <span className="block text-xs font-light text-ink/65">
+                  Print your ticket again
+                </span>
+              </span>
+              <IconChevronRight
+                className="size-4 shrink-0 text-ink/65"
+                strokeWidth={1.5}
+              />
+            </button>
+          )}
         </SettingsGroup>
       </div>
 

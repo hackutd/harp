@@ -1,8 +1,8 @@
-import { IconChevronRight } from "@tabler/icons-react";
+import { IconChevronRight, IconConfetti } from "@tabler/icons-react";
 import { useNavigate } from "react-router";
 
-import { CelebrationEffect } from "@/components/CelebrationEffect";
 import { Button } from "@/components/ui/button";
+import { useAcceptanceTicketStore } from "@/shared/stores";
 import type { Application } from "@/types";
 
 import {
@@ -10,6 +10,7 @@ import {
   STATUS_MESSAGES,
   STATUS_PILL_CLASSES,
 } from "./applicationStatus";
+import { ticketFor, useAcceptanceTicketOnce } from "./ticket";
 import { pillClass, type Tone } from "./tones";
 
 function formatUSD(cents: number): string {
@@ -122,13 +123,15 @@ interface ApplicationStatusCardsProps {
 /**
  * The application decision card cluster shared by the dashboard and the status
  * page: the status card (tappable once submitted, opening the full
- * submission), the one-time accepted celebration, the RSVP state, and the
+ * submission), the one-time acceptance ticket, the RSVP state, and the
  * travel reimbursement card.
  */
 export function ApplicationStatusCards({
   application,
 }: ApplicationStatusCardsProps) {
   const navigate = useNavigate();
+  const playTicket = useAcceptanceTicketStore((s) => s.play);
+  useAcceptanceTicketOnce(application);
 
   const travelCard = travelCardContent(application);
   const travelLink = travelCard?.linkTo;
@@ -140,29 +143,48 @@ export function ApplicationStatusCards({
 
   return (
     <>
-      {/* Status card — tappable once submitted, opening the full submission */}
+      {/* Status card — tappable once submitted, opening the full submission.
+          The tap target is a button stretched under the content, so the
+          replay button can sit inside the card without nesting buttons. */}
       {canViewSubmission ? (
-        <button
-          type="button"
-          onClick={() => navigate("/app/application")}
-          className={`${statusCardShell} group flex w-full items-center justify-between gap-4 text-left transition-colors hover:bg-surface-2`}
+        <div
+          className={`${statusCardShell} group relative flex w-full items-center justify-between gap-4 transition-colors hover:bg-surface-2`}
         >
-          <span className="block">
+          <button
+            type="button"
+            aria-label="View your application"
+            onClick={() => navigate("/app/application")}
+            className="absolute inset-0 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+          />
+          <div>
             <span className={STATUS_PILL_CLASSES[application.status]}>
               {STATUS_LABELS[application.status]}
             </span>
-            <span className="mt-3 block text-xl font-light tracking-tight">
+            <h2 className="mt-3 text-xl font-light tracking-tight">
               Application status
-            </span>
-            <span className="mt-2 block text-sm font-light text-ink/75">
+            </h2>
+            <p className="mt-2 text-sm font-light text-ink/75">
               {STATUS_MESSAGES[application.status]}
-            </span>
-          </span>
+            </p>
+            {application.status === "accepted" && (
+              <button
+                type="button"
+                onClick={() => playTicket(ticketFor(application))}
+                className="group/replay relative mt-3 inline-flex items-center gap-1.5 text-sm font-normal text-ink outline-none"
+              >
+                <IconConfetti className="size-4" strokeWidth={1.5} />
+                {/* Underline sweeps in from the left on hover and focus. */}
+                <span className="relative after:absolute after:inset-x-0 after:-bottom-0.5 after:h-px after:origin-left after:scale-x-0 after:bg-current after:transition-transform after:duration-300 after:ease-out group-hover/replay:after:scale-x-100 group-focus-visible/replay:after:scale-x-100 motion-reduce:after:transition-none">
+                  Replay animation
+                </span>
+              </button>
+            )}
+          </div>
           <IconChevronRight
-            className="size-5 shrink-0 text-ink transition-transform group-hover:translate-x-1"
+            className="pointer-events-none size-5 shrink-0 text-ink transition-transform group-hover:translate-x-1"
             strokeWidth={1.75}
           />
-        </button>
+        </div>
       ) : (
         <div className={statusCardShell}>
           <span className={STATUS_PILL_CLASSES[application.status]}>
@@ -175,11 +197,6 @@ export function ApplicationStatusCards({
             {STATUS_MESSAGES[application.status]}
           </p>
         </div>
-      )}
-
-      {/* Accepted celebration: fires once when an accepted hacker sees their decision */}
-      {application.status === "accepted" && (
-        <CelebrationEffect id={application.id} type="accepted" />
       )}
 
       {/* RSVP: accepted hackers claim (or decline) their spot */}

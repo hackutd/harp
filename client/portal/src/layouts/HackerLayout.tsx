@@ -16,6 +16,7 @@ import { InstallPromptHost } from "@/components/InstallPromptHost";
 import { PushPromptHost } from "@/components/PushPromptHost";
 import { SponsorAccessPromptHost } from "@/components/SponsorAccessPromptHost";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { AcceptanceTicketDialog } from "@/pages/hacker/components/AcceptanceTicket";
 import { UserSettingsDialog } from "@/pages/hacker/settings";
 import { themeClass, useApplyPortalTheme, useTheme } from "@/shared/hooks";
 import { cn } from "@/shared/lib/utils";
@@ -111,6 +112,7 @@ export default function HackerLayout() {
         </>
       )}
       <UserSettingsDialog />
+      <AcceptanceTicketDialog />
       <PortalSidebar
         portal="hacker"
         theme={theme}

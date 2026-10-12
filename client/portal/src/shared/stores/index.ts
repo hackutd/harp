@@ -1,3 +1,8 @@
+export type {
+  AcceptanceTicket,
+  AcceptanceTicketState,
+} from "./acceptanceTicket";
+export { useAcceptanceTicketStore } from "./acceptanceTicket";
 export type { PointsConfigState } from "./pointsConfig";
 export { usePointsConfigStore } from "./pointsConfig";
 export type { SettingsDialogState } from "./settingsDialog";
