@@ -1,4 +1,9 @@
-import { IconClipboardText, IconDownload, IconX } from "@tabler/icons-react";
+import {
+  IconClipboardText,
+  IconDownload,
+  IconLoader2,
+  IconX,
+} from "@tabler/icons-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 
@@ -19,6 +24,7 @@ import {
 } from "@/components/ui/tooltip";
 import { FilterTabs, parseDeadline, SearchBar } from "@/pages/admin/_shared";
 import { useAdjacentSelection, useDebouncedChange } from "@/shared/hooks";
+import { downloadFile, errorAlert } from "@/shared/lib/api";
 
 import { sponsorDownloadURL } from "./api";
 import { FieldFiltersDialog } from "./components/FieldFiltersDialog";
@@ -187,6 +193,16 @@ export default function SponsorApplicantsPage({
     selectionCount > 0
       ? selectionParams(checkedIds)
       : buildSponsorParams(query);
+  const [exporting, setExporting] = useState(false);
+  const handleExport = async () => {
+    setExporting(true);
+    const res = await downloadFile(
+      sponsorDownloadURL("export.csv", downloadParams),
+      "applicants.csv",
+    );
+    setExporting(false);
+    if (res.error) errorAlert(res);
+  };
   // Who the exports and Grade act on, for their tooltips: the ticked rows,
   // else every match of the filters (or of the Starred tab), with counts
   // that span every page.
@@ -325,21 +341,19 @@ export default function SponsorApplicantsPage({
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
-                asChild
                 variant="outline"
                 size="sm"
                 className="font-normal"
+                data-tour="export"
+                disabled={exporting}
+                onClick={handleExport}
               >
-                <a
-                  href={sponsorDownloadURL("export.csv", downloadParams)}
-                  download
-                  data-tour="export"
-                >
+                {exporting ? (
+                  <IconLoader2 className="size-4 animate-spin" />
+                ) : (
                   <IconDownload className="size-4" />
-                  {selectionCount > 0
-                    ? `Export ${selectionCount}`
-                    : "Export CSV"}
-                </a>
+                )}
+                {selectionCount > 0 ? `Export ${selectionCount}` : "Export CSV"}
               </Button>
             </TooltipTrigger>
             <TooltipContent>{exportTip}</TooltipContent>

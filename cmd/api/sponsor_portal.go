@@ -699,7 +699,7 @@ func (app *application) downloadSponsorResumesZipHandler(w http.ResponseWriter, 
 	}
 
 	if zw == nil {
-		writeJSONError(w, http.StatusBadGateway, "none of these resumes could be fetched")
+		writeJSONError(w, http.StatusBadGateway, "none of the resumes in this part could be fetched from storage")
 		return
 	}
 	if len(missing) > 0 {

@@ -107,9 +107,9 @@ export async function setSponsorViewed(
 }
 
 /**
- * A plain link to a download, so the browser streams the file itself rather
- * than holding a large zip in memory. A resume zip holds one `part` of the
- * matching resumes (SponsorConfig.zip_part_size each), counted from 1.
+ * The URL of a download. A resume zip is handed to the browser as a plain
+ * link so it streams rather than sitting in memory; it holds one `part` of
+ * the matching resumes (SponsorConfig.zip_part_size each), counted from 1.
  */
 export function sponsorDownloadURL(
   file: "export.csv" | "resumes.zip",

@@ -1,4 +1,9 @@
-import { IconCheck, IconDownload, IconFileZip } from "@tabler/icons-react";
+import {
+  IconCheck,
+  IconDownload,
+  IconFileZip,
+  IconLoader2,
+} from "@tabler/icons-react";
 import { memo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -17,6 +22,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { checkDownload, errorAlert } from "@/shared/lib/api";
 import { cn } from "@/shared/lib/utils";
 
 import { sponsorDownloadURL } from "../api";
@@ -65,6 +71,25 @@ export const ResumeDownloadDialog = memo(function ResumeDownloadDialog({
   const markDownloaded = (part: number) =>
     update(new Set(downloaded).add(part));
   const reset = () => update(new Set());
+
+  const [checking, setChecking] = useState<number | null>(null);
+  const download = async (part: number) => {
+    const url = sponsorDownloadURL("resumes.zip", params, part);
+    setChecking(part);
+    const res = await checkDownload(url);
+    setChecking(null);
+    if (res.error) {
+      errorAlert(res);
+      return;
+    }
+    // The browser streams the zip itself, so a large part never sits in
+    // this page's memory.
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "";
+    link.click();
+    markDownloaded(part);
+  };
 
   const doneCount = parts.filter((p) => downloaded.has(p.number)).length;
   const nextPart = parts.find((p) => !downloaded.has(p.number));
@@ -150,23 +175,18 @@ export const ResumeDownloadDialog = memo(function ResumeDownloadDialog({
                   </div>
                 </div>
                 <Button
-                  asChild
                   size="sm"
                   variant={isNext ? "default" : "outline"}
                   className="font-normal"
+                  disabled={checking !== null}
+                  onClick={() => download(part.number)}
                 >
-                  <a
-                    href={sponsorDownloadURL(
-                      "resumes.zip",
-                      params,
-                      part.number,
-                    )}
-                    download
-                    onClick={() => markDownloaded(part.number)}
-                  >
+                  {checking === part.number ? (
+                    <IconLoader2 className="size-4 animate-spin" />
+                  ) : (
                     <IconDownload className="size-4" />
-                    {done ? "Download again" : "Download"}
-                  </a>
+                  )}
+                  {done ? "Download again" : "Download"}
                 </Button>
               </li>
             );
