@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.1](https://github.com/hackutd/harp/compare/v0.23.0...v0.23.1) (2026-10-12)
+
+
+### Bug Fixes
+
+* **hacker:** ticket art missing from snapshots on iOS ([#262](https://github.com/hackutd/harp/issues/262)) ([1511ec7](https://github.com/hackutd/harp/commit/1511ec7d8aec383ff8d2d32d631e40ffb3a6df03))
+
 ## [0.23.0](https://github.com/hackutd/harp/compare/v0.22.0...v0.23.0) (2026-10-12)
 
 
