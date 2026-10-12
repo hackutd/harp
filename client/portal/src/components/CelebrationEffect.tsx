@@ -2,13 +2,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { cn } from "@/shared/lib/utils";
 
-import { fireAcceptedConfetti, fireSubmitConfetti } from "./confetti";
+import { fireSubmitConfetti } from "./confetti";
 
 interface CelebrationEffectProps {
   /** Unique key for localStorage dedup — e.g. app.id */
   id: string;
-  /** Which event triggered this */
-  type: "submit" | "accepted";
+  /** Which event triggered this (acceptance plays the ticket instead) */
+  type: "submit";
 }
 
 const STORAGE_PREFIX = "harp-confetti";
@@ -38,18 +38,8 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-/**
- * Reduced-motion fallback: renders a bold static badge for 1.5s.
- * For submit: a checkmark stating "Submitted".
- * For accepted: "Accepted" with a stronger visual flash.
- */
-function ReducedMotionCelebration({
-  type,
-  onComplete,
-}: {
-  type: "submit" | "accepted";
-  onComplete: () => void;
-}) {
+/** Reduced-motion fallback: a bold static "Submitted" badge for 1.5s. */
+function ReducedMotionCelebration({ onComplete }: { onComplete: () => void }) {
   const [visible, setVisible] = useState(true);
 
   useEffect(() => {
@@ -61,8 +51,6 @@ function ReducedMotionCelebration({
     };
   }, [onComplete]);
 
-  const isAccepted = type === "accepted";
-
   return (
     <div
       className={cn(
@@ -70,13 +58,8 @@ function ReducedMotionCelebration({
         visible ? "scale-100 opacity-100" : "scale-90 opacity-0",
       )}
     >
-      <div
-        className={cn(
-          "flex items-center gap-3 rounded-full px-6 py-3 text-base font-semibold",
-          isAccepted ? "bg-tide text-white" : "bg-surface text-ink",
-        )}
-      >
-        {isAccepted ? "✓ Accepted" : "✓ Submitted"}
+      <div className="flex items-center gap-3 rounded-full bg-surface px-6 py-3 text-base font-semibold text-ink">
+        ✓ Submitted
       </div>
     </div>
   );
@@ -103,15 +86,11 @@ export function CelebrationEffect({ id, type }: CelebrationEffectProps) {
     // visibility was already decided by the initializer above.
     if (prefersReducedMotion()) return;
 
-    if (type === "submit") {
-      fireSubmitConfetti();
-    } else {
-      void fireAcceptedConfetti();
-    }
+    fireSubmitConfetti();
   }, [type, id]);
 
   if (showBadge) {
-    return <ReducedMotionCelebration type={type} onComplete={hideBadge} />;
+    return <ReducedMotionCelebration onComplete={hideBadge} />;
   }
 
   return null;

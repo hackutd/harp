@@ -1,4 +1,8 @@
-export { MAX_PHOTO_SIZE_BYTES, PHOTO_CONTENT_TYPES } from "./api";
+export {
+  MAX_PHOTO_SIZE_BYTES,
+  PHOTO_CONTENT_TYPES,
+  uploadPhotoToSignedURL,
+} from "./api";
 export type { ImageSize, PhotoCrop } from "./crop";
 export {
   CARD_PHOTO_ASPECT,
