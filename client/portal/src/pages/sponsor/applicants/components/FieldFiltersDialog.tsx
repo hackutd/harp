@@ -21,7 +21,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import type { ApplicationSchemaField } from "@/types";
+import type { ApplicationSchemaField, ApplicationStatus } from "@/types";
 
 import {
   FILTER_OPS,
@@ -30,6 +30,20 @@ import {
   makeFieldFilter,
 } from "../filters";
 import type { FieldFilter } from "../types";
+
+// Review status, unreleased decisions included, so sponsors can plan ahead.
+const STATUS_OPTIONS = [
+  { value: "all", label: "All statuses" },
+  { value: "accepted", label: "Accepted" },
+  { value: "waitlisted", label: "Waitlisted" },
+  { value: "rejected", label: "Rejected" },
+  { value: "submitted", label: "Submitted" },
+];
+
+const PRIORITY_OPTIONS = [
+  { value: "all", label: "All applicants" },
+  { value: "priority", label: "Submitted by the priority deadline" },
+];
 
 const CHECK_IN_OPTIONS = [
   { value: "any", label: "Any check-in status" },
@@ -45,26 +59,42 @@ const CHECKBOX_OPTIONS = [
 interface FieldFiltersDialogProps {
   fields: ApplicationSchemaField[];
   filters: Record<string, FieldFilter>;
+  status: ApplicationStatus | null;
+  onStatusChange: (status: ApplicationStatus | null) => void;
+  /** Hidden when null: with no deadline set nobody is priority. */
+  priority: boolean | null;
+  onPriorityChange: (priority: boolean) => void;
   checkedIn: boolean | null;
   onCheckedInChange: (checkedIn: boolean | null) => void;
   onFilterChange: (fieldId: string, filter: FieldFilter | null) => void;
   onClearAll: () => void;
+  /** The active filters, one label each, listed on hover. */
+  activeLabels: string[];
 }
 
 /**
- * The Filters button and its dialog: check-in, then one section per visible
+ * The Filters button and its dialog: status, priority and check-in, then one section per visible
  * field, each with the control its type needs. Changes apply as they are made.
  */
 export const FieldFiltersDialog = memo(function FieldFiltersDialog({
   fields,
   filters,
+  status,
+  onStatusChange,
+  priority,
+  onPriorityChange,
   checkedIn,
   onCheckedInChange,
   onFilterChange,
   onClearAll,
+  activeLabels,
 }: FieldFiltersDialogProps) {
   const filterable = fields.filter((field) => FILTER_OPS[field.type]);
-  const active = Object.keys(filters).length + (checkedIn === null ? 0 : 1);
+  const active =
+    Object.keys(filters).length +
+    Number(status !== null) +
+    Number(!!priority) +
+    Number(checkedIn !== null);
 
   return (
     <Dialog>
@@ -88,15 +118,23 @@ export const FieldFiltersDialog = memo(function FieldFiltersDialog({
           </DialogTrigger>
         </TooltipTrigger>
         <TooltipContent>
-          {active > 0 ? `${active} active` : "Filter by check-in or answers"}
+          {activeLabels.length > 0 ? (
+            <ul className="space-y-0.5">
+              {activeLabels.map((label) => (
+                <li key={label}>{label}</li>
+              ))}
+            </ul>
+          ) : (
+            "Filter by status, check-in or answers"
+          )}
         </TooltipContent>
       </Tooltip>
       <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-5xl">
         <DialogHeader>
           <DialogTitle>Filters</DialogTitle>
           <DialogDescription>
-            Narrow applicants by check-in or their answers. Every filter must
-            match.
+            Narrow applicants by status, priority, check-in or their answers.
+            Every filter must match.
           </DialogDescription>
         </DialogHeader>
         {/* One scrolling column of fields; two side by side from md up. The
@@ -104,35 +142,35 @@ export const FieldFiltersDialog = memo(function FieldFiltersDialog({
             down the middle (left border on every right-hand cell, and a right
             border on a lone last cell so the line still runs past it). */}
         <div className="-mx-6 grid min-h-0 flex-1 content-start overflow-y-auto border-y md:grid-cols-2 [&>*+*]:border-t md:[&>*:nth-child(2)]:border-t-0 md:[&>*:nth-child(even)]:border-l md:[&>*:last-child:nth-child(odd)]:border-r">
-          <section className="space-y-3 px-6 py-4">
-            <p id="filter-check-in" className="text-sm font-medium">
-              Check-in
-            </p>
-            <RadioGroup
-              aria-labelledby="filter-check-in"
-              value={checkedIn === null ? "any" : String(checkedIn)}
-              onValueChange={(value) =>
-                onCheckedInChange(value === "any" ? null : value === "true")
-              }
-              className="gap-2"
-            >
-              {CHECK_IN_OPTIONS.map((option) => (
-                <div key={option.value} className="flex items-center gap-2">
-                  <RadioGroupItem
-                    id={`filter-check-in-${option.value}`}
-                    value={option.value}
-                    className="cursor-pointer"
-                  />
-                  <Label
-                    htmlFor={`filter-check-in-${option.value}`}
-                    className="cursor-pointer font-normal"
-                  >
-                    {option.label}
-                  </Label>
-                </div>
-              ))}
-            </RadioGroup>
-          </section>
+          <RadioSection
+            id="filter-status"
+            title="Status"
+            options={STATUS_OPTIONS}
+            value={status ?? "all"}
+            onChange={(value) =>
+              onStatusChange(
+                value === "all" ? null : (value as ApplicationStatus),
+              )
+            }
+          />
+          {priority !== null && (
+            <RadioSection
+              id="filter-priority"
+              title="Priority"
+              options={PRIORITY_OPTIONS}
+              value={priority ? "priority" : "all"}
+              onChange={(value) => onPriorityChange(value === "priority")}
+            />
+          )}
+          <RadioSection
+            id="filter-check-in"
+            title="Check-in"
+            options={CHECK_IN_OPTIONS}
+            value={checkedIn === null ? "any" : String(checkedIn)}
+            onChange={(value) =>
+              onCheckedInChange(value === "any" ? null : value === "true")
+            }
+          />
           {filterable.map((field) => (
             <FieldFilterSection
               key={field.id}
@@ -156,6 +194,50 @@ export const FieldFiltersDialog = memo(function FieldFiltersDialog({
     </Dialog>
   );
 });
+
+function RadioSection({
+  id,
+  title,
+  options,
+  value,
+  onChange,
+}: {
+  id: string;
+  title: string;
+  options: { value: string; label: string }[];
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <section className="space-y-3 px-6 py-4">
+      <p id={id} className="text-sm font-medium">
+        {title}
+      </p>
+      <RadioGroup
+        aria-labelledby={id}
+        value={value}
+        onValueChange={onChange}
+        className="gap-2"
+      >
+        {options.map((option) => (
+          <div key={option.value} className="flex items-center gap-2">
+            <RadioGroupItem
+              id={`${id}-${option.value}`}
+              value={option.value}
+              className="cursor-pointer"
+            />
+            <Label
+              htmlFor={`${id}-${option.value}`}
+              className="cursor-pointer font-normal"
+            >
+              {option.label}
+            </Label>
+          </div>
+        ))}
+      </RadioGroup>
+    </section>
+  );
+}
 
 function FieldFilterSection({
   field,

@@ -30,6 +30,8 @@ function makeAccess(
     email: null,
     domain: "acme.com",
     expires_at: "2026-12-01T05:59:59Z",
+    sponsor_tier: "Gold",
+    onsite_interviews: false,
     created_at: "2026-10-01T15:00:00Z",
     updated_at: "2026-10-01T15:00:00Z",
     ...overrides,
@@ -68,6 +70,7 @@ const payload = {
   sponsor_id: "s1",
   domain: "acme.com",
   expires_at: "2026-12-01T05:59:59Z",
+  onsite_interviews: false,
 };
 
 beforeEach(() => {

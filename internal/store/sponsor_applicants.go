@@ -51,6 +51,9 @@ type SponsorApplicantQuery struct {
 	// With no deadline set nobody is priority, so it then matches nothing.
 	PriorityOnly     bool
 	PriorityDeadline *time.Time
+	// Status narrows to one review status, unreleased decisions included;
+	// empty means every non-draft status.
+	Status ApplicationStatus
 }
 
 // SponsorApplicant is one applicant as a sponsor sees it. Responses holds every
@@ -169,6 +172,9 @@ func sponsorConds(q SponsorApplicantQuery, param func(any) string) []string {
 		} else {
 			conds = append(conds, "a.submitted_at <= "+param(*q.PriorityDeadline))
 		}
+	}
+	if q.Status != "" {
+		conds = append(conds, "a.status = "+param(q.Status)+"::application_status")
 	}
 	if q.CheckedIn != nil {
 		checkedIn := `EXISTS (SELECT 1 FROM scans s

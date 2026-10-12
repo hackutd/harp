@@ -255,6 +255,35 @@ func TestParseSponsorQuery(t *testing.T) {
 		assert.Empty(t, q.Filters)
 	})
 
+	t.Run("status narrows to one non-draft status", func(t *testing.T) {
+		q, err := view.parseSponsorQuery(httpGet(t, "/?status=accepted"))
+		require.NoError(t, err)
+		assert.Equal(t, store.StatusAccepted, q.Status)
+
+		q, err = view.parseSponsorQuery(httpGet(t, "/"))
+		require.NoError(t, err)
+		assert.Empty(t, q.Status)
+
+		for _, bad := range []string{"draft", "maybe"} {
+			_, err = view.parseSponsorQuery(httpGet(t, "/?status="+bad))
+			assert.Error(t, err, bad)
+		}
+	})
+
+	t.Run("interest needs on-site interviews", func(t *testing.T) {
+		deadline := time.Date(2026, 10, 1, 5, 0, 0, 0, time.UTC)
+		gold := *view
+		gold.priorityDeadline = &deadline
+		gold.interestField = "race"
+		gold.interestOption = "Yes"
+		gold.onsiteInterviews = false
+		_, err := gold.parseSponsorQuery(httpGet(t, "/?interest=true"))
+		assert.Error(t, err)
+
+		_, err = gold.parseSponsorQuery(httpGet(t, "/?interest=false"))
+		assert.NoError(t, err)
+	})
+
 	t.Run("rejects a non-boolean priority", func(t *testing.T) {
 		_, err := view.parseSponsorQuery(httpGet(t, "/?priority=maybe"))
 		assert.Error(t, err)
@@ -305,6 +334,32 @@ func TestListSponsorApplicants(t *testing.T) {
 		rr := executeRequest(sponsorRequest(t, "/?filters=nope"), http.HandlerFunc(app.listSponsorApplicantsHandler))
 		checkResponseCode(t, http.StatusBadRequest, rr.Code)
 	})
+}
+
+func TestSponsorViewOnsiteInterviews(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		access *store.SponsorAccess
+		want   bool
+	}{
+		{"super admin preview", nil, true},
+		{"title", &store.SponsorAccess{SponsorTier: "Title"}, true},
+		{"platinum", &store.SponsorAccess{SponsorTier: "Platinum"}, true},
+		{"gold", &store.SponsorAccess{SponsorTier: "Gold"}, false},
+		{"gold with the special offer", &store.SponsorAccess{SponsorTier: "Gold", OnsiteInterviews: true}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := newTestApplication(t)
+			expectSponsorView(app)
+			req := httpGet(t, "/")
+			if tc.access != nil {
+				req = req.WithContext(context.WithValue(req.Context(), sponsorAccessContextKey, tc.access))
+			}
+			view, err := app.loadSponsorView(req)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, view.onsiteInterviews)
+		})
+	}
 }
 
 func TestGetSponsorApplicantStats(t *testing.T) {

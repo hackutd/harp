@@ -65,15 +65,18 @@ export const SponsorStatsCard = memo(function SponsorStatsCard({
   ];
 
   return (
-    <Card className="shrink-0 py-0">
+    <Card className="shrink-0 overflow-hidden py-0">
       <CardHeader className="flex items-center gap-2 space-y-0 py-0 sm:flex-row">
         {/* Hidden while empty: SponsorLogo renders nothing when a logo
-            fails, and the badge nothing without a tier. */}
+            fails, and the badge nothing without a tier. The cell is the
+            logo's square, bleeding to the card's left edge, and holds its
+            glow. */}
         {config && (
-          <div className="hidden shrink-0 flex-col items-center justify-center gap-1.5 self-stretch py-3 has-[>*]:flex sm:border-r sm:pr-4">
+          <div className="relative isolate -ml-6 hidden shrink-0 flex-col items-center justify-center gap-1 self-stretch overflow-hidden px-4 py-2 has-[>*]:flex sm:border-r">
             <SponsorLogo
               sponsorId={config.sponsor_id}
-              className="h-8 max-w-32"
+              className="h-10 max-w-36"
+              glow
             />
             <SponsorTierBadge tier={config.sponsor_tier} />
           </div>

@@ -65,6 +65,8 @@ func TestIntegrationListForSponsor(t *testing.T) {
 		want []string
 	}{
 		{name: "consented, non-draft only", q: SponsorApplicantQuery{ConsentField: "share"}, want: []string{"Alice", "Bob"}},
+		{name: "status accepted", q: SponsorApplicantQuery{ConsentField: "share", Status: StatusAccepted}, want: []string{"Alice"}},
+		{name: "status submitted", q: SponsorApplicantQuery{ConsentField: "share", Status: StatusSubmitted}, want: []string{"Bob"}},
 		{name: "no consent field shows nobody", q: SponsorApplicantQuery{}, want: nil},
 		{name: "contains", q: SponsorApplicantQuery{ConsentField: "share", Filters: []SponsorFieldFilter{
 			{Field: "major", Op: SponsorOpContains, Values: []string{"comp"}}}}, want: []string{"Alice"}},

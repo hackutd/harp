@@ -2,7 +2,7 @@ import {
   IconClipboardText,
   IconDownload,
   IconLoader2,
-  IconX,
+  IconRestore,
 } from "@tabler/icons-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
@@ -27,6 +27,7 @@ import {
 import { FilterTabs, parseDeadline, SearchBar } from "@/pages/admin/_shared";
 import { useAdjacentSelection, useDebouncedChange } from "@/shared/hooks";
 import { downloadFile, errorAlert } from "@/shared/lib/api";
+import type { ApplicationSchemaField } from "@/types";
 
 import { sponsorDownloadURL } from "./api";
 import { FieldFiltersDialog } from "./components/FieldFiltersDialog";
@@ -34,15 +35,25 @@ import { ResumeDownloadDialog } from "./components/ResumeDownloadDialog";
 import { SponsorApplicantDetailPanel } from "./components/SponsorApplicantDetailPanel";
 import { SponsorApplicantsTable } from "./components/SponsorApplicantsTable";
 import { SponsorStatsCard } from "./components/SponsorStatsCard";
-import { buildSponsorParams, EMPTY_QUERY, selectionParams } from "./filters";
+import {
+  buildSponsorParams,
+  defaultQuery,
+  describeFilters,
+  isDefaultQuery,
+  selectionParams,
+} from "./filters";
 import { useSponsorApplicantDetail } from "./hooks/useSponsorApplicantDetail";
 import { useSponsorApplicantsStore } from "./store";
 import type { FieldFilter } from "./types";
 
-const PRIORITY_OPTIONS = [
-  { value: "all", label: "All" },
-  { value: "priority", label: "Priority" },
-];
+// One shared empty list, so memos keyed on the fields hold before the config loads.
+const NO_FIELDS: ApplicationSchemaField[] = [];
+
+// Summary badges that echo the colours they carry elsewhere.
+const FILTER_BADGE_VARIANTS: Record<string, "green" | "purple"> = {
+  Accepted: "green",
+  Priority: "purple",
+};
 
 // Viewed and starred share one control: "starred" is its own choice rather
 // than a viewed state, so picking it clears the viewed narrowing.
@@ -79,7 +90,7 @@ export default function SponsorApplicantsPage({
   const toggleStar = useSponsorApplicantsStore((s) => s.toggleStar);
   const toggleViewed = useSponsorApplicantsStore((s) => s.toggleViewed);
 
-  const fields = config?.fields ?? [];
+  const fields = config?.fields ?? NO_FIELDS;
   const priorityDeadline = useMemo(
     () => parseDeadline(config?.priority_deadline),
     [config?.priority_deadline],
@@ -103,19 +114,14 @@ export default function SponsorApplicantsPage({
       fetchConfig(controller.signal);
       fetchApplicants({ starred: starredOnly }, undefined, controller.signal);
     } else {
-      // First visit: Priority and Interest start ticked, but only once a
-      // deadline (and for Interest, its question) is set, since without one
-      // they match nobody and their controls are hidden.
+      // First visit: the defaults wait on the config (see defaultQuery).
       fetchConfig(controller.signal).then(() => {
         if (controller.signal.aborted) return;
-        const config = useSponsorApplicantsStore.getState().config;
-        const deadline = !!config?.priority_deadline;
         fetchApplicants(
-          {
-            starred: starredOnly,
-            priority: deadline,
-            interest: deadline && !!config?.interest_configured,
-          },
+          defaultQuery(
+            useSponsorApplicantsStore.getState().config,
+            starredOnly,
+          ),
           undefined,
           controller.signal,
         );
@@ -136,13 +142,24 @@ export default function SponsorApplicantsPage({
     [fetchApplicants],
   );
 
-  const handleClearFilters = useCallback(() => {
+  const defaults = useMemo(
+    () => defaultQuery(config, starredOnly),
+    [config, starredOnly],
+  );
+
+  const handleResetFilters = useCallback(() => {
     setSearchInput("");
-    fetchApplicants({ ...EMPTY_QUERY, starred: starredOnly });
-  }, [fetchApplicants, starredOnly]);
+    fetchApplicants(defaults);
+  }, [fetchApplicants, defaults]);
 
   const handleClearFieldFilters = useCallback(
-    () => fetchApplicants({ filters: {}, checkedIn: null }),
+    () =>
+      fetchApplicants({
+        filters: {},
+        status: null,
+        priority: false,
+        checkedIn: null,
+      }),
     [fetchApplicants],
   );
 
@@ -186,12 +203,25 @@ export default function SponsorApplicantsPage({
   const adjacent = useAdjacentSelection(applicants, selectedId, setSelectedId);
 
   const activeFilters = Object.values(query.filters);
+  const [filterLabels, dialogFilterLabels] = useMemo(
+    () => [
+      describeFilters(query, fields, starredOnly),
+      // Only what the Filters dialog holds, so the list matches its count.
+      describeFilters(
+        { ...query, interest: false, starred: starredOnly, viewed: null },
+        fields,
+        starredOnly,
+      ),
+    ],
+    [query, fields, starredOnly],
+  );
   const hasFilters =
     activeFilters.length > 0 ||
     query.checkedIn !== null ||
     query.viewed !== null ||
     query.priority ||
     query.interest ||
+    query.status !== null ||
     (query.starred && !starredOnly) ||
     query.search.length > 0;
   // Downloads cover every match, not just this page, or exactly the ticked
@@ -264,19 +294,13 @@ export default function SponsorApplicantsPage({
       <div className="@container shrink-0 flex flex-wrap items-center gap-3">
         {/* data-tour: stops on the sponsor walkthrough (SponsorTour). */}
         <div data-tour="filters" className="flex flex-wrap items-center gap-3">
-          {/* Hidden until the organizers set a deadline: nobody is priority
-              before then. */}
-          {priorityDeadline && (
-            <>
-              <FilterTabs
-                aria-label="Priority"
-                options={PRIORITY_OPTIONS}
-                value={query.priority ? "priority" : "all"}
-                onValueChange={(value) =>
-                  fetchApplicants({ priority: value === "priority" })
-                }
-              />
-              {config?.interest_configured && (
+          {/* Hidden until the organizers set a deadline and the interest
+              question (before then it matches nobody), and from sponsors
+              without on-site interviews. */}
+          {priorityDeadline &&
+            config?.interest_configured &&
+            config.onsite_interviews && (
+              <>
                 <div className="flex items-center gap-2">
                   <Checkbox
                     id="sponsor-interest"
@@ -285,17 +309,23 @@ export default function SponsorApplicantsPage({
                       fetchApplicants({ interest: checked === true })
                     }
                   />
-                  <Label
-                    htmlFor="sponsor-interest"
-                    className="font-normal cursor-pointer"
-                  >
-                    Interest
-                  </Label>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Label
+                        htmlFor="sponsor-interest"
+                        className="font-normal cursor-pointer"
+                      >
+                        On-site interviews interest
+                      </Label>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      Candidates who showed interest in on-site interviews
+                    </TooltipContent>
+                  </Tooltip>
                 </div>
-              )}
-              <div className="h-5 w-px bg-border shrink-0" />
-            </>
-          )}
+                <div className="h-5 w-px bg-border shrink-0" />
+              </>
+            )}
           {canUseTeam && (
             <>
               <FilterTabs
@@ -331,27 +361,37 @@ export default function SponsorApplicantsPage({
           <FieldFiltersDialog
             fields={fields}
             filters={query.filters}
+            status={query.status}
+            onStatusChange={(status) => fetchApplicants({ status })}
+            priority={priorityDeadline ? query.priority : null}
+            onPriorityChange={(priority) => fetchApplicants({ priority })}
             checkedIn={query.checkedIn}
             onCheckedInChange={(checkedIn) => fetchApplicants({ checkedIn })}
             onFilterChange={handleFilterChange}
             onClearAll={handleClearFieldFilters}
+            activeLabels={dialogFilterLabels}
           />
+          {!isDefaultQuery(query, defaults) && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleResetFilters}
+                  className="text-muted-foreground"
+                >
+                  <IconRestore />
+                  Reset
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Reset to default</TooltipContent>
+            </Tooltip>
+          )}
           <SearchBar
             value={searchInput}
             onChange={setSearchInput}
             placeholder="Search name, major, skills..."
           />
-          {hasFilters && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleClearFilters}
-              className="text-muted-foreground"
-            >
-              <IconX />
-              Clear
-            </Button>
-          )}
         </div>
         <div className="ml-auto flex items-center gap-2">
           {selectionCount > 0 && (
@@ -418,19 +458,23 @@ export default function SponsorApplicantsPage({
       </div>
 
       <div className="flex flex-1 min-h-0">
-        <Card className="overflow-hidden flex flex-col w-full">
-          {/* pb-2 matches the card's top padding: 16px above and below. */}
-          <CardHeader className="shrink-0 flex flex-wrap items-center gap-3 pb-2">
+        <Card className="overflow-hidden flex flex-col w-full pt-3">
+          {/* pb-1 plus the card's gap matches its pt-3: 12px above and below. */}
+          <CardHeader className="shrink-0 flex flex-wrap items-center gap-3 pb-1">
             <CardDescription className="font-light flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
               <span>
-                {applicants.length} {starredOnly ? "starred " : ""}
-                applicant(s) on this page
+                {totalCount.toLocaleString()} {starredOnly ? "starred " : ""}
+                applicant(s) · {applicants.length} on this page
               </span>
-              {activeFilters.length > 0 && <span>filtered by</span>}
-              {activeFilters.map((filter) => (
-                <Badge key={filter.field}>
-                  {fields.find((f) => f.id === filter.field)?.label ??
-                    filter.field}
+              {filterLabels.length > 0 && <span>filtered by</span>}
+              {filterLabels.map((label) => (
+                <Badge
+                  key={label}
+                  title={label}
+                  variant={FILTER_BADGE_VARIANTS[label]}
+                  className="max-w-64"
+                >
+                  <span className="truncate">{label}</span>
                 </Badge>
               ))}
               {query.search && <span>matching "{query.search}"</span>}

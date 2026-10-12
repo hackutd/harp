@@ -159,7 +159,7 @@ export const SponsorApplicantsTable = memo(function SponsorApplicantsTable({
                     <PriorityBadgeFor
                       submittedAt={applicant.submitted_at}
                       deadline={priorityDeadline}
-                      className="shrink-0"
+                      className="ml-auto shrink-0"
                     />
                   </span>
                   {/* The row opens the side panel; this shortcut, shown on

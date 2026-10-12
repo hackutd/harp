@@ -77,6 +77,13 @@ interface FormState {
   value: string;
   /** YYYY-MM-DD in local time; access ends at the end of that day. */
   expires: string;
+  onsiteInterviews: boolean;
+}
+
+/** Tiers that always get on-site interviews; matches CanInterviewOnsite. */
+function tierHasOnsite(tier: string | undefined): boolean {
+  const t = tier?.toLowerCase();
+  return t === "title" || t === "platinum";
 }
 
 function localDate(date: Date): string {
@@ -90,6 +97,7 @@ function emptyForm(): FormState {
     kind: "domain",
     value: "",
     expires: localDate(inThirtyDays),
+    onsiteInterviews: false,
   };
 }
 
@@ -134,6 +142,9 @@ export default function SponsorPortalPage() {
     setDraft(settings);
   }, [settings]);
 
+  const tierIncludesOnsite = tierHasOnsite(
+    sponsors.find((s) => s.id === form.sponsorId)?.tier,
+  );
   const checkboxFields = fields.filter((f) => f.type === "checkbox");
   const selectFields = fields.filter((f) => f.type === "select");
   const interestOptions =
@@ -182,6 +193,7 @@ export default function SponsorPortalPage() {
       kind: entry.domain ? "domain" : "email",
       value: entry.domain ?? entry.email ?? "",
       expires: localDate(new Date(entry.expires_at)),
+      onsiteInterviews: entry.onsite_interviews,
     });
     setDialogOpen(true);
   };
@@ -202,6 +214,7 @@ export default function SponsorPortalPage() {
       sponsor_id: form.sponsorId,
       [form.kind]: value,
       expires_at: new Date(`${form.expires}T23:59:59`).toISOString(),
+      onsite_interviews: form.onsiteInterviews,
     };
     const ok = editing
       ? await updateAccess(editing.id, payload)
@@ -268,7 +281,15 @@ export default function SponsorPortalPage() {
                 {access.map((entry) => (
                   <TableRow key={entry.id}>
                     <TableCell className="font-medium">
-                      {entry.sponsor_name}
+                      <div className="flex items-center gap-2">
+                        {entry.sponsor_name}
+                        {(entry.onsite_interviews ||
+                          tierHasOnsite(entry.sponsor_tier)) && (
+                          <Badge className={BADGE_COLORS.blue}>
+                            On-site interviews
+                          </Badge>
+                        )}
+                      </div>
                     </TableCell>
                     <TableCell className="font-mono text-xs">
                       {entry.domain ? `@${entry.domain}` : entry.email}
@@ -545,6 +566,26 @@ export default function SponsorPortalPage() {
                 min={localDate(new Date())}
                 onChange={(e) => setForm({ ...form, expires: e.target.value })}
               />
+            </div>
+            <div className="flex items-start gap-2">
+              <Checkbox
+                id="access-onsite"
+                checked={tierIncludesOnsite || form.onsiteInterviews}
+                disabled={tierIncludesOnsite}
+                onCheckedChange={(checked) =>
+                  setForm({ ...form, onsiteInterviews: checked === true })
+                }
+              />
+              <div className="space-y-0.5">
+                <Label htmlFor="access-onsite" className="font-normal">
+                  On-site interviews
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  {tierIncludesOnsite
+                    ? "Included with Title and Platinum."
+                    : "A special offer: shows the on-site interviews interest filter and tells them in the welcome note."}
+                </p>
+              </div>
             </div>
           </div>
           <DialogFooter>

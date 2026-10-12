@@ -8,6 +8,9 @@ export interface SponsorAccess {
   email: string | null;
   domain: string | null;
   expires_at: string;
+  sponsor_tier: string;
+  /** The special offer of on-site interviews; Title and Platinum have them anyway. */
+  onsite_interviews: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -17,6 +20,7 @@ export interface SponsorAccessPayload {
   email?: string;
   domain?: string;
   expires_at: string;
+  onsite_interviews: boolean;
 }
 
 /** An account that already exists for a granted email or domain. */
@@ -52,4 +56,5 @@ export interface SponsorPortalSettings {
 export interface SponsorOption {
   id: string;
   name: string;
+  tier: string;
 }

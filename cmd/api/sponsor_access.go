@@ -25,6 +25,9 @@ type SponsorAccessPayload struct {
 	Email     string    `json:"email" validate:"omitempty,email,max=254"`
 	Domain    string    `json:"domain" validate:"omitempty,fqdn,max=253"`
 	ExpiresAt time.Time `json:"expires_at" validate:"required"`
+	// OnsiteInterviews is the special offer for a sponsor below Title and
+	// Platinum, which have on-site interviews regardless.
+	OnsiteInterviews bool `json:"onsite_interviews"`
 }
 
 type SponsorAccessListResponse struct {
@@ -73,7 +76,7 @@ func (p SponsorAccessPayload) toSponsorAccess() (*store.SponsorAccess, error) {
 		return nil, errors.New("expires_at must be in the future")
 	}
 
-	access := &store.SponsorAccess{SponsorID: p.SponsorID, ExpiresAt: p.ExpiresAt}
+	access := &store.SponsorAccess{SponsorID: p.SponsorID, ExpiresAt: p.ExpiresAt, OnsiteInterviews: p.OnsiteInterviews}
 	if p.Email != "" {
 		access.Email = &p.Email
 	} else {

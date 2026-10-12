@@ -76,6 +76,7 @@ describe("fetchApplicants", () => {
         viewed: null,
         priority: false,
         interest: false,
+        status: null,
         filters: {},
       },
     });
@@ -162,6 +163,7 @@ describe("fetchConfig", () => {
         fields: [],
         priority_deadline: null,
         interest_configured: false,
+        onsite_interviews: false,
         zip_part_size: 200,
       },
     });

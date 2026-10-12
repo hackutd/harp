@@ -63,7 +63,7 @@ const TOUR_STEPS: TourStep[] = [
   {
     target: '[data-tour="filters"]',
     title: "Filter and search",
-    body: "Narrow by check-in, viewed, starred, or any field hackers shared.",
+    body: "Narrow by status, check-in, viewed, starred, or any field hackers shared.",
   },
   {
     target: '[data-tour="select"]',
@@ -196,18 +196,29 @@ export function SponsorWelcomeDialog() {
   };
 
   const hackathonName = hackathon?.name || "the hackathon";
+  // Title and Platinum get on-site interviews by tier; anyone else by offer.
+  const tier = config.sponsor_tier.trim();
+  const onsiteOpener = /^(title|platinum)$/i.test(tier)
+    ? `As a ${tier} sponsor, you`
+    : "You";
   const contactEmail = hackathon?.contactEmail;
 
   return (
     <>
       <Dialog open={open} onOpenChange={(next) => !next && close()}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="sm:max-w-lg">
           <DialogHeader className="items-center text-center sm:text-center">
-            <SponsorLogo
-              sponsorId={config.sponsor_id}
-              className="mb-2 h-16 max-w-48"
-            />
-            <SponsorTierBadge tier={config.sponsor_tier} />
+            {/* The logo's square, which holds its glow; gone with no logo. */}
+            <div className="relative isolate mb-2 overflow-hidden rounded-xl p-3 empty:hidden">
+              <SponsorLogo
+                sponsorId={config.sponsor_id}
+                className="h-20 max-w-60"
+                glow
+              />
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <SponsorTierBadge tier={config.sponsor_tier} />
+            </div>
             <DialogTitle className="text-xl">
               {config.sponsor_name
                 ? `Thank you, ${config.sponsor_name}!`
@@ -231,6 +242,21 @@ export function SponsorWelcomeDialog() {
               expiresAt={config.expires_at}
             />
           )}
+          {config.sponsor_name &&
+            (config.onsite_interviews ? (
+              <p className="text-center text-sm text-foreground">
+                {onsiteOpener} can interview on site. Tick{" "}
+                <span className="font-semibold">
+                  On-site interviews interest
+                </span>{" "}
+                to find candidates who want one.
+              </p>
+            ) : (
+              <p className="text-center text-sm text-muted-foreground">
+                On-site interviews are only for Title and Platinum sponsors, or
+                by special offer, so they aren&apos;t part of your sponsorship.
+              </p>
+            ))}
           {contactEmail && (
             <p className="text-center text-sm text-muted-foreground">
               Something not working? Email us at{" "}
@@ -275,7 +301,9 @@ function AccessExplainer({
   const Icon = domain ? IconUsersGroup : IconMail;
 
   return (
-    <div className="flex items-start gap-3 rounded-lg border bg-muted/40 px-4 py-3 text-left text-sm text-muted-foreground">
+    // The sidebar's grey: hacker-card-surfaces is the scope that sets it in
+    // dark, and the light sidebar paints --admin-panel.
+    <div className="hacker-card-surfaces flex items-start gap-3 rounded-sm border px-4 py-3 text-left text-sm text-muted-foreground theme-dark:bg-(--color-surface) theme-light:bg-(--admin-panel)">
       <Icon className="mt-0.5 size-4 shrink-0" />
       {domain ? (
         <p>

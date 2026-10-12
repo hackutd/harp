@@ -63,14 +63,14 @@ func TestCreateSponsorAccess(t *testing.T) {
 		app := newTestApplication(t)
 		mockAccess := app.store.SponsorAccess.(*store.MockSponsorAccessStore)
 		mockAccess.On("Create", mock.MatchedBy(func(a *store.SponsorAccess) bool {
-			return a.Domain != nil && *a.Domain == "acme.com" && a.Email == nil && a.SponsorID == testSponsorID
+			return a.Domain != nil && *a.Domain == "acme.com" && a.Email == nil && a.SponsorID == testSponsorID && a.OnsiteInterviews
 		})).Return(nil).Once()
 		mockUsers := app.store.Users.(*store.MockUsersStore)
 		mockUsers.On("ListByEmailOrDomain", "", "acme.com", existingUsersLimit).
 			Return(&store.UserSearchResult{Users: []store.UserListItem{}}, nil).Once()
 
 		req := jsonRequest(t, http.MethodPost, map[string]any{
-			"sponsor_id": testSponsorID, "domain": " @ACME.com ", "expires_at": future,
+			"sponsor_id": testSponsorID, "domain": " @ACME.com ", "expires_at": future, "onsite_interviews": true,
 		})
 		rr := executeRequest(req, http.HandlerFunc(app.createSponsorAccessHandler))
 		checkResponseCode(t, http.StatusCreated, rr.Code)
