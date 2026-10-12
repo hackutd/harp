@@ -5,6 +5,7 @@ import { toast } from "sonner";
 
 import ticketSrc from "@/assets/ticket.webp";
 import readerSrc from "@/assets/ticket-reader.webp";
+import wordmarkSrc from "@/assets/zero-day-wordmark-ticket.webp";
 import { fireAcceptedConfetti, PARTY_COLORS } from "@/components/confetti";
 import { Button } from "@/components/ui/button";
 import {
@@ -121,14 +122,16 @@ export function AcceptanceTicketDialog() {
                   <img src={ticketSrc} alt="" className="block w-full" />
                   {/* The body, left of the notches; the stub keeps its ADMIT ONE. */}
                   <div className="absolute inset-y-[3%] left-[2%] right-[35%] flex flex-col justify-center gap-[3cqw] bg-gradient-to-r from-black/30 via-black/15 to-transparent py-[4cqw] pr-[3cqw] pl-[5cqw] text-white">
-                    <p className="font-hypik text-[4.4cqw] leading-none">
-                      <span className="font-elevon text-[3.6cqw]">HackUTD</span>{" "}
-                      Zero Day
-                    </p>
+                    {/* Cropped to the lettering so it fits the title's line. */}
+                    <img
+                      src={wordmarkSrc}
+                      alt="HackUTD's Zero Day"
+                      className="w-[50cqw] max-w-full"
+                    />
                     <p className="font-elevon text-[2.2cqw] font-normal text-white/80">
                       Admitted hacker
                     </p>
-                    <p className="line-clamp-2 font-hypik text-[6.5cqw] leading-[1.05] [overflow-wrap:anywhere]">
+                    <p className="line-clamp-2 font-hypik text-[5.5cqw] leading-[1.05] [overflow-wrap:anywhere]">
                       {ticket.name}
                     </p>
                     <dl className="grid grid-cols-[auto_auto] justify-start gap-x-[9cqw] gap-y-[2.5cqw] whitespace-nowrap">
