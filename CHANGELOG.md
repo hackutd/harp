@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.22.0](https://github.com/hackutd/harp/compare/v0.21.1...v0.22.0) (2026-10-12)
+
+
+### Features
+
+* **hacker:** download the ticket, share the image itself on phones ([628de23](https://github.com/hackutd/harp/commit/628de23cc46d51f310107f9e1c4ec20b8505e08e))
+* **hacker:** download the ticket, share the image itself on phones ([628de23](https://github.com/hackutd/harp/commit/628de23cc46d51f310107f9e1c4ec20b8505e08e))
+* **hacker:** download the ticket, share the image itself on phones ([5676799](https://github.com/hackutd/harp/commit/567679929fb6f8f59d1fcde418e2c0c9a91aaf37))
+
 ## [0.21.1](https://github.com/hackutd/harp/compare/v0.21.0...v0.21.1) (2026-10-12)
 
 
