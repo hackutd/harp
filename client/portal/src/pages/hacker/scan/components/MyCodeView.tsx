@@ -1,5 +1,10 @@
 import { IconWallet } from "@tabler/icons-react";
-import { type MouseEvent, useEffect, useState } from "react";
+import {
+  type CSSProperties,
+  type MouseEvent,
+  useEffect,
+  useState,
+} from "react";
 import { toast } from "sonner";
 import Session from "supertokens-auth-react/recipe/session";
 
@@ -81,15 +86,32 @@ export function MyCodeView({ className }: MyCodeViewProps) {
     }
   };
 
+  const showWallet = walletAvailableForUser === user?.id;
+
   return (
-    <div className={cn("flex flex-col items-center justify-center", className)}>
+    <div
+      className={cn("flex flex-col items-center", className)}
+      style={
+        {
+          // Everything on this view except the city: page padding, heading,
+          // caption, email, tiles and the tab bar inset. Set per page by
+          // ScanPage; the wallet button adds its own row when it renders.
+          "--scan-chrome": `calc(var(--scan-reserve, 24rem) + ${showWallet ? "4rem" : "0px"} + env(safe-area-inset-bottom))`,
+        } as CSSProperties
+      }
+    >
       <h1 className="text-2xl font-light tracking-tight text-ink">QR Code</h1>
       <p className="mt-1 text-center text-sm font-light text-ink/65">
         Show this at check-in, meals, and events
       </p>
 
       {user?.id ? (
-        <QrCity value={user.id} className="mt-8" />
+        <QrCity
+          value={user.id}
+          // Phones: cap the square so the view never scrolls; the 12rem
+          // floor keeps the QR readable on very short viewports.
+          className="mt-8 max-w-[min(440px,max(12rem,100svh-var(--scan-chrome)))] md:max-w-[440px]"
+        />
       ) : (
         <p className="mt-8 text-sm font-light text-ink/65">
           Sign in to view your code.
@@ -121,7 +143,7 @@ export function MyCodeView({ className }: MyCodeViewProps) {
         </div>
       </div>
 
-      {walletAvailableForUser === user?.id && (
+      {showWallet && (
         <a
           href={APPLE_WALLET_PASS_URL}
           onClick={handleAddToWallet}
