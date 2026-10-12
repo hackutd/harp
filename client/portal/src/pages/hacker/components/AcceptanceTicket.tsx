@@ -1,4 +1,4 @@
-import { IconBrandLinkedinFilled } from "@tabler/icons-react";
+import { IconBrandLinkedinFilled, IconDownload } from "@tabler/icons-react";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
@@ -17,7 +17,14 @@ import {
 import { useAcceptanceTicketStore } from "@/shared/stores";
 
 import { fetchHackathonConfig } from "../dashboard/api";
-import { linkedInShareURL, publishTicket } from "./shareTicket";
+import {
+  downloadTicketImage,
+  isTouchDevice,
+  linkedInShareURL,
+  type PreparedTicket,
+  prepareTicket,
+  shareTicketImage,
+} from "./shareTicket";
 import { ticketDate } from "./ticket";
 
 // shortcut: hardcoded venue, move to the hackathon config once it has one.
@@ -38,11 +45,12 @@ export function AcceptanceTicketDialog() {
   const navigate = useNavigate();
   const [date, setDate] = useState<string | null>(null);
   const [sharing, setSharing] = useState(false);
+  const [downloading, setDownloading] = useState(false);
   const paperRef = useRef<HTMLDivElement>(null);
   // Keyed to the ticket so a new one starts unprinted without a reset effect.
   const [printedTicket, setPrintedTicket] = useState<typeof ticket>(null);
   const printing = ticket !== null && printedTicket === ticket;
-  const publishRef = useRef<Promise<string> | null>(null);
+  const preparedRef = useRef<PreparedTicket | null>(null);
 
   useEffect(() => {
     if (!ticket) return;
@@ -65,28 +73,31 @@ export function AcceptanceTicketDialog() {
     return () => clearTimeout(timer);
   }, [printing]);
 
-  // Snapshot and upload while the ticket prints (the share button shows 4.3s
-  // later), so sharing only has to open LinkedIn.
+  // Snapshot and upload as soon as the ticket is on screen (the buttons show
+  // 4.3s after the print button), so they only have to hand the result on.
   useEffect(() => {
-    publishRef.current = null;
-    if (!printing || !date || !paperRef.current) return;
-    const publishing = publishTicket(paperRef.current);
-    publishing.catch(() => {}); // retried, and reported, on click
-    publishRef.current = publishing;
-  }, [printing, date]);
+    preparedRef.current = null;
+    if (!ticket || !date || !paperRef.current) return;
+    preparedRef.current = prepareTicket(paperRef.current);
+  }, [ticket, date]);
+
+  function prepared(): PreparedTicket | null {
+    if (!paperRef.current) return null;
+    return (preparedRef.current ??= prepareTicket(paperRef.current));
+  }
 
   async function shareOnLinkedIn() {
-    if (!paperRef.current) return;
-    // Opened now, inside the click, or the popup blocker eats it after the
-    // upload's await.
-    const tab = window.open("about:blank", "_blank");
+    const share = prepared();
+    if (!share) return;
+    // On a phone the share sheet takes the image itself (see isTouchDevice).
+    // Elsewhere the tab is opened now, inside the click, or the popup blocker
+    // eats it after the upload's await.
+    const touch = isTouchDevice();
+    const tab = touch ? null : window.open("about:blank", "_blank");
     setSharing(true);
     try {
-      const paper = paperRef.current;
-      const shareURL = await (publishRef.current?.catch(() =>
-        publishTicket(paper),
-      ) ?? publishTicket(paper));
-      const url = linkedInShareURL(shareURL);
+      if (touch && (await shareTicketImage(await share.image()))) return;
+      const url = linkedInShareURL(await share.shareURL());
       if (tab) {
         tab.opener = null;
         tab.location.href = url;
@@ -100,6 +111,21 @@ export function AcceptanceTicketDialog() {
       );
     } finally {
       setSharing(false);
+    }
+  }
+
+  async function downloadTicket() {
+    const share = prepared();
+    if (!share) return;
+    setDownloading(true);
+    try {
+      downloadTicketImage(await share.image());
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Couldn't save your ticket",
+      );
+    } finally {
+      setDownloading(false);
     }
   }
 
@@ -191,15 +217,28 @@ export function AcceptanceTicketDialog() {
               >
                 RSVP to confirm
               </Button>
-              <Button
-                variant="ghost"
-                onClick={() => void shareOnLinkedIn()}
-                disabled={sharing}
-                className="h-10 rounded-full px-8 font-elevon text-sm font-medium text-white hover:bg-white/10 hover:text-white"
-              >
-                <IconBrandLinkedinFilled className="size-5" />
-                {sharing ? "Preparing your ticket…" : "Share on LinkedIn"}
-              </Button>
+              <div className="flex items-center gap-1">
+                <Button
+                  variant="ghost"
+                  onClick={() => void shareOnLinkedIn()}
+                  disabled={sharing}
+                  className="h-10 rounded-full px-6 font-elevon text-sm font-medium text-white hover:bg-white/10 hover:text-white"
+                >
+                  <IconBrandLinkedinFilled className="size-5" />
+                  {sharing ? "Preparing your ticket…" : "Share on LinkedIn"}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-lg"
+                  aria-label="Download your ticket"
+                  title="Download your ticket"
+                  onClick={() => void downloadTicket()}
+                  loading={downloading}
+                  className="rounded-full text-white hover:bg-white/10 hover:text-white"
+                >
+                  <IconDownload className="size-5" />
+                </Button>
+              </div>
             </div>
           </>
         )}
