@@ -42,6 +42,7 @@ export function AcceptanceTicketDialog() {
   // Keyed to the ticket so a new one starts unprinted without a reset effect.
   const [printedTicket, setPrintedTicket] = useState<typeof ticket>(null);
   const printing = ticket !== null && printedTicket === ticket;
+  const publishRef = useRef<Promise<string> | null>(null);
 
   useEffect(() => {
     if (!ticket) return;
@@ -64,6 +65,16 @@ export function AcceptanceTicketDialog() {
     return () => clearTimeout(timer);
   }, [printing]);
 
+  // Snapshot and upload while the ticket prints (the share button shows 4.3s
+  // later), so sharing only has to open LinkedIn.
+  useEffect(() => {
+    publishRef.current = null;
+    if (!printing || !date || !paperRef.current) return;
+    const publishing = publishTicket(paperRef.current);
+    publishing.catch(() => {}); // retried, and reported, on click
+    publishRef.current = publishing;
+  }, [printing, date]);
+
   async function shareOnLinkedIn() {
     if (!paperRef.current) return;
     // Opened now, inside the click, or the popup blocker eats it after the
@@ -71,7 +82,10 @@ export function AcceptanceTicketDialog() {
     const tab = window.open("about:blank", "_blank");
     setSharing(true);
     try {
-      const shareURL = await publishTicket(paperRef.current);
+      const paper = paperRef.current;
+      const shareURL = await (publishRef.current?.catch(() =>
+        publishTicket(paper),
+      ) ?? publishTicket(paper));
       const url = linkedInShareURL(shareURL);
       if (tab) {
         tab.opener = null;
