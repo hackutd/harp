@@ -9,6 +9,10 @@ import type { Application } from "@/types";
 
 const SEEN_PREFIX = "harp-ticket:";
 
+// shortcut: hardcoded venue, move to the hackathon config once it has one.
+export const DESTINATION =
+  "UTD - Engineering and Computer Science West Building";
+
 export function ticketFor(application: Application): AcceptanceTicket {
   const name = [
     application.responses.first_name,
@@ -19,8 +23,13 @@ export function ticketFor(application: Application): AcceptanceTicket {
     .join(" ");
   return {
     name: name || "Hacker",
-    code: application.id.replace(/-/g, "").slice(0, 6).toUpperCase(),
+    code: ticketCode(application.id),
   };
+}
+
+/** The ticket number: the application ID's first six hex digits. */
+export function ticketCode(applicationID: string): string {
+  return applicationID.replace(/-/g, "").slice(0, 6).toUpperCase();
 }
 
 /** "November 7-8" from the date-only hackathon start and end settings. */

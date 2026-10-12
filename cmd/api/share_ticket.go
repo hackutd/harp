@@ -20,7 +20,8 @@ import (
 // An accepted hacker can share their ticket on LinkedIn. The portal snapshots
 // the printed ticket and uploads it, and /t/{applicationID} is the public link
 // they post: LinkedIn's crawler reads its Open Graph tags (it runs no JS, so
-// the SPA can't serve them) and people who click through land on the portal.
+// the SPA can't serve them) and people who click through land on the portal's
+// /ticket/{applicationID} page, which shows the ticket and links to apply.
 // One image per application, overwritten on every share, so no row records it.
 
 type ShareTicketUploadURLResponse struct {
@@ -143,9 +144,9 @@ var shareTicketPage = template.Must(template.New("ticket").Parse(`<!doctype html
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="628">
 <meta name="twitter:card" content="summary_large_image">
-<meta http-equiv="refresh" content="0; url=/">
+<meta http-equiv="refresh" content="0; url={{.Landing}}">
 </head>
-<body><a href="/">Continue to {{.Hackathon}}</a></body>
+<body><a href="{{.Landing}}">Continue to {{.Hackathon}}</a></body>
 </html>
 `))
 
@@ -180,8 +181,68 @@ func (app *application) shareTicketPageHandler(w http.ResponseWriter, r *http.Re
 		"Title":     name + " is going to " + hackathonName,
 		"Hackathon": hackathonName,
 		"URL":       app.shareTicketURL(a.ID),
+		"Landing":   "/ticket/" + a.ID,
 	}); err != nil {
 		app.requestLogger(r).Warnw("failed to write ticket share page", "error", err)
+	}
+}
+
+type SharedTicketResponse struct {
+	FirstName string  `json:"first_name"`
+	Name      string  `json:"name"`
+	StartDate *string `json:"start_date"`
+	EndDate   *string `json:"end_date"`
+}
+
+// getSharedTicketHandler returns what the public ticket page shows: the name
+// printed on the ticket (already public in the link preview) and the dates.
+//
+//	@Summary		Get a shared ticket
+//	@Description	For the public ticket page a shared link lands on. Unauthenticated; 404 unless the application's released decision is accepted.
+//	@Tags			public
+//	@Produce		json
+//	@Param			applicationID	path		string	true	"Application ID"
+//	@Success		200				{object}	SharedTicketResponse
+//	@Failure		404				{object}	object{error=string}
+//	@Failure		500				{object}	object{error=string}
+//	@Router			/tickets/{applicationID} [get]
+func (app *application) getSharedTicketHandler(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), store.QueryTimeoutDuration)
+	defer cancel()
+
+	a, err := app.sharedTicketApplication(ctx, chi.URLParam(r, "applicationID"))
+	if errors.Is(err, store.ErrNotFound) {
+		app.notFoundResponse(w, r, err)
+		return
+	}
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
+	dateRange, err := app.store.Settings.GetHackathonDateRange(ctx)
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
+
+	var responses map[string]any
+	_ = json.Unmarshal(a.Responses, &responses)
+	firstName, _ := responses["first_name"].(string)
+	firstName = strings.TrimSpace(firstName)
+	if firstName == "" {
+		firstName = "A hacker"
+	}
+	name := hackerName(a)
+	if name == "" {
+		name = "Hacker"
+	}
+	if err := app.jsonResponse(w, http.StatusOK, SharedTicketResponse{
+		FirstName: firstName,
+		Name:      name,
+		StartDate: dateRange.StartDate,
+		EndDate:   dateRange.EndDate,
+	}); err != nil {
+		app.internalServerError(w, r, err)
 	}
 }
 
