@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.19.0](https://github.com/hackutd/harp/compare/v0.18.0...v0.19.0) (2026-10-12)
+
+
+### Features
+
+* **portal:** sponsor priority toggle and check-in in filters ([f719d2f](https://github.com/hackutd/harp/commit/f719d2f47d6b71e8a282bcd55afa1c6154eb8ff5))
+* **sponsor:** priority checkbox toggle in the filter bar ([1b24681](https://github.com/hackutd/harp/commit/1b246818fd46b69d35c8f6ee5c1b1d7e2fc87c8c))
+* **sponsor:** priority filter and resume zips in parts of 200 ([b0de8df](https://github.com/hackutd/harp/commit/b0de8dfa3e4b369358b92e5113a04904c8773197))
+
+
+### Bug Fixes
+
+* **portal:** photo cropper crashes with "undefined is not an object (evaluating 'l.x')" when pinching ([#241](https://github.com/hackutd/harp/issues/241)) ([5a8488f](https://github.com/hackutd/harp/commit/5a8488f32d26978d0b95b5c21034de3308cea054))
+* **portal:** scan page hugs the top on phones without scrolling, centres on desktop ([ba68bf1](https://github.com/hackutd/harp/commit/ba68bf1d0f55ee490869a2365aad73a5efd95e36))
+* **portal:** sponsor filter divider and inline range apply ([11fc879](https://github.com/hackutd/harp/commit/11fc879336a650e926a5a4cf90063da2df78a05a))
+* **sponsor:** keep the priority badge visible beside truncated names ([7887dc3](https://github.com/hackutd/harp/commit/7887dc36c209c5973ce494746179fe8d4d67d97c))
+* **sponsor:** show download errors and a loading state on exports ([859ca31](https://github.com/hackutd/harp/commit/859ca31ad1f93a82732df4fddb4ea88624bbe5fc))
+* **sponsor:** show download errors and a loading state on exports ([183011e](https://github.com/hackutd/harp/commit/183011eac8b02b7f27163ae64cd1aee3dad5b280))
+
+
+### Performance Improvements
+
+* **sponsor:** prefetch resumes for faster zip downloads ([50942b5](https://github.com/hackutd/harp/commit/50942b59b5c67dc3fe2c869988a3e1cf21d159f4))
+* **sponsor:** prefetch resumes for faster zip downloads ([1acec3d](https://github.com/hackutd/harp/commit/1acec3db764bad4acc11014c38371e08cfd6e03b))
+
 ## [0.18.0](https://github.com/hackutd/harp/compare/v0.17.0...v0.18.0) (2026-10-11)
 
 
