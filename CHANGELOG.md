@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.20.0](https://github.com/hackutd/harp/compare/v0.19.0...v0.20.0) (2026-10-12)
+
+
+### Features
+
+* **sponsor:** add interest filter for interview opt-ins ([9384809](https://github.com/hackutd/harp/commit/93848092d6ba6d7a50337fa746e63c0b1574ae8b))
+* **sponsor:** add interest filter for interview opt-ins ([b952a00](https://github.com/hackutd/harp/commit/b952a0073f4fb2d88a95a844f9ca01d2a8fcb207))
+
+
+### Bug Fixes
+
+* **grading:** restore resume button for admin grading view ([5c857ff](https://github.com/hackutd/harp/commit/5c857ff2c0d9949856f61e0e96bc8d589b52eaf7))
+* **grading:** restore resume button for admin grading view ([124e57c](https://github.com/hackutd/harp/commit/124e57c0ea12d71850316334e93b571bbf81343f))
+
 ## [0.19.0](https://github.com/hackutd/harp/compare/v0.18.0...v0.19.0) (2026-10-12)
 
 
