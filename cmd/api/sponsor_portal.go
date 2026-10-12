@@ -2,6 +2,7 @@ package main
 
 import (
 	"archive/zip"
+	"context"
 	"encoding/csv"
 	"encoding/json"
 	"errors"
@@ -29,6 +30,10 @@ const (
 	maxSponsorSearchTerms = 10
 	// maxSponsorSelection caps a bulk selection's ids, which ride in the URL.
 	maxSponsorSelection = 200
+	// sponsorZipPrefetch is how many resumes are opened ahead of the one
+	// being written: each GCS open costs a round trip, so overlapping them is
+	// what makes a part fast. Bodies stream, so memory stays small.
+	sponsorZipPrefetch = 8
 	// sponsorZipWriteTimeout replaces the server's 30s WriteTimeout for the
 	// resume zip, which streams one object per applicant.
 	sponsorZipWriteTimeout = 10 * time.Minute
@@ -612,6 +617,7 @@ func resumeFileName(a store.SponsorApplicant) string {
 //	@Failure		403			{object}	object{error=string}
 //	@Failure		404			{object}	object{error=string}
 //	@Failure		500			{object}	object{error=string}
+//	@Failure		502			{object}	object{error=string}
 //	@Failure		503			{object}	object{error=string}
 //	@Security		CookieAuth
 //	@Router			/sponsor/applicants/resumes.zip [get]
@@ -655,19 +661,50 @@ func (app *application) downloadSponsorResumesZipHandler(w http.ResponseWriter, 
 		logger.Warnw("could not extend write deadline for resume zip", "error", err)
 	}
 
-	w.Header().Set("Content-Type", "application/zip")
-	// The range in the name keeps the parts apart in a downloads folder.
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="resumes_%d-%d.zip"`, offset+1, offset+len(withResume)))
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	prefetch := app.prefetchResumes(ctx, withResume)
+	next := 0
+	// Close whatever was opened ahead but never written (a client gone
+	// mid-download). Cancelling makes the remaining opens fail fast.
+	defer func() {
+		cancel()
+		prefetch.drain(next)
+	}()
 
-	// Headers are sent with the first entry, so from here a failed object can
-	// only be skipped and logged, not reported as an error status.
-	zw := zip.NewWriter(w)
-	for _, a := range withResume {
-		if r.Context().Err() != nil {
-			return
+	// Nothing is sent until the first entry, so a part where no resume could
+	// be fetched is still reported as an error instead of an empty zip.
+	var zw *zip.Writer
+	var missing []string
+	for i, a := range withResume {
+		res := prefetch.take(i)
+		next = i + 1
+		if res.err == nil {
+			if zw == nil {
+				w.Header().Set("Content-Type", "application/zip")
+				// The range in the name keeps the parts apart in a downloads folder.
+				w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="resumes_%d-%d.zip"`, offset+1, offset+len(withResume)))
+				zw = zip.NewWriter(w)
+			}
+			res.err = writeResumeToZip(zw, resumeFileName(a), res.obj)
+			res.obj.Close()
 		}
-		if err := app.writeResumeToZip(r, zw, a); err != nil {
-			logger.Warnw("skipped resume in sponsor zip", "application_id", a.ID, "error", err)
+		if res.err != nil {
+			if ctx.Err() != nil {
+				return
+			}
+			logger.Warnw("skipped resume in sponsor zip", "application_id", a.ID, "error", res.err)
+			missing = append(missing, resumeFileName(a))
+		}
+	}
+
+	if zw == nil {
+		writeJSONError(w, http.StatusBadGateway, "none of these resumes could be fetched")
+		return
+	}
+	if len(missing) > 0 {
+		if err := writeMissingList(zw, missing); err != nil {
+			logger.Warnw("could not add missing list to sponsor resume zip", "error", err)
 		}
 	}
 	if err := zw.Close(); err != nil {
@@ -675,16 +712,11 @@ func (app *application) downloadSponsorResumesZipHandler(w http.ResponseWriter, 
 	}
 }
 
-func (app *application) writeResumeToZip(r *http.Request, zw *zip.Writer, a store.SponsorApplicant) error {
-	obj, err := app.gcsClient.OpenObject(r.Context(), *a.ResumePath)
-	if err != nil {
-		return err
-	}
-	defer obj.Close()
-
+// writeResumeToZip copies one opened resume into the zip.
+func writeResumeToZip(zw *zip.Writer, name string, obj io.Reader) error {
 	// PDFs barely compress, so store them as-is and save the CPU.
 	entry, err := zw.CreateHeader(&zip.FileHeader{
-		Name:     resumeFileName(a),
+		Name:     name,
 		Method:   zip.Store,
 		Modified: time.Now(),
 	})
@@ -693,4 +725,75 @@ func (app *application) writeResumeToZip(r *http.Request, zw *zip.Writer, a stor
 	}
 	_, err = io.Copy(entry, obj)
 	return err
+}
+
+// writeMissingList names the resumes that could not be fetched, so a sponsor
+// knows the zip is short rather than finding out later.
+func writeMissingList(zw *zip.Writer, missing []string) error {
+	entry, err := zw.Create("missing.txt")
+	if err != nil {
+		return err
+	}
+	_, err = io.WriteString(entry, "These resumes could not be fetched and are not in this zip:\n\n"+strings.Join(missing, "\n")+"\n")
+	return err
+}
+
+type openedResume struct {
+	obj io.ReadCloser
+	err error
+}
+
+// resumePrefetch opens resumes in order, at most sponsorZipPrefetch ahead of
+// the writer. Every channel in opened receives exactly one result, so the
+// writer can always drain the rest.
+type resumePrefetch struct {
+	opened []chan openedResume
+	slots  chan struct{}
+}
+
+func (app *application) prefetchResumes(ctx context.Context, applicants []store.SponsorApplicant) *resumePrefetch {
+	p := &resumePrefetch{
+		opened: make([]chan openedResume, len(applicants)),
+		slots:  make(chan struct{}, sponsorZipPrefetch),
+	}
+	for i := range p.opened {
+		p.opened[i] = make(chan openedResume, 1)
+	}
+	go func() {
+		for i, a := range applicants {
+			select {
+			case p.slots <- struct{}{}:
+			case <-ctx.Done():
+				for _, ch := range p.opened[i:] {
+					ch <- openedResume{err: ctx.Err()}
+				}
+				return
+			}
+			go func() {
+				obj, err := app.gcsClient.OpenObject(ctx, *a.ResumePath)
+				p.opened[i] <- openedResume{obj: obj, err: err}
+			}()
+		}
+	}()
+	return p
+}
+
+// take waits for resume i and frees its slot for the next open.
+func (p *resumePrefetch) take(i int) openedResume {
+	res := <-p.opened[i]
+	// Non-blocking: after a cancel, results arrive without a slot taken.
+	select {
+	case <-p.slots:
+	default:
+	}
+	return res
+}
+
+// drain closes every resume from i on that was opened but not written.
+func (p *resumePrefetch) drain(i int) {
+	for _, ch := range p.opened[i:] {
+		if res := <-ch; res.obj != nil {
+			res.obj.Close()
+		}
+	}
 }
