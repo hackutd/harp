@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.21.1](https://github.com/hackutd/harp/compare/v0.21.0...v0.21.1) (2026-10-12)
+
+
+### Performance Improvements
+
+* **hacker:** upload share ticket while it prints ([af990f2](https://github.com/hackutd/harp/commit/af990f28a0dc026950eeeb2947acb1ab85c7f0ad))
+* **hacker:** upload share ticket while it prints ([c77dedd](https://github.com/hackutd/harp/commit/c77dedd150433a5e37a47a6de1e80137f41254d8))
+
 ## [0.21.0](https://github.com/hackutd/harp/compare/v0.20.0...v0.21.0) (2026-10-12)
 
 
