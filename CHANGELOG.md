@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.21.0](https://github.com/hackutd/harp/compare/v0.20.0...v0.21.0) (2026-10-12)
+
+
+### Features
+
+* **hacker:** acceptance ticket with LinkedIn sharing ([9133228](https://github.com/hackutd/harp/commit/9133228b72c64f82ac6a0fc100f7e2a2ef7db840))
+* **hacker:** acceptance ticket with LinkedIn sharing ([28728ed](https://github.com/hackutd/harp/commit/28728ed390c43ad53e72f3c1f176ec5c3310526d))
+* **hacker:** zero day wordmark and smaller name on ticket ([7260f2b](https://github.com/hackutd/harp/commit/7260f2b5059dc63dcdb2f5a8cf109e529f2b8171))
+* **hacker:** zero day wordmark and smaller name on ticket ([6976d08](https://github.com/hackutd/harp/commit/6976d089a27768bd39889bd123a7d29a67bd6958))
+* **sponsor:** status filter, on-site interviews, and polish ([107a20d](https://github.com/hackutd/harp/commit/107a20da9513364b34876f1a0aa0b971b2440fbd))
+* **sponsor:** status filter, on-site interviews, and polish ([2addc72](https://github.com/hackutd/harp/commit/2addc72b7c95b0d96a086753a2ddd4d15b09dd62))
+
 ## [0.20.0](https://github.com/hackutd/harp/compare/v0.19.0...v0.20.0) (2026-10-12)
 
 
