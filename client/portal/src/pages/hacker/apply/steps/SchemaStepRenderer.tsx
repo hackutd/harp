@@ -51,6 +51,7 @@ import {
   getObsoleteOptions,
   getWholeNumberRule,
   renderLabel,
+  stripLabelLinks,
 } from "@/shared/lib/schema-utils";
 import { cn } from "@/shared/lib/utils";
 import type { ApplicationSchemaField } from "@/types";
@@ -213,7 +214,7 @@ function SchemaFormField({
           render={({ field: formField }) => (
             <FormItem>
               <FormLabel className={fieldLabel}>
-                {field.label}
+                {renderLabel(field.label)}
                 {requiredMark}
               </FormLabel>
               {presets ? (
@@ -226,7 +227,7 @@ function SchemaFormField({
                 <FormControl>
                   <Input
                     className={underlineField}
-                    placeholder={`Enter ${field.label.toLowerCase()}`}
+                    placeholder={`Enter ${stripLabelLinks(field.label).toLowerCase()}`}
                     {...formField}
                     value={formField.value ?? ""}
                   />
@@ -247,7 +248,7 @@ function SchemaFormField({
           render={({ field: formField }) => (
             <FormItem>
               <FormLabel className={fieldLabel}>
-                {field.label}
+                {renderLabel(field.label)}
                 {requiredMark}
               </FormLabel>
               <PhoneInput formField={formField} />
@@ -268,7 +269,7 @@ function SchemaFormField({
           render={({ field: formField }) => (
             <FormItem>
               <FormLabel className={fieldLabel}>
-                {field.label}
+                {renderLabel(field.label)}
                 {requiredMark}
               </FormLabel>
               <FormControl>
@@ -276,7 +277,7 @@ function SchemaFormField({
                   className={underlineField}
                   type="text"
                   inputMode="numeric"
-                  placeholder={`Enter ${field.label.toLowerCase()}`}
+                  placeholder={`Enter ${stripLabelLinks(field.label).toLowerCase()}`}
                   {...formField}
                   value={formField.value ?? ""}
                   // Select the whole value on focus so the first keystroke
@@ -314,7 +315,7 @@ function SchemaFormField({
           render={({ field: formField }) => (
             <FormItem>
               <FormLabel className={fieldLabel}>
-                {field.label}
+                {renderLabel(field.label)}
                 {requiredMark}
               </FormLabel>
               <FormControl>
@@ -344,7 +345,7 @@ function SchemaFormField({
           render={({ field: formField }) => (
             <FormItem>
               <FormLabel className={fieldLabel}>
-                {field.label}
+                {renderLabel(field.label)}
                 {requiredMark}
               </FormLabel>
               <SchemaSelect field={field} formField={formField} />
@@ -362,7 +363,7 @@ function SchemaFormField({
           render={({ field: selectedField }) => (
             <FormItem>
               <FormLabel className={fieldLabel}>
-                {field.label}
+                {renderLabel(field.label)}
                 {requiredMark}
               </FormLabel>
               <FormDescription className="text-xs font-light">
@@ -619,7 +620,7 @@ function SchemaSelect({
             )}
           >
             <span className={cn("min-w-0 truncate", !value && "text-sm")}>
-              {value || `Select ${field.label.toLowerCase()}`}
+              {value || `Select ${stripLabelLinks(field.label).toLowerCase()}`}
             </span>
             <IconChevronDown
               className={cn(
@@ -709,7 +710,7 @@ function SchemaCombobox({
           <Input
             autoFocus
             className={underlineField}
-            placeholder={`Enter ${field.label.toLowerCase()}`}
+            placeholder={`Enter ${stripLabelLinks(field.label).toLowerCase()}`}
             {...formField}
             value={value}
           />
@@ -747,7 +748,7 @@ function SchemaCombobox({
             )}
           >
             <span className={cn("min-w-0 truncate", !value && "text-sm")}>
-              {value || `Select ${field.label.toLowerCase()}`}
+              {value || `Select ${stripLabelLinks(field.label).toLowerCase()}`}
             </span>
             <IconChevronDown
               className={cn(
@@ -767,7 +768,7 @@ function SchemaCombobox({
             {/* Close button */}
             <div className="flex items-center justify-between border-b border-ink/10 px-4 py-3">
               <span className="text-sm font-light text-ink/75">
-                {field.label}
+                {renderLabel(field.label)}
               </span>
               <button
                 type="button"
@@ -809,7 +810,7 @@ function SchemaCombobox({
           )}
         >
           <span className={cn("min-w-0 truncate", !value && "text-sm")}>
-            {value || `Select ${field.label.toLowerCase()}`}
+            {value || `Select ${stripLabelLinks(field.label).toLowerCase()}`}
           </span>
           <IconChevronDown
             className={cn(
@@ -886,7 +887,7 @@ function ComboboxContent({
       <CommandInput
         value={query}
         onValueChange={setQuery}
-        placeholder={`Search ${field.label.toLowerCase()}...`}
+        placeholder={`Search ${stripLabelLinks(field.label).toLowerCase()}...`}
         className="text-ink placeholder:text-ink/55"
       />
       <CommandList
