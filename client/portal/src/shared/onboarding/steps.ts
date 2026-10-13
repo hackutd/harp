@@ -1,4 +1,4 @@
-import { isStandalone } from "@/shared/install/platform";
+import { detectPlatform, isStandalone } from "@/shared/install/platform";
 import { isPushSupported } from "@/shared/push/client";
 
 import { wasPrompted } from "./storage";
@@ -11,19 +11,22 @@ export const STEP_ORDER: OnboardingStepId[] = [
 ];
 
 // Every platform gets this step — desktop included, where it points the user at
-// their phone instead (push notifications need the app on a home screen, and
-// the hackathon itself is run off a phone). There is nothing left to ask once
+// their phone instead (iPhone push needs the app on a home screen, and the
+// hackathon itself is run off a phone). There is nothing left to ask once
 // the app is already running standalone.
 export function isInstallApplicable(): boolean {
   return !isStandalone();
 }
 
-// iOS 16.4+ only exposes web push to home-screen apps, so the standalone gate
-// is required, not incidental. Once permission has been granted or denied there
-// is nothing left to ask.
+// Browser tabs (Chrome, Firefox, desktop Safari) get the prompt too; only iOS
+// needs the standalone gate, since iOS 16.4+ exposes web push to home-screen
+// apps alone. Once permission has been granted or denied there is nothing left
+// to ask.
 export function isPushApplicable(): boolean {
   return (
-    isPushSupported() && isStandalone() && Notification.permission === "default"
+    isPushSupported() &&
+    (detectPlatform() !== "ios" || isStandalone()) &&
+    Notification.permission === "default"
   );
 }
 
