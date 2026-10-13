@@ -1,0 +1,111 @@
+import { IconEyeOff } from "@tabler/icons-react";
+import { memo } from "react";
+
+import { cn } from "@/shared/lib/utils";
+
+import { paceLevel } from "../constants";
+import type { DirectoryMember } from "../types";
+import { memberInitials, memberName } from "../utils";
+
+interface PolaroidProps {
+  member: DirectoryMember;
+  size?: "card" | "full";
+  /** Small corner tag, e.g. "Connected". */
+  tag?: string;
+  /** Others can't see this card: fade it and mark the tag with a crossed-out eye. */
+  faded?: boolean;
+  className?: string;
+}
+
+/** One hacker as a polaroid: their photo with name, pronouns and pace written below. */
+export const Polaroid = memo(function Polaroid({
+  member,
+  size = "card",
+  tag,
+  faded = false,
+  className,
+}: PolaroidProps) {
+  const pace = paceLevel(member.pace);
+  const full = size === "full";
+
+  return (
+    <div className={cn("polaroid relative", className)}>
+      <div className="polaroid-photo relative overflow-hidden">
+        {member.photo_url ? (
+          <img
+            src={member.photo_url}
+            alt=""
+            loading="lazy"
+            referrerPolicy="no-referrer"
+            className={cn(
+              "size-full object-cover",
+              faded && "opacity-40 grayscale",
+            )}
+          />
+        ) : (
+          <span
+            aria-hidden
+            className={cn(
+              "flex size-full items-center justify-center font-light",
+              faded ? "opacity-25" : "opacity-60",
+              full ? "text-6xl" : "text-4xl",
+            )}
+          >
+            {memberInitials(member)}
+          </span>
+        )}
+        {faded && (
+          <span
+            aria-label="Hidden from the directory"
+            role="img"
+            className="absolute inset-0 flex items-center justify-center"
+          >
+            <span className="flex size-12 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur">
+              <IconEyeOff className="size-6" strokeWidth={1.75} />
+            </span>
+          </span>
+        )}
+        {tag && (
+          <span className="absolute top-2 left-2 inline-flex items-center gap-1 rounded-full bg-black/70 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur">
+            {faded && (
+              <IconEyeOff className="size-3.5" strokeWidth={2} aria-hidden />
+            )}
+            {tag}
+          </span>
+        )}
+      </div>
+      <div
+        className={cn(
+          "text-left",
+          full ? "px-1 py-4" : "px-0.5 py-3",
+          faded && "opacity-45",
+        )}
+      >
+        <p
+          className={cn(
+            "truncate leading-tight font-medium",
+            full ? "text-2xl" : "text-base",
+          )}
+        >
+          {memberName(member)}
+        </p>
+        <p
+          className={cn(
+            "mt-1 flex items-center gap-1.5 truncate opacity-70",
+            full ? "text-sm" : "text-xs",
+          )}
+        >
+          {member.pronouns && <span>{member.pronouns}</span>}
+          {member.pronouns && pace && <span aria-hidden>·</span>}
+          {pace && (
+            <span className="inline-flex items-center gap-1">
+              <pace.icon className="size-3.5" strokeWidth={1.75} aria-hidden />
+              {pace.label}
+            </span>
+          )}
+          {!member.pronouns && !pace && <span>&nbsp;</span>}
+        </p>
+      </div>
+    </div>
+  );
+});

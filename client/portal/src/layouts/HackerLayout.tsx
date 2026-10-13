@@ -9,7 +9,9 @@ import {
   IconTicketFilled,
   IconUser,
   IconUserFilled,
+  IconUsers,
 } from "@tabler/icons-react";
+import { useEffect } from "react";
 import { NavLink, Outlet, useLocation } from "react-router";
 
 import { InstallPromptHost } from "@/components/InstallPromptHost";
@@ -17,6 +19,7 @@ import { PushPromptHost } from "@/components/PushPromptHost";
 import { SponsorAccessPromptHost } from "@/components/SponsorAccessPromptHost";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { AcceptanceTicketDialog } from "@/pages/hacker/components/AcceptanceTicket";
+import { useDirectoryStore } from "@/pages/hacker/directory/store";
 import { UserSettingsDialog } from "@/pages/hacker/settings";
 import { themeClass, useApplyPortalTheme, useTheme } from "@/shared/hooks";
 import { cn } from "@/shared/lib/utils";
@@ -62,6 +65,13 @@ const NAV_ITEMS: NavItem[] = [
   },
 ];
 
+const DIRECTORY_ITEM: NavItem = {
+  label: "Directory",
+  to: "/app/directory",
+  icon: IconUsers,
+  end: false,
+};
+
 // The mobile tab bar drops Notifications (the dashboard feed links to it), so
 // the remaining tabs keep room for their labels.
 const NOTIFICATIONS_PATH = "/app/notifications";
@@ -89,7 +99,24 @@ export default function HackerLayout() {
   // Both remain reachable from Profile > Preferences in the meantime.
   const hasSponsorOffer = useUserStore((s) => !!s.user?.sponsorAccess);
 
-  const tabItems = NAV_ITEMS.filter((item) => item.to !== NOTIFICATIONS_PATH);
+  // The Directory tab opens once the hacker has RSVPed. Status is re-read on
+  // every navigation so the request badge stays current.
+  const directory = useDirectoryStore((s) => s.status);
+  const fetchDirectoryStatus = useDirectoryStore((s) => s.fetchStatus);
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchDirectoryStatus(controller.signal);
+    return () => controller.abort();
+  }, [fetchDirectoryStatus, location.pathname]);
+
+  const navItems: NavItem[] = directory?.access
+    ? [
+        NAV_ITEMS[0],
+        { ...DIRECTORY_ITEM, badge: directory.pending_requests },
+        ...NAV_ITEMS.slice(1),
+      ]
+    : NAV_ITEMS;
+  const tabItems = navItems.filter((item) => item.to !== NOTIFICATIONS_PATH);
   const index = activeIndex(tabItems, location.pathname);
   const hasActive = index >= 0;
 
@@ -116,7 +143,7 @@ export default function HackerLayout() {
       <PortalSidebar
         portal="hacker"
         theme={theme}
-        sections={[{ items: NAV_ITEMS }]}
+        sections={[{ items: navItems }]}
       />
 
       {/* Page content */}
@@ -166,7 +193,7 @@ export default function HackerLayout() {
                   opacity: hasActive ? 1 : 0,
                 }}
               />
-              {tabItems.map(({ label, to, icon, activeIcon, end }) => (
+              {tabItems.map(({ label, to, icon, activeIcon, end, badge }) => (
                 <NavLink
                   key={to}
                   to={to}
@@ -182,6 +209,13 @@ export default function HackerLayout() {
                           strokeWidth={isActive ? 2 : 1.75}
                         />
                         <span className="zero-tabbar-label">{label}</span>
+                        {!!badge && (
+                          <span
+                            role="status"
+                            aria-label={`${badge} waiting`}
+                            className="absolute top-2 left-[calc(50%+0.4rem)] size-2 rounded-full bg-tide"
+                          />
+                        )}
                       </>
                     );
                   }}

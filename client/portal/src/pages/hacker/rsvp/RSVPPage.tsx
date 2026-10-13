@@ -118,6 +118,9 @@ export default function RSVPPage() {
           ? "Your spot is confirmed!"
           : "Your RSVP has been recorded.",
       );
+      // Confirming opens the attendee directory, which greets them with a
+      // thank-you and a tour.
+      if (status === "confirmed") navigate("/app/directory");
     } else {
       errorAlert(res);
     }

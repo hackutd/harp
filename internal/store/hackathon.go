@@ -80,6 +80,16 @@ func (s *HackathonStore) Reset(ctx context.Context, opts ResetOptions) (*ResetPa
 			return nil, err
 		}
 
+		// The directory is gated on this cycle's RSVPs, so its connections go
+		// with them. Profiles belong to the user and survive, but the next
+		// cycle's welcome plays again.
+		if _, err := tx.ExecContext(ctx, "TRUNCATE TABLE directory_connections, user_notifications"); err != nil {
+			return nil, err
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE directory_profiles SET welcomed_at = NULL"); err != nil {
+			return nil, err
+		}
+
 		// Do not leave the public form open against an empty application table.
 		// A full reset also closes it through resetHackathonConfig below, but the
 		// applications option is independently callable.

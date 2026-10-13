@@ -292,7 +292,7 @@ export default function SponsorApplicantsPage({
       {/* @container: the tabs fold into dropdowns when this row is narrow
           (see FilterTabs). */}
       <div className="@container shrink-0 flex flex-wrap items-center gap-3">
-        {/* data-tour: stops on the sponsor walkthrough (SponsorTour). */}
+        {/* data-tour: stops on the sponsor walkthrough (SpotlightTour). */}
         <div data-tour="filters" className="flex flex-wrap items-center gap-3">
           {/* Hidden until the organizers set a deadline and the interest
               question (before then it matches nobody), and from sponsors

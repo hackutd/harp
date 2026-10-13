@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"net/http"
+	"sort"
 	"time"
 
 	"github.com/hackutd/harp/internal/store"
@@ -54,6 +55,12 @@ func (app *application) getNotificationFeedHandler(w http.ResponseWriter, r *htt
 		app.internalServerError(w, r, err)
 		return
 	}
+	personal, err := app.store.UserNotifications.ListForUser(r.Context(), user.ID, notificationFeedLimit)
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
+	notifications = mergeNotificationFeed(notifications, personal, notificationFeedLimit)
 
 	if err := app.jsonResponse(w, http.StatusOK, NotificationFeedResponse{Notifications: notifications, SeenAt: user.NotificationsSeenAt}); err != nil {
 		app.internalServerError(w, r, err)
@@ -211,4 +218,27 @@ func (app *application) unsubscribePushHandler(w http.ResponseWriter, r *http.Re
 	}
 
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// mergeNotificationFeed folds a user's own notifications into the role-wide
+// feed, newest first, keeping at most limit.
+func mergeNotificationFeed(feed []store.ScheduledNotification, personal []store.UserNotification, limit int) []store.ScheduledNotification {
+	for _, n := range personal {
+		sentAt := n.CreatedAt
+		feed = append(feed, store.ScheduledNotification{
+			ID:          n.ID,
+			Title:       n.Title,
+			Body:        n.Body,
+			URL:         n.URL,
+			ScheduledAt: n.CreatedAt,
+			SentAt:      &sentAt,
+			CreatedAt:   n.CreatedAt,
+			UpdatedAt:   n.CreatedAt,
+		})
+	}
+	sort.SliceStable(feed, func(i, j int) bool { return feed[i].SentAt.After(*feed[j].SentAt) })
+	if len(feed) > limit {
+		feed = feed[:limit]
+	}
+	return feed
 }

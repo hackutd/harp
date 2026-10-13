@@ -299,7 +299,7 @@ export function PhotoCropDialog({
           </DialogTitle>
           <DialogDescription className="text-sm font-light text-ink/65">
             {source
-              ? "Drag to center yourself, pinch or use the slider to zoom. The circle is your profile picture."
+              ? "Drag to center yourself, pinch or use the slider to zoom. The circle is your profile picture; the full frame is your directory card."
               : "Pick a photo, then drag to center yourself."}
           </DialogDescription>
         </DialogHeader>
@@ -395,6 +395,21 @@ export function PhotoCropDialog({
             </div>
             <figcaption className="text-[11px] font-light text-ink/55">
               Profile
+            </figcaption>
+          </figure>
+          {/* The directory shows the full 4:5 crop on a polaroid. */}
+          <figure className="flex flex-col items-center gap-2">
+            <div className="polaroid w-14 p-1! pb-3!">
+              <div className="relative aspect-[4/5] overflow-hidden bg-surface-2">
+                {source ? (
+                  <CroppedImage source={source} crop={crop} />
+                ) : (
+                  placeholder
+                )}
+              </div>
+            </div>
+            <figcaption className="text-[11px] font-light text-ink/55">
+              Directory
             </figcaption>
           </figure>
         </div>
