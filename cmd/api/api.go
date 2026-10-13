@@ -276,6 +276,7 @@ func (app *application) mount() http.Handler {
 				r.Group(func(r chi.Router) {
 					r.Use(app.DirectoryAccessMiddleware)
 					r.Get("/", app.listDirectoryHandler)
+					r.Get("/{userID}", app.getDirectoryMemberHandler)
 					r.Get("/{userID}/photo", app.getDirectoryPhotoHandler)
 					r.With(app.RequireRoleMiddleware(store.RoleAdmin)).Put("/{userID}/hidden", app.setDirectoryHiddenHandler)
 					r.Get("/me", app.getMyDirectoryProfileHandler)

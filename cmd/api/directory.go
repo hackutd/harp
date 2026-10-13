@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -25,7 +26,8 @@ const (
 	directoryMaxPendingRequests = 50
 	directoryPushTimeout        = 30 * time.Second
 	// directoryPushTTL: a connect request is still worth delivering a day late.
-	directoryPushTTL = 24 * time.Hour
+	directoryPushTTL  = 24 * time.Hour
+	directoryPageSize = 40
 )
 
 type DirectoryStatusResponse struct {
@@ -42,6 +44,15 @@ type DirectoryMemberResponse struct {
 
 type DirectoryListResponse struct {
 	Members []DirectoryMemberResponse `json:"members"`
+	// Total is how many members match the filters, across every page.
+	Total    int `json:"total"`
+	PageSize int `json:"page_size"`
+	// Listed counts the cards others see, the caller's own included.
+	Listed int `json:"listed"`
+	// Companies are the listed sponsors' companies, for the filter.
+	Companies []string `json:"companies"`
+	// Me is the caller's own card, which the list leaves out.
+	Me *DirectoryMemberResponse `json:"me"`
 }
 
 type DirectoryMeResponse struct {
@@ -189,16 +200,26 @@ func (app *application) getDirectoryStatusHandler(w http.ResponseWriter, r *http
 	}
 }
 
-// listDirectoryHandler returns every listed member.
+// listDirectoryHandler returns one page of listed members.
 //
 //	@Summary		List directory members
-//	@Description	Every member (hackers with a confirmed RSVP, organizers, sponsors) who has saved a card with a display name, plus the caller's own card, as the caller sees them. Discord and contacts are only filled for the caller and their accepted connections. Organizers also see hidden members.
+//	@Description	One page of members (hackers with a confirmed RSVP, organizers, sponsors) who have saved a card with a display name, as the caller sees them, shuffled by seed. The caller's own card comes separately as me. Discord and contacts are only filled for the caller and their accepted connections. Organizers also see hidden members. Interests match any of those given; the other repeated filters match one of their values.
 //	@Tags			directory
 //	@Produce		json
-//	@Success		200	{object}	DirectoryListResponse
-//	@Failure		401	{object}	object{error=string}
-//	@Failure		403	{object}	object{error=string}
-//	@Failure		500	{object}	object{error=string}
+//	@Param			page		query		int			false	"Zero-based page"
+//	@Param			seed		query		string		false	"Shuffle seed, kept for a browsing session"
+//	@Param			q			query		string		false	"Search name, pronouns, title, company, skills and interests"
+//	@Param			tab			query		string		false	"requests or connections"		Enums(all, requests, connections)
+//	@Param			role		query		[]string	false	"hacker, organizer or sponsor"	collectionFormat(multi)
+//	@Param			company		query		[]string	false	"Sponsor company"				collectionFormat(multi)
+//	@Param			pace		query		[]string	false	"Weekend pace"					collectionFormat(multi)
+//	@Param			teammates	query		[]int		false	"Teammates wanted, 0-3"			collectionFormat(multi)
+//	@Param			interest	query		[]string	false	"Interest"						collectionFormat(multi)
+//	@Success		200			{object}	DirectoryListResponse
+//	@Failure		400			{object}	object{error=string}
+//	@Failure		401			{object}	object{error=string}
+//	@Failure		403			{object}	object{error=string}
+//	@Failure		500			{object}	object{error=string}
 //	@Security		CookieAuth
 //	@Router			/directory [get]
 func (app *application) listDirectoryHandler(w http.ResponseWriter, r *http.Request) {
@@ -208,20 +229,105 @@ func (app *application) listDirectoryHandler(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	// shortcut: one unpaginated response; one event's RSVPs fit, paginate if it passes ~1 MB.
-	members, err := app.store.Directory.ListMembers(r.Context(), user.ID, isOrganizer(user))
+	qs := r.URL.Query()
+	filter := store.DirectoryFilter{
+		Query:     qs.Get("q"),
+		Interests: qs["interest"],
+		Paces:     qs["pace"],
+		Roles:     qs["role"],
+		Companies: qs["company"],
+		Tab:       qs.Get("tab"),
+		Seed:      qs.Get("seed"),
+		Limit:     directoryPageSize,
+	}
+	if filter.Tab == "all" {
+		filter.Tab = ""
+	}
+	if filter.Tab != "" && filter.Tab != "requests" && filter.Tab != "connections" {
+		app.badRequestResponse(w, r, errors.New("tab must be all, requests or connections"))
+		return
+	}
+	if len(filter.Query) > 100 || len(filter.Seed) > 64 {
+		app.badRequestResponse(w, r, errors.New("q or seed is too long"))
+		return
+	}
+	for _, v := range qs["teammates"] {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 || n > 3 {
+			app.badRequestResponse(w, r, errors.New("teammates must be 0-3"))
+			return
+		}
+		filter.Teammates = append(filter.Teammates, n)
+	}
+	if v := qs.Get("page"); v != "" {
+		page, err := strconv.Atoi(v)
+		if err != nil || page < 0 || page > 10000 {
+			app.badRequestResponse(w, r, errors.New("page must be a non-negative number"))
+			return
+		}
+		filter.Offset = page * directoryPageSize
+	}
+
+	members, total, err := app.store.Directory.ListMembers(r.Context(), user.ID, isOrganizer(user), filter)
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
+	summary, err := app.store.Directory.Summarize(r.Context(), user.ID)
 	if err != nil {
 		app.internalServerError(w, r, err)
 		return
 	}
 
-	resp := DirectoryListResponse{Members: make([]DirectoryMemberResponse, len(members))}
+	resp := DirectoryListResponse{
+		Members:   make([]DirectoryMemberResponse, len(members)),
+		Total:     total,
+		PageSize:  directoryPageSize,
+		Listed:    summary.Listed,
+		Companies: summary.Companies,
+	}
 	for i := range members {
 		resp.Members[i] = newDirectoryMemberResponse(&members[i])
+	}
+	me, err := app.store.Directory.GetMember(r.Context(), user.ID, user.ID)
+	switch {
+	case err == nil:
+		mine := newDirectoryMemberResponse(me)
+		resp.Me = &mine
+	case !errors.Is(err, store.ErrNotFound):
+		app.internalServerError(w, r, err)
+		return
 	}
 	if err := app.jsonResponse(w, http.StatusOK, resp); err != nil {
 		app.internalServerError(w, r, err)
 	}
+}
+
+// getDirectoryMemberHandler returns one member, for a link to their card.
+//
+//	@Summary		Get a directory member
+//	@Description	One member as the caller sees them. Hidden members are only visible to organizers.
+//	@Tags			directory
+//	@Produce		json
+//	@Param			userID	path		string	true	"Member user ID"
+//	@Success		200		{object}	DirectoryMemberResponse
+//	@Failure		401		{object}	object{error=string}
+//	@Failure		403		{object}	object{error=string}
+//	@Failure		404		{object}	object{error=string}
+//	@Failure		500		{object}	object{error=string}
+//	@Security		CookieAuth
+//	@Router			/directory/{userID} [get]
+func (app *application) getDirectoryMemberHandler(w http.ResponseWriter, r *http.Request) {
+	user := getUserFromContext(r.Context())
+	if user == nil {
+		app.unauthorizedErrorResponse(w, r, errors.New("user not in context"))
+		return
+	}
+	member, ok := app.loadDirectoryMember(w, r, user)
+	if !ok {
+		return
+	}
+	app.writeDirectoryMemberResponse(w, r, member)
 }
 
 func (app *application) writeMyDirectoryProfile(w http.ResponseWriter, r *http.Request, user *store.User, status int) {

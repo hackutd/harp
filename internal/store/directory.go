@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -156,19 +158,62 @@ func (s *DirectoryStore) GetStatus(ctx context.Context, userID string) (*Directo
 	return &st, nil
 }
 
-// ListMembers returns every listed member as viewerID sees them: hackers by
-// the RSVP rule, organizers, and sponsors whose card records a company. A
-// member is only listed once they've saved a card with a display name, and
-// hidden cards (by an admin or by themselves) are left out unless
-// includeHidden (organizers). The viewer's own card is always included.
-func (s *DirectoryStore) ListMembers(ctx context.Context, viewerID string, includeHidden bool) ([]DirectoryMember, error) {
-	return s.queryMembers(ctx, viewerID, includeHidden, nil)
+// DirectoryFilter narrows and pages ListMembers. Empty slices match anyone.
+type DirectoryFilter struct {
+	// Query matches name, pronouns, title, company, skills and interests.
+	Query     string
+	Interests []string
+	Paces     []string
+	Teammates []int
+	Roles     []string
+	Companies []string
+	// Tab is "requests" (pending either way, incoming first), "connections"
+	// (accepted) or empty for everyone.
+	Tab string
+	// Seed shuffles the order per browsing session, steady across pages.
+	Seed   string
+	Limit  int
+	Offset int
+}
+
+// DirectorySummary describes the whole directory regardless of filters.
+type DirectorySummary struct {
+	// Listed counts the cards others see, the viewer's own included.
+	Listed int
+	// Companies are the listed sponsors' companies, for the filter.
+	Companies []string
+}
+
+// directoryJoins pairs with directoryListed. It expects $1 to be the viewer.
+const directoryJoins = `
+		FROM users u
+		LEFT JOIN applications a ON a.user_id = u.id
+		LEFT JOIN walk_ins w ON w.user_id = u.id
+		LEFT JOIN directory_profiles p ON p.user_id = u.id
+		LEFT JOIN sponsors s ON s.id = p.sponsor_id`
+
+// directoryListed admits hackers by the RSVP rule, organizers, and sponsors
+// whose card records a company. Others only appear once they've saved a card
+// with a display name; the viewer ($1) always sees their own.
+const directoryListed = `((u.role = 'hacker' AND ` + directoryMembership + `)
+				OR u.role IN ('admin', 'super_admin')
+				-- A sponsor is listed once a save has recorded their company.
+				OR (u.role = 'sponsor' AND (p.sponsor_id IS NOT NULL OR u.id = $1)))
+			AND (u.id = $1 OR COALESCE(p.display_name, '') <> '')`
+
+const directoryHidden = `(COALESCE(p.hidden_by_admin, false) OR COALESCE(p.hidden_by_self, false))`
+
+// ListMembers returns one page of the listed members other than the viewer,
+// as viewerID sees them, and how many match f in all. Hidden cards (by an
+// admin or by themselves) are left out unless includeHidden (organizers).
+func (s *DirectoryStore) ListMembers(ctx context.Context, viewerID string, includeHidden bool, f DirectoryFilter) ([]DirectoryMember, int, error) {
+	return s.queryMembers(ctx, viewerID, includeHidden, nil, f)
 }
 
 // GetMember returns one member as viewerID sees them, hidden or not.
 // ErrNotFound when userID isn't a directory member or hasn't set up a card.
 func (s *DirectoryStore) GetMember(ctx context.Context, viewerID, userID string) (*DirectoryMember, error) {
-	members, err := s.queryMembers(ctx, viewerID, true, &userID)
+	members, _, err := s.queryMembers(ctx, viewerID, true, &userID, DirectoryFilter{Limit: 1})
 	if err != nil {
 		return nil, err
 	}
@@ -178,13 +223,54 @@ func (s *DirectoryStore) GetMember(ctx context.Context, viewerID, userID string)
 	return &members[0], nil
 }
 
-func (s *DirectoryStore) queryMembers(ctx context.Context, viewerID string, includeHidden bool, onlyUserID *string) ([]DirectoryMember, error) {
+// Summarize counts the cards everyone else sees and lists their sponsor
+// companies.
+func (s *DirectoryStore) Summarize(ctx context.Context, viewerID string) (*DirectorySummary, error) {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT u.id, a.responses->>'first_name',
-			CASE WHEN u.role IN ('admin', 'super_admin') THEN 'organizer' ELSE u.role::text END, s.name,
+		SELECT COUNT(*) OVER (), s.name `+directoryJoins+`
+		WHERE `+directoryListed+` AND COALESCE(p.display_name, '') <> '' AND NOT `+directoryHidden+`
+	`, viewerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	sum := &DirectorySummary{Companies: []string{}}
+	seen := map[string]bool{}
+	for rows.Next() {
+		var company sql.NullString
+		if err := rows.Scan(&sum.Listed, &company); err != nil {
+			return nil, err
+		}
+		if company.Valid && !seen[company.String] {
+			seen[company.String] = true
+			sum.Companies = append(sum.Companies, company.String)
+		}
+	}
+	sort.Strings(sum.Companies)
+	return sum, rows.Err()
+}
+
+// queryMembers lists members matching f, or just onlyUserID (the viewer
+// included) when set, with the total before paging.
+func (s *DirectoryStore) queryMembers(ctx context.Context, viewerID string, includeHidden bool, onlyUserID *string, f DirectoryFilter) ([]DirectoryMember, int, error) {
+	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
+	defer cancel()
+
+	query := ""
+	if q := strings.TrimSpace(f.Query); q != "" {
+		query = "%" + likeEscaper.Replace(q) + "%"
+	}
+	teammates := make([]int32, len(f.Teammates))
+	for i, n := range f.Teammates {
+		teammates[i] = int32(n)
+	}
+
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT u.id, a.responses->>'first_name', dr.role, s.name,
 			p.display_name, p.pronouns, p.title, p.icebreaker_question, p.icebreaker_answer,
 			COALESCE(p.skills, '[]'), COALESCE(p.interests, '[]'), p.pace, p.teammates_wanted,
 			u.photo_path, u.profile_picture_url, COALESCE(p.hidden_by_admin, false),
@@ -193,32 +279,40 @@ func (s *DirectoryStore) queryMembers(ctx context.Context, viewerID string, incl
 			CASE WHEN u.id = $1 OR c.status = 'accepted'
 				THEN COALESCE(NULLIF(a.rsvp_responses->>'discord_username', ''), p.discord_username) END,
 			CASE WHEN u.id = $1 OR c.status = 'accepted'
-				THEN COALESCE(p.contacts, '[]') ELSE '[]' END
-		FROM users u
-		LEFT JOIN applications a ON a.user_id = u.id
-		LEFT JOIN walk_ins w ON w.user_id = u.id
-		LEFT JOIN directory_profiles p ON p.user_id = u.id
-		LEFT JOIN sponsors s ON s.id = p.sponsor_id
+				THEN COALESCE(p.contacts, '[]') ELSE '[]' END,
+			COUNT(*) OVER ()
+		`+directoryJoins+`
+		CROSS JOIN LATERAL (SELECT CASE WHEN u.role IN ('admin', 'super_admin') THEN 'organizer' ELSE u.role::text END AS role) dr
 		LEFT JOIN directory_connections c
 			ON LEAST(c.requester_id, c.addressee_id) = LEAST(u.id, $1::uuid)
 			AND GREATEST(c.requester_id, c.addressee_id) = GREATEST(u.id, $1::uuid)
-		WHERE ((u.role = 'hacker' AND `+directoryMembership+`)
-				OR u.role IN ('admin', 'super_admin')
-				-- A sponsor is listed once a save has recorded their company.
-				OR (u.role = 'sponsor' AND (p.sponsor_id IS NOT NULL OR u.id = $1)))
-			-- Others only appear once they've saved a card with a display name.
-			AND (u.id = $1 OR COALESCE(p.display_name, '') <> '')
-			-- Hidden cards are left out, except your own.
-			AND ($2 OR u.id = $1 OR NOT (COALESCE(p.hidden_by_admin, false) OR COALESCE(p.hidden_by_self, false)))
-			AND ($3::uuid IS NULL OR u.id = $3::uuid)
-		ORDER BY u.id
-	`, viewerID, includeHidden, onlyUserID)
+		WHERE `+directoryListed+`
+			AND (CASE WHEN $3::uuid IS NULL
+				-- Lists leave out the viewer, whose card the portal shows on its own.
+				THEN u.id <> $1 AND ($2 OR NOT `+directoryHidden+`)
+				ELSE u.id = $3::uuid END)
+			AND (cardinality($4::text[]) = 0 OR dr.role = ANY($4::text[]))
+			AND (cardinality($5::text[]) = 0 OR s.name = ANY($5::text[]))
+			AND (cardinality($6::text[]) = 0 OR p.pace::text = ANY($6::text[]))
+			AND (cardinality($7::int[]) = 0 OR p.teammates_wanted = ANY($7::int[]))
+			AND (cardinality($8::text[]) = 0 OR p.interests ?| $8::text[])
+			-- skills and interests match as JSON text, so "rust" finds ["Go","Rust"].
+			AND ($9::text = '' OR concat_ws(' ', COALESCE(NULLIF(p.display_name, ''), a.responses->>'first_name'),
+				p.pronouns, p.title, s.name, p.skills::text, p.interests::text) ILIKE $9::text)
+			-- A request declined by the viewer is gone; one they sent still reads as pending.
+			AND ($10::text = '' OR ($10 = 'connections' AND c.status = 'accepted')
+				OR ($10 = 'requests' AND (c.status = 'pending' OR (c.status = 'declined' AND c.requester_id = $1))))
+		ORDER BY CASE WHEN $10 = 'requests' THEN c.requester_id = $1 END, md5($11::text || u.id::text), u.id
+		LIMIT $12 OFFSET $13
+	`, viewerID, includeHidden, onlyUserID, nonNil(f.Roles), nonNil(f.Companies), nonNil(f.Paces),
+		teammates, nonNil(f.Interests), query, f.Tab, f.Seed, f.Limit, f.Offset)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer rows.Close()
 
 	members := []DirectoryMember{}
+	total := 0
 	for rows.Next() {
 		var (
 			m                           DirectoryMember
@@ -235,12 +329,12 @@ func (s *DirectoryStore) queryMembers(ctx context.Context, viewerID string, incl
 			&m.PhotoPath, &m.ProfilePictureURL, &m.Hidden,
 			&m.HiddenBySelf,
 			&connID, &connStatus, &connOutgoing, &connNote, &connCreated,
-			&m.Discord, &contacts,
+			&m.Discord, &contacts, &total,
 		); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		if err := unmarshalDirectoryArrays(&m.DirectoryProfile, skills, interests, contacts); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		if connID.Valid {
 			conn := &DirectoryConnection{
@@ -263,7 +357,7 @@ func (s *DirectoryStore) queryMembers(ctx context.Context, viewerID string, incl
 		}
 		members = append(members, m)
 	}
-	return members, rows.Err()
+	return members, total, rows.Err()
 }
 
 func unmarshalDirectoryArrays(p *DirectoryProfile, skills, interests, contacts []byte) error {

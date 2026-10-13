@@ -30,6 +30,13 @@ func memberOf(mockDir *store.MockDirectoryStore, userID string) {
 	mockDir.On("GetStatus", userID).Return(&store.DirectoryStatus{Member: true}, nil).Once()
 }
 
+// listsPage expects one list request: a page, the summary and the caller's card.
+func listsPage(mockDir *store.MockDirectoryStore, userID string, includeHidden bool, f store.DirectoryFilter, members []store.DirectoryMember, total int) {
+	mockDir.On("ListMembers", userID, includeHidden, f).Return(members, total, nil).Once()
+	mockDir.On("Summarize", userID).Return(&store.DirectorySummary{Listed: total + 1, Companies: []string{}}, nil).Once()
+	mockDir.On("GetMember", userID, userID).Return(hackerMember(userID), nil).Once()
+}
+
 // activeSponsor makes the sponsor's access entry active, for Acme.
 func activeSponsor(app *application, times int) {
 	app.store.SponsorAccess.(*store.MockSponsorAccessStore).On("FindActive", "recruiter@acme.com").
@@ -56,7 +63,7 @@ func TestDirectoryAccessMiddleware(t *testing.T) {
 		app := newTestApplication(t)
 		mockDir := app.store.Directory.(*store.MockDirectoryStore)
 		mockDir.On("GetStatus", "admin-1").Return(&store.DirectoryStatus{}, nil).Once()
-		mockDir.On("ListMembers", "admin-1", true).Return([]store.DirectoryMember{}, nil).Once()
+		listsPage(mockDir, "admin-1", true, store.DirectoryFilter{Limit: directoryPageSize}, []store.DirectoryMember{}, 0)
 
 		req, _ := http.NewRequest(http.MethodGet, "/", nil)
 		rr := executeRequest(setUserContext(req, newAdminUser()), directoryRouter(app))
@@ -81,7 +88,7 @@ func TestDirectoryAccessMiddleware(t *testing.T) {
 		mockDir := app.store.Directory.(*store.MockDirectoryStore)
 		mockDir.On("GetStatus", "sponsor-1").Return(&store.DirectoryStatus{}, nil).Once()
 		activeSponsor(app, 1)
-		mockDir.On("ListMembers", "sponsor-1", false).Return([]store.DirectoryMember{}, nil).Once()
+		listsPage(mockDir, "sponsor-1", false, store.DirectoryFilter{Limit: directoryPageSize}, []store.DirectoryMember{}, 0)
 
 		req, _ := http.NewRequest(http.MethodGet, "/", nil)
 		rr := executeRequest(setUserContext(req, newSponsorUser()), directoryRouter(app))
@@ -125,25 +132,63 @@ func TestListDirectory(t *testing.T) {
 	app := newTestApplication(t)
 	mockDir := app.store.Directory.(*store.MockDirectoryStore)
 	memberOf(mockDir, "user-1")
-	mockDir.On("ListMembers", "user-1", false).Return([]store.DirectoryMember{
+	listsPage(mockDir, "user-1", false, store.DirectoryFilter{
+		Query:     "rust",
+		Interests: []string{"AI/ML", "Web"},
+		Paces:     []string{"no_sleep"},
+		Teammates: []int{0, 2},
+		Roles:     []string{"hacker"},
+		Companies: []string{"Acme, Inc."},
+		Tab:       "requests",
+		Seed:      "abc",
+		Limit:     directoryPageSize,
+		Offset:    2 * directoryPageSize,
+	}, []store.DirectoryMember{
 		{UserID: "user-2", PhotoPath: strPtr("profile-photos/user-2/abc.jpg")},
 		{UserID: "user-3", ProfilePictureURL: strPtr("https://google/pic")},
 		{UserID: "user-4"},
-	}, nil).Once()
+	}, 83)
 
-	req, _ := http.NewRequest(http.MethodGet, "/", nil)
+	req, _ := http.NewRequest(http.MethodGet, "/?page=2&seed=abc&q=rust&tab=requests&role=hacker"+
+		"&company=Acme%2C+Inc.&pace=no_sleep&teammates=0&teammates=2&interest=AI%2FML&interest=Web", nil)
 	rr := executeRequest(setUserContext(req, newTestUser()), directoryRouter(app))
 	checkResponseCode(t, http.StatusOK, rr.Code)
 
 	var body struct{ Data DirectoryListResponse }
 	require.NoError(t, json.NewDecoder(rr.Body).Decode(&body))
 	require.Len(t, body.Data.Members, 3)
+	assert.Equal(t, 83, body.Data.Total)
+	assert.Equal(t, directoryPageSize, body.Data.PageSize)
+	assert.Equal(t, 84, body.Data.Listed)
+	require.NotNil(t, body.Data.Me)
+	assert.Equal(t, "user-1", body.Data.Me.UserID)
 	require.NotNil(t, body.Data.Members[0].PhotoURL)
 	assert.True(t, strings.HasPrefix(*body.Data.Members[0].PhotoURL, "/v1/directory/user-2/photo?v="))
 	assert.Equal(t, "https://google/pic", *body.Data.Members[1].PhotoURL)
 	assert.Nil(t, body.Data.Members[2].PhotoURL)
 	assert.NotContains(t, rr.Body.String(), "profile-photos/", "the object path stays server-side")
 	mockDir.AssertExpectations(t)
+}
+
+func TestListDirectoryRejectsBadFilters(t *testing.T) {
+	for name, query := range map[string]string{
+		"unknown tab":          "tab=blocked",
+		"negative page":        "page=-1",
+		"non-numeric page":     "page=two",
+		"teammates out of 0-3": "teammates=4",
+		"long search":          "q=" + strings.Repeat("a", 101),
+	} {
+		t.Run(name, func(t *testing.T) {
+			app := newTestApplication(t)
+			mockDir := app.store.Directory.(*store.MockDirectoryStore)
+			memberOf(mockDir, "user-1")
+
+			req, _ := http.NewRequest(http.MethodGet, "/?"+query, nil)
+			rr := executeRequest(setUserContext(req, newTestUser()), directoryRouter(app))
+			checkResponseCode(t, http.StatusBadRequest, rr.Code)
+			mockDir.AssertNotCalled(t, "ListMembers", mock.Anything, mock.Anything, mock.Anything)
+		})
+	}
 }
 
 func TestUpdateMyDirectoryProfile(t *testing.T) {

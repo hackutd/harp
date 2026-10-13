@@ -80,10 +80,7 @@ export const Polaroid = memo(function Polaroid({
           </span>
         )}
         {badge && (
-          <Badge
-            variant="neutral"
-            className="absolute bottom-2 left-2 max-w-[calc(100%-1rem)]"
-          >
+          <Badge className="absolute bottom-2 left-2 max-w-[calc(100%-1rem)] border-transparent bg-zinc-800/80 text-white backdrop-blur">
             <span className="min-w-0 truncate">{badge}</span>
           </Badge>
         )}

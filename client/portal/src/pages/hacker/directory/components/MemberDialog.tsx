@@ -8,6 +8,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
 
+import { fireAcceptedConfetti, PARTY_COLORS } from "@/components/confetti";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -158,6 +159,11 @@ export function MemberDialog({
     }
   };
 
+  const celebrateConnection = () => {
+    void fireAcceptedConfetti(PARTY_COLORS);
+    toast.success(`You're connected with ${name}!`);
+  };
+
   const handleConnect = () =>
     run(async () => {
       const res = await connectWith(member.user_id, note.trim());
@@ -167,11 +173,9 @@ export function MemberDialog({
       }
       replaceMember(res.data);
       setNote("");
-      toast.success(
-        res.data.connection?.status === "accepted"
-          ? `You're connected with ${name}!`
-          : `Request sent to ${name}`,
-      );
+      // If they'd already asked you, connecting accepts on the spot.
+      if (res.data.connection?.status === "accepted") celebrateConnection();
+      else toast.success(`Request sent to ${name}`);
       return true;
     });
 
@@ -184,7 +188,7 @@ export function MemberDialog({
         return false;
       }
       replaceMember(res.data);
-      toast.success(`You're connected with ${name}!`);
+      celebrateConnection();
       return true;
     });
 

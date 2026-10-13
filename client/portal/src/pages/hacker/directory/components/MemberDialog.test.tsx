@@ -21,6 +21,12 @@ vi.mock("../api", () => api);
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
 
+const confetti = vi.hoisted(() => ({
+  fireAcceptedConfetti: vi.fn(),
+  PARTY_COLORS: [],
+}));
+vi.mock("@/components/confetti", () => confetti);
+
 function member(overrides: Partial<DirectoryMember> = {}): DirectoryMember {
   return {
     teammates_wanted: 2,
@@ -67,7 +73,16 @@ function renderDialog(
     connectBlock?: "hidden" | "incomplete" | null;
   } = {},
 ) {
-  useDirectoryStore.setState({ members: [m] });
+  useDirectoryStore.setState({
+    page: {
+      members: [m],
+      total: 1,
+      page_size: 40,
+      listed: 1,
+      companies: [],
+      me: null,
+    },
+  });
   render(
     <MemoryRouter>
       <MemberDialog
@@ -106,10 +121,25 @@ describe("MemberDialog", () => {
     await userEvent.click(screen.getByRole("button", { name: "Connect" }));
 
     expect(api.connectWith).toHaveBeenCalledWith("bo", "Team up?");
-    expect(useDirectoryStore.getState().members[0].connection?.outgoing).toBe(
-      true,
-    );
+    expect(
+      useDirectoryStore.getState().page?.members[0].connection?.outgoing,
+    ).toBe(true);
     expect(toast.success).toHaveBeenCalledWith("Request sent to Bo");
+    expect(confetti.fireAcceptedConfetti).not.toHaveBeenCalled();
+  });
+
+  it("celebrates when connecting to someone who already asked", async () => {
+    const connected = member({
+      discord: "bo.dev",
+      connection: conn({ status: "accepted", outgoing: true }),
+    });
+    api.connectWith.mockResolvedValue({ status: 200, data: connected });
+    renderDialog(member());
+
+    await userEvent.click(screen.getByRole("button", { name: "Connect" }));
+
+    expect(toast.success).toHaveBeenCalledWith("You're connected with Bo!");
+    expect(confetti.fireAcceptedConfetti).toHaveBeenCalledOnce();
   });
 
   it("asks for a photo and name before connecting", () => {
@@ -146,7 +176,21 @@ describe("MemberDialog", () => {
     await userEvent.click(screen.getByRole("button", { name: "Accept" }));
 
     expect(api.acceptConnection).toHaveBeenCalledWith("c1");
-    expect(useDirectoryStore.getState().members[0].discord).toBe("bo.dev");
+    expect(useDirectoryStore.getState().page?.members[0].discord).toBe(
+      "bo.dev",
+    );
+    expect(toast.success).toHaveBeenCalledWith("You're connected with Bo!");
+    expect(confetti.fireAcceptedConfetti).toHaveBeenCalledOnce();
+  });
+
+  it("does not celebrate a declined request", async () => {
+    api.declineConnection.mockResolvedValue({ status: 204 });
+    renderDialog(member({ connection: conn() }));
+
+    await userEvent.click(screen.getByRole("button", { name: "Decline" }));
+
+    expect(api.declineConnection).toHaveBeenCalledWith("c1");
+    expect(confetti.fireAcceptedConfetti).not.toHaveBeenCalled();
   });
 
   it("shows a sent request as requested, with withdraw", () => {

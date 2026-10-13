@@ -1,15 +1,31 @@
 import { create } from "zustand";
 
-import { fetchDirectory, fetchDirectoryStatus } from "./api";
-import type { DirectoryMember, DirectoryStatus } from "./types";
+import {
+  fetchDirectory,
+  fetchDirectoryMember,
+  fetchDirectoryStatus,
+} from "./api";
+import type {
+  DirectoryMember,
+  DirectoryPage,
+  DirectoryQuery,
+  DirectoryStatus,
+} from "./types";
 
 interface DirectoryState {
   /** Null until loaded; drives the nav item, badge and welcome redirect. */
   status: DirectoryStatus | null;
-  members: DirectoryMember[];
+  /** The page on screen; null until the first one loads. */
+  page: DirectoryPage | null;
+  /** A member opened by link who isn't on the page. */
+  opened: DirectoryMember | null;
   loading: boolean;
+  lastQuery: DirectoryQuery | null;
   fetchStatus: (signal?: AbortSignal) => Promise<void>;
-  fetchMembers: (signal?: AbortSignal) => Promise<void>;
+  /** Loads a page; with no query, reloads the last one. */
+  fetchMembers: (query?: DirectoryQuery, signal?: AbortSignal) => Promise<void>;
+  /** Loads one member into `opened`; false when they can't be seen. */
+  fetchMember: (userId: string, signal?: AbortSignal) => Promise<boolean>;
   /** Swaps in a member the server just returned (after connecting, etc.). */
   replaceMember: (member: DirectoryMember) => void;
   /** Forgets a connection locally, hiding their contacts again. */
@@ -17,10 +33,32 @@ interface DirectoryState {
   markWelcomed: () => void;
 }
 
-export const useDirectoryStore = create<DirectoryState>((set) => ({
+type Patch = (m: DirectoryMember) => DirectoryMember;
+
+/** Applies patch to userId wherever they appear: the page, your card, or `opened`. */
+function patchMember(
+  s: DirectoryState,
+  userId: string,
+  patch: Patch,
+): Partial<DirectoryState> {
+  const apply = (m: DirectoryMember) => (m.user_id === userId ? patch(m) : m);
+  return {
+    page: s.page && {
+      ...s.page,
+      members: s.page.members.map(apply),
+      me: s.page.me && apply(s.page.me),
+    },
+    opened: s.opened && apply(s.opened),
+  };
+}
+
+export const useDirectoryStore = create<DirectoryState>((set, get) => ({
   status: null,
-  members: [],
-  loading: false,
+  page: null,
+  opened: null,
+  // True from the start, so the page shows skeletons before its first fetch.
+  loading: true,
+  lastQuery: null,
 
   fetchStatus: async (signal) => {
     const res = await fetchDirectoryStatus(signal);
@@ -28,31 +66,38 @@ export const useDirectoryStore = create<DirectoryState>((set) => ({
     if (res.status === 200 && res.data) set({ status: res.data });
   },
 
-  fetchMembers: async (signal) => {
-    set({ loading: true });
-    const res = await fetchDirectory(signal);
+  fetchMembers: async (query, signal) => {
+    const q = query ?? get().lastQuery;
+    if (!q) return;
+    set({ loading: true, lastQuery: q });
+    const res = await fetchDirectory(q, signal);
     if (signal?.aborted) return;
     set({
-      members: res.status === 200 && res.data ? res.data.members : [],
+      page: res.status === 200 && res.data ? res.data : null,
       loading: false,
     });
   },
 
+  fetchMember: async (userId, signal) => {
+    const res = await fetchDirectoryMember(userId, signal);
+    if (signal?.aborted) return true;
+    if (res.status !== 200 || !res.data) return false;
+    set({ opened: res.data });
+    return true;
+  },
+
   replaceMember: (member) =>
-    set((s) => ({
-      members: s.members.map((m) =>
-        m.user_id === member.user_id ? member : m,
-      ),
-    })),
+    set((s) => patchMember(s, member.user_id, () => member)),
 
   dropConnection: (userId) =>
-    set((s) => ({
-      members: s.members.map((m) =>
-        m.user_id === userId
-          ? { ...m, connection: null, discord: null, contacts: [] }
-          : m,
-      ),
-    })),
+    set((s) =>
+      patchMember(s, userId, (m) => ({
+        ...m,
+        connection: null,
+        discord: null,
+        contacts: [],
+      })),
+    ),
 
   markWelcomed: () =>
     set((s) => (s.status ? { status: { ...s.status, welcomed: true } } : {})),

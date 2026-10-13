@@ -1315,12 +1315,20 @@ func (m *MockDirectoryStore) GetStatus(ctx context.Context, userID string) (*Dir
 	return args.Get(0).(*DirectoryStatus), args.Error(1)
 }
 
-func (m *MockDirectoryStore) ListMembers(ctx context.Context, viewerID string, includeHidden bool) ([]DirectoryMember, error) {
-	args := m.Called(viewerID, includeHidden)
+func (m *MockDirectoryStore) ListMembers(ctx context.Context, viewerID string, includeHidden bool, f DirectoryFilter) ([]DirectoryMember, int, error) {
+	args := m.Called(viewerID, includeHidden, f)
+	if args.Get(0) == nil {
+		return nil, args.Int(1), args.Error(2)
+	}
+	return args.Get(0).([]DirectoryMember), args.Int(1), args.Error(2)
+}
+
+func (m *MockDirectoryStore) Summarize(ctx context.Context, viewerID string) (*DirectorySummary, error) {
+	args := m.Called(viewerID)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
-	return args.Get(0).([]DirectoryMember), args.Error(1)
+	return args.Get(0).(*DirectorySummary), args.Error(1)
 }
 
 func (m *MockDirectoryStore) GetMember(ctx context.Context, viewerID, userID string) (*DirectoryMember, error) {

@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"strings"
 	"testing"
 )
 
@@ -39,6 +40,27 @@ func seedDirectoryIntegration(t *testing.T) *DirectoryStore {
 	return &DirectoryStore{db: db}
 }
 
+// listDirectory lists the first page as viewerID sees it.
+func listDirectory(t *testing.T, s *DirectoryStore, viewerID string, includeHidden bool, f DirectoryFilter) []DirectoryMember {
+	t.Helper()
+	if f.Limit == 0 {
+		f.Limit = 40
+	}
+	members, _, err := s.ListMembers(context.Background(), viewerID, includeHidden, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return members
+}
+
+func ids(members []DirectoryMember) []string {
+	out := make([]string, len(members))
+	for i, m := range members {
+		out[i] = m.UserID
+	}
+	return out
+}
+
 func TestIntegrationDirectory(t *testing.T) {
 	s := seedDirectoryIntegration(t)
 	ctx := context.Background()
@@ -53,13 +75,13 @@ func TestIntegrationDirectory(t *testing.T) {
 		}
 	}
 
-	// Before anyone saves a card, Alice only sees herself.
-	members, err := s.ListMembers(ctx, dirAlice, false)
-	if err != nil {
-		t.Fatal(err)
+	// Before anyone saves a card, nobody is listed, but Alice still has her own.
+	members := listDirectory(t, s, dirAlice, false, DirectoryFilter{})
+	if len(members) != 0 {
+		t.Fatalf("ListMembers before cards = %+v, want nobody", members)
 	}
-	if len(members) != 1 || members[0].UserID != dirAlice {
-		t.Fatalf("ListMembers before cards = %+v, want only Alice herself", members)
+	if _, err := s.GetMember(ctx, dirAlice, dirAlice); err != nil {
+		t.Fatalf("Alice's own card before saving: %v", err)
 	}
 
 	// Free text with commas must round-trip; Carol is a walk-in, so she sets her own Discord.
@@ -76,8 +98,11 @@ func TestIntegrationDirectory(t *testing.T) {
 	if err := s.UpsertProfile(ctx, dirAlice, &DirectoryProfile{DisplayName: &aliceName}, nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	if members, _ := s.ListMembers(ctx, dirAlice, false); len(members) != 2 {
-		t.Fatalf("ListMembers after cards = %d members, want Alice and Carol", len(members))
+	if members := listDirectory(t, s, dirAlice, false, DirectoryFilter{}); len(members) != 1 || members[0].UserID != dirCarol {
+		t.Fatalf("ListMembers after cards = %+v, want Carol, leaving out Alice herself", members)
+	}
+	if sum, err := s.Summarize(ctx, dirAlice); err != nil || sum.Listed != 2 {
+		t.Fatalf("Summarize = %+v, %v, want Alice and Carol listed", sum, err)
 	}
 
 	carol, err := s.GetMember(ctx, dirAlice, dirCarol)
@@ -140,10 +165,10 @@ func TestIntegrationDirectory(t *testing.T) {
 	if err := s.SetHidden(ctx, dirCarol, true); err != nil {
 		t.Fatal(err)
 	}
-	if members, _ := s.ListMembers(ctx, dirAlice, false); len(members) != 1 {
+	if members := listDirectory(t, s, dirAlice, false, DirectoryFilter{}); len(members) != 0 {
 		t.Errorf("hidden member still listed: %d", len(members))
 	}
-	if members, _ := s.ListMembers(ctx, dirAlice, true); len(members) != 2 {
+	if members := listDirectory(t, s, dirAlice, true, DirectoryFilter{}); len(members) != 1 {
 		t.Errorf("admin view should include hidden: %d", len(members))
 	}
 
@@ -155,11 +180,11 @@ func TestIntegrationDirectory(t *testing.T) {
 	if err := s.UpsertProfile(ctx, dirAlice, &DirectoryProfile{DisplayName: &aliceName}, nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	if members, _ := s.ListMembers(ctx, dirCarol, false); len(members) != 1 || members[0].UserID != dirCarol {
+	if members := listDirectory(t, s, dirCarol, false, DirectoryFilter{}); len(members) != 0 {
 		t.Errorf("self-hidden Alice still listed for Carol: %d members", len(members))
 	}
-	if members, _ := s.ListMembers(ctx, dirAlice, false); len(members) != 1 || !members[0].HiddenBySelf {
-		t.Errorf("Alice should still see her own hidden card: %+v", members)
+	if me, err := s.GetMember(ctx, dirAlice, dirAlice); err != nil || !me.HiddenBySelf {
+		t.Errorf("Alice should still see her own hidden card: %+v, %v", me, err)
 	}
 
 	self, err := s.GetSelf(ctx, dirCarol)
@@ -201,13 +226,12 @@ func TestIntegrationDirectoryOrganizersAndSponsors(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	members, err := s.ListMembers(ctx, dirAlice, false)
-	if err != nil {
-		t.Fatal(err)
-	}
 	roles := map[string]DirectoryMember{}
-	for _, m := range members {
+	for _, m := range listDirectory(t, s, dirAlice, false, DirectoryFilter{}) {
 		roles[m.UserID] = m
+	}
+	if alice, err := s.GetMember(ctx, dirAlice, dirAlice); err == nil {
+		roles[dirAlice] = *alice
 	}
 	if m := roles[dirAdmin]; m.Role != DirectoryRoleOrganizer {
 		t.Errorf("admin listed as %+v, want an organizer", m)
@@ -225,5 +249,90 @@ func TestIntegrationDirectoryOrganizersAndSponsors(t *testing.T) {
 	}
 	if st, _ := s.GetStatus(ctx, dirAdmin); st.PendingRequests != 1 {
 		t.Errorf("organizer pending requests = %d, want 1", st.PendingRequests)
+	}
+}
+
+func TestIntegrationDirectoryFilters(t *testing.T) {
+	s := seedDirectoryIntegration(t)
+	ctx := context.Background()
+
+	carol, alice, sam, rae, acme := "Carol", "Alice", "Sam", "Rae", dirAcme
+	pace, wanted := PaceNoSleep, 2
+	for _, save := range []struct {
+		id      string
+		p       DirectoryProfile
+		sponsor *string
+	}{
+		{dirCarol, DirectoryProfile{DisplayName: &carol, Skills: []string{"Rust"}, Interests: []string{"AI/ML"}, Pace: &pace, TeammatesWanted: &wanted}, nil},
+		{dirAlice, DirectoryProfile{DisplayName: &alice}, nil},
+		{dirAdmin, DirectoryProfile{DisplayName: &sam}, nil},
+		{dirRae, DirectoryProfile{DisplayName: &rae}, &acme},
+	} {
+		if err := s.UpsertProfile(ctx, save.id, &save.p, nil, save.sponsor); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	sum, err := s.Summarize(ctx, dirAlice)
+	if err != nil || sum.Listed != 4 || len(sum.Companies) != 1 || sum.Companies[0] != "Acme" {
+		t.Fatalf("Summarize = %+v, %v", sum, err)
+	}
+
+	for name, tc := range map[string]struct {
+		f    DirectoryFilter
+		want []string
+	}{
+		"search skills":       {DirectoryFilter{Query: "rust"}, []string{dirCarol}},
+		"search company":      {DirectoryFilter{Query: "acme"}, []string{dirRae}},
+		"search is literal":   {DirectoryFilter{Query: "%"}, []string{}},
+		"organizers":          {DirectoryFilter{Roles: []string{"organizer"}}, []string{dirAdmin}},
+		"company":             {DirectoryFilter{Companies: []string{"Acme"}}, []string{dirRae}},
+		"interest":            {DirectoryFilter{Interests: []string{"AI/ML", "Web"}}, []string{dirCarol}},
+		"pace":                {DirectoryFilter{Paces: []string{"no_sleep"}}, []string{dirCarol}},
+		"teammates":           {DirectoryFilter{Teammates: []int{2}}, []string{dirCarol}},
+		"teammates unmatched": {DirectoryFilter{Teammates: []int{0}}, []string{}},
+	} {
+		got := ids(listDirectory(t, s, dirAlice, false, tc.f))
+		if strings.Join(got, ",") != strings.Join(tc.want, ",") {
+			t.Errorf("%s: got %v, want %v", name, got, tc.want)
+		}
+	}
+
+	// Paging keeps one seeded order, and the total covers every page.
+	all := ids(listDirectory(t, s, dirAlice, false, DirectoryFilter{Seed: "x"}))
+	if len(all) != 3 {
+		t.Fatalf("everyone but Alice = %v", all)
+	}
+	var paged []string
+	for offset := 0; offset < 3; offset += 2 {
+		page, total, err := s.ListMembers(ctx, dirAlice, false, DirectoryFilter{Seed: "x", Limit: 2, Offset: offset})
+		if err != nil || total != 3 {
+			t.Fatalf("page at %d: total %d, %v", offset, total, err)
+		}
+		paged = append(paged, ids(page)...)
+	}
+	if strings.Join(paged, ",") != strings.Join(all, ",") {
+		t.Errorf("pages %v don't add up to %v", paged, all)
+	}
+
+	// Requests waiting on Alice come before the ones she sent; connections are separate.
+	if _, err := s.Connect(ctx, dirAlice, dirAdmin, nil, 50); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Connect(ctx, dirCarol, dirAlice, nil, 50); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Connect(ctx, dirRae, dirAlice, nil, 50); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Connect(ctx, dirAlice, dirRae, nil, 50); err != nil {
+		t.Fatal(err)
+	}
+	requests := ids(listDirectory(t, s, dirAlice, false, DirectoryFilter{Tab: "requests"}))
+	if len(requests) != 2 || requests[0] != dirCarol || requests[1] != dirAdmin {
+		t.Errorf("requests = %v, want Carol's incoming then Alice's to Sam", requests)
+	}
+	if got := ids(listDirectory(t, s, dirAlice, false, DirectoryFilter{Tab: "connections"})); len(got) != 1 || got[0] != dirRae {
+		t.Errorf("connections = %v, want Rae", got)
 	}
 }

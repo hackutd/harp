@@ -4592,7 +4592,7 @@ const docTemplate = `{
                         "CookieAuth": []
                     }
                 ],
-                "description": "Every member (hackers with a confirmed RSVP, organizers, sponsors) who has saved a card with a display name, plus the caller's own card, as the caller sees them. Discord and contacts are only filled for the caller and their accepted connections. Organizers also see hidden members.",
+                "description": "One page of members (hackers with a confirmed RSVP, organizers, sponsors) who have saved a card with a display name, as the caller sees them, shuffled by seed. The caller's own card comes separately as me. Discord and contacts are only filled for the caller and their accepted connections. Organizers also see hidden members. Interests match any of those given; the other repeated filters match one of their values.",
                 "produces": [
                     "application/json"
                 ],
@@ -4600,11 +4600,103 @@ const docTemplate = `{
                     "directory"
                 ],
                 "summary": "List directory members",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Zero-based page",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Shuffle seed, kept for a browsing session",
+                        "name": "seed",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Search name, pronouns, title, company, skills and interests",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "all",
+                            "requests",
+                            "connections"
+                        ],
+                        "type": "string",
+                        "description": "requests or connections",
+                        "name": "tab",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "hacker, organizer or sponsor",
+                        "name": "role",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "Sponsor company",
+                        "name": "company",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "Weekend pace",
+                        "name": "pace",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "Teammates wanted, 0-3",
+                        "name": "teammates",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "Interest",
+                        "name": "interest",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/main.DirectoryListResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
                         }
                     },
                     "401": {
@@ -5163,6 +5255,84 @@ const docTemplate = `{
                     },
                     "401": {
                         "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/directory/{userID}": {
+            "get": {
+                "security": [
+                    {
+                        "CookieAuth": []
+                    }
+                ],
+                "description": "One member as the caller sees them. Hidden members are only visible to organizers.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "directory"
+                ],
+                "summary": "Get a directory member",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Member user ID",
+                        "name": "userID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/main.DirectoryMemberResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "type": "object",
                             "properties": {
@@ -15826,11 +15996,37 @@ const docTemplate = `{
         "main.DirectoryListResponse": {
             "type": "object",
             "properties": {
+                "companies": {
+                    "description": "Companies are the listed sponsors' companies, for the filter.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "listed": {
+                    "description": "Listed counts the cards others see, the caller's own included.",
+                    "type": "integer"
+                },
+                "me": {
+                    "description": "Me is the caller's own card, which the list leaves out.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/main.DirectoryMemberResponse"
+                        }
+                    ]
+                },
                 "members": {
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/main.DirectoryMemberResponse"
                     }
+                },
+                "page_size": {
+                    "type": "integer"
+                },
+                "total": {
+                    "description": "Total is how many members match the filters, across every page.",
+                    "type": "integer"
                 }
             }
         },

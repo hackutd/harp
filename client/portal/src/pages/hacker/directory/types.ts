@@ -74,3 +74,30 @@ export interface DirectoryProfileInput {
 }
 
 export type DirectoryTab = "all" | "requests" | "connections";
+
+/** One page of the directory, plus what the page needs about the whole of it. */
+export interface DirectoryPage {
+  members: DirectoryMember[];
+  /** Matches across every page. */
+  total: number;
+  page_size: number;
+  /** Cards others can see, yours included. */
+  listed: number;
+  /** Listed sponsors' companies, for the filter. */
+  companies: string[];
+  /** Your own card, which the list leaves out. */
+  me: DirectoryMember | null;
+}
+
+export interface DirectoryQuery {
+  page: number;
+  seed: string;
+  query: string;
+  interests: string[];
+  paces: DirectoryPace[];
+  /** How many more teammates they want (0-3); empty means any. */
+  teammates: number[];
+  roles: DirectoryRole[];
+  companies: string[];
+  tab: DirectoryTab;
+}

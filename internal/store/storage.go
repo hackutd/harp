@@ -258,7 +258,8 @@ type Storage struct {
 	}
 	Directory interface {
 		GetStatus(ctx context.Context, userID string) (*DirectoryStatus, error)
-		ListMembers(ctx context.Context, viewerID string, includeHidden bool) ([]DirectoryMember, error)
+		ListMembers(ctx context.Context, viewerID string, includeHidden bool, f DirectoryFilter) ([]DirectoryMember, int, error)
+		Summarize(ctx context.Context, viewerID string) (*DirectorySummary, error)
 		GetMember(ctx context.Context, viewerID, userID string) (*DirectoryMember, error)
 		GetSelf(ctx context.Context, userID string) (*DirectorySelf, error)
 		UpsertProfile(ctx context.Context, userID string, p *DirectoryProfile, discordUsername, sponsorID *string) error

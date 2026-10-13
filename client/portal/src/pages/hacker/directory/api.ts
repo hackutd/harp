@@ -8,15 +8,36 @@ import {
 import type {
   DirectoryMe,
   DirectoryMember,
+  DirectoryPage,
   DirectoryProfileInput,
+  DirectoryQuery,
   DirectoryStatus,
 } from "./types";
 
 export const fetchDirectoryStatus = (signal?: AbortSignal) =>
   getRequest<DirectoryStatus>("/directory/status", "directory", signal);
 
-export const fetchDirectory = (signal?: AbortSignal) =>
-  getRequest<{ members: DirectoryMember[] }>("/directory", "directory", signal);
+export function fetchDirectory(q: DirectoryQuery, signal?: AbortSignal) {
+  const params = new URLSearchParams({
+    page: String(q.page),
+    seed: q.seed,
+    q: q.query,
+    tab: q.tab,
+  });
+  for (const v of q.interests) params.append("interest", v);
+  for (const v of q.paces) params.append("pace", v);
+  for (const v of q.teammates) params.append("teammates", String(v));
+  for (const v of q.roles) params.append("role", v);
+  for (const v of q.companies) params.append("company", v);
+  return getRequest<DirectoryPage>(`/directory?${params}`, "directory", signal);
+}
+
+export const fetchDirectoryMember = (userId: string, signal?: AbortSignal) =>
+  getRequest<DirectoryMember>(
+    `/directory/${encodeURIComponent(userId)}`,
+    "directory member",
+    signal,
+  );
 
 export const fetchMyDirectoryProfile = (signal?: AbortSignal) =>
   getRequest<DirectoryMe>("/directory/me", "directory profile", signal);

@@ -1,5 +1,7 @@
 import {
   IconAdjustmentsHorizontal,
+  IconChevronLeft,
+  IconChevronRight,
   IconHelpCircle,
   IconPencil,
   IconSearch,
@@ -16,6 +18,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { useDebouncedChange } from "@/shared/hooks";
 import { cn } from "@/shared/lib/utils";
 import { useUserStore } from "@/shared/stores";
 
@@ -30,12 +33,7 @@ import type {
   DirectoryRole,
   DirectoryTab,
 } from "./types";
-import {
-  filterMembers,
-  incomingRequests,
-  seededShuffle,
-  useDirectoryBase,
-} from "./utils";
+import { useDirectoryBase } from "./utils";
 
 /** The tour, worded for hackers or for organizers and sponsors. */
 function tourSteps(hacker: boolean): TourStep[] {
@@ -127,11 +125,15 @@ export default function DirectoryPage() {
   const userId = useUserStore((s) => s.user?.id);
   const role = useUserStore((s) => s.user?.role);
   const base = useDirectoryBase();
-  const members = useDirectoryStore((s) => s.members);
+  const dir = useDirectoryStore((s) => s.page);
+  const opened = useDirectoryStore((s) => s.opened);
   const loading = useDirectoryStore((s) => s.loading);
+  const incoming = useDirectoryStore((s) => s.status?.pending_requests ?? 0);
   const fetchMembers = useDirectoryStore((s) => s.fetchMembers);
+  const fetchMember = useDirectoryStore((s) => s.fetchMember);
 
   const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [interests, setInterests] = useState<string[]>([]);
   const [paces, setPaces] = useState<DirectoryPace[]>([]);
   const [teammates, setTeammates] = useState<number[]>([]);
@@ -146,11 +148,7 @@ export default function DirectoryPage() {
   const organizer = role === "admin" || role === "super_admin";
   const steps = useMemo(() => tourSteps(role === "hacker"), [role]);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    void fetchMembers(controller.signal);
-    return () => controller.abort();
-  }, [fetchMembers]);
+  useDebouncedChange(query.trim(), 250, setDebouncedQuery);
 
   const setParam = useCallback(
     (key: string, value: string | null) =>
@@ -166,53 +164,80 @@ export default function DirectoryPage() {
     [setSearchParams],
   );
 
-  const me = members.find((m) => m.user_id === userId) ?? null;
-  const others = useMemo(
-    () =>
-      seededShuffle(
-        members.filter((m) => m.user_id !== userId),
+  // Any change to the search, filters or tab starts back on the first page.
+  const filterKey = JSON.stringify([
+    debouncedQuery,
+    interests,
+    paces,
+    teammates,
+    roles,
+    companies,
+    tab,
+  ]);
+  const [paging, setPaging] = useState({ key: filterKey, page: 0 });
+  const pageCount = dir ? Math.max(1, Math.ceil(dir.total / dir.page_size)) : 1;
+  // Clamped, so a list that shrank since the last load refetches a real page.
+  const page = Math.min(
+    paging.key === filterKey ? paging.page : 0,
+    pageCount - 1,
+  );
+  const goToPage = (next: number) => {
+    setPaging({ key: filterKey, page: next });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchMembers(
+      {
+        page,
         seed,
-      ),
-    [members, userId, seed],
-  );
-  const visible = useMemo(() => {
-    const list = filterMembers(others, {
-      query,
-      interests,
-      paces,
-      teammates,
-      roles,
-      companies,
-      tab,
+        query: debouncedQuery,
+        interests,
+        paces,
+        teammates,
+        roles,
+        companies,
+        tab,
+      },
+      controller.signal,
+    );
+    return () => controller.abort();
+  }, [
+    fetchMembers,
+    page,
+    seed,
+    debouncedQuery,
+    interests,
+    paces,
+    teammates,
+    roles,
+    companies,
+    tab,
+  ]);
+
+  const members = dir?.members ?? [];
+  const me = dir?.me ?? null;
+  const openMember =
+    [...members, me, opened].find((m) => m?.user_id === openUserId) ?? null;
+
+  // A link to someone who isn't on this page (a notification, say) loads them alone.
+  useEffect(() => {
+    if (!openUserId || !dir || loading || openMember) return;
+    const controller = new AbortController();
+    void fetchMember(openUserId, controller.signal).then((found) => {
+      if (!found) setParam("user", null);
     });
-    // Requests waiting on you come before the ones you sent.
-    return tab === "requests"
-      ? [...list].sort(
-          (a, b) =>
-            Number(a.connection?.outgoing) - Number(b.connection?.outgoing),
-        )
-      : list;
-  }, [others, query, interests, paces, teammates, roles, companies, tab]);
-  const companyOptions = useMemo(
-    () =>
-      [
-        ...new Set(
-          members.flatMap((m) =>
-            m.role === "sponsor" && m.company ? [m.company] : [],
-          ),
-        ),
-      ].sort(),
-    [members],
-  );
-  const incoming = incomingRequests(members);
+    return () => controller.abort();
+  }, [openUserId, dir, loading, openMember, fetchMember, setParam]);
+
   const filterCount =
     interests.length +
     paces.length +
     teammates.length +
     roles.length +
     companies.length;
-  const showMe = !!me && tab === "all" && !query && filterCount === 0;
-  const openMember = members.find((m) => m.user_id === openUserId) ?? null;
+  const showMe = !!me && tab === "all" && !debouncedQuery && filterCount === 0;
   const connectBlock =
     me?.hidden || me?.hidden_by_self
       ? "hidden"
@@ -237,7 +262,14 @@ export default function DirectoryPage() {
             Directory
           </h1>
           <p className="mt-1 text-sm font-light text-ink/65">
-            Everyone who&apos;s coming. Connect to swap Discords.
+            {!!dir?.listed && (
+              <>
+                <span className="font-semibold text-ink">{dir.listed}</span>{" "}
+                {dir.listed === 1 ? "person" : "people"} in the directory so
+                far.{" "}
+              </>
+            )}
+            Connect to swap contacts.
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-1">
@@ -313,11 +345,11 @@ export default function DirectoryPage() {
               ))}
             </div>
           </div>
-          {companyOptions.length > 0 && (
+          {!!dir?.companies.length && (
             <div>
               <p className="text-xs font-light text-ink/55">Company</p>
               <div className="mt-2 flex flex-wrap gap-2">
-                {companyOptions.map((c) => (
+                {dir.companies.map((c) => (
                   <button
                     key={c}
                     type="button"
@@ -430,7 +462,7 @@ export default function DirectoryPage() {
         ))}
       </div>
 
-      {loading && members.length === 0 ? (
+      {!dir && loading ? (
         <div className="mt-6 grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-4">
           {Array.from({ length: 8 }, (_, i) => (
             <Skeleton key={i} className="aspect-[4/5.8] rounded-sm" />
@@ -439,7 +471,7 @@ export default function DirectoryPage() {
       ) : (
         <>
           <div className="mt-6 grid grid-cols-2 gap-x-5 gap-y-6 sm:grid-cols-3 lg:grid-cols-4">
-            {showMe && (
+            {showMe && page === 0 && (
               <button
                 type="button"
                 data-tour="me"
@@ -459,7 +491,7 @@ export default function DirectoryPage() {
                 />
               </button>
             )}
-            {visible.map((m, i) => (
+            {members.map((m, i) => (
               <button
                 key={m.user_id}
                 type="button"
@@ -471,7 +503,35 @@ export default function DirectoryPage() {
               </button>
             ))}
           </div>
-          {visible.length === 0 && (
+          {pageCount > 1 && (
+            <nav
+              aria-label="Directory pages"
+              className="mt-8 flex items-center justify-center gap-3"
+            >
+              <Button
+                variant="outline"
+                onClick={() => goToPage(page - 1)}
+                disabled={page === 0}
+                className="h-10 rounded-full border-ink/15 bg-transparent text-ink hover:bg-surface-2"
+              >
+                <IconChevronLeft className="size-4" strokeWidth={1.5} />
+                Prev
+              </Button>
+              <span className="text-sm font-light text-ink/65">
+                Page {page + 1} of {pageCount}
+              </span>
+              <Button
+                variant="outline"
+                onClick={() => goToPage(page + 1)}
+                disabled={page === pageCount - 1}
+                className="h-10 rounded-full border-ink/15 bg-transparent text-ink hover:bg-surface-2"
+              >
+                Next
+                <IconChevronRight className="size-4" strokeWidth={1.5} />
+              </Button>
+            </nav>
+          )}
+          {members.length === 0 && !loading && (
             <p className="pt-12 text-center text-sm font-light text-ink/65">
               {tab === "requests"
                 ? "No requests yet."
