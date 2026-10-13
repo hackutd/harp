@@ -90,6 +90,8 @@ export interface SponsorQuery {
   starred: boolean;
   /** Only applicants the team has (true) or has not (false) marked viewed. */
   viewed: boolean | null;
+  /** Only applicants who shared their profile at the sponsor's booth. */
+  booth: boolean;
   /** Only applicants who submitted by the priority deadline. */
   priority: boolean;
   /** Only applicants who asked for interviews, submitted by the deadline. */

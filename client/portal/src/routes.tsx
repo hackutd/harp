@@ -41,6 +41,12 @@ const HackerDirectoryPage = lazy(
 const HackerDirectoryProfilePage = lazy(
   () => import("@/pages/hacker/directory/DirectoryProfilePage"),
 );
+const DirectoryBoothPage = lazy(
+  () => import("@/pages/hacker/directory/BoothPage"),
+);
+const ConnectRedirect = lazy(
+  () => import("@/pages/hacker/directory/ConnectRedirect"),
+);
 const HackerTravelRSVPPage = lazy(
   () => import("@/pages/hacker/travel-rsvp/TravelRSVPPage"),
 );
@@ -131,6 +137,28 @@ export const router = createBrowserRouter([
         element: <SharedTicketPage />,
       },
 
+      // Scanned connect codes: a person's QR and a sponsor booth's QR
+      {
+        path: "/u/:id",
+        element: (
+          <RequireAuth allowSponsor>
+            <Suspense fallback={<HackerPageLoader fullscreen />}>
+              <ConnectRedirect kind="user" />
+            </Suspense>
+          </RequireAuth>
+        ),
+      },
+      {
+        path: "/s/:id",
+        element: (
+          <RequireAuth allowSponsor>
+            <Suspense fallback={<HackerPageLoader fullscreen />}>
+              <ConnectRedirect kind="booth" />
+            </Suspense>
+          </RequireAuth>
+        ),
+      },
+
       // Hacker routes with shared layout (bottom nav mobile / sidebar desktop)
       {
         path: "/app",
@@ -197,6 +225,14 @@ export const router = createBrowserRouter([
             element: (
               <Suspense fallback={<HackerPageLoader />}>
                 <HackerDirectoryProfilePage />
+              </Suspense>
+            ),
+          },
+          {
+            path: "directory/booth/:sponsorId",
+            element: (
+              <Suspense fallback={<HackerPageLoader />}>
+                <DirectoryBoothPage />
               </Suspense>
             ),
           },
@@ -539,6 +575,14 @@ export const router = createBrowserRouter([
             element: (
               <Suspense fallback={<PageLoader />}>
                 <HackerDirectoryProfilePage />
+              </Suspense>
+            ),
+          },
+          {
+            path: "directory/booth/:sponsorId",
+            element: (
+              <Suspense fallback={<PageLoader />}>
+                <DirectoryBoothPage />
               </Suspense>
             ),
           },

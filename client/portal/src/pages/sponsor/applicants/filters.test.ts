@@ -77,6 +77,7 @@ describe("buildSponsorParams", () => {
         checkedIn: false,
         starred: true,
         viewed: false,
+        booth: true,
         priority: true,
         interest: true,
         status: "accepted",
@@ -88,6 +89,7 @@ describe("buildSponsorParams", () => {
     expect(params.get("checked_in")).toBe("false");
     expect(params.get("starred")).toBe("true");
     expect(params.get("viewed")).toBe("false");
+    expect(params.get("booth")).toBe("true");
     expect(params.get("priority")).toBe("true");
     expect(params.get("interest")).toBe("true");
     expect(params.get("status")).toBe("accepted");
@@ -132,6 +134,7 @@ describe("describeFilters", () => {
           interest: true,
           checkedIn: false,
           starred: true,
+          booth: true,
           filters: {
             major: { field: "major", op: "contains", values: ["comp"] },
             level: { field: "level", op: "in", values: ["Junior", "Senior"] },
@@ -148,6 +151,7 @@ describe("describeFilters", () => {
       "On-site interviews interest",
       "Not checked in",
       "Starred",
+      "Booth visitors",
       'Major contains "comp"',
       "Level: Junior, Senior",
       "Hackathons: ≥ 2",
@@ -205,6 +209,7 @@ describe("isDefaultQuery", () => {
 
   it("breaks on any change", () => {
     expect(isDefaultQuery({ ...defaults, status: null }, defaults)).toBe(false);
+    expect(isDefaultQuery({ ...defaults, booth: true }, defaults)).toBe(false);
     expect(isDefaultQuery({ ...defaults, search: "ada" }, defaults)).toBe(
       false,
     );

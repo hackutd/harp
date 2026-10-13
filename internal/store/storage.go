@@ -186,6 +186,9 @@ type Storage struct {
 		Delete(ctx context.Context, id string) error
 		GetByID(ctx context.Context, id string) (*Sponsor, error)
 		UpdateLogo(ctx context.Context, id string, logoData string, logoContentType string) error
+		ShareBooth(ctx context.Context, sponsorID, userID string) error
+		UnshareBooth(ctx context.Context, sponsorID, userID string) error
+		HasSharedBooth(ctx context.Context, sponsorID, userID string) (bool, error)
 	}
 	SponsorTeam interface {
 		ListNotes(ctx context.Context, sponsorID, applicationID string) ([]SponsorApplicantNote, error)

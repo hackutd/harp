@@ -5231,6 +5231,238 @@ const docTemplate = `{
                 }
             }
         },
+        "/directory/sponsors/{sponsorID}": {
+            "get": {
+                "security": [
+                    {
+                        "CookieAuth": []
+                    }
+                ],
+                "description": "The sponsor a booth QR points at, and whether the caller shared their profile there",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "directory"
+                ],
+                "summary": "Get a sponsor booth",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Sponsor ID",
+                        "name": "sponsorID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/main.DirectoryBoothResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/directory/sponsors/{sponsorID}/share": {
+            "put": {
+                "security": [
+                    {
+                        "CookieAuth": []
+                    }
+                ],
+                "description": "Lets this sponsor see the caller's application and resume in the sponsor portal, as if they had ticked the consent box. Hackers only.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "directory"
+                ],
+                "summary": "Share profile at a sponsor booth",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Sponsor ID",
+                        "name": "sponsorID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/main.DirectoryBoothResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "CookieAuth": []
+                    }
+                ],
+                "description": "Withdraws a booth share, so the sponsor no longer sees the caller unless they ticked the consent box. Hackers only.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "directory"
+                ],
+                "summary": "Stop sharing profile with a sponsor",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Sponsor ID",
+                        "name": "sponsorID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/main.DirectoryBoothResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/directory/status": {
             "get": {
                 "security": [
@@ -6698,6 +6930,12 @@ const docTemplate = `{
                     },
                     {
                         "type": "boolean",
+                        "description": "Only applicants who shared their profile at the sponsor's booth",
+                        "name": "booth",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
                         "description": "Only applicants the sponsor's team has (or has not) marked viewed",
                         "name": "viewed",
                         "in": "query"
@@ -6829,6 +7067,12 @@ const docTemplate = `{
                     },
                     {
                         "type": "boolean",
+                        "description": "Only applicants who shared their profile at the sponsor's booth",
+                        "name": "booth",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
                         "description": "Only applicants the sponsor's team has (or has not) marked viewed",
                         "name": "viewed",
                         "in": "query"
@@ -6956,6 +7200,12 @@ const docTemplate = `{
                         "type": "boolean",
                         "description": "Only applicants the sponsor's team starred",
                         "name": "starred",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Only applicants who shared their profile at the sponsor's booth",
+                        "name": "booth",
                         "in": "query"
                     },
                     {
@@ -15973,6 +16223,30 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/store.DecisionRelease"
                     }
+                }
+            }
+        },
+        "main.DirectoryBoothResponse": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "shared": {
+                    "description": "Shared: the caller shared their profile here. Always false for anyone\nbut a hacker, who are the only ones with an application to share.",
+                    "type": "boolean"
+                },
+                "tier": {
+                    "type": "string"
+                },
+                "website_url": {
+                    "type": "string"
                 }
             }
         },

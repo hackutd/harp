@@ -953,6 +953,21 @@ func (m *MockSponsorsStore) UpdateLogo(ctx context.Context, id string, logoData 
 	return args.Error(0)
 }
 
+func (m *MockSponsorsStore) ShareBooth(ctx context.Context, sponsorID, userID string) error {
+	args := m.Called(sponsorID, userID)
+	return args.Error(0)
+}
+
+func (m *MockSponsorsStore) UnshareBooth(ctx context.Context, sponsorID, userID string) error {
+	args := m.Called(sponsorID, userID)
+	return args.Error(0)
+}
+
+func (m *MockSponsorsStore) HasSharedBooth(ctx context.Context, sponsorID, userID string) (bool, error) {
+	args := m.Called(sponsorID, userID)
+	return args.Bool(0), args.Error(1)
+}
+
 // MockFAQsStore is a mock implementation of the FAQs interface
 type MockFAQsStore struct {
 	mock.Mock

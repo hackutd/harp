@@ -55,13 +55,15 @@ const FILTER_BADGE_VARIANTS: Record<string, "green" | "purple"> = {
   Priority: "purple",
 };
 
-// Viewed and starred share one control: "starred" is its own choice rather
-// than a viewed state, so picking it clears the viewed narrowing.
+// Viewed, starred and booth visitors share one control: "starred" and
+// "booth" are their own choices rather than viewed states, so picking one
+// clears the others.
 const VIEWED_OPTIONS = [
   { value: "any", label: "All" },
   { value: "false", label: "Not viewed" },
   { value: "true", label: "Viewed" },
   { value: "starred", label: "Starred" },
+  { value: "booth", label: "Booth visitors" },
 ];
 
 interface SponsorApplicantsPageProps {
@@ -208,7 +210,13 @@ export default function SponsorApplicantsPage({
       describeFilters(query, fields, starredOnly),
       // Only what the Filters dialog holds, so the list matches its count.
       describeFilters(
-        { ...query, interest: false, starred: starredOnly, viewed: null },
+        {
+          ...query,
+          interest: false,
+          starred: starredOnly,
+          viewed: null,
+          booth: false,
+        },
         fields,
         starredOnly,
       ),
@@ -219,6 +227,7 @@ export default function SponsorApplicantsPage({
     activeFilters.length > 0 ||
     query.checkedIn !== null ||
     query.viewed !== null ||
+    query.booth ||
     query.priority ||
     query.interest ||
     query.status !== null ||
@@ -329,7 +338,7 @@ export default function SponsorApplicantsPage({
           {canUseTeam && (
             <>
               <FilterTabs
-                aria-label="Viewed and starred"
+                aria-label="Viewed, starred and booth visitors"
                 // The Starred tab already shows only stars, so the choice is
                 // left out there.
                 options={
@@ -338,20 +347,25 @@ export default function SponsorApplicantsPage({
                     : VIEWED_OPTIONS
                 }
                 value={
-                  query.starred && !starredOnly
-                    ? "starred"
-                    : query.viewed === null
-                      ? "any"
-                      : String(query.viewed)
+                  query.booth
+                    ? "booth"
+                    : query.starred && !starredOnly
+                      ? "starred"
+                      : query.viewed === null
+                        ? "any"
+                        : String(query.viewed)
                 }
                 onValueChange={(value) =>
                   fetchApplicants(
                     value === "starred"
-                      ? { starred: true, viewed: null }
-                      : {
-                          starred: starredOnly,
-                          viewed: value === "any" ? null : value === "true",
-                        },
+                      ? { starred: true, viewed: null, booth: false }
+                      : value === "booth"
+                        ? { starred: starredOnly, viewed: null, booth: true }
+                        : {
+                            starred: starredOnly,
+                            viewed: value === "any" ? null : value === "true",
+                            booth: false,
+                          },
                   )
                 }
               />

@@ -10,6 +10,7 @@ import { SkyBackdrop } from "@/components/SkyBackdrop";
 import { Button } from "@/components/ui/button";
 import { completePortalLogin, isGoogleAuthEnabled } from "@/shared/auth";
 import { isMobileViewport } from "@/shared/hooks";
+import { takeConnectPath } from "@/shared/lib/connect-code";
 import { useUserStore } from "@/shared/stores";
 
 export default function AuthCallback() {
@@ -33,8 +34,12 @@ export default function AuthCallback() {
           // Redirect based on role. The admin portal is desktop-only, so
           // admins signing in on a small screen land in the hacker app.
           const isAdmin = user.role === "admin" || user.role === "super_admin";
+          // A connect code scanned while signed out opens first.
+          const connectPath = takeConnectPath();
 
-          if (user.role === "sponsor") {
+          if (connectPath) {
+            navigate(connectPath, { replace: true });
+          } else if (user.role === "sponsor") {
             navigate("/sponsor", { replace: true });
           } else if (isAdmin && !isMobileViewport()) {
             navigate("/admin/all-applicants", { replace: true });

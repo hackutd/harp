@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import Session from "supertokens-auth-react/recipe/session";
 
 import { getRequest } from "@/shared/lib/api";
+import { personCodeURL } from "@/shared/lib/connect-code";
 import { cn } from "@/shared/lib/utils";
 import { usePointsConfigStore, useUserStore } from "@/shared/stores";
 import type { Application } from "@/types";
@@ -107,7 +108,7 @@ export function MyCodeView({ className }: MyCodeViewProps) {
 
       {user?.id ? (
         <QrCity
-          value={user.id}
+          value={personCodeURL(user.id)}
           // Phones: cap the square so the view never scrolls; the 12rem
           // floor keeps the QR readable on very short viewports.
           className="mt-8 max-w-[min(440px,max(12rem,100svh-var(--scan-chrome)))] md:max-w-[440px]"

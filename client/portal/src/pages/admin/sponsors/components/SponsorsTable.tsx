@@ -3,8 +3,10 @@ import {
   IconPencil,
   IconPhotoPlus,
   IconPlus,
+  IconQrcode,
   IconTrash,
 } from "@tabler/icons-react";
+import qrcode from "qrcode-generator";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -42,6 +44,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { JsonPreviewPopover } from "@/pages/admin/_shared";
+import { boothCodeURL } from "@/shared/lib/connect-code";
 import { cn } from "@/shared/lib/utils";
 
 import { ALLOWED_LOGO_TYPES, MAX_LOGO_SOURCE_BYTES } from "../constants";
@@ -59,6 +62,20 @@ interface SponsorsTableProps {
     sponsorId: string,
     file: File,
   ) => Promise<{ success: boolean } | null>;
+}
+
+/** Saves the QR for a sponsor's booth table as a print-ready SVG. */
+function downloadBoothQr(sponsor: Sponsor) {
+  const qr = qrcode(0, "M");
+  qr.addData(boothCodeURL(sponsor.id), "Byte");
+  qr.make();
+  const svg = qr.createSvgTag({ cellSize: 16, margin: 4, scalable: true });
+  const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `${sponsor.name.replace(/[^\w-]+/g, "_")}_booth_qr.svg`;
+  link.click();
+  URL.revokeObjectURL(url);
 }
 
 export function SponsorsTable({
@@ -241,7 +258,7 @@ export function SponsorsTable({
                     <TableHead className="w-56">Tier</TableHead>
                     <TableHead className="w-20">Order</TableHead>
                     <TableHead className="w-48">Link</TableHead>
-                    <TableHead className="w-16" />
+                    <TableHead className="w-24" />
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -299,20 +316,35 @@ export function SponsorsTable({
                         )}
                       </TableCell>
                       <TableCell>
-                        {canEdit && (
+                        <div className="flex items-center">
                           <Button
                             variant="ghost"
                             size="icon-sm"
-                            className="cursor-pointer text-muted-foreground hover:text-red-500 shrink-0"
+                            className="cursor-pointer text-muted-foreground hover:text-foreground shrink-0"
                             onClick={(e) => {
                               e.stopPropagation();
-                              setDeleteTarget(sponsor);
+                              downloadBoothQr(sponsor);
                             }}
-                            title="Delete"
+                            title="Download booth QR"
+                            aria-label={`Download ${sponsor.name} booth QR`}
                           >
-                            <IconTrash className="size-4" />
+                            <IconQrcode className="size-4" />
                           </Button>
-                        )}
+                          {canEdit && (
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              className="cursor-pointer text-muted-foreground hover:text-red-500 shrink-0"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setDeleteTarget(sponsor);
+                              }}
+                              title="Delete"
+                            >
+                              <IconTrash className="size-4" />
+                            </Button>
+                          )}
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))}

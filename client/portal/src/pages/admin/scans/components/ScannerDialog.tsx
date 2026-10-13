@@ -18,6 +18,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useQrScanner } from "@/shared/hooks";
+import { scannedUserId } from "@/shared/lib/connect-code";
 import { spendsPoints } from "@/shared/scans/utils";
 import { usePointsConfigStore } from "@/shared/stores";
 
@@ -37,7 +38,7 @@ export function ScannerDialog() {
 
   const handleScan = useCallback(
     (decodedText: string) => {
-      const userId = decodedText.trim();
+      const userId = scannedUserId(decodedText);
       if (!userId) return;
       performScan(userId);
     },

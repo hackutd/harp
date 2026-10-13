@@ -4,13 +4,21 @@ import {
   IconChevronRight,
   IconHelpCircle,
   IconPencil,
+  IconScan,
   IconSearch,
 } from "@tabler/icons-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 
+import { ConnectScanner } from "@/components/ConnectScanner";
 import { SpotlightTour, type TourStep } from "@/components/SpotlightTour";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -141,6 +149,7 @@ export default function DirectoryPage() {
   const [companies, setCompanies] = useState<string[]>([]);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [touring, setTouring] = useState(false);
+  const [scanning, setScanning] = useState(false);
   const [seed] = useState(sessionSeed);
 
   const tab = (searchParams.get("tab") as DirectoryTab | null) ?? "all";
@@ -273,6 +282,19 @@ export default function DirectoryPage() {
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-1">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                onClick={() => setScanning(true)}
+                aria-label="Scan a code"
+                className="flex size-11 items-center justify-center rounded-full text-ink/65 transition-colors hover:text-ink"
+              >
+                <IconScan className="size-5" strokeWidth={1.5} />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">Scan a code</TooltipContent>
+          </Tooltip>
           <Tooltip>
             <TooltipTrigger asChild>
               <button
@@ -559,6 +581,19 @@ export default function DirectoryPage() {
           connectBlock={connectBlock}
         />
       )}
+
+      <Dialog open={scanning} onOpenChange={setScanning}>
+        <DialogContent className="max-w-md rounded-xl p-5">
+          <DialogTitle className="text-xl font-light tracking-tight">
+            Scan a code
+          </DialogTitle>
+          <DialogDescription className="text-sm font-light text-ink/65">
+            Point at someone&apos;s code to open their card, or at a
+            sponsor&apos;s booth code.
+          </DialogDescription>
+          <ConnectScanner className="mt-2" />
+        </DialogContent>
+      </Dialog>
 
       <DirectoryWelcome onShowAround={startTour} />
       {touring && (

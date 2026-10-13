@@ -41,6 +41,7 @@ type appleWalletConfig struct {
 	privateKeyBase64      string
 	wwdrCertificateBase64 string
 	iconPath              string
+	portalURL             string
 }
 
 type appleWalletPassGenerator interface {
@@ -92,6 +93,7 @@ func newAppleWalletPassGenerator(config appleWalletConfig) (appleWalletPassGener
 		PrivateKey:         privateKey,
 		WWDRCertificate:    wwdrCertificate,
 		Icon:               icon,
+		PortalURL:          config.portalURL,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("configure Apple Wallet passes: %w", err)

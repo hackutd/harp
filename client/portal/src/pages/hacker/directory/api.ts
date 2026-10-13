@@ -6,6 +6,7 @@ import {
 } from "@/shared/lib/api";
 
 import type {
+  DirectoryBooth,
   DirectoryMe,
   DirectoryMember,
   DirectoryPage,
@@ -84,3 +85,17 @@ export const setMemberHidden = (userId: string, hidden: boolean) =>
     { hidden },
     "directory member",
   );
+
+export const fetchDirectoryBooth = (sponsorId: string, signal?: AbortSignal) =>
+  getRequest<DirectoryBooth>(
+    `/directory/sponsors/${encodeURIComponent(sponsorId)}`,
+    "sponsor booth",
+    signal,
+  );
+
+export function setBoothShared(sponsorId: string, shared: boolean) {
+  const path = `/directory/sponsors/${encodeURIComponent(sponsorId)}/share`;
+  return shared
+    ? putRequest<DirectoryBooth>(path, {}, "profile share")
+    : deleteRequest<DirectoryBooth>(path, "profile share");
+}
