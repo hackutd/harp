@@ -35,6 +35,12 @@ const ApplicationDetailPage = lazy(
   () => import("@/pages/hacker/application/ApplicationDetailPage"),
 );
 const HackerRSVPPage = lazy(() => import("@/pages/hacker/rsvp/RSVPPage"));
+const HackerDirectoryPage = lazy(
+  () => import("@/pages/hacker/directory/DirectoryPage"),
+);
+const HackerDirectoryProfilePage = lazy(
+  () => import("@/pages/hacker/directory/DirectoryProfilePage"),
+);
 const HackerTravelRSVPPage = lazy(
   () => import("@/pages/hacker/travel-rsvp/TravelRSVPPage"),
 );
@@ -175,6 +181,22 @@ export const router = createBrowserRouter([
             element: (
               <Suspense fallback={<HackerPageLoader />}>
                 <HackerRSVPPage />
+              </Suspense>
+            ),
+          },
+          {
+            path: "directory",
+            element: (
+              <Suspense fallback={<HackerPageLoader />}>
+                <HackerDirectoryPage />
+              </Suspense>
+            ),
+          },
+          {
+            path: "directory/me",
+            element: (
+              <Suspense fallback={<HackerPageLoader />}>
+                <HackerDirectoryProfilePage />
               </Suspense>
             ),
           },
@@ -500,6 +522,23 @@ export const router = createBrowserRouter([
             element: (
               <Suspense fallback={<PageLoader />}>
                 <HackerSchedulePage />
+              </Suspense>
+            ),
+          },
+          // The same attendee directory hackers and organizers use
+          {
+            path: "directory",
+            element: (
+              <Suspense fallback={<PageLoader />}>
+                <HackerDirectoryPage />
+              </Suspense>
+            ),
+          },
+          {
+            path: "directory/me",
+            element: (
+              <Suspense fallback={<PageLoader />}>
+                <HackerDirectoryProfilePage />
               </Suspense>
             ),
           },

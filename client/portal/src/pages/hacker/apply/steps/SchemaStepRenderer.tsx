@@ -11,6 +11,11 @@ import {
   useFormContext,
 } from "react-hook-form";
 
+import {
+  FormDropdown,
+  formDropdownContent as selectContent,
+  underlineField,
+} from "@/components/FormDropdown";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Command,
@@ -59,19 +64,7 @@ import type { ApplicationSchemaField } from "@/types";
 type ApplicationFormValues = FieldValues & Record<string, unknown>;
 type FormContext = ReturnType<typeof useFormContext<ApplicationFormValues>>;
 
-const underlineField =
-  "h-11 rounded-none border-0 border-b border-ink/10 bg-transparent px-0 pt-3.5 pb-1 text-base font-light shadow-none transition-colors focus-visible:border-ice/50 focus-visible:ring-0 dark:bg-transparent";
-
 const fieldLabel = "text-sm font-light text-ink/85";
-
-// Soft charcoal dropdown panel. It is lighter than the portal surface for
-// visibility while remaining part of the dark theme. It slides down out of the
-// trigger with zoom/scale neutralized so the motion stays directional.
-const selectContent =
-  "origin-top overflow-hidden rounded-lg border border-ink/15 !bg-surface-2 p-0 !text-ink ease-[cubic-bezier(0.16,1,0.3,1)] data-[state=open]:duration-[400ms] data-[state=closed]:duration-200 data-[state=open]:!zoom-in-100 data-[state=closed]:!zoom-out-100 data-[side=bottom]:!slide-in-from-top-3 data-[side=top]:!slide-in-from-bottom-3";
-
-const selectItem =
-  "flex w-full cursor-pointer items-center justify-between gap-2 border-b border-ink/10 px-5 py-3.5 text-left text-sm font-light text-ink/85 transition-colors last:border-b-0 hover:bg-ink/5 hover:text-ink focus-visible:bg-ink/5 focus-visible:text-ink focus-visible:outline-none";
 
 interface SchemaStepRendererProps {
   sectionLabel: string;
@@ -602,59 +595,21 @@ function SchemaSelect({
   field: ApplicationSchemaField;
   formField: ControllerRenderProps<ApplicationFormValues>;
 }) {
-  const [open, setOpen] = useState(false);
   const value = (formField.value as string) ?? "";
   const options = field.options ?? [];
   const obsolete = getObsoleteOptions(field, value).length > 0;
 
   return (
     <div className="space-y-2">
-      <Popover open={open} onOpenChange={setOpen}>
-        <FormControl>
-          <PopoverTrigger
-            onBlur={formField.onBlur}
-            className={cn(
-              underlineField,
-              "flex w-full items-center justify-between gap-2 outline-none",
-              !value && "text-ink/65",
-            )}
-          >
-            <span className={cn("min-w-0 truncate", !value && "text-sm")}>
-              {value || `Select ${stripLabelLinks(field.label).toLowerCase()}`}
-            </span>
-            <IconChevronDown
-              className={cn(
-                "size-4 shrink-0 opacity-50 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]",
-                open && "rotate-180",
-              )}
-            />
-          </PopoverTrigger>
-        </FormControl>
-        <PopoverContent
-          align="start"
-          sideOffset={-6}
-          data-hacker-form-dropdown
-          className={cn(
-            selectContent,
-            "w-[var(--radix-popover-trigger-width)]",
-          )}
-        >
-          {options.map((opt) => (
-            <button
-              key={opt}
-              type="button"
-              className={selectItem}
-              onClick={() => {
-                formField.onChange(opt);
-                setOpen(false);
-              }}
-            >
-              <span className="min-w-0 truncate">{opt}</span>
-              {opt === value && <IconCheck className="size-4 shrink-0" />}
-            </button>
-          ))}
-        </PopoverContent>
-      </Popover>
+      <FormControl>
+        <FormDropdown
+          value={value}
+          options={options.map((opt) => ({ value: opt, label: opt }))}
+          onChange={formField.onChange}
+          onBlur={formField.onBlur}
+          placeholder={`Select ${stripLabelLinks(field.label).toLowerCase()}`}
+        />
+      </FormControl>
       {obsolete && (
         <FormDescription className="text-xs font-light">
           No longer available. Choose a current option before submitting.

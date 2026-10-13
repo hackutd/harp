@@ -41,7 +41,7 @@ function sameRect(a: DOMRect, b: DOMRect) {
  * saying what it does. Steps whose target is missing or hidden (a collapsed
  * mobile sidebar, an empty table) are skipped.
  */
-export function SponsorTour({
+export function SpotlightTour({
   steps,
   onDone,
 }: {

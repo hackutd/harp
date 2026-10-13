@@ -18,10 +18,16 @@ func TestGetNotificationFeed(t *testing.T) {
 		app := newTestApplication(t)
 		mockNotifs := app.store.ScheduledNotifications.(*store.MockScheduledNotificationsStore)
 
+		mockPersonal := app.store.UserNotifications.(*store.MockUserNotificationsStore)
+
+		sentAt := time.Date(2026, 10, 11, 9, 0, 0, 0, time.UTC)
 		notifications := []store.ScheduledNotification{
-			{ID: "n-1", Title: "Doors open", Body: "Head to check-in"},
+			{ID: "n-1", Title: "Doors open", Body: "Head to check-in", SentAt: &sentAt},
 		}
 		mockNotifs.On("ListSentForRole", store.RoleHacker, notificationFeedLimit).Return(notifications, nil).Once()
+		mockPersonal.On("ListForUser", "user-1", notificationFeedLimit).Return([]store.UserNotification{
+			{ID: "u-1", Title: "New connect request", CreatedAt: sentAt.Add(time.Hour)},
+		}, nil).Once()
 
 		seenAt := time.Date(2026, 10, 11, 12, 0, 0, 0, time.UTC)
 		user := newTestUser()
@@ -39,12 +45,14 @@ func TestGetNotificationFeed(t *testing.T) {
 		}
 		err = json.NewDecoder(rr.Body).Decode(&body)
 		require.NoError(t, err)
-		require.Len(t, body.Data.Notifications, 1)
-		assert.Equal(t, "n-1", body.Data.Notifications[0].ID)
+		require.Len(t, body.Data.Notifications, 2)
+		assert.Equal(t, "u-1", body.Data.Notifications[0].ID, "newest first, personal merged in")
+		assert.Equal(t, "n-1", body.Data.Notifications[1].ID)
 		require.NotNil(t, body.Data.SeenAt)
 		assert.True(t, seenAt.Equal(*body.Data.SeenAt))
 
 		mockNotifs.AssertExpectations(t)
+		mockPersonal.AssertExpectations(t)
 	})
 
 	t.Run("returns 500 when the store fails", func(t *testing.T) {

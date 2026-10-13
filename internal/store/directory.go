@@ -1,0 +1,504 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
+)
+
+// ErrDirectoryRequestLimit is returned when a hacker already has the maximum
+// number of outgoing connect requests waiting on an answer.
+var ErrDirectoryRequestLimit = fmt.Errorf("%w: too many pending connect requests", ErrConflict)
+
+type DirectoryPace string
+
+const (
+	PaceVibing   DirectoryPace = "vibing"
+	PaceSteady   DirectoryPace = "steady"
+	PaceLockedIn DirectoryPace = "locked_in"
+	PaceNoSleep  DirectoryPace = "no_sleep"
+)
+
+type DirectoryConnectionStatus string
+
+const (
+	ConnectionPending  DirectoryConnectionStatus = "pending"
+	ConnectionAccepted DirectoryConnectionStatus = "accepted"
+	ConnectionDeclined DirectoryConnectionStatus = "declined"
+)
+
+// DirectoryContact is one "How to reach you" entry.
+type DirectoryContact struct {
+	Type  string `json:"type" validate:"required,oneof=phone linkedin instagram other"`
+	Label string `json:"label,omitempty" validate:"max=30"`
+	Value string `json:"value" validate:"required,max=200"`
+}
+
+// DirectoryProfile is the part of a directory card its owner edits.
+type DirectoryProfile struct {
+	DisplayName *string `json:"display_name"`
+	Pronouns    *string `json:"pronouns"`
+	// Title is a one-line role for organizers and sponsors; hackers don't set it.
+	Title              *string        `json:"title"`
+	IcebreakerQuestion *string        `json:"icebreaker_question"`
+	IcebreakerAnswer   *string        `json:"icebreaker_answer"`
+	Skills             []string       `json:"skills"`
+	Interests          []string       `json:"interests"`
+	Pace               *DirectoryPace `json:"pace"`
+	// TeammatesWanted is how many more teammates they're looking for (0-3).
+	TeammatesWanted *int               `json:"teammates_wanted"`
+	Contacts        []DirectoryContact `json:"contacts"`
+	// HiddenBySelf takes the card out of the directory at the hacker's own
+	// request. They can still browse, but not send requests.
+	HiddenBySelf bool `json:"hidden_by_self"`
+}
+
+// DirectoryConnection is the viewer's side of a connection with a member.
+// A declined request reads as pending to its requester: declining is silent.
+type DirectoryConnection struct {
+	ID        string                    `json:"id"`
+	Status    DirectoryConnectionStatus `json:"status"`
+	Outgoing  bool                      `json:"outgoing"`
+	Note      *string                   `json:"note"`
+	CreatedAt time.Time                 `json:"created_at"`
+}
+
+// Directory member roles, as shown on a card's badge.
+const (
+	DirectoryRoleHacker    = "hacker"
+	DirectoryRoleOrganizer = "organizer"
+	DirectoryRoleSponsor   = "sponsor"
+)
+
+// DirectoryMember is one listed member as a particular viewer sees them.
+// Discord and Contacts are only filled for the viewer themselves and for
+// accepted connections.
+type DirectoryMember struct {
+	UserID    string  `json:"user_id"`
+	FirstName *string `json:"first_name"`
+	// Role is hacker, organizer (admin or super admin) or sponsor.
+	Role string `json:"role"`
+	// Company is the sponsor's company, recorded when they last saved their card.
+	Company *string `json:"company"`
+	DirectoryProfile
+	Discord           *string              `json:"discord"`
+	Hidden            bool                 `json:"hidden"`
+	Connection        *DirectoryConnection `json:"connection"`
+	PhotoPath         *string              `json:"-"`
+	ProfilePictureURL *string              `json:"-"`
+}
+
+// DirectoryStatus is what the portal needs on every load: whether to show
+// the Directory tab, the welcome flow, and the request badge.
+type DirectoryStatus struct {
+	Member          bool `json:"member"`
+	Welcomed        bool `json:"welcomed"`
+	PendingRequests int  `json:"pending_requests"`
+}
+
+// DirectorySelf is the extra state behind the profile editor.
+type DirectorySelf struct {
+	// DiscordLocked is true when Discord comes from the RSVP and can't be
+	// edited here. Walk-ins, organizers and sponsors have no RSVP, so they set
+	// their own.
+	DiscordLocked bool `json:"discord_locked"`
+	Hidden        bool `json:"hidden"`
+}
+
+// ConnectOutcome says what a connect request did, so the caller knows whom
+// to notify.
+type ConnectOutcome int
+
+const (
+	// ConnectUnchanged: the pair already had a row the request doesn't alter.
+	ConnectUnchanged ConnectOutcome = iota
+	// ConnectCreated: a new request is waiting on the other person.
+	ConnectCreated
+	// ConnectAccepted: the other person had already asked, so this connects them.
+	ConnectAccepted
+)
+
+type DirectoryStore struct {
+	db *sql.DB
+}
+
+// directoryMembership is the RSVP rule that puts a hacker in the directory:
+// a released acceptance with a confirmed RSVP, or a promoted walk-in. It
+// expects applications aliased a and walk_ins aliased w.
+const directoryMembership = `((a.released_status = 'accepted' AND a.rsvp_status = 'confirmed') OR w.promoted_at IS NOT NULL)`
+
+// GetStatus reports whether userID is a directory member by the hacker RSVP
+// rule, whether they've seen the welcome, and how many connect requests are
+// waiting on them. Organizers and sponsors are admitted by role, not here.
+func (s *DirectoryStore) GetStatus(ctx context.Context, userID string) (*DirectoryStatus, error) {
+	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
+	defer cancel()
+
+	var st DirectoryStatus
+	err := s.db.QueryRowContext(ctx, `
+		SELECT
+			EXISTS (
+				SELECT 1 FROM applications a
+				LEFT JOIN walk_ins w ON w.user_id = a.user_id
+				WHERE a.user_id = $1 AND `+directoryMembership+`
+			),
+			EXISTS (SELECT 1 FROM directory_profiles WHERE user_id = $1 AND welcomed_at IS NOT NULL),
+			(SELECT COUNT(*) FROM directory_connections WHERE addressee_id = $1 AND status = 'pending')
+	`, userID).Scan(&st.Member, &st.Welcomed, &st.PendingRequests)
+	if err != nil {
+		return nil, err
+	}
+	return &st, nil
+}
+
+// ListMembers returns every listed member as viewerID sees them: hackers by
+// the RSVP rule, organizers, and sponsors whose card records a company. A
+// member is only listed once they've saved a card with a display name, and
+// hidden cards (by an admin or by themselves) are left out unless
+// includeHidden (organizers). The viewer's own card is always included.
+func (s *DirectoryStore) ListMembers(ctx context.Context, viewerID string, includeHidden bool) ([]DirectoryMember, error) {
+	return s.queryMembers(ctx, viewerID, includeHidden, nil)
+}
+
+// GetMember returns one member as viewerID sees them, hidden or not.
+// ErrNotFound when userID isn't a directory member or hasn't set up a card.
+func (s *DirectoryStore) GetMember(ctx context.Context, viewerID, userID string) (*DirectoryMember, error) {
+	members, err := s.queryMembers(ctx, viewerID, true, &userID)
+	if err != nil {
+		return nil, err
+	}
+	if len(members) == 0 {
+		return nil, ErrNotFound
+	}
+	return &members[0], nil
+}
+
+func (s *DirectoryStore) queryMembers(ctx context.Context, viewerID string, includeHidden bool, onlyUserID *string) ([]DirectoryMember, error) {
+	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
+	defer cancel()
+
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT u.id, a.responses->>'first_name',
+			CASE WHEN u.role IN ('admin', 'super_admin') THEN 'organizer' ELSE u.role::text END, s.name,
+			p.display_name, p.pronouns, p.title, p.icebreaker_question, p.icebreaker_answer,
+			COALESCE(p.skills, '[]'), COALESCE(p.interests, '[]'), p.pace, p.teammates_wanted,
+			u.photo_path, u.profile_picture_url, COALESCE(p.hidden_by_admin, false),
+			COALESCE(p.hidden_by_self, false),
+			c.id, c.status, c.requester_id = $1, c.note, c.created_at,
+			CASE WHEN u.id = $1 OR c.status = 'accepted'
+				THEN COALESCE(NULLIF(a.rsvp_responses->>'discord_username', ''), p.discord_username) END,
+			CASE WHEN u.id = $1 OR c.status = 'accepted'
+				THEN COALESCE(p.contacts, '[]') ELSE '[]' END
+		FROM users u
+		LEFT JOIN applications a ON a.user_id = u.id
+		LEFT JOIN walk_ins w ON w.user_id = u.id
+		LEFT JOIN directory_profiles p ON p.user_id = u.id
+		LEFT JOIN sponsors s ON s.id = p.sponsor_id
+		LEFT JOIN directory_connections c
+			ON LEAST(c.requester_id, c.addressee_id) = LEAST(u.id, $1::uuid)
+			AND GREATEST(c.requester_id, c.addressee_id) = GREATEST(u.id, $1::uuid)
+		WHERE ((u.role = 'hacker' AND `+directoryMembership+`)
+				OR u.role IN ('admin', 'super_admin')
+				-- A sponsor is listed once a save has recorded their company.
+				OR (u.role = 'sponsor' AND (p.sponsor_id IS NOT NULL OR u.id = $1)))
+			-- Others only appear once they've saved a card with a display name.
+			AND (u.id = $1 OR COALESCE(p.display_name, '') <> '')
+			-- Hidden cards are left out, except your own.
+			AND ($2 OR u.id = $1 OR NOT (COALESCE(p.hidden_by_admin, false) OR COALESCE(p.hidden_by_self, false)))
+			AND ($3::uuid IS NULL OR u.id = $3::uuid)
+		ORDER BY u.id
+	`, viewerID, includeHidden, onlyUserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	members := []DirectoryMember{}
+	for rows.Next() {
+		var (
+			m                           DirectoryMember
+			skills, interests, contacts []byte
+			connID, connNote            sql.NullString
+			connStatus                  sql.NullString
+			connOutgoing                sql.NullBool
+			connCreated                 sql.NullTime
+		)
+		if err := rows.Scan(
+			&m.UserID, &m.FirstName, &m.Role, &m.Company,
+			&m.DisplayName, &m.Pronouns, &m.Title, &m.IcebreakerQuestion, &m.IcebreakerAnswer,
+			&skills, &interests, &m.Pace, &m.TeammatesWanted,
+			&m.PhotoPath, &m.ProfilePictureURL, &m.Hidden,
+			&m.HiddenBySelf,
+			&connID, &connStatus, &connOutgoing, &connNote, &connCreated,
+			&m.Discord, &contacts,
+		); err != nil {
+			return nil, err
+		}
+		if err := unmarshalDirectoryArrays(&m.DirectoryProfile, skills, interests, contacts); err != nil {
+			return nil, err
+		}
+		if connID.Valid {
+			conn := &DirectoryConnection{
+				ID:        connID.String,
+				Status:    DirectoryConnectionStatus(connStatus.String),
+				Outgoing:  connOutgoing.Bool,
+				CreatedAt: connCreated.Time,
+			}
+			if connNote.Valid {
+				conn.Note = &connNote.String
+			}
+			if conn.Status == ConnectionDeclined {
+				if conn.Outgoing {
+					conn.Status = ConnectionPending
+				} else {
+					conn = nil
+				}
+			}
+			m.Connection = conn
+		}
+		members = append(members, m)
+	}
+	return members, rows.Err()
+}
+
+func unmarshalDirectoryArrays(p *DirectoryProfile, skills, interests, contacts []byte) error {
+	if err := json.Unmarshal(skills, &p.Skills); err != nil {
+		return err
+	}
+	if err := json.Unmarshal(interests, &p.Interests); err != nil {
+		return err
+	}
+	return json.Unmarshal(contacts, &p.Contacts)
+}
+
+// GetSelf returns the editor-only state for userID.
+func (s *DirectoryStore) GetSelf(ctx context.Context, userID string) (*DirectorySelf, error) {
+	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
+	defer cancel()
+
+	var self DirectorySelf
+	err := s.db.QueryRowContext(ctx, `
+		SELECT COALESCE(a.rsvp_responses->>'discord_username', '') <> '',
+			COALESCE(p.hidden_by_admin, false)
+		FROM users u
+		LEFT JOIN applications a ON a.user_id = u.id
+		LEFT JOIN directory_profiles p ON p.user_id = u.id
+		WHERE u.id = $1
+	`, userID).Scan(&self.DiscordLocked, &self.Hidden)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	return &self, nil
+}
+
+// UpsertProfile saves userID's profile. It leaves both hide flags alone. discordUsername is stored only for
+// members without an RSVP Discord, and sponsorID records a sponsor's company; pass nil to leave either alone.
+func (s *DirectoryStore) UpsertProfile(ctx context.Context, userID string, p *DirectoryProfile, discordUsername, sponsorID *string) error {
+	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
+	defer cancel()
+
+	skills, err := json.Marshal(nonNil(p.Skills))
+	if err != nil {
+		return err
+	}
+	interests, err := json.Marshal(nonNil(p.Interests))
+	if err != nil {
+		return err
+	}
+	contacts := p.Contacts
+	if contacts == nil {
+		contacts = []DirectoryContact{}
+	}
+	contactsJSON, err := json.Marshal(contacts)
+	if err != nil {
+		return err
+	}
+
+	_, err = s.db.ExecContext(ctx, `
+		INSERT INTO directory_profiles (user_id, display_name, pronouns, icebreaker_question, icebreaker_answer,
+			skills, interests, pace, contacts, discord_username, teammates_wanted, title, sponsor_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+		ON CONFLICT (user_id) DO UPDATE SET
+			display_name = EXCLUDED.display_name,
+			pronouns = EXCLUDED.pronouns,
+			title = EXCLUDED.title,
+			icebreaker_question = EXCLUDED.icebreaker_question,
+			icebreaker_answer = EXCLUDED.icebreaker_answer,
+			skills = EXCLUDED.skills,
+			interests = EXCLUDED.interests,
+			pace = EXCLUDED.pace,
+			contacts = EXCLUDED.contacts,
+			teammates_wanted = EXCLUDED.teammates_wanted,
+			discord_username = COALESCE(EXCLUDED.discord_username, directory_profiles.discord_username),
+			sponsor_id = COALESCE(EXCLUDED.sponsor_id, directory_profiles.sponsor_id)
+	`, userID, p.DisplayName, p.Pronouns, p.IcebreakerQuestion, p.IcebreakerAnswer,
+		skills, interests, p.Pace, contactsJSON, discordUsername, p.TeammatesWanted, p.Title, sponsorID)
+	return err
+}
+
+func nonNil(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}
+
+// MarkWelcomed records that userID has seen the directory welcome.
+func (s *DirectoryStore) MarkWelcomed(ctx context.Context, userID string) error {
+	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
+	defer cancel()
+
+	_, err := s.db.ExecContext(ctx, `
+		INSERT INTO directory_profiles (user_id, welcomed_at) VALUES ($1, now())
+		ON CONFLICT (user_id) DO UPDATE SET welcomed_at = COALESCE(directory_profiles.welcomed_at, now())
+	`, userID)
+	return err
+}
+
+// SetHidden hides or restores a member's card (admin moderation).
+func (s *DirectoryStore) SetHidden(ctx context.Context, userID string, hidden bool) error {
+	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
+	defer cancel()
+
+	_, err := s.db.ExecContext(ctx, `
+		INSERT INTO directory_profiles (user_id, hidden_by_admin) VALUES ($1, $2)
+		ON CONFLICT (user_id) DO UPDATE SET hidden_by_admin = EXCLUDED.hidden_by_admin
+	`, userID, hidden)
+	return err
+}
+
+// SetHiddenBySelf takes userID's own card out of the directory, or puts it back.
+func (s *DirectoryStore) SetHiddenBySelf(ctx context.Context, userID string, hidden bool) error {
+	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
+	defer cancel()
+
+	_, err := s.db.ExecContext(ctx, `
+		INSERT INTO directory_profiles (user_id, hidden_by_self) VALUES ($1, $2)
+		ON CONFLICT (user_id) DO UPDATE SET hidden_by_self = EXCLUDED.hidden_by_self
+	`, userID, hidden)
+	return err
+}
+
+// Connect asks addresseeID to connect with requesterID. If the addressee had
+// already asked (even if the requester declined back then), the two are
+// connected right away. A repeat request changes nothing, so a declined
+// request stays silently "pending". At most maxPending of the requester's
+// requests may be waiting on an answer.
+func (s *DirectoryStore) Connect(ctx context.Context, requesterID, addresseeID string, note *string, maxPending int) (ConnectOutcome, error) {
+	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
+	defer cancel()
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return ConnectUnchanged, err
+	}
+	defer tx.Rollback()
+
+	var (
+		existingID        string
+		existingRequester string
+		existingStatus    DirectoryConnectionStatus
+	)
+	err = tx.QueryRowContext(ctx, `
+		SELECT id, requester_id, status FROM directory_connections
+		WHERE LEAST(requester_id, addressee_id) = LEAST($1::uuid, $2::uuid)
+		  AND GREATEST(requester_id, addressee_id) = GREATEST($1::uuid, $2::uuid)
+		FOR UPDATE
+	`, requesterID, addresseeID).Scan(&existingID, &existingRequester, &existingStatus)
+	switch {
+	case err == nil:
+		if existingRequester == addresseeID && existingStatus != ConnectionAccepted {
+			if _, err := tx.ExecContext(ctx, `
+				UPDATE directory_connections SET status = 'accepted', responded_at = now() WHERE id = $1
+			`, existingID); err != nil {
+				return ConnectUnchanged, err
+			}
+			return ConnectAccepted, tx.Commit()
+		}
+		return ConnectUnchanged, tx.Commit()
+	case !errors.Is(err, sql.ErrNoRows):
+		return ConnectUnchanged, err
+	}
+
+	// Declined requests still read as pending to the requester, so they count.
+	var pending int
+	if err := tx.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM directory_connections
+		WHERE requester_id = $1 AND status IN ('pending', 'declined')
+	`, requesterID).Scan(&pending); err != nil {
+		return ConnectUnchanged, err
+	}
+	if pending >= maxPending {
+		return ConnectUnchanged, ErrDirectoryRequestLimit
+	}
+
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO directory_connections (requester_id, addressee_id, note) VALUES ($1, $2, $3)
+	`, requesterID, addresseeID, note); err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return ConnectUnchanged, ErrConflict
+		}
+		return ConnectUnchanged, err
+	}
+	return ConnectCreated, tx.Commit()
+}
+
+// RespondToConnection accepts or declines a pending request addressed to
+// addresseeID and returns who asked. ErrNotFound when there is no such
+// pending request.
+func (s *DirectoryStore) RespondToConnection(ctx context.Context, connectionID, addresseeID string, accept bool) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
+	defer cancel()
+
+	status := ConnectionDeclined
+	if accept {
+		status = ConnectionAccepted
+	}
+	var requesterID string
+	err := s.db.QueryRowContext(ctx, `
+		UPDATE directory_connections SET status = $3, responded_at = now()
+		WHERE id = $1 AND addressee_id = $2 AND status = 'pending'
+		RETURNING requester_id
+	`, connectionID, addresseeID, status).Scan(&requesterID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", ErrNotFound
+		}
+		return "", err
+	}
+	return requesterID, nil
+}
+
+// DeleteConnection withdraws a request or removes a connection userID is
+// part of.
+// shortcut: withdrawing deletes the row, so the requester may ask again
+// afterwards; keep a tombstone if re-asking turns into spam.
+func (s *DirectoryStore) DeleteConnection(ctx context.Context, connectionID, userID string) error {
+	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
+	defer cancel()
+
+	res, err := s.db.ExecContext(ctx, `
+		DELETE FROM directory_connections
+		WHERE id = $1 AND (requester_id = $2 OR addressee_id = $2)
+	`, connectionID, userID)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}

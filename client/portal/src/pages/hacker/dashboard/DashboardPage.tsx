@@ -14,11 +14,13 @@ import { HackerPageLoader } from "@/components/HackerPageLoader";
 import { getRequest } from "@/shared/lib/api";
 import { parseDateOnly, startOfDay } from "@/shared/lib/datetime";
 import { hackerLinkIcon } from "@/shared/lib/hacker-link-icons";
+import { useUserStore } from "@/shared/stores";
 import type { Application, HackerLink, NotificationFeedItem } from "@/types";
 
 import { ApplicationStatusCards } from "../components/ApplicationStatusCards";
 import { SkyCardStack } from "../components/SkyCardStack";
 import { PILL_BASE, TONE_STYLES } from "../components/tones";
+import { useDirectoryStore } from "../directory/store";
 import { getNotificationFeed } from "../notifications/api";
 import { NotificationRow } from "../notifications/components/NotificationRow";
 import { isUnseen, notificationHref } from "../notifications/utils";
@@ -140,6 +142,15 @@ function completionPercent(application: Application | null): number {
 export default function DashboardPage() {
   const navigate = useNavigate();
   const location = useLocation();
+  // Hackers who RSVPed before the directory existed (or on another device)
+  // are taken there once for the welcome; it then marks itself seen.
+  // Organizers find it themselves: their welcome isn't an RSVP thank-you.
+  const directory = useDirectoryStore((s) => s.status);
+  const hacker = useUserStore((s) => s.user?.role === "hacker");
+  const sendToDirectory = hacker && !!directory?.access && !directory.welcomed;
+  useEffect(() => {
+    if (sendToDirectory) navigate("/app/directory", { replace: true });
+  }, [sendToDirectory, navigate]);
   const [application, setApplication] = useState<Application | null>(null);
   const [feed, setFeed] = useState<NotificationFeedItem[]>([]);
   const [seenAt, setSeenAt] = useState<string | null>(null);

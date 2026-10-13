@@ -1,0 +1,76 @@
+export type DirectoryPace = "vibing" | "steady" | "locked_in" | "no_sleep";
+
+export type ContactType = "phone" | "linkedin" | "instagram" | "other";
+
+export interface DirectoryContact {
+  type: ContactType;
+  label?: string;
+  value: string;
+}
+
+export interface DirectoryConnection {
+  id: string;
+  /** A declined request still reads as pending to whoever sent it. */
+  status: "pending" | "accepted";
+  outgoing: boolean;
+  note: string | null;
+  created_at: string;
+}
+
+/** Organizer covers admins and super admins. */
+export type DirectoryRole = "hacker" | "organizer" | "sponsor";
+
+export interface DirectoryMember {
+  user_id: string;
+  first_name: string | null;
+  role: DirectoryRole;
+  /** A sponsor's company. */
+  company: string | null;
+  display_name: string | null;
+  pronouns: string | null;
+  /** One-line role, organizers and sponsors only. */
+  title: string | null;
+  icebreaker_question: string | null;
+  icebreaker_answer: string | null;
+  skills: string[];
+  interests: string[];
+  pace: DirectoryPace | null;
+  /** How many more teammates they want, 0-3; null if unanswered. */
+  teammates_wanted: number | null;
+  contacts: DirectoryContact[];
+  /** Only for yourself and accepted connections. */
+  discord: string | null;
+  hidden: boolean;
+  connection: DirectoryConnection | null;
+  photo_url: string | null;
+  /** They took their own card out of the directory. */
+  hidden_by_self: boolean;
+}
+
+export interface DirectoryStatus {
+  access: boolean;
+  welcomed: boolean;
+  pending_requests: number;
+}
+
+export interface DirectoryMe {
+  member: DirectoryMember;
+  discord_locked: boolean;
+  hidden: boolean;
+}
+
+export interface DirectoryProfileInput {
+  display_name: string;
+  pronouns: string;
+  title?: string;
+  icebreaker_question: string;
+  icebreaker_answer: string;
+  skills: string[];
+  interests: string[];
+  pace: DirectoryPace | null;
+  teammates_wanted: number | null;
+  contacts: DirectoryContact[];
+  discord_username?: string;
+}
+
+export type DirectoryTab = "all" | "requests" | "connections";

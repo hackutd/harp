@@ -256,6 +256,23 @@ type Storage struct {
 		List(ctx context.Context) ([]DecisionRelease, error)
 		Undo(ctx context.Context, id string, undoneBy string) error
 	}
+	Directory interface {
+		GetStatus(ctx context.Context, userID string) (*DirectoryStatus, error)
+		ListMembers(ctx context.Context, viewerID string, includeHidden bool) ([]DirectoryMember, error)
+		GetMember(ctx context.Context, viewerID, userID string) (*DirectoryMember, error)
+		GetSelf(ctx context.Context, userID string) (*DirectorySelf, error)
+		UpsertProfile(ctx context.Context, userID string, p *DirectoryProfile, discordUsername, sponsorID *string) error
+		MarkWelcomed(ctx context.Context, userID string) error
+		SetHidden(ctx context.Context, userID string, hidden bool) error
+		SetHiddenBySelf(ctx context.Context, userID string, hidden bool) error
+		Connect(ctx context.Context, requesterID, addresseeID string, note *string, maxPending int) (ConnectOutcome, error)
+		RespondToConnection(ctx context.Context, connectionID, addresseeID string, accept bool) (string, error)
+		DeleteConnection(ctx context.Context, connectionID, userID string) error
+	}
+	UserNotifications interface {
+		Create(ctx context.Context, n *UserNotification) error
+		ListForUser(ctx context.Context, userID string, limit int) ([]UserNotification, error)
+	}
 	WalkIns interface {
 		Enqueue(ctx context.Context, userID string) (inserted bool, position int, err error)
 		PromoteNext(ctx context.Context, count int, promotedBy string) ([]User, error)
@@ -286,5 +303,7 @@ func NewStorage(db *sql.DB) Storage {
 		WalkIns:                &WalkInsStore{db: db},
 		Referrals:              &ReferralsStore{db: db},
 		DecisionReleases:       &DecisionReleasesStore{db: db},
+		Directory:              &DirectoryStore{db: db},
+		UserNotifications:      &UserNotificationsStore{db: db},
 	}
 }

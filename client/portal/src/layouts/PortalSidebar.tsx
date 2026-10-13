@@ -37,6 +37,7 @@ import {
   SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
+  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
@@ -61,6 +62,8 @@ export interface SidebarNavItem {
   activeIcon?: TablerIcon;
   /** When true, only the exact path is active (not nested child routes). */
   end: boolean;
+  /** A count shown beside the label, e.g. requests waiting; hidden at 0. */
+  badge?: number;
 }
 
 /** An account-menu entry that runs an action (e.g. opens a dialog). */
@@ -450,17 +453,24 @@ function NavEntry({
   const active = isActivePath(item, pathname);
   const Icon = active ? (item.activeIcon ?? item.icon) : item.icon;
   return (
-    <SidebarMenuButton
-      asChild
-      isActive={active}
-      tooltip={item.label}
-      className={MENU_BUTTON_CLASS}
-    >
-      <Link to={item.to}>
-        <Icon strokeWidth={1.5} />
-        <span>{item.label}</span>
-      </Link>
-    </SidebarMenuButton>
+    <>
+      <SidebarMenuButton
+        asChild
+        isActive={active}
+        tooltip={item.label}
+        className={MENU_BUTTON_CLASS}
+      >
+        <Link to={item.to}>
+          <Icon strokeWidth={1.5} />
+          <span>{item.label}</span>
+        </Link>
+      </SidebarMenuButton>
+      {!!item.badge && (
+        <SidebarMenuBadge className="rounded-full bg-tide text-white peer-data-[active=true]/menu-button:text-white">
+          {item.badge}
+        </SidebarMenuBadge>
+      )}
+    </>
   );
 }
 

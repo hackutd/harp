@@ -10,6 +10,7 @@ import { useNavigate, useSearchParams } from "react-router";
 
 import { fireAcceptedConfetti, PARTY_COLORS } from "@/components/confetti";
 import { SponsorTierBadge } from "@/components/SponsorTierBadge";
+import { SpotlightTour, type TourStep } from "@/components/SpotlightTour";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -24,7 +25,6 @@ import { useUserStore } from "@/shared/stores";
 
 import { SponsorLogo } from "../_shared/SponsorLogo";
 import { useSponsorApplicantsStore } from "../applicants/store";
-import { SponsorTour, type TourStep } from "./SponsorTour";
 
 // shortcut: "first login" is remembered per browser, so a sponsor on a new
 // device sees it again; move to a server-side flag if that matters.
@@ -278,7 +278,7 @@ export function SponsorWelcomeDialog() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      {touring && <SponsorTour steps={TOUR_STEPS} onDone={endTour} />}
+      {touring && <SpotlightTour steps={TOUR_STEPS} onDone={endTour} />}
     </>
   );
 }

@@ -2,7 +2,7 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { SponsorTour, type TourStep } from "./SponsorTour";
+import { SpotlightTour, type TourStep } from "./SpotlightTour";
 
 const STEPS: TourStep[] = [
   { target: '[data-tour="a"]', title: "First", body: "One" },
@@ -15,7 +15,7 @@ function renderTour(onDone = vi.fn()) {
     <>
       <button data-tour="a">a</button>
       <button data-tour="b">b</button>
-      <SponsorTour steps={STEPS} onDone={onDone} />
+      <SpotlightTour steps={STEPS} onDone={onDone} />
     </>,
   );
   return onDone;
@@ -42,7 +42,7 @@ afterEach(() => {
 
 const advance = (ms: number) => act(() => vi.advanceTimersByTime(ms));
 
-describe("SponsorTour", () => {
+describe("SpotlightTour", () => {
   it("spotlights each step, skipping a target that never renders", async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const onDone = renderTour();

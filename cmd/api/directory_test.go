@@ -1,0 +1,428 @@
+package main
+
+import (
+	"encoding/json"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/hackutd/harp/internal/store"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
+)
+
+// directoryRouter mounts the directory routes the way api.go does, minus auth.
+func directoryRouter(app *application) chi.Router {
+	r := chi.NewRouter()
+	r.Use(app.DirectoryAccessMiddleware)
+	r.Get("/", app.listDirectoryHandler)
+	r.Put("/{userID}/hidden", app.setDirectoryHiddenHandler)
+	r.Put("/me", app.updateMyDirectoryProfileHandler)
+	r.Put("/me/hidden", app.setMyDirectoryHiddenHandler)
+	r.Post("/{userID}/connect", app.connectDirectoryHandler)
+	r.Post("/connections/{connectionID}/accept", app.acceptDirectoryConnectionHandler)
+	return r
+}
+
+func memberOf(mockDir *store.MockDirectoryStore, userID string) {
+	mockDir.On("GetStatus", userID).Return(&store.DirectoryStatus{Member: true}, nil).Once()
+}
+
+// activeSponsor makes the sponsor's access entry active, for Acme.
+func activeSponsor(app *application, times int) {
+	app.store.SponsorAccess.(*store.MockSponsorAccessStore).On("FindActive", "recruiter@acme.com").
+		Return(&store.SponsorAccess{SponsorID: "acme", SponsorName: "Acme"}, nil).Times(times)
+}
+
+func hackerMember(userID string) *store.DirectoryMember {
+	return &store.DirectoryMember{UserID: userID, Role: store.DirectoryRoleHacker}
+}
+
+func TestDirectoryAccessMiddleware(t *testing.T) {
+	t.Run("403 for a hacker without a confirmed RSVP", func(t *testing.T) {
+		app := newTestApplication(t)
+		mockDir := app.store.Directory.(*store.MockDirectoryStore)
+		mockDir.On("GetStatus", "user-1").Return(&store.DirectoryStatus{Member: false}, nil).Once()
+
+		req, _ := http.NewRequest(http.MethodGet, "/", nil)
+		rr := executeRequest(setUserContext(req, newTestUser()), directoryRouter(app))
+		checkResponseCode(t, http.StatusForbidden, rr.Code)
+		mockDir.AssertExpectations(t)
+	})
+
+	t.Run("organizers get in without an RSVP and see hidden cards", func(t *testing.T) {
+		app := newTestApplication(t)
+		mockDir := app.store.Directory.(*store.MockDirectoryStore)
+		mockDir.On("GetStatus", "admin-1").Return(&store.DirectoryStatus{}, nil).Once()
+		mockDir.On("ListMembers", "admin-1", true).Return([]store.DirectoryMember{}, nil).Once()
+
+		req, _ := http.NewRequest(http.MethodGet, "/", nil)
+		rr := executeRequest(setUserContext(req, newAdminUser()), directoryRouter(app))
+		checkResponseCode(t, http.StatusOK, rr.Code)
+		mockDir.AssertExpectations(t)
+	})
+
+	t.Run("403 for a sponsor whose access expired", func(t *testing.T) {
+		app := newTestApplication(t)
+		mockDir := app.store.Directory.(*store.MockDirectoryStore)
+		mockDir.On("GetStatus", "sponsor-1").Return(&store.DirectoryStatus{}, nil).Once()
+		app.store.SponsorAccess.(*store.MockSponsorAccessStore).On("FindActive", "recruiter@acme.com").
+			Return(nil, store.ErrNotFound).Once()
+
+		req, _ := http.NewRequest(http.MethodGet, "/", nil)
+		rr := executeRequest(setUserContext(req, newSponsorUser()), directoryRouter(app))
+		checkResponseCode(t, http.StatusForbidden, rr.Code)
+	})
+
+	t.Run("sponsors with active access browse without hidden cards", func(t *testing.T) {
+		app := newTestApplication(t)
+		mockDir := app.store.Directory.(*store.MockDirectoryStore)
+		mockDir.On("GetStatus", "sponsor-1").Return(&store.DirectoryStatus{}, nil).Once()
+		activeSponsor(app, 1)
+		mockDir.On("ListMembers", "sponsor-1", false).Return([]store.DirectoryMember{}, nil).Once()
+
+		req, _ := http.NewRequest(http.MethodGet, "/", nil)
+		rr := executeRequest(setUserContext(req, newSponsorUser()), directoryRouter(app))
+		checkResponseCode(t, http.StatusOK, rr.Code)
+		mockDir.AssertExpectations(t)
+	})
+}
+
+func TestGetDirectoryStatus(t *testing.T) {
+	t.Run("organizers get access with their own welcome and requests", func(t *testing.T) {
+		app := newTestApplication(t)
+		mockDir := app.store.Directory.(*store.MockDirectoryStore)
+		mockDir.On("GetStatus", "admin-1").Return(&store.DirectoryStatus{PendingRequests: 2}, nil).Once()
+
+		req, _ := http.NewRequest(http.MethodGet, "/", nil)
+		rr := executeRequest(setUserContext(req, newAdminUser()), http.HandlerFunc(app.getDirectoryStatusHandler))
+		checkResponseCode(t, http.StatusOK, rr.Code)
+
+		var body struct{ Data DirectoryStatusResponse }
+		require.NoError(t, json.NewDecoder(rr.Body).Decode(&body))
+		assert.Equal(t, DirectoryStatusResponse{Access: true, PendingRequests: 2}, body.Data)
+	})
+
+	t.Run("hackers get their membership and request count", func(t *testing.T) {
+		app := newTestApplication(t)
+		mockDir := app.store.Directory.(*store.MockDirectoryStore)
+		mockDir.On("GetStatus", "user-1").Return(&store.DirectoryStatus{Member: true, PendingRequests: 3}, nil).Once()
+
+		req, _ := http.NewRequest(http.MethodGet, "/", nil)
+		rr := executeRequest(setUserContext(req, newTestUser()), http.HandlerFunc(app.getDirectoryStatusHandler))
+		checkResponseCode(t, http.StatusOK, rr.Code)
+
+		var body struct{ Data DirectoryStatusResponse }
+		require.NoError(t, json.NewDecoder(rr.Body).Decode(&body))
+		assert.Equal(t, DirectoryStatusResponse{Access: true, PendingRequests: 3}, body.Data)
+		mockDir.AssertExpectations(t)
+	})
+}
+
+func TestListDirectory(t *testing.T) {
+	app := newTestApplication(t)
+	mockDir := app.store.Directory.(*store.MockDirectoryStore)
+	memberOf(mockDir, "user-1")
+	mockDir.On("ListMembers", "user-1", false).Return([]store.DirectoryMember{
+		{UserID: "user-2", PhotoPath: strPtr("profile-photos/user-2/abc.jpg")},
+		{UserID: "user-3", ProfilePictureURL: strPtr("https://google/pic")},
+		{UserID: "user-4"},
+	}, nil).Once()
+
+	req, _ := http.NewRequest(http.MethodGet, "/", nil)
+	rr := executeRequest(setUserContext(req, newTestUser()), directoryRouter(app))
+	checkResponseCode(t, http.StatusOK, rr.Code)
+
+	var body struct{ Data DirectoryListResponse }
+	require.NoError(t, json.NewDecoder(rr.Body).Decode(&body))
+	require.Len(t, body.Data.Members, 3)
+	require.NotNil(t, body.Data.Members[0].PhotoURL)
+	assert.True(t, strings.HasPrefix(*body.Data.Members[0].PhotoURL, "/v1/directory/user-2/photo?v="))
+	assert.Equal(t, "https://google/pic", *body.Data.Members[1].PhotoURL)
+	assert.Nil(t, body.Data.Members[2].PhotoURL)
+	assert.NotContains(t, rr.Body.String(), "profile-photos/", "the object path stays server-side")
+	mockDir.AssertExpectations(t)
+}
+
+func TestUpdateMyDirectoryProfile(t *testing.T) {
+	put := func(app *application, payload string) int {
+		req, _ := http.NewRequest(http.MethodPut, "/me", strings.NewReader(payload))
+		req.Header.Set("Content-Type", "application/json")
+		return executeRequest(setUserContext(req, newTestUser()), directoryRouter(app)).Code
+	}
+
+	invalid := map[string]string{
+		"missing display name":      `{"display_name":"  "}`,
+		"four skills":               `{"display_name":"Ana","skills":["a","b","c","d"]}`,
+		"six interests":             `{"display_name":"Ana","interests":["a","b","c","d","e","f"]}`,
+		"unknown contact type":      `{"display_name":"Ana","contacts":[{"type":"github","value":"ana"}]}`,
+		"unknown pace":              `{"display_name":"Ana","pace":"sprint"}`,
+		"four teammates wanted":     `{"display_name":"Ana","teammates_wanted":4}`,
+		"answer without a question": `{"display_name":"Ana","icebreaker_answer":"tacos"}`,
+	}
+	for name, payload := range invalid {
+		t.Run("400 for "+name, func(t *testing.T) {
+			app := newTestApplication(t)
+			mockDir := app.store.Directory.(*store.MockDirectoryStore)
+			memberOf(mockDir, "user-1")
+
+			checkResponseCode(t, http.StatusBadRequest, put(app, payload))
+			mockDir.AssertNotCalled(t, "UpsertProfile", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+		})
+	}
+
+	t.Run("400 when Discord comes from the RSVP", func(t *testing.T) {
+		app := newTestApplication(t)
+		mockDir := app.store.Directory.(*store.MockDirectoryStore)
+		memberOf(mockDir, "user-1")
+		mockDir.On("GetSelf", "user-1").Return(&store.DirectorySelf{DiscordLocked: true}, nil).Once()
+
+		checkResponseCode(t, http.StatusBadRequest, put(app, `{"display_name":"Ana","discord_username":"ana#1"}`))
+		mockDir.AssertExpectations(t)
+	})
+
+	t.Run("saves a trimmed profile and drops blank contacts", func(t *testing.T) {
+		app := newTestApplication(t)
+		mockDir := app.store.Directory.(*store.MockDirectoryStore)
+		memberOf(mockDir, "user-1")
+		mockDir.On("UpsertProfile", "user-1", mock.MatchedBy(func(p *store.DirectoryProfile) bool {
+			return *p.DisplayName == "Ana" && p.Pronouns == nil &&
+				p.TeammatesWanted != nil && *p.TeammatesWanted == 0 &&
+				assert.ObjectsAreEqual([]string{"Go", "React"}, p.Skills) &&
+				len(p.Contacts) == 1 && p.Contacts[0].Label == "" && p.Contacts[0].Value == "555-0100" &&
+				p.Title == nil
+		}), (*string)(nil), (*string)(nil)).Return(nil).Once()
+		mockDir.On("GetMember", "user-1", "user-1").Return(&store.DirectoryMember{UserID: "user-1"}, nil).Once()
+		mockDir.On("GetSelf", "user-1").Return(&store.DirectorySelf{}, nil).Once()
+
+		code := put(app, `{"display_name":" Ana ","title":"Hacker","skills":["Go"," ","React "],"teammates_wanted":0,
+			"contacts":[{"type":"phone","label":"ignored","value":" 555-0100 "},{"type":"linkedin","value":"  "}]}`)
+		checkResponseCode(t, http.StatusOK, code)
+		mockDir.AssertExpectations(t)
+	})
+
+	t.Run("a sponsor's save records their company and drops hacker-only fields", func(t *testing.T) {
+		app := newTestApplication(t)
+		mockDir := app.store.Directory.(*store.MockDirectoryStore)
+		mockDir.On("GetStatus", "sponsor-1").Return(&store.DirectoryStatus{}, nil).Once()
+		activeSponsor(app, 2)
+		mockDir.On("UpsertProfile", "sponsor-1", mock.MatchedBy(func(p *store.DirectoryProfile) bool {
+			return *p.Title == "Recruiter" && p.Pace == nil && p.TeammatesWanted == nil
+		}), (*string)(nil), strPtr("acme")).Return(nil).Once()
+		mockDir.On("GetMember", "sponsor-1", "sponsor-1").Return(&store.DirectoryMember{UserID: "sponsor-1"}, nil).Once()
+		mockDir.On("GetSelf", "sponsor-1").Return(&store.DirectorySelf{}, nil).Once()
+
+		req, _ := http.NewRequest(http.MethodPut, "/me", strings.NewReader(`{"display_name":"Rae","title":" Recruiter ","pace":"steady","teammates_wanted":2}`))
+		req.Header.Set("Content-Type", "application/json")
+		rr := executeRequest(setUserContext(req, newSponsorUser()), directoryRouter(app))
+		checkResponseCode(t, http.StatusOK, rr.Code)
+		mockDir.AssertExpectations(t)
+	})
+}
+
+func TestConnectDirectory(t *testing.T) {
+	ready := &store.DirectoryMember{UserID: "user-1", DisplayName: strPtr("Ana"), PhotoPath: strPtr("p.jpg")}
+	connect := func(app *application, target string) int {
+		req, _ := http.NewRequest(http.MethodPost, "/"+target+"/connect", strings.NewReader(`{"note":"team up?"}`))
+		req.Header.Set("Content-Type", "application/json")
+		return executeRequest(setUserContext(req, newTestUser()), directoryRouter(app)).Code
+	}
+
+	t.Run("400 for yourself", func(t *testing.T) {
+		app := newTestApplication(t)
+		memberOf(app.store.Directory.(*store.MockDirectoryStore), "user-1")
+		checkResponseCode(t, http.StatusBadRequest, connect(app, "user-1"))
+	})
+
+	t.Run("400 without a photo", func(t *testing.T) {
+		app := newTestApplication(t)
+		mockDir := app.store.Directory.(*store.MockDirectoryStore)
+		memberOf(mockDir, "user-1")
+		mockDir.On("GetMember", "user-1", "user-1").Return(&store.DirectoryMember{UserID: "user-1", DisplayName: strPtr("Ana")}, nil).Once()
+
+		checkResponseCode(t, http.StatusBadRequest, connect(app, "user-2"))
+		mockDir.AssertNotCalled(t, "Connect", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+	})
+
+	t.Run("403 while your own card is hidden", func(t *testing.T) {
+		app := newTestApplication(t)
+		mockDir := app.store.Directory.(*store.MockDirectoryStore)
+		memberOf(mockDir, "user-1")
+		hiddenMe := *ready
+		hiddenMe.HiddenBySelf = true
+		mockDir.On("GetMember", "user-1", "user-1").Return(&hiddenMe, nil).Once()
+
+		checkResponseCode(t, http.StatusForbidden, connect(app, "user-2"))
+		mockDir.AssertNotCalled(t, "Connect", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+	})
+
+	t.Run("404 for a member who hid themselves", func(t *testing.T) {
+		app := newTestApplication(t)
+		mockDir := app.store.Directory.(*store.MockDirectoryStore)
+		memberOf(mockDir, "user-1")
+		mockDir.On("GetMember", "user-1", "user-1").Return(ready, nil).Once()
+		mockDir.On("GetMember", "user-1", "user-2").Return(&store.DirectoryMember{UserID: "user-2", DirectoryProfile: store.DirectoryProfile{HiddenBySelf: true}}, nil).Once()
+
+		checkResponseCode(t, http.StatusNotFound, connect(app, "user-2"))
+		mockDir.AssertExpectations(t)
+	})
+
+	t.Run("404 for a hidden member", func(t *testing.T) {
+		app := newTestApplication(t)
+		mockDir := app.store.Directory.(*store.MockDirectoryStore)
+		memberOf(mockDir, "user-1")
+		mockDir.On("GetMember", "user-1", "user-1").Return(ready, nil).Once()
+		mockDir.On("GetMember", "user-1", "user-2").Return(&store.DirectoryMember{UserID: "user-2", Hidden: true}, nil).Once()
+
+		checkResponseCode(t, http.StatusNotFound, connect(app, "user-2"))
+		mockDir.AssertExpectations(t)
+	})
+
+	t.Run("409 at the pending request cap", func(t *testing.T) {
+		app := newTestApplication(t)
+		mockDir := app.store.Directory.(*store.MockDirectoryStore)
+		memberOf(mockDir, "user-1")
+		mockDir.On("GetMember", "user-1", "user-1").Return(ready, nil).Once()
+		mockDir.On("GetMember", "user-1", "user-2").Return(&store.DirectoryMember{UserID: "user-2"}, nil).Once()
+		mockDir.On("Connect", "user-1", "user-2", strPtr("team up?"), directoryMaxPendingRequests).
+			Return(store.ConnectUnchanged, store.ErrDirectoryRequestLimit).Once()
+
+		checkResponseCode(t, http.StatusConflict, connect(app, "user-2"))
+		mockDir.AssertExpectations(t)
+	})
+
+	t.Run("a new request notifies the other member", func(t *testing.T) {
+		app := newTestApplication(t)
+		mockDir := app.store.Directory.(*store.MockDirectoryStore)
+		mockNotifs := app.store.UserNotifications.(*store.MockUserNotificationsStore)
+		memberOf(mockDir, "user-1")
+		mockDir.On("GetMember", "user-1", "user-1").Return(ready, nil).Once()
+		mockDir.On("GetMember", "user-1", "user-2").Return(hackerMember("user-2"), nil).Twice()
+		mockDir.On("Connect", "user-1", "user-2", strPtr("team up?"), directoryMaxPendingRequests).
+			Return(store.ConnectCreated, nil).Once()
+		mockNotifs.On("Create", mock.MatchedBy(func(n *store.UserNotification) bool {
+			return n.UserID == "user-2" && strings.Contains(n.Body, "Ana")
+		})).Return(nil).Once()
+
+		checkResponseCode(t, http.StatusOK, connect(app, "user-2"))
+		mockDir.AssertExpectations(t)
+		mockNotifs.AssertExpectations(t)
+	})
+
+	t.Run("organizers and sponsors aren't notified", func(t *testing.T) {
+		app := newTestApplication(t)
+		mockDir := app.store.Directory.(*store.MockDirectoryStore)
+		mockNotifs := app.store.UserNotifications.(*store.MockUserNotificationsStore)
+		memberOf(mockDir, "user-1")
+		mockDir.On("GetMember", "user-1", "user-1").Return(ready, nil).Once()
+		mockDir.On("GetMember", "user-1", "sponsor-1").Return(&store.DirectoryMember{UserID: "sponsor-1", Role: store.DirectoryRoleSponsor}, nil).Twice()
+		mockDir.On("Connect", "user-1", "sponsor-1", strPtr("team up?"), directoryMaxPendingRequests).
+			Return(store.ConnectCreated, nil).Once()
+
+		checkResponseCode(t, http.StatusOK, connect(app, "sponsor-1"))
+		mockNotifs.AssertNotCalled(t, "Create", mock.Anything)
+	})
+
+	t.Run("a repeat request is silent", func(t *testing.T) {
+		app := newTestApplication(t)
+		mockDir := app.store.Directory.(*store.MockDirectoryStore)
+		mockNotifs := app.store.UserNotifications.(*store.MockUserNotificationsStore)
+		memberOf(mockDir, "user-1")
+		mockDir.On("GetMember", "user-1", "user-1").Return(ready, nil).Once()
+		mockDir.On("GetMember", "user-1", "user-2").Return(hackerMember("user-2"), nil).Twice()
+		mockDir.On("Connect", "user-1", "user-2", strPtr("team up?"), directoryMaxPendingRequests).
+			Return(store.ConnectUnchanged, nil).Once()
+
+		checkResponseCode(t, http.StatusOK, connect(app, "user-2"))
+		mockNotifs.AssertNotCalled(t, "Create", mock.Anything)
+	})
+}
+
+func TestAcceptDirectoryConnection(t *testing.T) {
+	accept := func(app *application) int {
+		req, _ := http.NewRequest(http.MethodPost, "/connections/conn-1/accept", nil)
+		return executeRequest(setUserContext(req, newTestUser()), directoryRouter(app)).Code
+	}
+
+	t.Run("404 when the request isn't pending for the caller", func(t *testing.T) {
+		app := newTestApplication(t)
+		mockDir := app.store.Directory.(*store.MockDirectoryStore)
+		memberOf(mockDir, "user-1")
+		mockDir.On("RespondToConnection", "conn-1", "user-1", true).Return("", store.ErrNotFound).Once()
+
+		checkResponseCode(t, http.StatusNotFound, accept(app))
+	})
+
+	t.Run("notifies the requester and returns their revealed card", func(t *testing.T) {
+		app := newTestApplication(t)
+		mockDir := app.store.Directory.(*store.MockDirectoryStore)
+		mockNotifs := app.store.UserNotifications.(*store.MockUserNotificationsStore)
+		memberOf(mockDir, "user-1")
+		mockDir.On("RespondToConnection", "conn-1", "user-1", true).Return("user-2", nil).Once()
+		mockDir.On("GetMember", "user-1", "user-1").Return(&store.DirectoryMember{UserID: "user-1", DisplayName: strPtr("Ana")}, nil).Once()
+		bo := hackerMember("user-2")
+		bo.Discord = strPtr("bo")
+		mockDir.On("GetMember", "user-1", "user-2").Return(bo, nil).Once()
+		mockNotifs.On("Create", mock.MatchedBy(func(n *store.UserNotification) bool { return n.UserID == "user-2" })).Return(nil).Once()
+
+		req, _ := http.NewRequest(http.MethodPost, "/connections/conn-1/accept", nil)
+		rr := executeRequest(setUserContext(req, newTestUser()), directoryRouter(app))
+		checkResponseCode(t, http.StatusOK, rr.Code)
+
+		var body struct{ Data DirectoryMemberResponse }
+		require.NoError(t, json.NewDecoder(rr.Body).Decode(&body))
+		assert.Equal(t, "bo", *body.Data.Discord)
+		mockDir.AssertExpectations(t)
+		mockNotifs.AssertExpectations(t)
+	})
+}
+
+func TestSetDirectoryHidden(t *testing.T) {
+	hide := func(app *application, target string) int {
+		req, _ := http.NewRequest(http.MethodPut, "/"+target+"/hidden", strings.NewReader(`{"hidden":true}`))
+		req.Header.Set("Content-Type", "application/json")
+		return executeRequest(setUserContext(req, newAdminUser()), directoryRouter(app)).Code
+	}
+
+	t.Run("hides a hacker", func(t *testing.T) {
+		app := newTestApplication(t)
+		mockDir := app.store.Directory.(*store.MockDirectoryStore)
+		mockDir.On("GetStatus", "admin-1").Return(&store.DirectoryStatus{}, nil).Once()
+		mockDir.On("GetMember", "admin-1", "user-2").Return(hackerMember("user-2"), nil).Once()
+		mockDir.On("SetHidden", "user-2", true).Return(nil).Once()
+
+		checkResponseCode(t, http.StatusNoContent, hide(app, "user-2"))
+		mockDir.AssertExpectations(t)
+	})
+
+	t.Run("403 for another organizer", func(t *testing.T) {
+		app := newTestApplication(t)
+		mockDir := app.store.Directory.(*store.MockDirectoryStore)
+		mockDir.On("GetStatus", "admin-1").Return(&store.DirectoryStatus{}, nil).Once()
+		mockDir.On("GetMember", "admin-1", "admin-2").Return(&store.DirectoryMember{UserID: "admin-2", Role: store.DirectoryRoleOrganizer}, nil).Once()
+
+		checkResponseCode(t, http.StatusForbidden, hide(app, "admin-2"))
+		mockDir.AssertNotCalled(t, "SetHidden", mock.Anything, mock.Anything)
+	})
+}
+
+func TestSetMyDirectoryHidden(t *testing.T) {
+	app := newTestApplication(t)
+	mockDir := app.store.Directory.(*store.MockDirectoryStore)
+	memberOf(mockDir, "user-1")
+	mockDir.On("SetHiddenBySelf", "user-1", true).Return(nil).Once()
+	mockDir.On("GetMember", "user-1", "user-1").Return(&store.DirectoryMember{UserID: "user-1", DirectoryProfile: store.DirectoryProfile{HiddenBySelf: true}}, nil).Once()
+	mockDir.On("GetSelf", "user-1").Return(&store.DirectorySelf{}, nil).Once()
+
+	req, _ := http.NewRequest(http.MethodPut, "/me/hidden", strings.NewReader(`{"hidden":true}`))
+	req.Header.Set("Content-Type", "application/json")
+	rr := executeRequest(setUserContext(req, newTestUser()), directoryRouter(app))
+	checkResponseCode(t, http.StatusOK, rr.Code)
+
+	var body struct{ Data DirectoryMeResponse }
+	require.NoError(t, json.NewDecoder(rr.Body).Decode(&body))
+	assert.True(t, body.Data.Member.HiddenBySelf)
+	mockDir.AssertExpectations(t)
+}

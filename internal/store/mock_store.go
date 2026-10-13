@@ -1263,6 +1263,8 @@ func NewMockStore() Storage {
 		WalkIns:                &MockWalkInsStore{},
 		Referrals:              &MockReferralsStore{},
 		DecisionReleases:       &MockDecisionReleasesStore{},
+		Directory:              &MockDirectoryStore{},
+		UserNotifications:      &MockUserNotificationsStore{},
 	}
 }
 
@@ -1298,4 +1300,94 @@ func (m *MockDecisionReleasesStore) List(ctx context.Context) ([]DecisionRelease
 func (m *MockDecisionReleasesStore) Undo(ctx context.Context, id string, undoneBy string) error {
 	args := m.Called(id, undoneBy)
 	return args.Error(0)
+}
+
+// MockDirectoryStore is a mock implementation of the Directory interface
+type MockDirectoryStore struct {
+	mock.Mock
+}
+
+func (m *MockDirectoryStore) GetStatus(ctx context.Context, userID string) (*DirectoryStatus, error) {
+	args := m.Called(userID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*DirectoryStatus), args.Error(1)
+}
+
+func (m *MockDirectoryStore) ListMembers(ctx context.Context, viewerID string, includeHidden bool) ([]DirectoryMember, error) {
+	args := m.Called(viewerID, includeHidden)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]DirectoryMember), args.Error(1)
+}
+
+func (m *MockDirectoryStore) GetMember(ctx context.Context, viewerID, userID string) (*DirectoryMember, error) {
+	args := m.Called(viewerID, userID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*DirectoryMember), args.Error(1)
+}
+
+func (m *MockDirectoryStore) GetSelf(ctx context.Context, userID string) (*DirectorySelf, error) {
+	args := m.Called(userID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*DirectorySelf), args.Error(1)
+}
+
+func (m *MockDirectoryStore) UpsertProfile(ctx context.Context, userID string, p *DirectoryProfile, discordUsername, sponsorID *string) error {
+	args := m.Called(userID, p, discordUsername, sponsorID)
+	return args.Error(0)
+}
+
+func (m *MockDirectoryStore) MarkWelcomed(ctx context.Context, userID string) error {
+	args := m.Called(userID)
+	return args.Error(0)
+}
+
+func (m *MockDirectoryStore) SetHidden(ctx context.Context, userID string, hidden bool) error {
+	args := m.Called(userID, hidden)
+	return args.Error(0)
+}
+
+func (m *MockDirectoryStore) SetHiddenBySelf(ctx context.Context, userID string, hidden bool) error {
+	args := m.Called(userID, hidden)
+	return args.Error(0)
+}
+
+func (m *MockDirectoryStore) Connect(ctx context.Context, requesterID, addresseeID string, note *string, maxPending int) (ConnectOutcome, error) {
+	args := m.Called(requesterID, addresseeID, note, maxPending)
+	return args.Get(0).(ConnectOutcome), args.Error(1)
+}
+
+func (m *MockDirectoryStore) RespondToConnection(ctx context.Context, connectionID, addresseeID string, accept bool) (string, error) {
+	args := m.Called(connectionID, addresseeID, accept)
+	return args.String(0), args.Error(1)
+}
+
+func (m *MockDirectoryStore) DeleteConnection(ctx context.Context, connectionID, userID string) error {
+	args := m.Called(connectionID, userID)
+	return args.Error(0)
+}
+
+// MockUserNotificationsStore is a mock implementation of the UserNotifications interface
+type MockUserNotificationsStore struct {
+	mock.Mock
+}
+
+func (m *MockUserNotificationsStore) Create(ctx context.Context, n *UserNotification) error {
+	args := m.Called(n)
+	return args.Error(0)
+}
+
+func (m *MockUserNotificationsStore) ListForUser(ctx context.Context, userID string, limit int) ([]UserNotification, error) {
+	args := m.Called(userID, limit)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]UserNotification), args.Error(1)
 }
