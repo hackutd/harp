@@ -4592,7 +4592,7 @@ const docTemplate = `{
                         "CookieAuth": []
                     }
                 ],
-                "description": "Every hacker with a confirmed RSVP who has saved a card with a display name, plus the caller's own card, as the caller sees them. Discord and contacts are only filled for the caller and their accepted connections. Admins also see hidden members.",
+                "description": "Every member (hackers with a confirmed RSVP, organizers, sponsors) who has saved a card with a display name, plus the caller's own card, as the caller sees them. Discord and contacts are only filled for the caller and their accepted connections. Organizers also see hidden members.",
                 "produces": [
                     "application/json"
                 ],
@@ -4928,7 +4928,7 @@ const docTemplate = `{
                         "CookieAuth": []
                     }
                 ],
-                "description": "Saves the caller's directory card. Discord can only be set by hackers whose RSVP has none (promoted walk-ins). Visibility is set separately, through PUT /directory/me/hidden.",
+                "description": "Saves the caller's directory card. Discord can only be set by members whose RSVP has none (promoted walk-ins, organizers, sponsors). Pace and teammates are kept for hackers only, the title for organizers and sponsors only. Visibility is set separately, through PUT /directory/me/hidden.",
                 "consumes": [
                     "application/json"
                 ],
@@ -5146,7 +5146,7 @@ const docTemplate = `{
                         "CookieAuth": []
                     }
                 ],
-                "description": "Whether the caller can open the directory (a confirmed RSVP, a promoted walk-in, or an admin preview), whether they've seen the welcome, and how many connect requests are waiting on them",
+                "description": "Whether the caller can open the directory (a confirmed RSVP, a promoted walk-in, an organizer, or a sponsor with active access), whether they've seen the welcome, and how many connect requests are waiting on them",
                 "produces": [
                     "application/json"
                 ],
@@ -5305,7 +5305,7 @@ const docTemplate = `{
                         "CookieAuth": []
                     }
                 ],
-                "description": "Hides a member's card from the directory, or restores it. A hidden member can still browse but can't send requests.",
+                "description": "Hides a hacker's or sponsor's card from the directory, or restores it. Organizer cards can't be hidden. A hidden member can still browse but can't send requests.",
                 "consumes": [
                     "application/json"
                 ],
@@ -15851,6 +15851,10 @@ const docTemplate = `{
         "main.DirectoryMemberResponse": {
             "type": "object",
             "properties": {
+                "company": {
+                    "description": "Company is the sponsor's company, recorded when they last saved their card.",
+                    "type": "string"
+                },
                 "connection": {
                     "$ref": "#/definitions/store.DirectoryConnection"
                 },
@@ -15897,6 +15901,10 @@ const docTemplate = `{
                 "pronouns": {
                     "type": "string"
                 },
+                "role": {
+                    "description": "Role is hacker, organizer (admin or super admin) or sponsor.",
+                    "type": "string"
+                },
                 "skills": {
                     "type": "array",
                     "items": {
@@ -15907,6 +15915,10 @@ const docTemplate = `{
                     "description": "TeammatesWanted is how many more teammates they're looking for (0-3).",
                     "type": "integer"
                 },
+                "title": {
+                    "description": "Title is a one-line role for organizers and sponsors; hackers don't set it.",
+                    "type": "string"
+                },
                 "user_id": {
                     "type": "string"
                 }
@@ -15916,15 +15928,11 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "access": {
-                    "description": "Access shows the Directory tab: a member, or an admin previewing it.",
+                    "description": "Access shows the Directory tab.",
                     "type": "boolean"
                 },
                 "pending_requests": {
                     "type": "integer"
-                },
-                "preview": {
-                    "description": "Preview is the read-only admin view: no profile, no connecting.",
-                    "type": "boolean"
                 },
                 "welcomed": {
                     "type": "boolean"
@@ -17774,7 +17782,7 @@ const docTemplate = `{
                     }
                 },
                 "discord_username": {
-                    "description": "DiscordUsername is only accepted from hackers without an RSVP Discord.",
+                    "description": "DiscordUsername is only accepted from members without an RSVP Discord.",
                     "type": "string",
                     "maxLength": 40
                 },
@@ -17822,10 +17830,15 @@ const docTemplate = `{
                     }
                 },
                 "teammates_wanted": {
-                    "description": "TeammatesWanted is 0-3: teams are capped at 4 hackers.",
+                    "description": "TeammatesWanted is 0-3: teams are capped at 4 hackers. Pace and\nTeammatesWanted are only kept for hackers.",
                     "type": "integer",
                     "maximum": 3,
                     "minimum": 0
+                },
+                "title": {
+                    "description": "Title is only kept for organizers and sponsors.",
+                    "type": "string",
+                    "maxLength": 60
                 }
             }
         },

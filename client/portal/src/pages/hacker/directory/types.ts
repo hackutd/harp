@@ -17,11 +17,19 @@ export interface DirectoryConnection {
   created_at: string;
 }
 
+/** Organizer covers admins and super admins. */
+export type DirectoryRole = "hacker" | "organizer" | "sponsor";
+
 export interface DirectoryMember {
   user_id: string;
   first_name: string | null;
+  role: DirectoryRole;
+  /** A sponsor's company. */
+  company: string | null;
   display_name: string | null;
   pronouns: string | null;
+  /** One-line role, organizers and sponsors only. */
+  title: string | null;
   icebreaker_question: string | null;
   icebreaker_answer: string | null;
   skills: string[];
@@ -41,8 +49,6 @@ export interface DirectoryMember {
 
 export interface DirectoryStatus {
   access: boolean;
-  /** Admins browse read-only. */
-  preview: boolean;
   welcomed: boolean;
   pending_requests: number;
 }
@@ -56,6 +62,7 @@ export interface DirectoryMe {
 export interface DirectoryProfileInput {
   display_name: string;
   pronouns: string;
+  title?: string;
   icebreaker_question: string;
   icebreaker_answer: string;
   skills: string[];

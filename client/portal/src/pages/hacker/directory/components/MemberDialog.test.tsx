@@ -26,8 +26,11 @@ function member(overrides: Partial<DirectoryMember> = {}): DirectoryMember {
     teammates_wanted: 2,
     user_id: "bo",
     first_name: "Bo",
+    role: "hacker",
+    company: null,
     display_name: null,
     pronouns: "they/them",
+    title: null,
     icebreaker_question: "learn",
     icebreaker_answer: "Cold brew",
     skills: ["Rust"],
@@ -60,7 +63,7 @@ function renderDialog(
   m: DirectoryMember,
   props: {
     isSelf?: boolean;
-    preview?: boolean;
+    canModerate?: boolean;
     connectBlock?: "hidden" | "incomplete" | null;
   } = {},
 ) {
@@ -71,7 +74,7 @@ function renderDialog(
         member={m}
         onOpenChange={vi.fn()}
         isSelf={props.isSelf ?? false}
-        preview={props.preview ?? false}
+        canModerate={props.canModerate ?? false}
         connectBlock={props.connectBlock ?? null}
       />
     </MemoryRouter>,
@@ -192,13 +195,18 @@ describe("MemberDialog", () => {
     expect(writeText).toHaveBeenCalledWith("bo.dev");
   });
 
-  it("gives admins a hide action and no connect", () => {
-    renderDialog(member(), { preview: true });
-    expect(
-      screen.queryByRole("button", { name: "Connect" }),
-    ).not.toBeInTheDocument();
+  it("gives organizers a hide action next to connecting", () => {
+    renderDialog(member(), { canModerate: true });
+    expect(screen.getByRole("button", { name: "Connect" })).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Hide from directory" }),
     ).toBeInTheDocument();
+  });
+
+  it("has no hide action without moderation", () => {
+    renderDialog(member());
+    expect(
+      screen.queryByRole("button", { name: "Hide from directory" }),
+    ).not.toBeInTheDocument();
   });
 });

@@ -15,9 +15,10 @@ import (
 )
 
 // The directory lists every hacker with a confirmed RSVP (or a promoted
-// walk-in) so they can find each other before the event. Discord and the
-// "How to reach you" contacts only show once both sides have connected.
-// Admins browse it read-only.
+// walk-in), organizers, and sponsors with active access, so they can find
+// each other before the event. Discord and the "How to reach you" contacts
+// only show once both sides have connected. Organizers can also hide hacker
+// and sponsor cards.
 
 const (
 	// directoryMaxPendingRequests caps a hacker's unanswered connect requests.
@@ -28,10 +29,8 @@ const (
 )
 
 type DirectoryStatusResponse struct {
-	// Access shows the Directory tab: a member, or an admin previewing it.
-	Access bool `json:"access"`
-	// Preview is the read-only admin view: no profile, no connecting.
-	Preview         bool `json:"preview"`
+	// Access shows the Directory tab.
+	Access          bool `json:"access"`
 	Welcomed        bool `json:"welcomed"`
 	PendingRequests int  `json:"pending_requests"`
 }
@@ -52,17 +51,20 @@ type DirectoryMeResponse struct {
 }
 
 type UpdateDirectoryProfilePayload struct {
-	DisplayName        string               `json:"display_name" validate:"required,max=40"`
-	Pronouns           string               `json:"pronouns" validate:"max=30"`
+	DisplayName string `json:"display_name" validate:"required,max=40"`
+	Pronouns    string `json:"pronouns" validate:"max=30"`
+	// Title is only kept for organizers and sponsors.
+	Title              string               `json:"title" validate:"max=60"`
 	IcebreakerQuestion string               `json:"icebreaker_question" validate:"max=60"`
 	IcebreakerAnswer   string               `json:"icebreaker_answer" validate:"max=280"`
 	Skills             []string             `json:"skills" validate:"max=3,dive,max=40"`
 	Interests          []string             `json:"interests" validate:"max=5,dive,max=40"`
 	Pace               *store.DirectoryPace `json:"pace" validate:"omitempty,oneof=vibing steady locked_in no_sleep"`
-	// TeammatesWanted is 0-3: teams are capped at 4 hackers.
+	// TeammatesWanted is 0-3: teams are capped at 4 hackers. Pace and
+	// TeammatesWanted are only kept for hackers.
 	TeammatesWanted *int                     `json:"teammates_wanted" validate:"omitempty,min=0,max=3"`
 	Contacts        []store.DirectoryContact `json:"contacts" validate:"max=6,dive"`
-	// DiscordUsername is only accepted from hackers without an RSVP Discord.
+	// DiscordUsername is only accepted from members without an RSVP Discord.
 	DiscordUsername *string `json:"discord_username" validate:"omitempty,max=40"`
 }
 
@@ -74,44 +76,54 @@ type DirectoryHiddenPayload struct {
 	Hidden bool `json:"hidden"`
 }
 
-func isDirectoryPreviewer(user *store.User) bool {
+// isOrganizer: admins and super admins, who also moderate the directory.
+func isOrganizer(user *store.User) bool {
 	return roleLevel[user.Role] >= roleLevel[store.RoleAdmin]
 }
 
-// DirectoryAccessMiddleware admits directory members, and admins when
-// allowPreview. Everyone else gets 403.
-func (app *application) DirectoryAccessMiddleware(allowPreview bool) func(http.Handler) http.Handler {
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			user := getUserFromContext(r.Context())
-			if user == nil {
-				app.unauthorizedErrorResponse(w, r, errors.New("user not in context"))
-				return
-			}
-			if isDirectoryPreviewer(user) {
-				if allowPreview {
-					next.ServeHTTP(w, r)
-					return
-				}
-				app.forbiddenResponse(w, r, errors.New("the directory is read-only for organizers"))
-				return
-			}
-			if user.Role != store.RoleHacker {
-				app.forbiddenResponse(w, r, errors.New("directory is for hackers"))
-				return
-			}
-			status, err := app.store.Directory.GetStatus(r.Context(), user.ID)
-			if err != nil {
-				app.internalServerError(w, r, err)
-				return
-			}
-			if !status.Member {
-				app.forbiddenResponse(w, r, errors.New("the directory opens once you RSVP"))
-				return
-			}
-			next.ServeHTTP(w, r)
-		})
+// directoryAccess loads user's directory status and whether they may use the
+// directory: organizers always, hackers with a confirmed RSVP, and sponsors
+// while their access is active.
+func (app *application) directoryAccess(ctx context.Context, user *store.User) (bool, *store.DirectoryStatus, error) {
+	status, err := app.store.Directory.GetStatus(ctx, user.ID)
+	if err != nil {
+		return false, nil, err
 	}
+	switch {
+	case isOrganizer(user):
+		return true, status, nil
+	case user.Role == store.RoleHacker:
+		return status.Member, status, nil
+	case user.Role == store.RoleSponsor:
+		_, err := app.store.SponsorAccess.FindActive(ctx, user.Email)
+		if errors.Is(err, store.ErrNotFound) {
+			return false, status, nil
+		}
+		return err == nil, status, err
+	}
+	return false, status, nil
+}
+
+// DirectoryAccessMiddleware admits whoever directoryAccess allows. Everyone
+// else gets 403.
+func (app *application) DirectoryAccessMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		user := getUserFromContext(r.Context())
+		if user == nil {
+			app.unauthorizedErrorResponse(w, r, errors.New("user not in context"))
+			return
+		}
+		access, _, err := app.directoryAccess(r.Context(), user)
+		if err != nil {
+			app.internalServerError(w, r, err)
+			return
+		}
+		if !access {
+			app.forbiddenResponse(w, r, errors.New("the directory opens once you RSVP"))
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // directoryPhotoURL is the picture for a member card. An uploaded photo goes
@@ -147,7 +159,7 @@ func directoryName(m *store.DirectoryMember) string {
 // getDirectoryStatusHandler tells the portal whether to show the Directory.
 //
 //	@Summary		Get directory status
-//	@Description	Whether the caller can open the directory (a confirmed RSVP, a promoted walk-in, or an admin preview), whether they've seen the welcome, and how many connect requests are waiting on them
+//	@Description	Whether the caller can open the directory (a confirmed RSVP, a promoted walk-in, an organizer, or a sponsor with active access), whether they've seen the welcome, and how many connect requests are waiting on them
 //	@Tags			directory
 //	@Produce		json
 //	@Success		200	{object}	DirectoryStatusResponse
@@ -162,17 +174,14 @@ func (app *application) getDirectoryStatusHandler(w http.ResponseWriter, r *http
 		return
 	}
 
+	access, status, err := app.directoryAccess(r.Context(), user)
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
 	resp := DirectoryStatusResponse{}
-	switch {
-	case isDirectoryPreviewer(user):
-		resp = DirectoryStatusResponse{Access: true, Preview: true, Welcomed: true}
-	case user.Role == store.RoleHacker:
-		status, err := app.store.Directory.GetStatus(r.Context(), user.ID)
-		if err != nil {
-			app.internalServerError(w, r, err)
-			return
-		}
-		resp = DirectoryStatusResponse{Access: status.Member, Welcomed: status.Welcomed, PendingRequests: status.PendingRequests}
+	if access {
+		resp = DirectoryStatusResponse{Access: true, Welcomed: status.Welcomed, PendingRequests: status.PendingRequests}
 	}
 
 	if err := app.jsonResponse(w, http.StatusOK, resp); err != nil {
@@ -183,7 +192,7 @@ func (app *application) getDirectoryStatusHandler(w http.ResponseWriter, r *http
 // listDirectoryHandler returns every listed member.
 //
 //	@Summary		List directory members
-//	@Description	Every hacker with a confirmed RSVP who has saved a card with a display name, plus the caller's own card, as the caller sees them. Discord and contacts are only filled for the caller and their accepted connections. Admins also see hidden members.
+//	@Description	Every member (hackers with a confirmed RSVP, organizers, sponsors) who has saved a card with a display name, plus the caller's own card, as the caller sees them. Discord and contacts are only filled for the caller and their accepted connections. Organizers also see hidden members.
 //	@Tags			directory
 //	@Produce		json
 //	@Success		200	{object}	DirectoryListResponse
@@ -200,7 +209,7 @@ func (app *application) listDirectoryHandler(w http.ResponseWriter, r *http.Requ
 	}
 
 	// shortcut: one unpaginated response; one event's RSVPs fit, paginate if it passes ~1 MB.
-	members, err := app.store.Directory.ListMembers(r.Context(), user.ID, isDirectoryPreviewer(user))
+	members, err := app.store.Directory.ListMembers(r.Context(), user.ID, isOrganizer(user))
 	if err != nil {
 		app.internalServerError(w, r, err)
 		return
@@ -282,7 +291,7 @@ func trimmedList(items []string) []string {
 // updateMyDirectoryProfileHandler saves the caller's card.
 //
 //	@Summary		Update my directory profile
-//	@Description	Saves the caller's directory card. Discord can only be set by hackers whose RSVP has none (promoted walk-ins). Visibility is set separately, through PUT /directory/me/hidden.
+//	@Description	Saves the caller's directory card. Discord can only be set by members whose RSVP has none (promoted walk-ins, organizers, sponsors). Pace and teammates are kept for hackers only, the title for organizers and sponsors only. Visibility is set separately, through PUT /directory/me/hidden.
 //	@Tags			directory
 //	@Accept			json
 //	@Produce		json
@@ -318,9 +327,13 @@ func (app *application) updateMyDirectoryProfileHandler(w http.ResponseWriter, r
 		IcebreakerAnswer:   optionalText(req.IcebreakerAnswer),
 		Skills:             trimmedList(req.Skills),
 		Interests:          trimmedList(req.Interests),
-		Pace:               req.Pace,
-		TeammatesWanted:    req.TeammatesWanted,
 		Contacts:           []store.DirectoryContact{},
+	}
+	if user.Role == store.RoleHacker {
+		profile.Pace = req.Pace
+		profile.TeammatesWanted = req.TeammatesWanted
+	} else {
+		profile.Title = optionalText(req.Title)
 	}
 	if profile.DisplayName == nil {
 		app.badRequestResponse(w, r, errors.New("display_name is required"))
@@ -357,7 +370,18 @@ func (app *application) updateMyDirectoryProfileHandler(w http.ResponseWriter, r
 		discord = &trimmed
 	}
 
-	if err := app.store.Directory.UpsertProfile(r.Context(), user.ID, &profile, discord); err != nil {
+	// Recorded on every save, so the card keeps its company after access expires.
+	var sponsorID *string
+	if user.Role == store.RoleSponsor {
+		access, err := app.store.SponsorAccess.FindActive(r.Context(), user.Email)
+		if err != nil {
+			app.internalServerError(w, r, err)
+			return
+		}
+		sponsorID = &access.SponsorID
+	}
+
+	if err := app.store.Directory.UpsertProfile(r.Context(), user.ID, &profile, discord, sponsorID); err != nil {
 		app.internalServerError(w, r, err)
 		return
 	}
@@ -455,7 +479,7 @@ func (app *application) getDirectoryPhotoHandler(w http.ResponseWriter, r *http.
 }
 
 // loadDirectoryMember resolves the {userID} member as the caller sees them.
-// Hidden members are only visible to admins.
+// Hidden members are only visible to organizers.
 func (app *application) loadDirectoryMember(w http.ResponseWriter, r *http.Request, viewer *store.User) (*store.DirectoryMember, bool) {
 	member, err := app.store.Directory.GetMember(r.Context(), viewer.ID, chi.URLParam(r, "userID"))
 	if err != nil {
@@ -466,7 +490,7 @@ func (app *application) loadDirectoryMember(w http.ResponseWriter, r *http.Reque
 		app.internalServerError(w, r, err)
 		return nil, false
 	}
-	if (member.Hidden || member.HiddenBySelf) && !isDirectoryPreviewer(viewer) && member.UserID != viewer.ID {
+	if (member.Hidden || member.HiddenBySelf) && !isOrganizer(viewer) && member.UserID != viewer.ID {
 		app.notFoundResponse(w, r, store.ErrNotFound)
 		return nil, false
 	}
@@ -531,7 +555,8 @@ func (app *application) connectDirectoryHandler(w http.ResponseWriter, r *http.R
 		app.badRequestResponse(w, r, errors.New("add a photo and a display name before connecting"))
 		return
 	}
-	if _, ok := app.loadDirectoryMember(w, r, user); !ok {
+	target, ok := app.loadDirectoryMember(w, r, user)
+	if !ok {
 		return
 	}
 
@@ -551,10 +576,10 @@ func (app *application) connectDirectoryHandler(w http.ResponseWriter, r *http.R
 	name := directoryName(me)
 	switch outcome {
 	case store.ConnectCreated:
-		app.notifyDirectoryMember(r.Context(), targetID, "New connect request",
+		app.notifyDirectoryMember(r.Context(), target, "New connect request",
 			name+" wants to connect with you.", "/app/directory?tab=requests")
 	case store.ConnectAccepted:
-		app.notifyDirectoryMember(r.Context(), targetID, "You're connected",
+		app.notifyDirectoryMember(r.Context(), target, "You're connected",
 			"You and "+name+" are connected. Say hi on Discord!", "/app/directory?user="+user.ID)
 	}
 
@@ -567,6 +592,10 @@ func (app *application) writeDirectoryMember(w http.ResponseWriter, r *http.Requ
 		app.internalServerError(w, r, err)
 		return
 	}
+	app.writeDirectoryMemberResponse(w, r, member)
+}
+
+func (app *application) writeDirectoryMemberResponse(w http.ResponseWriter, r *http.Request, member *store.DirectoryMember) {
 	if err := app.jsonResponse(w, http.StatusOK, newDirectoryMemberResponse(member)); err != nil {
 		app.internalServerError(w, r, err)
 	}
@@ -608,10 +637,15 @@ func (app *application) acceptDirectoryConnectionHandler(w http.ResponseWriter, 
 		app.internalServerError(w, r, err)
 		return
 	}
-	app.notifyDirectoryMember(r.Context(), requesterID, "Request accepted",
+	requester, err := app.store.Directory.GetMember(r.Context(), user.ID, requesterID)
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
+	app.notifyDirectoryMember(r.Context(), requester, "Request accepted",
 		directoryName(me)+" accepted your connect request. Their Discord is on their card.", "/app/directory?user="+user.ID)
 
-	app.writeDirectoryMember(w, r, user.ID, requesterID)
+	app.writeDirectoryMemberResponse(w, r, requester)
 }
 
 // declineDirectoryConnectionHandler declines a request addressed to the caller.
@@ -679,7 +713,7 @@ func (app *application) deleteDirectoryConnectionHandler(w http.ResponseWriter, 
 // setDirectoryHiddenHandler hides or restores a member's card.
 //
 //	@Summary		Hide a directory member (Admin)
-//	@Description	Hides a member's card from the directory, or restores it. A hidden member can still browse but can't send requests.
+//	@Description	Hides a hacker's or sponsor's card from the directory, or restores it. Organizer cards can't be hidden. A hidden member can still browse but can't send requests.
 //	@Tags			directory
 //	@Accept			json
 //	@Param			userID	path	string					true	"Member user ID"
@@ -709,6 +743,10 @@ func (app *application) setDirectoryHiddenHandler(w http.ResponseWriter, r *http
 	if !ok {
 		return
 	}
+	if member.Role == store.DirectoryRoleOrganizer {
+		app.forbiddenResponse(w, r, errors.New("organizer cards can't be hidden"))
+		return
+	}
 	if err := app.store.Directory.SetHidden(r.Context(), member.UserID, req.Hidden); err != nil {
 		app.internalServerError(w, r, err)
 		return
@@ -716,9 +754,15 @@ func (app *application) setDirectoryHiddenHandler(w http.ResponseWriter, r *http
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// notifyDirectoryMember puts a notification in userID's feed and pushes it to
-// their devices. Both are best effort: the connection itself already happened.
-func (app *application) notifyDirectoryMember(ctx context.Context, userID, title, body, url string) {
+// notifyDirectoryMember puts a notification in a hacker's feed and pushes it
+// to their devices. Both are best effort: the connection itself already
+// happened. Organizers and sponsors only get the request count on their
+// Directory nav item.
+func (app *application) notifyDirectoryMember(ctx context.Context, recipient *store.DirectoryMember, title, body, url string) {
+	if recipient.Role != store.DirectoryRoleHacker {
+		return
+	}
+	userID := recipient.UserID
 	n := &store.UserNotification{UserID: userID, Title: title, Body: body, URL: &url}
 	if err := app.store.UserNotifications.Create(ctx, n); err != nil {
 		app.logger.Warnw("failed to record directory notification", "user_id", userID, "error", err)

@@ -4,6 +4,7 @@ import type { DirectoryMember } from "./types";
 import {
   filterMembers,
   incomingRequests,
+  memberBadge,
   memberInitials,
   memberName,
   seededShuffle,
@@ -13,8 +14,11 @@ function member(overrides: Partial<DirectoryMember> = {}): DirectoryMember {
   return {
     user_id: "u1",
     first_name: "Ana",
+    role: "hacker",
+    company: null,
     display_name: null,
     pronouns: null,
+    title: null,
     icebreaker_question: null,
     icebreaker_answer: null,
     skills: [],
@@ -71,17 +75,34 @@ describe("filterMembers", () => {
     teammates_wanted: 0,
     connection: { ...pending(true), status: "accepted" },
   });
-  const all = [ana, bo, cy];
+  const sam = member({ user_id: "sam", role: "organizer" });
+  const rae = member({
+    user_id: "rae",
+    role: "sponsor",
+    company: "Acme",
+    title: "Recruiter",
+  });
+  const all = [ana, bo, cy, sam, rae];
   const base = {
     query: "",
     interests: [],
     paces: [],
     teammates: [],
+    roles: [],
+    companies: [],
     tab: "all" as const,
   };
 
   it.each([
-    ["everyone by default", base, ["ana", "bo", "cy"]],
+    ["everyone by default", base, ["ana", "bo", "cy", "sam", "rae"]],
+    [
+      "roles",
+      { ...base, roles: ["organizer" as const, "sponsor" as const] },
+      ["sam", "rae"],
+    ],
+    ["company", { ...base, companies: ["Acme"] }, ["rae"]],
+    ["search matches company", { ...base, query: "acme" }, ["rae"]],
+    ["search matches title", { ...base, query: "recruiter" }, ["rae"]],
     ["teammates wanted", { ...base, teammates: [1, 2] }, ["bo"]],
     ["not looking counts as 0", { ...base, teammates: [0] }, ["cy"]],
     ["search matches skills", { ...base, query: "react" }, ["ana"]],
@@ -128,5 +149,16 @@ describe("seededShuffle", () => {
     expect(seededShuffle(items, "one")).not.toEqual(
       seededShuffle(items, "two"),
     );
+  });
+});
+
+describe("memberBadge", () => {
+  it.each([
+    [member(), null],
+    [member({ role: "organizer" }), "Organizer"],
+    [member({ role: "sponsor", company: "Acme" }), "Sponsor · Acme"],
+    [member({ role: "sponsor" }), "Sponsor"],
+  ])("%#", (m, badge) => {
+    expect(memberBadge(m)).toBe(badge);
   });
 });

@@ -525,6 +525,23 @@ export const router = createBrowserRouter([
               </Suspense>
             ),
           },
+          // The same attendee directory hackers and organizers use
+          {
+            path: "directory",
+            element: (
+              <Suspense fallback={<PageLoader />}>
+                <HackerDirectoryPage />
+              </Suspense>
+            ),
+          },
+          {
+            path: "directory/me",
+            element: (
+              <Suspense fallback={<PageLoader />}>
+                <HackerDirectoryProfilePage />
+              </Suspense>
+            ),
+          },
           {
             path: "profile",
             element: (

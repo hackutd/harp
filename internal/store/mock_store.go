@@ -1339,8 +1339,8 @@ func (m *MockDirectoryStore) GetSelf(ctx context.Context, userID string) (*Direc
 	return args.Get(0).(*DirectorySelf), args.Error(1)
 }
 
-func (m *MockDirectoryStore) UpsertProfile(ctx context.Context, userID string, p *DirectoryProfile, discordUsername *string) error {
-	args := m.Called(userID, p, discordUsername)
+func (m *MockDirectoryStore) UpsertProfile(ctx context.Context, userID string, p *DirectoryProfile, discordUsername, sponsorID *string) error {
+	args := m.Called(userID, p, discordUsername, sponsorID)
 	return args.Error(0)
 }
 

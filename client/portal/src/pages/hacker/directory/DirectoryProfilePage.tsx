@@ -43,7 +43,7 @@ import {
 import { directoryProfileSchema, type DirectoryProfileValues } from "./schema";
 import { useDirectoryStore } from "./store";
 import type { DirectoryMe, DirectoryMember } from "./types";
-import { memberInitials } from "./utils";
+import { memberInitials, useDirectoryBase } from "./utils";
 
 // Roomier fields than the default Input, for a form people fill in once.
 const INPUT_CLASS = cn(FIELD_CLASS, "h-11 px-3.5 text-base md:text-base");
@@ -79,11 +79,16 @@ function FieldError({ message }: { message?: string }) {
   return message ? <p className="text-xs text-red-400">{message}</p> : null;
 }
 
-function toValues(me: DirectoryMe): DirectoryProfileValues {
+// Sponsors get LinkedIn as its own field: their first LinkedIn contact.
+function toValues(me: DirectoryMe, sponsor: boolean): DirectoryProfileValues {
   const m = me.member;
+  const linkedinAt = sponsor
+    ? m.contacts.findIndex((c) => c.type === "linkedin")
+    : -1;
   return {
     display_name: m.display_name ?? m.first_name ?? "",
     pronouns: m.pronouns ?? "",
+    title: m.title ?? "",
     icebreaker_question: m.icebreaker_question ?? "",
     icebreaker_answer: m.icebreaker_answer ?? "",
     // Always three inputs; blanks are dropped on save.
@@ -91,18 +96,25 @@ function toValues(me: DirectoryMe): DirectoryProfileValues {
     interests: m.interests,
     pace: m.pace,
     teammates_wanted: m.teammates_wanted,
-    contacts: m.contacts.map((c) => ({
-      type: c.type,
-      label: c.label ?? "",
-      value: c.value,
-    })),
+    contacts: m.contacts
+      .filter((_, i) => i !== linkedinAt)
+      .map((c) => ({
+        type: c.type,
+        label: c.label ?? "",
+        value: c.value,
+      })),
     discord_username: me.discord_locked ? undefined : (m.discord ?? ""),
+    linkedin: sponsor ? (m.contacts[linkedinAt]?.value ?? "") : undefined,
   };
 }
 
 export default function DirectoryProfilePage() {
   const navigate = useNavigate();
   const photoUrl = useUserStore((s) => s.user?.profilePictureUrl ?? null);
+  // Pace and teammates are about hacking; organizers and sponsors get a title.
+  const hacker = useUserStore((s) => s.user?.role === "hacker");
+  const sponsor = useUserStore((s) => s.user?.role === "sponsor");
+  const base = useDirectoryBase();
   const replaceMember = useDirectoryStore((s) => s.replaceMember);
   const [me, setMe] = useState<DirectoryMe | null>(null);
   const [customInterest, setCustomInterest] = useState("");
@@ -127,14 +139,14 @@ export default function DirectoryProfilePage() {
       if (controller.signal.aborted) return;
       if (res.status === 200 && res.data) {
         setMe(res.data);
-        reset(toValues(res.data));
+        reset(toValues(res.data, sponsor));
       } else {
         errorAlert(res);
-        navigate("/app/directory", { replace: true });
+        navigate(base, { replace: true });
       }
     });
     return () => controller.abort();
-  }, [navigate, reset]);
+  }, [navigate, reset, base, sponsor]);
 
   const values = useWatch({ control });
   const interests = values.interests ?? [];
@@ -187,9 +199,12 @@ export default function DirectoryProfilePage() {
     );
   };
 
-  const onSubmit = handleSubmit(async (v) => {
+  const onSubmit = handleSubmit(async ({ linkedin, ...v }) => {
     const res = await saveMyDirectoryProfile({
       ...v,
+      contacts: linkedin
+        ? [{ type: "linkedin", label: "", value: linkedin }, ...v.contacts]
+        : v.contacts,
       skills: v.skills.filter(Boolean),
       discord_username: me?.discord_locked ? undefined : v.discord_username,
     });
@@ -199,7 +214,7 @@ export default function DirectoryProfilePage() {
     }
     replaceMember(res.data.member);
     toast.success("Your card is saved");
-    navigate("/app/directory");
+    navigate(base);
   });
 
   if (!me) {
@@ -216,6 +231,7 @@ export default function DirectoryProfilePage() {
     ...me.member,
     display_name: values.display_name?.trim() || null,
     pronouns: values.pronouns?.trim() || null,
+    title: values.title?.trim() || null,
     pace: values.pace ?? null,
     photo_url: photoUrl,
   };
@@ -226,7 +242,7 @@ export default function DirectoryProfilePage() {
     <div className="mx-auto max-w-2xl px-5 pt-4 pb-8 md:max-w-5xl md:px-8 md:pt-6">
       <button
         type="button"
-        onClick={() => navigate("/app/directory")}
+        onClick={() => navigate(base)}
         aria-label="Back to the directory"
         className="-ml-3 mb-3 flex size-9 items-center justify-center rounded-full text-ink transition-transform hover:-translate-x-1"
       >
@@ -236,8 +252,8 @@ export default function DirectoryProfilePage() {
         Your directory card
       </h1>
       <p className="mt-1 text-sm font-light text-ink/65">
-        This is what other hackers see. Your Discord and contacts only show once
-        you&apos;ve connected.
+        This is what everyone in the directory sees. Your Discord and contacts
+        only show once you&apos;ve connected.
       </p>
       {me.hidden && (
         <p className="mt-3 rounded-lg border border-ink/10 bg-surface px-4 py-3 text-sm font-light text-ink/75">
@@ -269,6 +285,21 @@ export default function DirectoryProfilePage() {
               />
               <FieldError message={errors.display_name?.message} />
             </div>
+            {!hacker && (
+              <div className="space-y-3">
+                <label htmlFor="title" className="block text-sm text-ink/85">
+                  Title
+                </label>
+                <Input
+                  className={INPUT_CLASS}
+                  id="title"
+                  placeholder="e.g. Logistics lead, Recruiter"
+                  maxLength={60}
+                  {...register("title")}
+                />
+                <FieldError message={errors.title?.message} />
+              </div>
+            )}
             <div className="space-y-3">
               <p className="text-sm text-ink/85">Pronouns</p>
               <div className="flex flex-wrap gap-2">
@@ -393,64 +424,73 @@ export default function DirectoryProfilePage() {
             <FieldError message={errors.interests?.message} />
           </Section>
 
-          <Section
-            title="How many teammates are you still looking for?"
-            hint="Teams of up to 4 hackers are permitted."
-          >
-            <FormDropdown
-              aria-label="Teammates you're looking for"
-              value={
-                values.teammates_wanted == null
-                  ? ""
-                  : String(values.teammates_wanted)
-              }
-              options={TEAMMATE_OPTIONS}
-              onChange={(n) =>
-                setValue("teammates_wanted", Number(n), { shouldDirty: true })
-              }
-              placeholder="Choose a number"
-            />
-          </Section>
+          {hacker && (
+            <>
+              <Section
+                title="How many teammates are you still looking for?"
+                hint="Teams of up to 4 hackers are permitted."
+              >
+                <FormDropdown
+                  aria-label="Teammates you're looking for"
+                  value={
+                    values.teammates_wanted == null
+                      ? ""
+                      : String(values.teammates_wanted)
+                  }
+                  options={TEAMMATE_OPTIONS}
+                  onChange={(n) =>
+                    setValue("teammates_wanted", Number(n), {
+                      shouldDirty: true,
+                    })
+                  }
+                  placeholder="Choose a number"
+                />
+              </Section>
 
-          <Section title="Weekend pace" hint="How hard are you planning to go?">
-            <div role="radiogroup" className="grid gap-2 sm:grid-cols-2">
-              {PACE_LEVELS.map((p) => {
-                const selected = values.pace === p.value;
-                return (
-                  <button
-                    key={p.value}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    onClick={() =>
-                      setValue("pace", selected ? null : p.value, {
-                        shouldDirty: true,
-                      })
-                    }
-                    className={cn(
-                      "flex min-h-14 items-center gap-3 rounded-lg border px-4 py-3 text-left transition-colors",
-                      selected
-                        ? "border-transparent bg-tide text-white hover:bg-tide-hover"
-                        : "border-ink/10 text-ink hover:bg-surface-2",
-                    )}
-                  >
-                    <p.icon className="size-5 shrink-0" strokeWidth={1.5} />
-                    <span>
-                      <span className="block text-sm">{p.label}</span>
-                      <span
+              <Section
+                title="Weekend pace"
+                hint="How hard are you planning to go?"
+              >
+                <div role="radiogroup" className="grid gap-2 sm:grid-cols-2">
+                  {PACE_LEVELS.map((p) => {
+                    const selected = values.pace === p.value;
+                    return (
+                      <button
+                        key={p.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        onClick={() =>
+                          setValue("pace", selected ? null : p.value, {
+                            shouldDirty: true,
+                          })
+                        }
                         className={cn(
-                          "block text-xs font-light",
-                          selected ? "text-white/80" : "text-ink/55",
+                          "flex min-h-14 items-center gap-3 rounded-lg border px-4 py-3 text-left transition-colors",
+                          selected
+                            ? "border-transparent bg-tide text-white hover:bg-tide-hover"
+                            : "border-ink/10 text-ink hover:bg-surface-2",
                         )}
                       >
-                        {p.hint}
-                      </span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </Section>
+                        <p.icon className="size-5 shrink-0" strokeWidth={1.5} />
+                        <span>
+                          <span className="block text-sm">{p.label}</span>
+                          <span
+                            className={cn(
+                              "block text-xs font-light",
+                              selected ? "text-white/80" : "text-ink/55",
+                            )}
+                          >
+                            {p.hint}
+                          </span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </Section>
+            </>
+          )}
 
           <Section
             title="How to reach you"
@@ -482,20 +522,40 @@ export default function DirectoryProfilePage() {
                 />
               </div>
             ) : (
-              <div className="space-y-3">
-                <label
-                  htmlFor="discord_username"
-                  className="block text-sm text-ink/85"
-                >
-                  Discord username
-                </label>
-                <Input
-                  className={INPUT_CLASS}
-                  id="discord_username"
-                  maxLength={40}
-                  {...register("discord_username")}
-                />
-              </div>
+              <>
+                {sponsor && (
+                  <div className="space-y-3">
+                    <label
+                      htmlFor="linkedin"
+                      className="block text-sm text-ink/85"
+                    >
+                      LinkedIn
+                    </label>
+                    <Input
+                      className={INPUT_CLASS}
+                      id="linkedin"
+                      placeholder="linkedin.com/in/you"
+                      maxLength={200}
+                      {...register("linkedin")}
+                    />
+                    <FieldError message={errors.linkedin?.message} />
+                  </div>
+                )}
+                <div className="space-y-3">
+                  <label
+                    htmlFor="discord_username"
+                    className="block text-sm text-ink/85"
+                  >
+                    Discord username{sponsor && " (optional)"}
+                  </label>
+                  <Input
+                    className={INPUT_CLASS}
+                    id="discord_username"
+                    maxLength={40}
+                    {...register("discord_username")}
+                  />
+                </div>
+              </>
             )}
 
             {contacts.fields.map((field, i) => {
@@ -553,7 +613,8 @@ export default function DirectoryProfilePage() {
                 </div>
               );
             })}
-            {contacts.fields.length < MAX_CONTACTS && (
+            {/* A sponsor's LinkedIn field takes one of the contact slots. */}
+            {contacts.fields.length < MAX_CONTACTS - (sponsor ? 1 : 0) && (
               <button
                 type="button"
                 onClick={() =>
@@ -595,7 +656,7 @@ export default function DirectoryProfilePage() {
                   : hiddenBySelf
                     ? "You're hidden. Nobody can find you or send you requests, and you can't send any. You can still browse."
                     : me.member.display_name
-                      ? "Other hackers can find your card and send you requests."
+                      ? "Others can find your card and send you requests."
                       : "You'll show up once you save your card with a display name."}
               </p>
             </div>

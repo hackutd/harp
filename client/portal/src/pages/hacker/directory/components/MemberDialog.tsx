@@ -34,15 +34,15 @@ import {
 } from "../constants";
 import { useDirectoryStore } from "../store";
 import type { DirectoryContact, DirectoryMember } from "../types";
-import { memberName } from "../utils";
+import { memberName, useDirectoryBase } from "../utils";
 import { Polaroid } from "./Polaroid";
 
 interface MemberDialogProps {
   member: DirectoryMember | null;
   onOpenChange: (open: boolean) => void;
   isSelf: boolean;
-  /** Admin read-only view. */
-  preview: boolean;
+  /** An organizer looking at a hacker's or sponsor's card: they can hide it. */
+  canModerate: boolean;
   /** Why you can't send requests yet, if you can't. */
   connectBlock: "hidden" | "incomplete" | null;
 }
@@ -130,9 +130,10 @@ export function MemberDialog({
   member,
   onOpenChange,
   isSelf,
-  preview,
+  canModerate,
   connectBlock,
 }: MemberDialogProps) {
+  const base = useDirectoryBase();
   const replaceMember = useDirectoryStore((s) => s.replaceMember);
   const dropConnection = useDirectoryStore((s) => s.dropConnection);
   const fetchStatus = useDirectoryStore((s) => s.fetchStatus);
@@ -241,7 +242,7 @@ export function MemberDialog({
               size="full"
               className="mx-auto w-full max-w-72 md:max-w-none"
             />
-            {preview && member.hidden && (
+            {canModerate && member.hidden && (
               <p className="text-center text-xs text-ink/65">
                 Hidden from the directory by an organizer.
               </p>
@@ -293,50 +294,51 @@ export function MemberDialog({
               </section>
             )}
 
-            {!preview && (
-              <section>
-                <p className={SECTION_LABEL}>
-                  How to reach {isSelf ? "you" : name}
-                </p>
-                {revealed ? (
-                  <div className="mt-2 divide-y divide-ink/10 overflow-hidden rounded-lg border border-ink/10 bg-surface">
-                    {member.discord && (
+            <section>
+              <p className={SECTION_LABEL}>
+                How to reach {isSelf ? "you" : name}
+              </p>
+              {revealed ? (
+                <div className="mt-2 divide-y divide-ink/10 overflow-hidden rounded-lg border border-ink/10 bg-surface">
+                  {member.discord && (
+                    <ReachRow
+                      icon={IconBrandDiscord}
+                      label="Discord"
+                      value={member.discord}
+                    />
+                  )}
+                  {member.contacts.map((c, i) => {
+                    const type = contactType(c.type);
+                    return (
                       <ReachRow
-                        icon={IconBrandDiscord}
-                        label="Discord"
-                        value={member.discord}
+                        key={i}
+                        icon={type.icon}
+                        label={
+                          c.type === "other"
+                            ? c.label || type.label
+                            : type.label
+                        }
+                        value={c.value}
+                        href={contactHref(c)}
                       />
-                    )}
-                    {member.contacts.map((c, i) => {
-                      const type = contactType(c.type);
-                      return (
-                        <ReachRow
-                          key={i}
-                          icon={type.icon}
-                          label={
-                            c.type === "other"
-                              ? c.label || type.label
-                              : type.label
-                          }
-                          value={c.value}
-                          href={contactHref(c)}
-                        />
-                      );
-                    })}
-                    {!member.discord && member.contacts.length === 0 && (
-                      <p className="px-4 py-3 text-sm font-light text-ink/65">
-                        Nothing here yet.
-                      </p>
-                    )}
-                  </div>
-                ) : (
-                  <p className="mt-2 flex items-center gap-2 text-sm font-light text-ink/65">
-                    <IconLock className="size-4 shrink-0" strokeWidth={1.5} />
-                    Connect to see their Discord and contacts.
-                  </p>
-                )}
-              </section>
-            )}
+                    );
+                  })}
+                  {!member.discord && member.contacts.length === 0 && (
+                    <p className="px-4 py-3 text-sm font-light text-ink/65">
+                      Nothing here yet.
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <p className="mt-2 flex items-center gap-2 text-sm font-light text-ink/65">
+                  <IconLock className="size-4 shrink-0" strokeWidth={1.5} />
+                  {/* Sponsors lead with LinkedIn; Discord is optional for them. */}
+                  {member.role === "sponsor"
+                    ? "Connect to see their contacts."
+                    : "Connect to see their Discord and contacts."}
+                </p>
+              )}
+            </section>
 
             {conn?.note && !conn.outgoing && conn.status === "pending" && (
               <blockquote className="rounded-lg border border-ink/10 bg-surface px-4 py-3 text-sm font-light text-ink/85">
@@ -345,21 +347,12 @@ export function MemberDialog({
             )}
 
             <div className="flex flex-col gap-2">
-              {preview ? (
-                <Button
-                  variant="outline"
-                  className="h-11 rounded-full"
-                  loading={busy}
-                  onClick={() => void handleHidden()}
-                >
-                  {member.hidden ? "Show in directory" : "Hide from directory"}
-                </Button>
-              ) : isSelf ? (
+              {isSelf ? (
                 <Button
                   asChild
                   className="h-11 rounded-full bg-tide text-white hover:bg-tide-hover"
                 >
-                  <Link to="/app/directory/me">Edit my profile</Link>
+                  <Link to={`${base}/me`}>Edit my profile</Link>
                 </Button>
               ) : !conn ? (
                 !connectBlock ? (
@@ -383,7 +376,7 @@ export function MemberDialog({
                 ) : (
                   <p className="text-center text-sm font-light text-ink/65">
                     <Link
-                      to="/app/directory/me"
+                      to={`${base}/me`}
                       className="text-ice underline-offset-4 hover:underline"
                     >
                       {connectBlock === "hidden"
@@ -434,6 +427,16 @@ export function MemberDialog({
                     Accept
                   </Button>
                 </div>
+              )}
+              {canModerate && (
+                <Button
+                  variant="ghost"
+                  className="h-11 rounded-full text-ink/65 hover:text-ink"
+                  disabled={busy}
+                  onClick={() => void handleHidden()}
+                >
+                  {member.hidden ? "Show in directory" : "Hide from directory"}
+                </Button>
               )}
             </div>
           </div>

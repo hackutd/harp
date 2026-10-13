@@ -9,11 +9,15 @@ const (
 	dirAlice = "11111111-1111-1111-1111-111111111111"
 	dirBob   = "22222222-2222-2222-2222-222222222222"
 	dirCarol = "33333333-3333-3333-3333-333333333333"
+	dirAdmin = "44444444-4444-4444-4444-444444444444"
+	dirRae   = "55555555-5555-5555-5555-555555555555"
+	dirAcme  = "eeeeeeee-0000-0000-0000-000000000001"
 )
 
 // seedDirectoryIntegration builds on seedIntegration: Alice has a released
 // acceptance and a confirmed RSVP, Carol is a promoted walk-in, and Bob is
-// accepted but hasn't RSVPed, so he's not in the directory.
+// accepted but hasn't RSVPed, so he's not in the directory. Rae is a sponsor
+// at Acme.
 func seedDirectoryIntegration(t *testing.T) *DirectoryStore {
 	db := integrationDB(t)
 	t.Cleanup(func() { db.Close() })
@@ -21,6 +25,9 @@ func seedDirectoryIntegration(t *testing.T) *DirectoryStore {
 	ctx := context.Background()
 	for _, s := range []string{
 		`TRUNCATE directory_profiles, directory_connections`,
+		`DELETE FROM sponsors WHERE id = '` + dirAcme + `'`,
+		`INSERT INTO sponsors (id, name, tier) VALUES ('` + dirAcme + `', 'Acme', 'Gold')`,
+		`INSERT INTO users (id, supertokens_user_id, email, role) VALUES ('` + dirRae + `', 'st-r', 'rae@acme.com', 'sponsor')`,
 		`UPDATE applications SET released_status = 'accepted',
 			rsvp_responses = '{"discord_username":"alice.dev"}' WHERE user_id = '` + dirAlice + `'`,
 		`UPDATE applications SET status = 'accepted', released_status = 'accepted' WHERE user_id = '` + dirBob + `'`,
@@ -62,11 +69,11 @@ func TestIntegrationDirectory(t *testing.T) {
 		TeammatesWanted: &wanted,
 		Skills:          []string{"C, C++", "Go"},
 		Contacts:        []DirectoryContact{{Type: "phone", Value: "555-0100"}},
-	}, &walkInDiscord); err != nil {
+	}, &walkInDiscord, nil); err != nil {
 		t.Fatal(err)
 	}
 	aliceName := "Alice"
-	if err := s.UpsertProfile(ctx, dirAlice, &DirectoryProfile{DisplayName: &aliceName}, nil); err != nil {
+	if err := s.UpsertProfile(ctx, dirAlice, &DirectoryProfile{DisplayName: &aliceName}, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if members, _ := s.ListMembers(ctx, dirAlice, false); len(members) != 2 {
@@ -145,7 +152,7 @@ func TestIntegrationDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Saving the rest of the card must not unhide her.
-	if err := s.UpsertProfile(ctx, dirAlice, &DirectoryProfile{DisplayName: &aliceName}, nil); err != nil {
+	if err := s.UpsertProfile(ctx, dirAlice, &DirectoryProfile{DisplayName: &aliceName}, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if members, _ := s.ListMembers(ctx, dirCarol, false); len(members) != 1 || members[0].UserID != dirCarol {
@@ -164,5 +171,59 @@ func TestIntegrationDirectory(t *testing.T) {
 	}
 	if st, _ := s.GetStatus(ctx, dirAlice); !st.Welcomed {
 		t.Error("MarkWelcomed didn't stick")
+	}
+}
+
+func TestIntegrationDirectoryOrganizersAndSponsors(t *testing.T) {
+	s := seedDirectoryIntegration(t)
+	ctx := context.Background()
+
+	// Neither has an application, which must not break the editor state.
+	for _, id := range []string{dirAdmin, dirRae} {
+		if self, err := s.GetSelf(ctx, id); err != nil || self.DiscordLocked {
+			t.Errorf("GetSelf(%s) = %+v, %v", id, self, err)
+		}
+	}
+	// A sponsor sees their own card before the first save records a company.
+	if rae, err := s.GetMember(ctx, dirRae, dirRae); err != nil || rae.Role != DirectoryRoleSponsor || rae.Company != nil {
+		t.Fatalf("Rae's own card before saving = %+v, %v", rae, err)
+	}
+
+	adminName, raeName, title, acme := "Sam", "Rae", "Recruiter", dirAcme
+	if err := s.UpsertProfile(ctx, dirAdmin, &DirectoryProfile{DisplayName: &adminName}, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UpsertProfile(ctx, dirRae, &DirectoryProfile{DisplayName: &raeName, Title: &title}, nil, &acme); err != nil {
+		t.Fatal(err)
+	}
+	// A later save without a company keeps the recorded one.
+	if err := s.UpsertProfile(ctx, dirRae, &DirectoryProfile{DisplayName: &raeName, Title: &title}, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	members, err := s.ListMembers(ctx, dirAlice, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	roles := map[string]DirectoryMember{}
+	for _, m := range members {
+		roles[m.UserID] = m
+	}
+	if m := roles[dirAdmin]; m.Role != DirectoryRoleOrganizer {
+		t.Errorf("admin listed as %+v, want an organizer", m)
+	}
+	if m := roles[dirRae]; m.Role != DirectoryRoleSponsor || m.Company == nil || *m.Company != "Acme" || *m.Title != "Recruiter" {
+		t.Errorf("sponsor listed as %+v, want Acme recruiter", m)
+	}
+	if m := roles[dirAlice]; m.Role != DirectoryRoleHacker {
+		t.Errorf("Alice listed as %+v, want a hacker", m)
+	}
+
+	// Organizers and sponsors connect like anyone else.
+	if out, err := s.Connect(ctx, dirRae, dirAdmin, nil, 50); err != nil || out != ConnectCreated {
+		t.Fatalf("Connect sponsor -> organizer = %v, %v", out, err)
+	}
+	if st, _ := s.GetStatus(ctx, dirAdmin); st.PendingRequests != 1 {
+		t.Errorf("organizer pending requests = %d, want 1", st.PendingRequests)
 	}
 }

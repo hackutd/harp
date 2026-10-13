@@ -269,18 +269,15 @@ func (app *application) mount() http.Handler {
 			// able to demote themselves into the sponsor portal.
 			r.Post("/users/me/sponsor-role", app.switchToSponsorHandler)
 
-			// Attendee directory: confirmed RSVPs connect with each other;
-			// admins browse it read-only.
+			// Attendee directory: confirmed RSVPs, organizers and sponsors
+			// connect with each other; organizers also moderate it.
 			r.Route("/directory", func(r chi.Router) {
 				r.Get("/status", app.getDirectoryStatusHandler)
 				r.Group(func(r chi.Router) {
-					r.Use(app.DirectoryAccessMiddleware(true))
+					r.Use(app.DirectoryAccessMiddleware)
 					r.Get("/", app.listDirectoryHandler)
 					r.Get("/{userID}/photo", app.getDirectoryPhotoHandler)
 					r.With(app.RequireRoleMiddleware(store.RoleAdmin)).Put("/{userID}/hidden", app.setDirectoryHiddenHandler)
-				})
-				r.Group(func(r chi.Router) {
-					r.Use(app.DirectoryAccessMiddleware(false))
 					r.Get("/me", app.getMyDirectoryProfileHandler)
 					r.Put("/me", app.updateMyDirectoryProfileHandler)
 					r.Put("/me/hidden", app.setMyDirectoryHiddenHandler)

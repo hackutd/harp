@@ -39,10 +39,12 @@ type DirectoryContact struct {
 	Value string `json:"value" validate:"required,max=200"`
 }
 
-// DirectoryProfile is the part of a directory card the hacker edits.
+// DirectoryProfile is the part of a directory card its owner edits.
 type DirectoryProfile struct {
-	DisplayName        *string        `json:"display_name"`
-	Pronouns           *string        `json:"pronouns"`
+	DisplayName *string `json:"display_name"`
+	Pronouns    *string `json:"pronouns"`
+	// Title is a one-line role for organizers and sponsors; hackers don't set it.
+	Title              *string        `json:"title"`
 	IcebreakerQuestion *string        `json:"icebreaker_question"`
 	IcebreakerAnswer   *string        `json:"icebreaker_answer"`
 	Skills             []string       `json:"skills"`
@@ -66,12 +68,23 @@ type DirectoryConnection struct {
 	CreatedAt time.Time                 `json:"created_at"`
 }
 
-// DirectoryMember is one listed hacker as a particular viewer sees them.
+// Directory member roles, as shown on a card's badge.
+const (
+	DirectoryRoleHacker    = "hacker"
+	DirectoryRoleOrganizer = "organizer"
+	DirectoryRoleSponsor   = "sponsor"
+)
+
+// DirectoryMember is one listed member as a particular viewer sees them.
 // Discord and Contacts are only filled for the viewer themselves and for
 // accepted connections.
 type DirectoryMember struct {
 	UserID    string  `json:"user_id"`
 	FirstName *string `json:"first_name"`
+	// Role is hacker, organizer (admin or super admin) or sponsor.
+	Role string `json:"role"`
+	// Company is the sponsor's company, recorded when they last saved their card.
+	Company *string `json:"company"`
 	DirectoryProfile
 	Discord           *string              `json:"discord"`
 	Hidden            bool                 `json:"hidden"`
@@ -91,7 +104,8 @@ type DirectoryStatus struct {
 // DirectorySelf is the extra state behind the profile editor.
 type DirectorySelf struct {
 	// DiscordLocked is true when Discord comes from the RSVP and can't be
-	// edited here. Walk-ins have no RSVP, so they set their own.
+	// edited here. Walk-ins, organizers and sponsors have no RSVP, so they set
+	// their own.
 	DiscordLocked bool `json:"discord_locked"`
 	Hidden        bool `json:"hidden"`
 }
@@ -118,8 +132,9 @@ type DirectoryStore struct {
 // expects applications aliased a and walk_ins aliased w.
 const directoryMembership = `((a.released_status = 'accepted' AND a.rsvp_status = 'confirmed') OR w.promoted_at IS NOT NULL)`
 
-// GetStatus reports whether userID is a directory member, whether they've
-// seen the welcome, and how many connect requests are waiting on them.
+// GetStatus reports whether userID is a directory member by the hacker RSVP
+// rule, whether they've seen the welcome, and how many connect requests are
+// waiting on them. Organizers and sponsors are admitted by role, not here.
 func (s *DirectoryStore) GetStatus(ctx context.Context, userID string) (*DirectoryStatus, error) {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
@@ -141,10 +156,11 @@ func (s *DirectoryStore) GetStatus(ctx context.Context, userID string) (*Directo
 	return &st, nil
 }
 
-// ListMembers returns every listed member as viewerID sees them. A member is
-// only listed once they've saved a card with a display name, and hidden cards
-// (by an admin or by themselves) are left out unless includeHidden (the admin
-// preview). The viewer's own card is always included.
+// ListMembers returns every listed member as viewerID sees them: hackers by
+// the RSVP rule, organizers, and sponsors whose card records a company. A
+// member is only listed once they've saved a card with a display name, and
+// hidden cards (by an admin or by themselves) are left out unless
+// includeHidden (organizers). The viewer's own card is always included.
 func (s *DirectoryStore) ListMembers(ctx context.Context, viewerID string, includeHidden bool) ([]DirectoryMember, error) {
 	return s.queryMembers(ctx, viewerID, includeHidden, nil)
 }
@@ -168,7 +184,8 @@ func (s *DirectoryStore) queryMembers(ctx context.Context, viewerID string, incl
 
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT u.id, a.responses->>'first_name',
-			p.display_name, p.pronouns, p.icebreaker_question, p.icebreaker_answer,
+			CASE WHEN u.role IN ('admin', 'super_admin') THEN 'organizer' ELSE u.role::text END, s.name,
+			p.display_name, p.pronouns, p.title, p.icebreaker_question, p.icebreaker_answer,
 			COALESCE(p.skills, '[]'), COALESCE(p.interests, '[]'), p.pace, p.teammates_wanted,
 			u.photo_path, u.profile_picture_url, COALESCE(p.hidden_by_admin, false),
 			COALESCE(p.hidden_by_self, false),
@@ -178,13 +195,17 @@ func (s *DirectoryStore) queryMembers(ctx context.Context, viewerID string, incl
 			CASE WHEN u.id = $1 OR c.status = 'accepted'
 				THEN COALESCE(p.contacts, '[]') ELSE '[]' END
 		FROM users u
-		JOIN applications a ON a.user_id = u.id
+		LEFT JOIN applications a ON a.user_id = u.id
 		LEFT JOIN walk_ins w ON w.user_id = u.id
 		LEFT JOIN directory_profiles p ON p.user_id = u.id
+		LEFT JOIN sponsors s ON s.id = p.sponsor_id
 		LEFT JOIN directory_connections c
 			ON LEAST(c.requester_id, c.addressee_id) = LEAST(u.id, $1::uuid)
 			AND GREATEST(c.requester_id, c.addressee_id) = GREATEST(u.id, $1::uuid)
-		WHERE u.role = 'hacker' AND `+directoryMembership+`
+		WHERE ((u.role = 'hacker' AND `+directoryMembership+`)
+				OR u.role IN ('admin', 'super_admin')
+				-- A sponsor is listed once a save has recorded their company.
+				OR (u.role = 'sponsor' AND (p.sponsor_id IS NOT NULL OR u.id = $1)))
 			-- Others only appear once they've saved a card with a display name.
 			AND (u.id = $1 OR COALESCE(p.display_name, '') <> '')
 			-- Hidden cards are left out, except your own.
@@ -208,8 +229,8 @@ func (s *DirectoryStore) queryMembers(ctx context.Context, viewerID string, incl
 			connCreated                 sql.NullTime
 		)
 		if err := rows.Scan(
-			&m.UserID, &m.FirstName,
-			&m.DisplayName, &m.Pronouns, &m.IcebreakerQuestion, &m.IcebreakerAnswer,
+			&m.UserID, &m.FirstName, &m.Role, &m.Company,
+			&m.DisplayName, &m.Pronouns, &m.Title, &m.IcebreakerQuestion, &m.IcebreakerAnswer,
 			&skills, &interests, &m.Pace, &m.TeammatesWanted,
 			&m.PhotoPath, &m.ProfilePictureURL, &m.Hidden,
 			&m.HiddenBySelf,
@@ -264,9 +285,10 @@ func (s *DirectoryStore) GetSelf(ctx context.Context, userID string) (*Directory
 	err := s.db.QueryRowContext(ctx, `
 		SELECT COALESCE(a.rsvp_responses->>'discord_username', '') <> '',
 			COALESCE(p.hidden_by_admin, false)
-		FROM applications a
-		LEFT JOIN directory_profiles p ON p.user_id = a.user_id
-		WHERE a.user_id = $1
+		FROM users u
+		LEFT JOIN applications a ON a.user_id = u.id
+		LEFT JOIN directory_profiles p ON p.user_id = u.id
+		WHERE u.id = $1
 	`, userID).Scan(&self.DiscordLocked, &self.Hidden)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -278,8 +300,8 @@ func (s *DirectoryStore) GetSelf(ctx context.Context, userID string) (*Directory
 }
 
 // UpsertProfile saves userID's profile. It leaves both hide flags alone. discordUsername is stored only for
-// hackers without an RSVP Discord; pass nil to leave the column alone.
-func (s *DirectoryStore) UpsertProfile(ctx context.Context, userID string, p *DirectoryProfile, discordUsername *string) error {
+// members without an RSVP Discord, and sponsorID records a sponsor's company; pass nil to leave either alone.
+func (s *DirectoryStore) UpsertProfile(ctx context.Context, userID string, p *DirectoryProfile, discordUsername, sponsorID *string) error {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
@@ -302,11 +324,12 @@ func (s *DirectoryStore) UpsertProfile(ctx context.Context, userID string, p *Di
 
 	_, err = s.db.ExecContext(ctx, `
 		INSERT INTO directory_profiles (user_id, display_name, pronouns, icebreaker_question, icebreaker_answer,
-			skills, interests, pace, contacts, discord_username, teammates_wanted)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+			skills, interests, pace, contacts, discord_username, teammates_wanted, title, sponsor_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 		ON CONFLICT (user_id) DO UPDATE SET
 			display_name = EXCLUDED.display_name,
 			pronouns = EXCLUDED.pronouns,
+			title = EXCLUDED.title,
 			icebreaker_question = EXCLUDED.icebreaker_question,
 			icebreaker_answer = EXCLUDED.icebreaker_answer,
 			skills = EXCLUDED.skills,
@@ -314,9 +337,10 @@ func (s *DirectoryStore) UpsertProfile(ctx context.Context, userID string, p *Di
 			pace = EXCLUDED.pace,
 			contacts = EXCLUDED.contacts,
 			teammates_wanted = EXCLUDED.teammates_wanted,
-			discord_username = COALESCE(EXCLUDED.discord_username, directory_profiles.discord_username)
+			discord_username = COALESCE(EXCLUDED.discord_username, directory_profiles.discord_username),
+			sponsor_id = COALESCE(EXCLUDED.sponsor_id, directory_profiles.sponsor_id)
 	`, userID, p.DisplayName, p.Pronouns, p.IcebreakerQuestion, p.IcebreakerAnswer,
-		skills, interests, p.Pace, contactsJSON, discordUsername, p.TeammatesWanted)
+		skills, interests, p.Pace, contactsJSON, discordUsername, p.TeammatesWanted, p.Title, sponsorID)
 	return err
 }
 

@@ -1,11 +1,12 @@
 import { IconEyeOff } from "@tabler/icons-react";
 import { memo } from "react";
 
+import { Badge } from "@/components/ui/badge";
 import { cn } from "@/shared/lib/utils";
 
 import { paceLevel } from "../constants";
 import type { DirectoryMember } from "../types";
-import { memberInitials, memberName } from "../utils";
+import { memberBadge, memberInitials, memberName } from "../utils";
 
 interface PolaroidProps {
   member: DirectoryMember;
@@ -17,7 +18,11 @@ interface PolaroidProps {
   className?: string;
 }
 
-/** One hacker as a polaroid: their photo with name, pronouns and pace written below. */
+/**
+ * One member as a polaroid: their photo with name, pronouns and pace (or an
+ * organizer's or sponsor's title) written below, and a badge for organizers
+ * and sponsors.
+ */
 export const Polaroid = memo(function Polaroid({
   member,
   size = "card",
@@ -26,6 +31,7 @@ export const Polaroid = memo(function Polaroid({
   className,
 }: PolaroidProps) {
   const pace = paceLevel(member.pace);
+  const badge = memberBadge(member);
   const full = size === "full";
 
   return (
@@ -73,6 +79,14 @@ export const Polaroid = memo(function Polaroid({
             {tag}
           </span>
         )}
+        {badge && (
+          <Badge
+            variant="neutral"
+            className="absolute bottom-2 left-2 max-w-[calc(100%-1rem)]"
+          >
+            <span className="min-w-0 truncate">{badge}</span>
+          </Badge>
+        )}
       </div>
       <div
         className={cn(
@@ -96,14 +110,17 @@ export const Polaroid = memo(function Polaroid({
           )}
         >
           {member.pronouns && <span>{member.pronouns}</span>}
-          {member.pronouns && pace && <span aria-hidden>·</span>}
+          {member.pronouns && (pace || member.title) && (
+            <span aria-hidden>·</span>
+          )}
+          {member.title && <span className="truncate">{member.title}</span>}
           {pace && (
             <span className="inline-flex items-center gap-1">
               <pace.icon className="size-3.5" strokeWidth={1.75} aria-hidden />
               {pace.label}
             </span>
           )}
-          {!member.pronouns && !pace && <span>&nbsp;</span>}
+          {!member.pronouns && !pace && !member.title && <span>&nbsp;</span>}
         </p>
       </div>
     </div>

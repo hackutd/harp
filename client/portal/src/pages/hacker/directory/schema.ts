@@ -21,6 +21,7 @@ export const directoryProfileSchema = z
       .min(1, "Add the name people should call you")
       .max(40, "Keep it under 40 characters"),
     pronouns: z.string().trim().max(30),
+    title: z.string().trim().max(60, "Keep it under 60 characters").optional(),
     icebreaker_question: z.string(),
     icebreaker_answer: z
       .string()
@@ -36,6 +37,8 @@ export const directoryProfileSchema = z
     teammates_wanted: z.number().int().min(0).max(3).nullable(),
     contacts: z.array(contactSchema).max(MAX_CONTACTS),
     discord_username: z.string().trim().max(40).optional(),
+    /** Sponsors' own LinkedIn field; saved as the first contact. */
+    linkedin: z.string().trim().max(200).optional(),
   })
   .refine((v) => !v.icebreaker_answer || v.icebreaker_question, {
     path: ["icebreaker_question"],

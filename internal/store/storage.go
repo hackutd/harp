@@ -261,7 +261,7 @@ type Storage struct {
 		ListMembers(ctx context.Context, viewerID string, includeHidden bool) ([]DirectoryMember, error)
 		GetMember(ctx context.Context, viewerID, userID string) (*DirectoryMember, error)
 		GetSelf(ctx context.Context, userID string) (*DirectorySelf, error)
-		UpsertProfile(ctx context.Context, userID string, p *DirectoryProfile, discordUsername *string) error
+		UpsertProfile(ctx context.Context, userID string, p *DirectoryProfile, discordUsername, sponsorID *string) error
 		MarkWelcomed(ctx context.Context, userID string) error
 		SetHidden(ctx context.Context, userID string, hidden bool) error
 		SetHiddenBySelf(ctx context.Context, userID string, hidden bool) error

@@ -1,7 +1,30 @@
-import type { DirectoryMember, DirectoryPace, DirectoryTab } from "./types";
+import { useLocation } from "react-router";
+
+import type {
+  DirectoryMember,
+  DirectoryPace,
+  DirectoryRole,
+  DirectoryTab,
+} from "./types";
 
 export function memberName(m: DirectoryMember): string {
   return m.display_name || m.first_name || "Hacker";
+}
+
+/** The badge on organizer and sponsor cards; hackers have none. */
+export function memberBadge(m: DirectoryMember): string | null {
+  if (m.role === "organizer") return "Organizer";
+  if (m.role === "sponsor")
+    return m.company ? `Sponsor · ${m.company}` : "Sponsor";
+  return null;
+}
+
+/** Sponsors use the directory inside their own portal. */
+export function useDirectoryBase(): string {
+  const { pathname } = useLocation();
+  return pathname.startsWith("/sponsor")
+    ? "/sponsor/directory"
+    : "/app/directory";
 }
 
 export function memberInitials(m: DirectoryMember): string {
@@ -18,6 +41,10 @@ export interface DirectoryFilters {
   paces: DirectoryPace[];
   /** How many more teammates they want (0-3); empty means any. */
   teammates: number[];
+  /** Empty means any. */
+  roles: DirectoryRole[];
+  /** Sponsor companies; empty means any. */
+  companies: string[];
   tab: DirectoryTab;
 }
 
@@ -27,14 +54,25 @@ function inTab(m: DirectoryMember, tab: DirectoryTab): boolean {
   return true;
 }
 
-/** Search matches name, pronouns, skills and interests. */
+/** Search matches name, pronouns, title, company, skills and interests. */
 export function filterMembers(
   members: DirectoryMember[],
-  { query, interests, paces, teammates, tab }: DirectoryFilters,
+  {
+    query,
+    interests,
+    paces,
+    teammates,
+    roles,
+    companies,
+    tab,
+  }: DirectoryFilters,
 ): DirectoryMember[] {
   const q = query.trim().toLowerCase();
   return members.filter((m) => {
     if (!inTab(m, tab)) return false;
+    if (roles.length && !roles.includes(m.role)) return false;
+    if (companies.length && (!m.company || !companies.includes(m.company)))
+      return false;
     if (paces.length && (!m.pace || !paces.includes(m.pace))) return false;
     if (
       teammates.length &&
@@ -44,7 +82,14 @@ export function filterMembers(
     if (interests.length && !interests.some((i) => m.interests.includes(i)))
       return false;
     if (!q) return true;
-    return [memberName(m), m.pronouns ?? "", ...m.skills, ...m.interests]
+    return [
+      memberName(m),
+      m.pronouns ?? "",
+      m.title ?? "",
+      m.company ?? "",
+      ...m.skills,
+      ...m.interests,
+    ]
       .join(" ")
       .toLowerCase()
       .includes(q);

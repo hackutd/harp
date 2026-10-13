@@ -14,15 +14,20 @@ vi.mock("../api", () => api);
 vi.mock("@/components/confetti", () => ({ fireAcceptedConfetti: vi.fn() }));
 const fetchHackathonConfig = vi.hoisted(() => vi.fn());
 vi.mock("@/pages/hacker/dashboard/api", () => ({ fetchHackathonConfig }));
+const role = vi.hoisted(() => ({ current: "hacker" }));
+vi.mock("@/shared/stores", () => ({
+  useUserStore: (select: (s: { user: { role: string } }) => unknown) =>
+    select({ user: { role: role.current } }),
+}));
 
 const status = {
   access: true,
-  preview: false,
   welcomed: false,
   pending_requests: 0,
 };
 
 beforeEach(() => {
+  role.current = "hacker";
   useDirectoryStore.setState(useDirectoryStore.getInitialState(), true);
   api.markDirectoryWelcomed.mockResolvedValue({ status: 204 });
   fetchHackathonConfig.mockResolvedValue({
@@ -59,11 +64,30 @@ describe("DirectoryWelcome", () => {
     expect(api.markDirectoryWelcomed).toHaveBeenCalled();
   });
 
-  it.each([
-    ["already welcomed", { ...status, welcomed: true }],
-    ["an admin preview", { ...status, preview: true }],
-  ])("stays closed when %s", (_, s) => {
-    useDirectoryStore.setState({ status: s });
+  it.each(["sponsor", "admin"])(
+    "skips the RSVP thank-you for a %s",
+    async (r) => {
+      role.current = r;
+      useDirectoryStore.setState({ status });
+      const onShowAround = vi.fn();
+      render(<DirectoryWelcome onShowAround={onShowAround} />);
+
+      expect(
+        screen.getByRole("heading", { name: "Welcome to the directory" }),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText(/Thank you for RSVPing/),
+      ).not.toBeInTheDocument();
+      expect(fetchHackathonConfig).not.toHaveBeenCalled();
+      await userEvent.click(
+        screen.getByRole("button", { name: "Show me around" }),
+      );
+      expect(onShowAround).toHaveBeenCalled();
+    },
+  );
+
+  it("stays closed once welcomed", () => {
+    useDirectoryStore.setState({ status: { ...status, welcomed: true } });
     render(<DirectoryWelcome onShowAround={vi.fn()} />);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });

@@ -24,20 +24,41 @@ import { MemberDialog } from "./components/MemberDialog";
 import { Polaroid } from "./components/Polaroid";
 import { FIELD_CLASS, PACE_LEVELS, PRESET_INTERESTS } from "./constants";
 import { useDirectoryStore } from "./store";
-import type { DirectoryMember, DirectoryPace, DirectoryTab } from "./types";
-import { filterMembers, incomingRequests, seededShuffle } from "./utils";
+import type {
+  DirectoryMember,
+  DirectoryPace,
+  DirectoryRole,
+  DirectoryTab,
+} from "./types";
+import {
+  filterMembers,
+  incomingRequests,
+  seededShuffle,
+  useDirectoryBase,
+} from "./utils";
 
-const TOUR_STEPS: TourStep[] = [
-  {
-    target: '[data-tour="me"]',
-    title: "This is you",
-    body: "Your polaroid, as everyone else sees it. You can personalize this.",
-  },
-  {
-    target: '[data-tour="edit-profile"]',
-    title: "Set up your card",
-    body: "Add a headshot, pronouns, an icebreaker, your top skills, interests, weekend pace, and how people can reach you.",
-  },
+/** The tour, worded for hackers or for organizers and sponsors. */
+function tourSteps(hacker: boolean): TourStep[] {
+  return [
+    {
+      target: '[data-tour="me"]',
+      title: "This is you",
+      body: hacker
+        ? "Your polaroid, as everyone else sees it. You can personalize this."
+        : "Your polaroid, as everyone else sees it. Your badge tells hackers who you are.",
+    },
+    {
+      target: '[data-tour="edit-profile"]',
+      title: "Set up your card",
+      body: hacker
+        ? "Add a headshot, pronouns, an icebreaker, your top skills, interests, weekend pace, and how people can reach you."
+        : "Add a headshot, your title, an icebreaker, your skills, interests, and how people can reach you. You'll be listed once you save it.",
+    },
+    ...SHARED_TOUR_STEPS,
+  ];
+}
+
+const SHARED_TOUR_STEPS: TourStep[] = [
   {
     target: '[data-tour="search"]',
     title: "Find people",
@@ -46,7 +67,7 @@ const TOUR_STEPS: TourStep[] = [
   {
     target: '[data-tour="filters"]',
     title: "Filter",
-    body: "Narrow down by interests or by how hard someone plans to go this weekend.",
+    body: "Narrow down to hackers, organizers or sponsors, by interests, or by how hard someone plans to go this weekend.",
   },
   {
     target: '[data-tour="card"]',
@@ -58,6 +79,12 @@ const TOUR_STEPS: TourStep[] = [
     title: "Requests and connections",
     body: "Accept requests here. Once you're connected, their Discord and contacts show on their card.",
   },
+];
+
+const ROLES: { value: DirectoryRole; label: string }[] = [
+  { value: "hacker", label: "Hackers" },
+  { value: "organizer", label: "Organizers" },
+  { value: "sponsor", label: "Sponsors" },
 ];
 
 const TABS: { value: DirectoryTab; label: string }[] = [
@@ -98,7 +125,8 @@ function cardTag(m: DirectoryMember): string | undefined {
 export default function DirectoryPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const userId = useUserStore((s) => s.user?.id);
-  const status = useDirectoryStore((s) => s.status);
+  const role = useUserStore((s) => s.user?.role);
+  const base = useDirectoryBase();
   const members = useDirectoryStore((s) => s.members);
   const loading = useDirectoryStore((s) => s.loading);
   const fetchMembers = useDirectoryStore((s) => s.fetchMembers);
@@ -107,13 +135,16 @@ export default function DirectoryPage() {
   const [interests, setInterests] = useState<string[]>([]);
   const [paces, setPaces] = useState<DirectoryPace[]>([]);
   const [teammates, setTeammates] = useState<number[]>([]);
+  const [roles, setRoles] = useState<DirectoryRole[]>([]);
+  const [companies, setCompanies] = useState<string[]>([]);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [touring, setTouring] = useState(false);
   const [seed] = useState(sessionSeed);
 
   const tab = (searchParams.get("tab") as DirectoryTab | null) ?? "all";
   const openUserId = searchParams.get("user");
-  const preview = !!status?.preview;
+  const organizer = role === "admin" || role === "super_admin";
+  const steps = useMemo(() => tourSteps(role === "hacker"), [role]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -150,6 +181,8 @@ export default function DirectoryPage() {
       interests,
       paces,
       teammates,
+      roles,
+      companies,
       tab,
     });
     // Requests waiting on you come before the ones you sent.
@@ -159,9 +192,25 @@ export default function DirectoryPage() {
             Number(a.connection?.outgoing) - Number(b.connection?.outgoing),
         )
       : list;
-  }, [others, query, interests, paces, teammates, tab]);
+  }, [others, query, interests, paces, teammates, roles, companies, tab]);
+  const companyOptions = useMemo(
+    () =>
+      [
+        ...new Set(
+          members.flatMap((m) =>
+            m.role === "sponsor" && m.company ? [m.company] : [],
+          ),
+        ),
+      ].sort(),
+    [members],
+  );
   const incoming = incomingRequests(members);
-  const filterCount = interests.length + paces.length + teammates.length;
+  const filterCount =
+    interests.length +
+    paces.length +
+    teammates.length +
+    roles.length +
+    companies.length;
   const showMe = !!me && tab === "all" && !query && filterCount === 0;
   const openMember = members.find((m) => m.user_id === openUserId) ?? null;
   const connectBlock =
@@ -188,42 +237,34 @@ export default function DirectoryPage() {
             Directory
           </h1>
           <p className="mt-1 text-sm font-light text-ink/65">
-            {preview
-              ? "Organizer preview. Read-only: you can hide cards, not connect."
-              : "Everyone who's coming. Connect to swap Discords."}
+            Everyone who&apos;s coming. Connect to swap Discords.
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          {!preview && (
-            <>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <button
-                    type="button"
-                    onClick={startTour}
-                    aria-label="Take the tour again"
-                    className="flex size-11 items-center justify-center rounded-full text-ink/65 transition-colors hover:text-ink"
-                  >
-                    <IconHelpCircle className="size-5" strokeWidth={1.5} />
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent side="bottom">
-                  Take the tour again
-                </TooltipContent>
-              </Tooltip>
-              <Button
-                asChild
-                variant="outline"
-                className="h-10 rounded-full border-ink/15 bg-transparent text-ink hover:bg-surface-2"
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                onClick={startTour}
+                aria-label="Take the tour again"
+                className="flex size-11 items-center justify-center rounded-full text-ink/65 transition-colors hover:text-ink"
               >
-                <Link to="/app/directory/me" data-tour="edit-profile">
-                  <IconPencil className="size-4" strokeWidth={1.5} />
-                  <span className="hidden sm:inline">Edit my profile</span>
-                  <span className="sm:hidden">Edit</span>
-                </Link>
-              </Button>
-            </>
-          )}
+                <IconHelpCircle className="size-5" strokeWidth={1.5} />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">Take the tour again</TooltipContent>
+          </Tooltip>
+          <Button
+            asChild
+            variant="outline"
+            className="h-10 rounded-full border-ink/15 bg-transparent text-ink hover:bg-surface-2"
+          >
+            <Link to={`${base}/me`} data-tour="edit-profile">
+              <IconPencil className="size-4" strokeWidth={1.5} />
+              <span className="hidden sm:inline">Edit my profile</span>
+              <span className="sm:hidden">Edit</span>
+            </Link>
+          </Button>
         </div>
       </div>
 
@@ -256,6 +297,40 @@ export default function DirectoryPage() {
 
       {filtersOpen && (
         <div className="mt-3 space-y-3 rounded-xl border border-ink/10 bg-surface p-4">
+          <div>
+            <p className="text-xs font-light text-ink/55">Who</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {ROLES.map((r) => (
+                <button
+                  key={r.value}
+                  type="button"
+                  aria-pressed={roles.includes(r.value)}
+                  onClick={() => setRoles((list) => toggle(list, r.value))}
+                  className={chipClass(roles.includes(r.value))}
+                >
+                  {r.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          {companyOptions.length > 0 && (
+            <div>
+              <p className="text-xs font-light text-ink/55">Company</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {companyOptions.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    aria-pressed={companies.includes(c)}
+                    onClick={() => setCompanies((list) => toggle(list, c))}
+                    className={chipClass(companies.includes(c))}
+                  >
+                    {c}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div>
             <p className="text-xs font-light text-ink/55">Weekend pace</p>
             <div className="mt-2 flex flex-wrap gap-2">
@@ -314,6 +389,8 @@ export default function DirectoryPage() {
                 setInterests([]);
                 setPaces([]);
                 setTeammates([]);
+                setRoles([]);
+                setCompanies([]);
               }}
               className="text-sm font-light text-ink/65 hover:text-ink"
             >
@@ -323,41 +400,35 @@ export default function DirectoryPage() {
         </div>
       )}
 
-      {!preview && (
-        <div
-          role="tablist"
-          aria-label="Directory views"
-          data-tour="tabs"
-          className="mt-4 flex gap-2 overflow-x-auto"
-        >
-          {TABS.map((t) => (
-            <button
-              key={t.value}
-              type="button"
-              role="tab"
-              aria-selected={tab === t.value}
-              onClick={() =>
-                setParam("tab", t.value === "all" ? null : t.value)
-              }
-              className={chipClass(tab === t.value)}
-            >
-              {t.label}
-              {t.value === "requests" && incoming > 0 && (
-                <span
-                  className={cn(
-                    "flex min-w-5 items-center justify-center rounded-full px-1.5 text-xs",
-                    tab === t.value
-                      ? "bg-white text-tide"
-                      : "bg-tide text-white",
-                  )}
-                >
-                  {incoming}
-                </span>
-              )}
-            </button>
-          ))}
-        </div>
-      )}
+      <div
+        role="tablist"
+        aria-label="Directory views"
+        data-tour="tabs"
+        className="mt-4 flex gap-2 overflow-x-auto"
+      >
+        {TABS.map((t) => (
+          <button
+            key={t.value}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.value}
+            onClick={() => setParam("tab", t.value === "all" ? null : t.value)}
+            className={chipClass(tab === t.value)}
+          >
+            {t.label}
+            {t.value === "requests" && incoming > 0 && (
+              <span
+                className={cn(
+                  "flex min-w-5 items-center justify-center rounded-full px-1.5 text-xs",
+                  tab === t.value ? "bg-white text-tide" : "bg-tide text-white",
+                )}
+              >
+                {incoming}
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
 
       {loading && members.length === 0 ? (
         <div className="mt-6 grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-4">
@@ -420,14 +491,18 @@ export default function DirectoryPage() {
           member={openMember}
           onOpenChange={(open) => !open && setParam("user", null)}
           isSelf={openMember.user_id === userId}
-          preview={preview}
+          canModerate={
+            organizer &&
+            openMember.role !== "organizer" &&
+            openMember.user_id !== userId
+          }
           connectBlock={connectBlock}
         />
       )}
 
       <DirectoryWelcome onShowAround={startTour} />
       {touring && (
-        <SpotlightTour steps={TOUR_STEPS} onDone={() => setTouring(false)} />
+        <SpotlightTour steps={steps} onDone={() => setTouring(false)} />
       )}
     </div>
   );
