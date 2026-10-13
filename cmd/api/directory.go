@@ -686,7 +686,7 @@ func (app *application) connectDirectoryHandler(w http.ResponseWriter, r *http.R
 			name+" wants to connect with you.", "/app/directory?tab=requests")
 	case store.ConnectAccepted:
 		app.notifyDirectoryMember(r.Context(), target, "You're connected",
-			"You and "+name+" are connected. Say hi on Discord!", "/app/directory?user="+user.ID)
+			"You and "+name+" are connected. Their contact info is on their card.", "/app/directory?user="+user.ID)
 	}
 
 	app.writeDirectoryMember(w, r, user.ID, targetID)
@@ -749,7 +749,7 @@ func (app *application) acceptDirectoryConnectionHandler(w http.ResponseWriter, 
 		return
 	}
 	app.notifyDirectoryMember(r.Context(), requester, "Request accepted",
-		directoryName(me)+" accepted your connect request. Their Discord is on their card.", "/app/directory?user="+user.ID)
+		directoryName(me)+" accepted your connect request. Their contact info is on their card.", "/app/directory?user="+user.ID)
 
 	app.writeDirectoryMemberResponse(w, r, requester)
 }
