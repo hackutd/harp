@@ -74,6 +74,7 @@ describe("fetchApplicants", () => {
         checkedIn: null,
         starred: false,
         viewed: null,
+        booth: false,
         priority: false,
         interest: false,
         status: null,

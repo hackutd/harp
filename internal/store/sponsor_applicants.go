@@ -28,14 +28,17 @@ type SponsorFieldFilter struct {
 }
 
 // SponsorApplicantQuery selects the applicants a sponsor sees: submitted
-// (never draft) applications whose ConsentField checkbox is ticked, narrowed by
-// the optional search, check-in and field filters.
+// (never draft) applications whose ConsentField checkbox is ticked or that were
+// shared at SponsorID's booth, narrowed by the optional search, check-in and
+// field filters.
 type SponsorApplicantQuery struct {
 	ConsentField string
 	// SponsorID is the viewer's sponsor, whose stars and viewed marks come
 	// back on each row. Empty for a super admin preview, which has neither.
 	SponsorID   string
 	StarredOnly bool
+	// BoothOnly narrows to applicants who shared their profile at SponsorID's booth.
+	BoothOnly bool
 	// Viewed narrows to applicants the team has (true) or has not (false)
 	// marked viewed; nil means no narrowing.
 	Viewed *bool
@@ -129,11 +132,15 @@ func sponsorApplicantFrom(sponsorID string, param func(any) string) string {
 // bound as a parameter, never spliced into the SQL.
 func sponsorConds(q SponsorApplicantQuery, param func(any) string) []string {
 	conds := []string{"a.status <> 'draft'"}
-	if q.ConsentField == "" {
-		// No consent field configured: nobody has agreed to be shown.
-		return append(conds, "FALSE")
+	// Sharing a profile at this sponsor's booth counts as consent to them alone.
+	booth := `EXISTS (SELECT 1 FROM sponsor_booth_shares b
+		WHERE b.user_id = a.user_id AND b.sponsor_id = NULLIF(` + param(q.SponsorID) + `::text, '')::uuid)`
+	switch {
+	case q.BoothOnly, q.ConsentField == "":
+		conds = append(conds, booth)
+	default:
+		conds = append(conds, "(a.responses->>"+param(q.ConsentField)+"::text = 'true' OR "+booth+")")
 	}
-	conds = append(conds, "a.responses->>"+param(q.ConsentField)+"::text = 'true'")
 
 	if len(q.Search) > 0 {
 		patterns := make([]string, len(q.Search))
@@ -398,7 +405,7 @@ func (s *ApplicationsStore) StatsForSponsor(ctx context.Context, consentField st
 		return fmt.Sprintf("$%d", len(args))
 	}
 	joins := sponsorApplicantJoins(sponsorID, param)
-	conds := sponsorConds(SponsorApplicantQuery{ConsentField: consentField}, param)
+	conds := sponsorConds(SponsorApplicantQuery{ConsentField: consentField, SponsorID: sponsorID}, param)
 
 	var stats SponsorApplicantStats
 	err := s.db.QueryRowContext(ctx, `
@@ -426,7 +433,7 @@ func (s *ApplicationsStore) GetForSponsor(ctx context.Context, id string, consen
 		return fmt.Sprintf("$%d", len(args))
 	}
 	from := sponsorApplicantFrom(sponsorID, param)
-	conds := sponsorConds(SponsorApplicantQuery{ConsentField: consentField}, param)
+	conds := sponsorConds(SponsorApplicantQuery{ConsentField: consentField, SponsorID: sponsorID}, param)
 	conds = append(conds, "a.id = "+param(id)+"::uuid")
 
 	rows, err := s.db.QueryContext(ctx, from+" WHERE "+strings.Join(conds, " AND "), args...)

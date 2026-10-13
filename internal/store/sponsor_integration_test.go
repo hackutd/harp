@@ -528,3 +528,72 @@ func TestIntegrationUsersListByEmailOrDomain(t *testing.T) {
 		t.Fatalf("no match: got %+v", none)
 	}
 }
+
+func TestIntegrationSponsorBoothShares(t *testing.T) {
+	s := seedSponsorIntegration(t)
+	ctx := context.Background()
+	if _, err := s.db.ExecContext(ctx, `TRUNCATE sponsors CASCADE`); err != nil {
+		t.Fatal(err)
+	}
+	sponsors := &SponsorsStore{db: s.db}
+	acme, other := &Sponsor{Name: "Acme"}, &Sponsor{Name: "Other"}
+	for _, sp := range []*Sponsor{acme, other} {
+		if err := sponsors.Create(ctx, sp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const (
+		daveUser = "55555555-5555-5555-5555-555555555555"
+		daveApp  = "aaaaaaaa-0000-0000-0000-000000000005"
+	)
+
+	// Dave never ticked the consent box; sharing at Acme's booth shows him to Acme alone.
+	if err := sponsors.ShareBooth(ctx, acme.ID, daveUser); err != nil {
+		t.Fatal(err)
+	}
+	if err := sponsors.ShareBooth(ctx, acme.ID, daveUser); err != nil {
+		t.Fatalf("sharing twice: %v", err)
+	}
+	if shared, err := sponsors.HasSharedBooth(ctx, acme.ID, daveUser); err != nil || !shared {
+		t.Fatalf("has shared: %v, %v", shared, err)
+	}
+	if _, err := s.GetForSponsor(ctx, daveApp, "share", acme.ID); err != nil {
+		t.Fatalf("acme get: %v", err)
+	}
+	if _, err := s.GetForSponsor(ctx, daveApp, "share", other.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("other sponsor: got %v, want ErrNotFound", err)
+	}
+
+	booth, err := s.ListForSponsor(ctx, SponsorApplicantQuery{ConsentField: "share", SponsorID: acme.ID, BoothOnly: true}, nil, DirectionForward, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ids := sponsorIDs(booth.Applicants); len(ids) != 1 || !ids["Dave"] {
+		t.Fatalf("booth only: %+v", ids)
+	}
+	all, err := s.ListForSponsor(ctx, SponsorApplicantQuery{ConsentField: "share", SponsorID: acme.ID}, nil, DirectionForward, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ids := sponsorIDs(all.Applicants); len(ids) != 3 || !ids["Alice"] || !ids["Bob"] || !ids["Dave"] {
+		t.Fatalf("consented plus booth: %+v", ids)
+	}
+	// With no consent field configured, a booth share still counts.
+	none, err := s.ListForSponsor(ctx, SponsorApplicantQuery{SponsorID: acme.ID}, nil, DirectionForward, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ids := sponsorIDs(none.Applicants); len(ids) != 1 || !ids["Dave"] {
+		t.Fatalf("no consent field: %+v", ids)
+	}
+
+	if err := sponsors.UnshareBooth(ctx, acme.ID, daveUser); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.GetForSponsor(ctx, daveApp, "share", acme.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("after unsharing: got %v, want ErrNotFound", err)
+	}
+	if err := sponsors.ShareBooth(ctx, "00000000-0000-0000-0000-000000000000", daveUser); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unknown sponsor: got %v, want ErrNotFound", err)
+	}
+}

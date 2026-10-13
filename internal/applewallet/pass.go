@@ -36,6 +36,9 @@ type Config struct {
 	PrivateKey         []byte
 	WWDRCertificate    []byte
 	Icon               []byte
+	// PortalURL makes the QR a link to the holder's directory card, which the
+	// check-in scanners also read. Empty keeps the bare user ID.
+	PortalURL string
 }
 
 type Generator struct {
@@ -192,9 +195,13 @@ func (g *Generator) Generate(userID, email string) ([]byte, error) {
 }
 
 func (g *Generator) passDefinition(userID, email string) passDefinition {
+	message := userID
+	if g.config.PortalURL != "" {
+		message = strings.TrimRight(g.config.PortalURL, "/") + "/u/" + userID
+	}
 	code := barcode{
 		Format:          "PKBarcodeFormatQR",
-		Message:         userID,
+		Message:         message,
 		MessageEncoding: "iso-8859-1",
 	}
 

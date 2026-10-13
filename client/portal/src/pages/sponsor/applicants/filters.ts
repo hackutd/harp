@@ -24,6 +24,7 @@ export const EMPTY_QUERY: SponsorQuery = {
   checkedIn: null,
   starred: false,
   viewed: null,
+  booth: false,
   priority: false,
   interest: false,
   status: null,
@@ -61,6 +62,7 @@ export function isDefaultQuery(
     query.checkedIn === defaults.checkedIn &&
     query.starred === defaults.starred &&
     query.viewed === defaults.viewed &&
+    query.booth === defaults.booth &&
     query.priority === defaults.priority &&
     query.interest === defaults.interest &&
     query.status === defaults.status
@@ -134,6 +136,7 @@ export function describeFilters(
   if (query.viewed !== null) {
     labels.push(query.viewed ? "Viewed" : "Not viewed");
   }
+  if (query.booth) labels.push("Booth visitors");
   for (const filter of Object.values(query.filters)) {
     const name =
       fields.find((f) => f.id === filter.field)?.label ?? filter.field;
@@ -171,6 +174,7 @@ export function buildSponsorParams(
   }
   if (query.starred) params.set("starred", "true");
   if (query.viewed !== null) params.set("viewed", String(query.viewed));
+  if (query.booth) params.set("booth", "true");
   if (query.priority) params.set("priority", "true");
   if (query.interest) params.set("interest", "true");
   if (query.status) params.set("status", query.status);

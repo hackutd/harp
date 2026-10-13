@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 type Sponsor struct {
@@ -170,4 +172,42 @@ func (s *SponsorsStore) UpdateLogo(ctx context.Context, id string, logoData stri
 	}
 
 	return nil
+}
+
+// ShareBooth records that userID shared their profile at sponsorID's booth.
+// Sharing twice is a no-op; ErrNotFound when the sponsor doesn't exist.
+func (s *SponsorsStore) ShareBooth(ctx context.Context, sponsorID, userID string) error {
+	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
+	defer cancel()
+
+	_, err := s.db.ExecContext(ctx, `
+		INSERT INTO sponsor_booth_shares (sponsor_id, user_id) VALUES ($1, $2)
+		ON CONFLICT DO NOTHING`, sponsorID, userID)
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+		return ErrNotFound
+	}
+	return err
+}
+
+// UnshareBooth withdraws userID's booth share with sponsorID, if any.
+func (s *SponsorsStore) UnshareBooth(ctx context.Context, sponsorID, userID string) error {
+	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
+	defer cancel()
+
+	_, err := s.db.ExecContext(ctx,
+		`DELETE FROM sponsor_booth_shares WHERE sponsor_id = $1 AND user_id = $2`, sponsorID, userID)
+	return err
+}
+
+// HasSharedBooth reports whether userID shared their profile at sponsorID's booth.
+func (s *SponsorsStore) HasSharedBooth(ctx context.Context, sponsorID, userID string) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
+	defer cancel()
+
+	var shared bool
+	err := s.db.QueryRowContext(ctx, `
+		SELECT EXISTS (SELECT 1 FROM sponsor_booth_shares WHERE sponsor_id = $1 AND user_id = $2)`,
+		sponsorID, userID).Scan(&shared)
+	return shared, err
 }

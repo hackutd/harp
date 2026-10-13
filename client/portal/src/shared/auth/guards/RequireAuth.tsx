@@ -1,16 +1,20 @@
 import { useEffect, useRef } from "react";
-import { Navigate } from "react-router";
+import { Navigate, useLocation } from "react-router";
 import { useSessionContext } from "supertokens-auth-react/recipe/session";
 
 import { HackerPageLoader } from "@/components/HackerPageLoader";
+import { rememberConnectPath } from "@/shared/lib/connect-code";
 import { useUserStore } from "@/shared/stores";
 
 interface RequireAuthProps {
   children: React.ReactNode;
+  /** Let sponsors through too, for routes both portals share. */
+  allowSponsor?: boolean;
 }
 
-const RequireAuth = ({ children }: RequireAuthProps) => {
+const RequireAuth = ({ children, allowSponsor = false }: RequireAuthProps) => {
   const session = useSessionContext();
+  const location = useLocation();
   const { user, loading, authError, fetchUser, clearAuthError } =
     useUserStore();
   const fetchInitiated = useRef(false);
@@ -40,6 +44,8 @@ const RequireAuth = ({ children }: RequireAuthProps) => {
 
   // No session means not authenticated
   if (!session.doesSessionExist) {
+    // A scanned connect code opens once they've signed in.
+    rememberConnectPath(location.pathname);
     return <Navigate to="/" replace />;
   }
 
@@ -54,7 +60,7 @@ const RequireAuth = ({ children }: RequireAuthProps) => {
   }
 
   // Sponsors have no hacker portal; theirs is /sponsor.
-  if (user.role === "sponsor") {
+  if (user.role === "sponsor" && !allowSponsor) {
     return <Navigate to="/sponsor" replace />;
   }
 

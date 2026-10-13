@@ -101,3 +101,14 @@ export interface DirectoryQuery {
   companies: string[];
   tab: DirectoryTab;
 }
+
+/** A sponsor's booth page, opened from the booth's QR. */
+export interface DirectoryBooth {
+  id: string;
+  name: string;
+  tier: string;
+  description: string;
+  website_url: string;
+  /** The caller shared their profile here (hackers only). */
+  shared: boolean;
+}

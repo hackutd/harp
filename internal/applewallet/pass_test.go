@@ -69,8 +69,8 @@ func TestGenerateCreatesSignedPassWithUserQRCode(t *testing.T) {
 	if definition.SerialNumber != "user-123" {
 		t.Errorf("serialNumber = %q, want user-123", definition.SerialNumber)
 	}
-	if len(definition.Barcodes) != 1 || definition.Barcodes[0].Message != "user-123" {
-		t.Errorf("QR barcode does not contain the user ID: %#v", definition.Barcodes)
+	if len(definition.Barcodes) != 1 || definition.Barcodes[0].Message != "https://harp.example.com/u/user-123" {
+		t.Errorf("QR barcode does not link to the user's card: %#v", definition.Barcodes)
 	}
 	if len(definition.Generic.SecondaryFields) != 1 || definition.Generic.SecondaryFields[0].Value != "hacker@example.com" {
 		t.Errorf("attendee field does not contain the email: %#v", definition.Generic.SecondaryFields)
@@ -161,6 +161,7 @@ func newTestGenerator(t *testing.T) *Generator {
 		PrivateKey:         privateKey,
 		WWDRCertificate:    wwdrDER,
 		Icon:               testIcon(t),
+		PortalURL:          "https://harp.example.com/",
 	})
 	if err != nil {
 		t.Fatalf("New() error = %v", err)

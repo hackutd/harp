@@ -17,6 +17,7 @@ import { useCallback, useEffect } from "react";
 
 import { useQrScanner } from "@/shared/hooks";
 import { BADGE_COLORS } from "@/shared/lib/badge-colors";
+import { scannedUserId } from "@/shared/lib/connect-code";
 import { cn } from "@/shared/lib/utils";
 import type { ScanType, ScanTypeCategory } from "@/shared/scans/types";
 import { formatPointsDelta, spendsPoints } from "@/shared/scans/utils";
@@ -94,7 +95,7 @@ export function ScannerView() {
 
   const handleDetect = useCallback(
     (decodedText: string) => {
-      const userId = decodedText.trim();
+      const userId = scannedUserId(decodedText);
       if (!userId) return;
       performScan(userId);
     },

@@ -146,6 +146,13 @@ func (v *sponsorView) parseSponsorQuery(r *http.Request) (store.SponsorApplicant
 		}
 		q.StarredOnly = starred
 	}
+	if value := query.Get("booth"); value != "" {
+		booth, err := strconv.ParseBool(value)
+		if err != nil {
+			return q, errors.New("booth must be true or false")
+		}
+		q.BoothOnly = booth
+	}
 	if value := query.Get("viewed"); value != "" {
 		viewed, err := strconv.ParseBool(value)
 		if err != nil {
@@ -346,6 +353,7 @@ func (app *application) getSponsorConfigHandler(w http.ResponseWriter, r *http.R
 //	@Param			status		query		string	false	"Only applicants with this review status, released or not"	Enums(submitted, accepted, waitlisted, rejected)
 //	@Param			filters		query		string	false	"JSON array of {field, op, values, min, max}"
 //	@Param			starred		query		bool	false	"Only applicants the sponsor's team starred"
+//	@Param			booth		query		bool	false	"Only applicants who shared their profile at the sponsor's booth"
 //	@Param			viewed		query		bool	false	"Only applicants the sponsor's team has (or has not) marked viewed"
 //	@Param			ids			query		string	false	"Comma-separated application IDs to narrow to (at most 200)"
 //	@Success		200			{object}	store.SponsorApplicantListResult
@@ -585,6 +593,7 @@ func csvCell(value any) string {
 //	@Param			status		query		string	false	"Only applicants with this review status, released or not"	Enums(submitted, accepted, waitlisted, rejected)
 //	@Param			filters		query		string	false	"JSON array of {field, op, values, min, max}"
 //	@Param			starred		query		bool	false	"Only applicants the sponsor's team starred"
+//	@Param			booth		query		bool	false	"Only applicants who shared their profile at the sponsor's booth"
 //	@Param			viewed		query		bool	false	"Only applicants the sponsor's team has (or has not) marked viewed"
 //	@Param			ids			query		string	false	"Comma-separated application IDs to narrow to (at most 200)"
 //	@Success		200			{file}		file
@@ -668,6 +677,7 @@ func resumeFileName(a store.SponsorApplicant) string {
 //	@Param			status		query		string	false	"Only applicants with this review status, released or not"	Enums(submitted, accepted, waitlisted, rejected)
 //	@Param			filters		query		string	false	"JSON array of {field, op, values, min, max}"
 //	@Param			starred		query		bool	false	"Only applicants the sponsor's team starred"
+//	@Param			booth		query		bool	false	"Only applicants who shared their profile at the sponsor's booth"
 //	@Param			viewed		query		bool	false	"Only applicants the sponsor's team has (or has not) marked viewed"
 //	@Param			ids			query		string	false	"Comma-separated application IDs to narrow to (at most 200)"
 //	@Param			part		query		int		false	"Which 200-resume part to download, starting at 1 (default)"

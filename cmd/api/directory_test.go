@@ -23,6 +23,9 @@ func directoryRouter(app *application) chi.Router {
 	r.Put("/me/hidden", app.setMyDirectoryHiddenHandler)
 	r.Post("/{userID}/connect", app.connectDirectoryHandler)
 	r.Post("/connections/{connectionID}/accept", app.acceptDirectoryConnectionHandler)
+	r.Get("/sponsors/{sponsorID}", app.getDirectoryBoothHandler)
+	r.Put("/sponsors/{sponsorID}/share", app.shareDirectoryBoothHandler)
+	r.Delete("/sponsors/{sponsorID}/share", app.unshareDirectoryBoothHandler)
 	return r
 }
 

@@ -1,16 +1,20 @@
 import { useSearchParams } from "react-router";
 
+import { ConnectScanner } from "@/components/ConnectScanner";
 import { cn } from "@/shared/lib/utils";
 import { useUserStore } from "@/shared/stores";
 
 import { MyCodeView } from "./components/MyCodeView";
 import { ScannerView } from "./components/ScannerView";
 
-type ScanTab = "code" | "scanner";
+// "scanner" is the admins' event scanner (check-in, meals); "connect" opens
+// someone's directory card or a sponsor's booth.
+type ScanTab = "code" | "connect" | "scanner";
 
-const TABS: { value: ScanTab; label: string }[] = [
+const TABS: { value: ScanTab; label: string; adminOnly?: boolean }[] = [
   { value: "code", label: "My Code" },
-  { value: "scanner", label: "Scanner" },
+  { value: "connect", label: "Connect" },
+  { value: "scanner", label: "Scanner", adminOnly: true },
 ];
 
 // Uniform inset (rem) around the sliding pill — matches the track's padding
@@ -28,27 +32,20 @@ export default function ScanPage() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const isAdmin = user?.role === "admin" || user?.role === "super_admin";
+  const tabs = TABS.filter((t) => isAdmin || !t.adminOnly);
   const tab: ScanTab =
-    isAdmin && searchParams.get("tab") === "scanner" ? "scanner" : "code";
-  const activeIndex = TABS.findIndex((t) => t.value === tab);
+    tabs.find((t) => t.value === searchParams.get("tab"))?.value ?? "code";
+  const activeIndex = tabs.findIndex((t) => t.value === tab);
 
   const handleTabChange = (next: ScanTab) => {
-    setSearchParams(next === "scanner" ? { tab: "scanner" } : {}, {
+    setSearchParams(next === "code" ? {} : { tab: next }, {
       replace: true,
     });
   };
 
-  if (!isAdmin) {
-    return (
-      <div className={cn(PAGE_CLASS, "[--scan-reserve:25rem]")}>
-        <MyCodeView />
-      </div>
-    );
-  }
-
   return (
     <div className={cn(PAGE_CLASS, "[--scan-reserve:29rem]")}>
-      {/* Admins toggle between their own QR code and the mobile scanner */}
+      {/* Toggle between your own QR code and the scanners */}
       <div className="relative mx-auto flex w-full max-w-xs rounded-full bg-surface p-1">
         <span
           aria-hidden
@@ -56,11 +53,11 @@ export default function ScanPage() {
           style={{
             top: `${TAB_PAD}rem`,
             bottom: `${TAB_PAD}rem`,
-            left: `calc(${TAB_PAD}rem + ${activeIndex} * (100% - ${2 * TAB_PAD}rem) / ${TABS.length})`,
-            width: `calc((100% - ${2 * TAB_PAD}rem) / ${TABS.length})`,
+            left: `calc(${TAB_PAD}rem + ${activeIndex} * (100% - ${2 * TAB_PAD}rem) / ${tabs.length})`,
+            width: `calc((100% - ${2 * TAB_PAD}rem) / ${tabs.length})`,
           }}
         />
-        {TABS.map(({ value, label }) => (
+        {tabs.map(({ value, label }) => (
           <button
             key={value}
             type="button"
@@ -77,7 +74,19 @@ export default function ScanPage() {
       </div>
 
       <div className="mt-6">
-        {tab === "scanner" ? <ScannerView /> : <MyCodeView />}
+        {tab === "scanner" ? (
+          <ScannerView />
+        ) : tab === "connect" ? (
+          <>
+            <ConnectScanner />
+            <p className="mt-3 text-center text-sm font-light text-ink/65">
+              Scan someone&apos;s code to open their card, or a sponsor&apos;s
+              booth code
+            </p>
+          </>
+        ) : (
+          <MyCodeView />
+        )}
       </div>
     </div>
   );
