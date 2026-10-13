@@ -172,6 +172,26 @@ describe("MemberDialog", () => {
     ).toBeInTheDocument();
   });
 
+  it("copies a phone number instead of linking it", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    renderDialog(
+      member({
+        discord: "bo.dev",
+        contacts: [{ type: "phone", value: "4695550100" }],
+        connection: conn({ status: "accepted" }),
+      }),
+    );
+
+    expect(
+      screen.queryByRole("link", { name: /4695550100/ }),
+    ).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Copy Phone" }));
+    expect(writeText).toHaveBeenCalledWith("4695550100");
+    await userEvent.click(screen.getByRole("button", { name: "Copy Discord" }));
+    expect(writeText).toHaveBeenCalledWith("bo.dev");
+  });
+
   it("gives admins a hide action and no connect", () => {
     renderDialog(member(), { preview: true });
     expect(

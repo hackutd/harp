@@ -1,4 +1,9 @@
-import { IconBrandDiscord, IconLock } from "@tabler/icons-react";
+import {
+  IconBrandDiscord,
+  IconCheck,
+  IconCopy,
+  IconLock,
+} from "@tabler/icons-react";
 import { useState } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
@@ -46,8 +51,8 @@ const CHIP =
   "rounded-full border border-ink/15 bg-ink/5 px-3 py-1 text-xs text-ink/85";
 const SECTION_LABEL = "text-xs font-light text-ink/55";
 
+// Phone numbers aren't links: they're copied instead.
 function contactHref(c: DirectoryContact): string | undefined {
-  if (c.type === "phone") return `tel:${c.value.replace(/[^\d+]/g, "")}`;
   if (c.type === "instagram")
     return `https://instagram.com/${c.value.replace(/^@/, "")}`;
   if (/^https?:\/\//i.test(c.value)) return c.value;
@@ -66,27 +71,58 @@ function ReachRow({
   value: string;
   href?: string;
 }) {
+  const [copied, setCopied] = useState(false);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      toast.success(`${label} copied`);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      toast.error("Couldn't copy. Select the text instead.");
+    }
+  };
+
   const body = (
     <>
       <Icon className="size-5 shrink-0 text-ink" strokeWidth={1.5} />
       <span className="min-w-0 flex-1">
         <span className="block text-xs text-ink/55">{label}</span>
-        <span className="block truncate text-sm text-ink">{value}</span>
+        <span className="block truncate text-sm text-ink select-text">
+          {value}
+        </span>
       </span>
     </>
   );
-  const cls = "flex min-h-11 items-center gap-3 px-4 py-2";
-  return href ? (
-    <a
-      href={href}
-      target="_blank"
-      rel="noreferrer"
-      className={`${cls} transition-colors hover:bg-surface-2`}
-    >
-      {body}
-    </a>
-  ) : (
-    <div className={cls}>{body}</div>
+  const cls = "flex min-h-11 min-w-0 flex-1 items-center gap-3 py-2 pl-4";
+  return (
+    <div className="flex items-center pr-1">
+      {href ? (
+        <a
+          href={href}
+          target="_blank"
+          rel="noreferrer"
+          className={`${cls} transition-colors hover:text-ink/85`}
+        >
+          {body}
+        </a>
+      ) : (
+        <div className={cls}>{body}</div>
+      )}
+      <button
+        type="button"
+        onClick={() => void copy()}
+        aria-label={`Copy ${label}`}
+        className="flex size-11 shrink-0 items-center justify-center rounded-full text-ink/65 transition-colors hover:bg-surface-2 hover:text-ink"
+      >
+        {copied ? (
+          <IconCheck className="size-4" strokeWidth={1.75} />
+        ) : (
+          <IconCopy className="size-4" strokeWidth={1.5} />
+        )}
+      </button>
+    </div>
   );
 }
 
@@ -360,7 +396,7 @@ export function MemberDialog({
               ) : conn.status === "accepted" ? (
                 <Button
                   variant="ghost"
-                  className="h-11 rounded-full text-ink/65 hover:text-ink"
+                  className="h-11 rounded-full text-red-400 hover:bg-red-400/10 hover:text-red-400"
                   loading={busy}
                   onClick={() => void handleRemove()}
                 >
