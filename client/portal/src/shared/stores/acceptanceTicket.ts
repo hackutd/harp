@@ -5,6 +5,8 @@ export interface AcceptanceTicket {
   name: string;
   /** Short code from the application id, printed as the ticket number. */
   code: string;
+  /** Promoted walk-ins skip the RSVP and head to check-in. */
+  walkIn?: boolean;
 }
 
 // The acceptance ticket animation. The hacker layout renders it once; the

@@ -28,10 +28,14 @@ describe("ticketFor", () => {
   it("prints the full name and a code from the id", () => {
     expect(
       ticketFor(app({ first_name: " Ada ", last_name: "Lovelace" })),
-    ).toEqual({ name: "Ada Lovelace", code: "3F9A2C" });
+    ).toEqual({ name: "Ada Lovelace", code: "3F9A2C", walkIn: false });
   });
 
   it("falls back to Hacker without a name", () => {
     expect(ticketFor(app({})).name).toBe("Hacker");
+  });
+
+  it("marks promoted walk-ins", () => {
+    expect(ticketFor({ ...app({}), promoted_walk_in: true }).walkIn).toBe(true);
   });
 });
