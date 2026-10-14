@@ -116,7 +116,7 @@ export function AcceptanceTicketDialog() {
     if (!share) return;
     setDownloading(true);
     try {
-      downloadTicketImage(await share.image());
+      downloadTicketImage(await share.download());
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : "Couldn't save your ticket",

@@ -8,6 +8,7 @@ const IMAGE_WIDTH = 1200;
 const IMAGE_HEIGHT = 628;
 
 export const TICKET_FILE_NAME = "hackutd-zero-day-ticket.jpg";
+export const TICKET_DOWNLOAD_FILE_NAME = "hackutd-zero-day-ticket.png";
 
 // shortcut: fixed event name and dates, read them from the hackathon config if
 // the copy should follow settings.
@@ -82,8 +83,26 @@ function artPainted(shot: HTMLCanvasElement): boolean {
   return !pixel || pixel.data[3] > 0;
 }
 
-/** The printed ticket as a JPEG, centred on black at LinkedIn's size. */
-async function snapshotTicket(ticket: HTMLElement): Promise<File> {
+function toFile(
+  canvas: HTMLCanvasElement,
+  name: string,
+  type: string,
+  quality?: number,
+): Promise<File> {
+  return new Promise<File>((resolve, reject) =>
+    canvas.toBlob(
+      (b) =>
+        b
+          ? resolve(new File([b], name, { type }))
+          : reject(new Error("Snapshot failed")),
+      type,
+      quality,
+    ),
+  );
+}
+
+/** The printed ticket alone, on a transparent canvas. */
+async function renderTicket(ticket: HTMLElement): Promise<HTMLCanvasElement> {
   // The ticket may have just mounted; its height comes from the art.
   await Promise.all([
     document.fonts.ready,
@@ -91,7 +110,7 @@ async function snapshotTicket(ticket: HTMLElement): Promise<File> {
       img.decode().catch(() => {}),
     ),
   ]);
-  const shot = await renderUntil(
+  return renderUntil(
     () =>
       toCanvas(ticket, {
         pixelRatio: Math.max(2, IMAGE_WIDTH / ticket.offsetWidth),
@@ -100,6 +119,10 @@ async function snapshotTicket(ticket: HTMLElement): Promise<File> {
       }),
     artPainted,
   );
+}
+
+/** The ticket as a JPEG, centred on black at LinkedIn's size. */
+function ticketJPEG(shot: HTMLCanvasElement): Promise<File> {
   const canvas = document.createElement("canvas");
   canvas.width = IMAGE_WIDTH;
   canvas.height = IMAGE_HEIGHT;
@@ -114,14 +137,12 @@ async function snapshotTicket(ticket: HTMLElement): Promise<File> {
   const w = shot.width * scale;
   const h = shot.height * scale;
   ctx.drawImage(shot, (IMAGE_WIDTH - w) / 2, (IMAGE_HEIGHT - h) / 2, w, h);
-  const blob = await new Promise<Blob>((resolve, reject) =>
-    canvas.toBlob(
-      (b) => (b ? resolve(b) : reject(new Error("Snapshot failed"))),
-      "image/jpeg",
-      0.9,
-    ),
-  );
-  return new File([blob], TICKET_FILE_NAME, { type: "image/jpeg" });
+  return toFile(canvas, TICKET_FILE_NAME, "image/jpeg", 0.9);
+}
+
+/** The ticket as a PNG with nothing behind it, for saving. */
+function ticketPNG(shot: HTMLCanvasElement): Promise<File> {
+  return toFile(shot, TICKET_DOWNLOAD_FILE_NAME, "image/png");
 }
 
 /**
@@ -156,8 +177,10 @@ function memoized<T>(run: () => Promise<T>): () => Promise<T> {
 }
 
 export interface PreparedTicket {
-  /** The snapshot; shared and downloaded as is. */
+  /** The snapshot on black, handed to the phone share sheet. */
   image: () => Promise<File>;
+  /** The snapshot alone on a transparent background, for the download. */
+  download: () => Promise<File>;
   /** The public link whose preview is the uploaded snapshot. */
   shareURL: () => Promise<string>;
 }
@@ -167,8 +190,10 @@ export interface PreparedTicket {
  * by the time the buttons show they only have to hand the result on.
  */
 export function prepareTicket(ticket: HTMLElement): PreparedTicket {
-  const image = memoized(() => snapshotTicket(ticket));
+  const shot = memoized(() => renderTicket(ticket));
+  const image = memoized(async () => ticketJPEG(await shot()));
+  const download = memoized(async () => ticketPNG(await shot()));
   const shareURL = memoized(() => uploadTicket(image()));
   shareURL().catch(() => {}); // reported by whichever button needs it
-  return { image, shareURL };
+  return { image, download, shareURL };
 }
