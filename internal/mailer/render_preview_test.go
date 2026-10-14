@@ -27,7 +27,7 @@ func TestRenderPreviews(t *testing.T) {
 		"decisions_released":  decision,
 		"qr_email":            qrEmailData{Name: "Ada", HackathonName: "HackUTD 2026", From: "HackUTD"},
 		"walk_in_queued":      walkInQueuedData{Email: "hacker@example.com", Position: 7, HackathonName: "HackUTD 2026", From: "HackUTD"},
-		"walk_in_accepted":    walkInAcceptedData{Email: "hacker@example.com", HackathonName: "HackUTD 2026", From: "HackUTD"},
+		"walk_in_accepted":    walkInAcceptedData{Email: "hacker@example.com", HackathonName: "HackUTD 2026", PortalURL: "https://portal.test", From: "HackUTD"},
 	}
 	for name, data := range templates {
 		out, err := renderTemplate(name, data)

@@ -85,7 +85,7 @@ type Client interface {
 	SendMagicLinkEmail(toEmail, magicLink string, codeLifetime time.Duration) error
 	SendQREmail(toEmail, toName, userID string) error
 	SendWalkInQueuedEmail(toEmail string, position int) error
-	SendWalkInAcceptedEmail(toEmail, userID string) error
+	SendWalkInAcceptedEmail(toEmail string) error
 	SendDecisionEmail(toEmail, toName string, decision Decision) error
 	SendDecisionsReleasedEmail(toEmail, toName string) error
 	// SetIdentityResolver installs a resolver consulted on every send so the

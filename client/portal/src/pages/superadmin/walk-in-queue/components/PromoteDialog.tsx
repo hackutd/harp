@@ -84,7 +84,7 @@ export function PromoteDialog({ pending, onSuccess }: PromoteDialogProps) {
           <DialogTitle>Promote walk-ins</DialogTitle>
           <DialogDescription>
             Promote the next N people in the queue to accepted and send them
-            acceptance emails with their QR codes.
+            acceptance emails.
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>

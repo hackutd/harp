@@ -19,6 +19,7 @@ type walkInQueuedData struct {
 type walkInAcceptedData struct {
 	Email         string
 	HackathonName string
+	PortalURL     string
 	From          string
 }
 
@@ -163,19 +164,15 @@ func (m *SendGridMailer) SendWalkInQueuedEmail(toEmail string, position int) err
 	return nil
 }
 
-func (m *SendGridMailer) SendWalkInAcceptedEmail(toEmail, userID string) error {
+func (m *SendGridMailer) SendWalkInAcceptedEmail(toEmail string) error {
 	id := m.resolve()
-	qr, err := qrAttachment(id.HackathonName, userID)
+
+	htmlBody, err := renderTemplate("walk_in_accepted", walkInAcceptedData{Email: toEmail, HackathonName: id.HackathonName, PortalURL: m.portalURL, From: id.FromName})
 	if err != nil {
 		return err
 	}
 
-	htmlBody, err := renderTemplate("walk_in_accepted", walkInAcceptedData{Email: toEmail, HackathonName: id.HackathonName, From: id.FromName})
-	if err != nil {
-		return err
-	}
-
-	if err := m.send(id, toEmail, toEmail, fmt.Sprintf("You're in for %s", id.HackathonName), htmlBody, qr); err != nil {
+	if err := m.send(id, toEmail, toEmail, fmt.Sprintf("You're in for %s", id.HackathonName), htmlBody); err != nil {
 		return fmt.Errorf("sending walk-in accepted email: %w", err)
 	}
 	return nil

@@ -65,7 +65,7 @@ func TestAllTemplatesShareFrame(t *testing.T) {
 		"decisions_released":  decision,
 		"qr_email":            qrEmailData{Name: "Ada", HackathonName: "HackUTD 2026", From: "HackUTD"},
 		"walk_in_queued":      walkInQueuedData{Email: "hacker@example.com", Position: 7, HackathonName: "HackUTD 2026", From: "HackUTD"},
-		"walk_in_accepted":    walkInAcceptedData{Email: "hacker@example.com", HackathonName: "HackUTD 2026", From: "HackUTD"},
+		"walk_in_accepted":    walkInAcceptedData{Email: "hacker@example.com", HackathonName: "HackUTD 2026", PortalURL: "https://portal.test", From: "HackUTD"},
 	}
 
 	for name, data := range templates {
@@ -120,14 +120,17 @@ func TestEventTemplatesRender(t *testing.T) {
 	})
 
 	t.Run("walk_in_accepted", func(t *testing.T) {
-		out, err := renderTemplate("walk_in_accepted", walkInAcceptedData{Email: "hacker@example.com", HackathonName: "HackUTD", From: "HackUTD"})
+		out, err := renderTemplate("walk_in_accepted", walkInAcceptedData{Email: "hacker@example.com", HackathonName: "HackUTD", PortalURL: "https://portal.test", From: "HackUTD"})
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, want := range []string{"hacker@example.com", "10 minutes", "attached"} {
+		for _, want := range []string{"hacker@example.com", "10 minutes", "Scan tab", "https://portal.test"} {
 			if !strings.Contains(out, want) {
 				t.Errorf("walk_in_accepted: missing %q", want)
 			}
+		}
+		if strings.Contains(out, "attached") {
+			t.Error("walk_in_accepted: unexpected attachment copy")
 		}
 	})
 }

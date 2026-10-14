@@ -25,8 +25,8 @@ func (m *MockClient) SendWalkInQueuedEmail(toEmail string, position int) error {
 	return args.Error(0)
 }
 
-func (m *MockClient) SendWalkInAcceptedEmail(toEmail, userID string) error {
-	args := m.Called(toEmail, userID)
+func (m *MockClient) SendWalkInAcceptedEmail(toEmail string) error {
+	args := m.Called(toEmail)
 	return args.Error(0)
 }
 
