@@ -83,4 +83,34 @@ describe("status card", () => {
       screen.queryByRole("button", { name: "Replay animation" }),
     ).toBeNull();
   });
+
+  it.each(["pending", "confirmed", "declined"] as const)(
+    "shows check-in instead of the %s RSVP card for a promoted walk-in",
+    (rsvp_status) => {
+      renderCards(application({ promoted_walk_in: true, rsvp_status }));
+
+      expect(screen.getByText("Head to check-in")).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          "Show the QR code on your Scan tab at the check-in desk.",
+        ),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "Open my QR code" }),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "RSVP to claim your spot" }),
+      ).not.toBeInTheDocument();
+      expect(screen.queryByText("Spot claimed")).not.toBeInTheDocument();
+      expect(screen.queryByText("Spot declined")).not.toBeInTheDocument();
+    },
+  );
+
+  it("keeps the RSVP button for a regular accepted hacker", () => {
+    renderCards(application());
+
+    expect(
+      screen.getByRole("button", { name: "RSVP to claim your spot" }),
+    ).toBeInTheDocument();
+  });
 });

@@ -134,6 +134,8 @@ export interface Application extends AIAssessment {
   id: string;
   user_id: string;
   status: ApplicationStatus;
+  /** Let in through the walk-in queue; they skip the RSVP. Only on /applications/me. */
+  promoted_walk_in?: boolean;
   responses: Record<string, unknown>;
   /** Embedded on application GET/PATCH and resume DELETE responses. */
   application_schema?: ApplicationSchemaField[];

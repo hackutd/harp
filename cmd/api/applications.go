@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -23,7 +24,8 @@ type ApplicationWithSchema struct {
 	*store.Application
 	ApplicationSchema []store.ApplicationSchemaField `json:"application_schema"`
 	// Points is the user's total scan points; populated on read endpoints only.
-	Points int `json:"points"`
+	Points         int  `json:"points"`
+	PromotedWalkIn bool `json:"promoted_walk_in"`
 }
 
 func isDecided(status store.ApplicationStatus) bool {
@@ -68,6 +70,29 @@ func showReleasedDecision(a *store.Application) {
 	// fields the hacker portal reads.
 	a.ReleasedStatus, a.ReleasedTravelStatus, a.ReleasedTravelAmountCents = nil, nil, nil
 	a.DecisionReleasedAt = nil
+}
+
+// showHackerDecision is showReleasedDecision plus the walk-in queue, which is
+// never decision-released: a queued walk-in sees waitlisted and a promoted one
+// sees accepted. It reports whether the hacker is a promoted walk-in.
+func (app *application) showHackerDecision(ctx context.Context, a *store.Application) (bool, error) {
+	live := a.Status
+	showReleasedDecision(a)
+	if a.Status == live || (live != store.StatusWaitlisted && live != store.StatusAccepted) {
+		return false, nil
+	}
+	state, err := app.store.WalkIns.State(ctx, a.UserID)
+	if err != nil {
+		return false, err
+	}
+	switch {
+	case live == store.StatusWaitlisted && state == store.WalkInQueued:
+		a.Status = store.StatusWaitlisted
+	case live == store.StatusAccepted && state == store.WalkInPromoted:
+		a.Status = store.StatusAccepted
+		return true, nil
+	}
+	return false, nil
 }
 
 // userPoints returns the user's total scan points. Points are cosmetic, so a
@@ -125,18 +150,10 @@ func (app *application) getOrCreateApplicationHandler(w http.ResponseWriter, r *
 		}
 	}
 
-	liveStatus := application.Status
-	showReleasedDecision(application)
-	if liveStatus == store.StatusWaitlisted && application.Status != store.StatusWaitlisted {
-		// The walk-in queue is shown live and never goes through a decision release.
-		queued, err := app.store.WalkIns.IsQueued(r.Context(), user.ID)
-		if err != nil {
-			app.internalServerError(w, r, err)
-			return
-		}
-		if queued {
-			application.Status = store.StatusWaitlisted
-		}
+	promotedWalkIn, err := app.showHackerDecision(r.Context(), application)
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return
 	}
 
 	// Fetch the schema the applicant sees to embed in response, keeping any
@@ -151,6 +168,7 @@ func (app *application) getOrCreateApplicationHandler(w http.ResponseWriter, r *
 		Application:       application,
 		ApplicationSchema: schema,
 		Points:            app.userPoints(r, user.ID),
+		PromotedWalkIn:    promotedWalkIn,
 	}
 
 	if err := app.jsonResponse(w, http.StatusOK, response); err != nil {

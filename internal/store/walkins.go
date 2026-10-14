@@ -17,23 +17,40 @@ type WalkIn struct {
 	Position   int        `json:"position"`
 }
 
+// WalkInState is where a user is in the walk-in flow.
+type WalkInState int
+
+const (
+	WalkInNone WalkInState = iota
+	WalkInQueued
+	WalkInPromoted
+)
+
 type WalkInsStore struct {
 	db *sql.DB
 }
 
-// IsQueued reports whether a user has an unpromoted walk-in entry.
-func (s *WalkInsStore) IsQueued(ctx context.Context, userID string) (bool, error) {
+// State returns where a user is in the walk-in flow.
+func (s *WalkInsStore) State(ctx context.Context, userID string) (WalkInState, error) {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	var queued bool
+	var promoted bool
 	err := s.db.QueryRowContext(ctx, `
-		SELECT EXISTS(
-			SELECT 1 FROM walk_ins
-			WHERE user_id = $1 AND promoted_at IS NULL
-		)
-	`, userID).Scan(&queued)
-	return queued, err
+		SELECT promoted_at IS NOT NULL
+		FROM walk_ins
+		WHERE user_id = $1
+	`, userID).Scan(&promoted)
+	if errors.Is(err, sql.ErrNoRows) {
+		return WalkInNone, nil
+	}
+	if err != nil {
+		return WalkInNone, err
+	}
+	if promoted {
+		return WalkInPromoted, nil
+	}
+	return WalkInQueued, nil
 }
 
 // Enqueue adds a user to the walk-in queue.

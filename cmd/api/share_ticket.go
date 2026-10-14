@@ -66,7 +66,9 @@ func (app *application) sharedTicketApplication(ctx context.Context, id string) 
 	if err != nil {
 		return nil, err
 	}
-	showReleasedDecision(a)
+	if _, err := app.showHackerDecision(ctx, a); err != nil {
+		return nil, err
+	}
 	if a.Status != store.StatusAccepted {
 		return nil, store.ErrNotFound
 	}
@@ -104,7 +106,10 @@ func (app *application) generateShareTicketUploadURLHandler(w http.ResponseWrite
 		return
 	}
 	if a != nil {
-		showReleasedDecision(a)
+		if _, err := app.showHackerDecision(r.Context(), a); err != nil {
+			app.internalServerError(w, r, err)
+			return
+		}
 	}
 	if a == nil || a.Status != store.StatusAccepted {
 		app.forbiddenResponse(w, r, errors.New("only an accepted hacker can share a ticket"))

@@ -55,10 +55,34 @@ func TestShareTicketUploadURL(t *testing.T) {
 		a := acceptedTicketApp()
 		a.ReleasedStatus = nil
 		app.store.Application.(*store.MockApplicationStore).On("GetByUserID", "user-1").Return(a, nil).Once()
+		app.store.WalkIns.(*store.MockWalkInsStore).On("State", "user-1").Return(store.WalkInNone, nil).Once()
 
 		req := setUserContext(httptest.NewRequest(http.MethodPost, "/", nil), newTestUser())
 		rr := executeRequest(req, http.HandlerFunc(app.generateShareTicketUploadURLHandler))
 		checkResponseCode(t, http.StatusForbidden, rr.Code)
+	})
+
+	t.Run("allows a promoted walk-in to share an unreleased acceptance", func(t *testing.T) {
+		app := newTestApplication(t)
+		app.config.frontendURL = "https://harp.example.com"
+		a := acceptedTicketApp()
+		a.ReleasedStatus = nil
+		app.store.Application.(*store.MockApplicationStore).On("GetByUserID", "user-1").Return(a, nil).Once()
+		app.store.WalkIns.(*store.MockWalkInsStore).On("State", "user-1").Return(store.WalkInPromoted, nil).Once()
+		app.store.Settings.(*store.MockSettingsStore).On("GetHackathonName").Return("HackUTD Zero Day", nil).Once()
+		mockGCS := app.gcsClient.(*gcs.MockClient)
+		mockGCS.On("GenerateImageUploadURL", mock.Anything,
+			"hackathons/hackutd-zero-day/share-tickets/"+testTicketAppID+".jpg", "image/jpeg").
+			Return("https://upload.example.com", nil).Once()
+
+		req := setUserContext(httptest.NewRequest(http.MethodPost, "/", nil), newTestUser())
+		rr := executeRequest(req, http.HandlerFunc(app.generateShareTicketUploadURLHandler))
+
+		checkResponseCode(t, http.StatusOK, rr.Code)
+		var body struct{ Data ShareTicketUploadURLResponse }
+		require.NoError(t, json.NewDecoder(rr.Body).Decode(&body))
+		assert.Equal(t, "https://harp.example.com/t/"+testTicketAppID, body.Data.ShareURL)
+		mockGCS.AssertExpectations(t)
 	})
 }
 
@@ -84,6 +108,7 @@ func TestShareTicketPage(t *testing.T) {
 		released := store.StatusRejected
 		rejected.ReleasedStatus = &released
 		app.store.Application.(*store.MockApplicationStore).On("GetByID", testTicketAppID).Return(rejected, nil).Once()
+		app.store.WalkIns.(*store.MockWalkInsStore).On("State", "user-1").Return(store.WalkInNone, nil).Once()
 
 		for _, path := range []string{"/t/" + testTicketAppID, "/t/not-a-uuid"} {
 			rr := executeRequest(httptest.NewRequest(http.MethodGet, path, nil), app.mount())
@@ -108,16 +133,35 @@ func TestSharedTicket(t *testing.T) {
 		assert.Equal(t, SharedTicketResponse{FirstName: "Ada", Name: "Ada <Lovelace>", StartDate: &start, EndDate: &end}, body.Data)
 	})
 
-	t.Run("404s unless the released decision is accepted", func(t *testing.T) {
+	t.Run("404s for an unreleased non-walk-in acceptance", func(t *testing.T) {
 		app := newTestApplication(t)
 		unreleased := acceptedTicketApp()
 		unreleased.ReleasedStatus = nil
 		app.store.Application.(*store.MockApplicationStore).On("GetByID", testTicketAppID).Return(unreleased, nil).Once()
+		app.store.WalkIns.(*store.MockWalkInsStore).On("State", "user-1").Return(store.WalkInNone, nil).Once()
 
 		for _, id := range []string{testTicketAppID, "not-a-uuid"} {
 			rr := executeRequest(httptest.NewRequest(http.MethodGet, "/v1/tickets/"+id, nil), app.mount())
 			checkResponseCode(t, http.StatusNotFound, rr.Code)
 		}
+	})
+
+	t.Run("resolves the public ticket for a promoted walk-in", func(t *testing.T) {
+		app := newTestApplication(t)
+		start, end := "2026-11-07", "2026-11-08"
+		unreleased := acceptedTicketApp()
+		unreleased.ReleasedStatus = nil
+		app.store.Application.(*store.MockApplicationStore).On("GetByID", testTicketAppID).Return(unreleased, nil).Once()
+		app.store.WalkIns.(*store.MockWalkInsStore).On("State", "user-1").Return(store.WalkInPromoted, nil).Once()
+		app.store.Settings.(*store.MockSettingsStore).On("GetHackathonDateRange").
+			Return(store.HackathonDateRange{StartDate: &start, EndDate: &end}, nil).Once()
+
+		rr := executeRequest(httptest.NewRequest(http.MethodGet, "/v1/tickets/"+testTicketAppID, nil), app.mount())
+
+		checkResponseCode(t, http.StatusOK, rr.Code)
+		var body struct{ Data SharedTicketResponse }
+		require.NoError(t, json.NewDecoder(rr.Body).Decode(&body))
+		assert.Equal(t, "Ada", body.Data.FirstName)
 	})
 }
 

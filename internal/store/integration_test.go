@@ -67,7 +67,7 @@ func seedIntegration(t *testing.T, db *sql.DB) {
 	}
 }
 
-func TestIntegrationWalkInsIsQueued(t *testing.T) {
+func TestIntegrationWalkInsState(t *testing.T) {
 	db := integrationDB(t)
 	defer db.Close()
 	seedIntegration(t, db)
@@ -80,12 +80,12 @@ func TestIntegrationWalkInsIsQueued(t *testing.T) {
 		adminID = "44444444-4444-4444-4444-444444444444"
 	)
 
-	queued, err := s.IsQueued(ctx, bobID)
+	state, err := s.State(ctx, bobID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if queued {
-		t.Fatal("user is queued before enqueue")
+	if state != WalkInNone {
+		t.Fatalf("user state before enqueue = %v, want WalkInNone", state)
 	}
 
 	inserted, _, err := s.Enqueue(ctx, bobID)
@@ -95,12 +95,12 @@ func TestIntegrationWalkInsIsQueued(t *testing.T) {
 	if !inserted {
 		t.Fatal("Enqueue did not insert the user")
 	}
-	queued, err = s.IsQueued(ctx, bobID)
+	state, err = s.State(ctx, bobID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !queued {
-		t.Fatal("user is not queued after enqueue")
+	if state != WalkInQueued {
+		t.Fatalf("user state after enqueue = %v, want WalkInQueued", state)
 	}
 
 	promoted, err := s.PromoteNext(ctx, 1, adminID)
@@ -110,20 +110,20 @@ func TestIntegrationWalkInsIsQueued(t *testing.T) {
 	if len(promoted) != 1 || promoted[0].ID != bobID {
 		t.Fatalf("PromoteNext returned %+v, want user %s", promoted, bobID)
 	}
-	queued, err = s.IsQueued(ctx, bobID)
+	state, err = s.State(ctx, bobID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if queued {
-		t.Fatal("promoted user is still queued")
+	if state != WalkInPromoted {
+		t.Fatalf("user state after promotion = %v, want WalkInPromoted", state)
 	}
 
-	queued, err = s.IsQueued(ctx, aliceID)
+	state, err = s.State(ctx, aliceID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if queued {
-		t.Fatal("never-enqueued user is queued")
+	if state != WalkInNone {
+		t.Fatalf("never-enqueued user state = %v, want WalkInNone", state)
 	}
 }
 

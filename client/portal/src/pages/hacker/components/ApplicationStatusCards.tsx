@@ -199,52 +199,67 @@ export function ApplicationStatusCards({
         </div>
       )}
 
-      {/* RSVP: accepted hackers claim (or decline) their spot */}
+      {/* Promoted walk-ins skip the RSVP and go straight to check-in. */}
       {application.status === "accepted" &&
-        application.rsvp_status === "pending" && (
+        (application.promoted_walk_in ? (
           <div className={`mt-4 ${statusCardShell}`}>
-            <p className="text-sm font-normal text-ink">Claim your spot</p>
+            <p className="text-sm font-normal text-ink">Head to check-in</p>
             <p className="mt-1 text-xs font-light text-ink/55">
-              Confirm you&apos;re coming so we can save you a seat.
+              Show the QR code on your Scan tab at the check-in desk.
             </p>
             <Button
-              onClick={() => navigate("/app/rsvp")}
+              onClick={() => navigate("/app/scan")}
               className="mt-4 h-12 w-full rounded-full bg-tide text-sm font-normal text-white hover:bg-tide-hover"
             >
-              RSVP to claim your spot
+              Open my QR code
             </Button>
           </div>
-        )}
-      {application.status === "accepted" &&
-        application.rsvp_status === "confirmed" && (
-          <button
-            type="button"
-            onClick={() => navigate("/app/rsvp")}
-            className={`${statusCardShell} group mt-4 flex w-full items-center justify-between gap-4 text-left transition-colors hover:bg-surface-2`}
-          >
-            <span className="block">
-              <span className={pillClass("success")}>Spot claimed</span>
-              <span className="mt-3 block text-sm font-light text-ink/65">
-                Your RSVP is confirmed. We can&apos;t wait to see you at the
-                event!
-              </span>
-            </span>
-            <IconChevronRight
-              className="size-5 shrink-0 text-ink transition-transform group-hover:translate-x-1"
-              strokeWidth={1.75}
-            />
-          </button>
-        )}
-      {application.status === "accepted" &&
-        application.rsvp_status === "declined" && (
-          <div className={`mt-4 ${statusCardShell}`}>
-            <span className={pillClass("neutral")}>Spot declined</span>
-            <p className="mt-3 text-sm font-light text-ink/65">
-              You&apos;ve declined your spot. Sorry you can&apos;t make it — we
-              hope to see you next time!
-            </p>
-          </div>
-        )}
+        ) : (
+          <>
+            {application.rsvp_status === "pending" && (
+              <div className={`mt-4 ${statusCardShell}`}>
+                <p className="text-sm font-normal text-ink">Claim your spot</p>
+                <p className="mt-1 text-xs font-light text-ink/55">
+                  Confirm you&apos;re coming so we can save you a seat.
+                </p>
+                <Button
+                  onClick={() => navigate("/app/rsvp")}
+                  className="mt-4 h-12 w-full rounded-full bg-tide text-sm font-normal text-white hover:bg-tide-hover"
+                >
+                  RSVP to claim your spot
+                </Button>
+              </div>
+            )}
+            {application.rsvp_status === "confirmed" && (
+              <button
+                type="button"
+                onClick={() => navigate("/app/rsvp")}
+                className={`${statusCardShell} group mt-4 flex w-full items-center justify-between gap-4 text-left transition-colors hover:bg-surface-2`}
+              >
+                <span className="block">
+                  <span className={pillClass("success")}>Spot claimed</span>
+                  <span className="mt-3 block text-sm font-light text-ink/65">
+                    Your RSVP is confirmed. We can&apos;t wait to see you at the
+                    event!
+                  </span>
+                </span>
+                <IconChevronRight
+                  className="size-5 shrink-0 text-ink transition-transform group-hover:translate-x-1"
+                  strokeWidth={1.75}
+                />
+              </button>
+            )}
+            {application.rsvp_status === "declined" && (
+              <div className={`mt-4 ${statusCardShell}`}>
+                <span className={pillClass("neutral")}>Spot declined</span>
+                <p className="mt-3 text-sm font-light text-ink/65">
+                  You&apos;ve declined your spot. Sorry you can&apos;t make it —
+                  we hope to see you next time!
+                </p>
+              </div>
+            )}
+          </>
+        ))}
 
       {/* Travel reimbursement: reviewed separately from the application */}
       {travelCard &&

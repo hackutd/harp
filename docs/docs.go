@@ -16108,6 +16108,9 @@ const docTemplate = `{
                     "description": "Points is the user's total scan points; populated on read endpoints only.",
                     "type": "integer"
                 },
+                "promoted_walk_in": {
+                    "type": "boolean"
+                },
                 "reject_votes": {
                     "type": "integer"
                 },
