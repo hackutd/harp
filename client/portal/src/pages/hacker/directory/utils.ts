@@ -36,3 +36,24 @@ export function memberInitials(m: DirectoryMember): string {
     .map((w) => w[0]?.toUpperCase() ?? "")
     .join("");
 }
+
+// Renamed from the old swipe-up Scroll intro, so everyone sees the new gestures once.
+const SEEN_KEY = "harp-explore-intro-seen";
+
+// Per device: Explore only exists on phones, so a desktop visit doesn't count.
+export function exploreIntroSeen(): boolean {
+  try {
+    return localStorage.getItem(SEEN_KEY) === "1";
+  } catch {
+    return true;
+  }
+}
+
+/** Also called when the tour starts, which covers the same ground. */
+export function markExploreIntroSeen() {
+  try {
+    localStorage.setItem(SEEN_KEY, "1");
+  } catch {
+    // Private mode: it shows again next visit, which is harmless.
+  }
+}

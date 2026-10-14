@@ -1,10 +1,10 @@
-import { IconEyeOff } from "@tabler/icons-react";
+import { IconEyeOff, IconUsers } from "@tabler/icons-react";
 import { memo } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/shared/lib/utils";
 
-import { paceLevel } from "../constants";
+import { paceLevel, teammatesLabel } from "../constants";
 import type { DirectoryMember } from "../types";
 import { memberBadge, memberInitials, memberName } from "../utils";
 
@@ -16,6 +16,11 @@ interface PolaroidProps {
   /** Others can't see this card: fade it and mark the tag with a crossed-out eye. */
   faded?: boolean;
   className?: string;
+  /**
+   * Be as large as fits in the nearest size container (container-type: size),
+   * keeping the photo's 4:5 like the grid.
+   */
+  fill?: boolean;
 }
 
 /**
@@ -29,19 +34,30 @@ export const Polaroid = memo(function Polaroid({
   tag,
   faded = false,
   className,
+  fill = false,
 }: PolaroidProps) {
   const pace = paceLevel(member.pace);
   const badge = memberBadge(member);
-  const full = size === "full";
+  const full = size === "full" || fill;
 
   return (
-    <div className={cn("polaroid relative", className)}>
+    <div
+      className={cn("polaroid relative", fill && "mx-auto", className)}
+      // The fixed caption (h-28) and the frame's padding (0.6rem a side) make
+      // the photo's 4:5 solvable from the container's height.
+      style={
+        fill
+          ? { width: "min(100%, calc((100cqh - 7.6rem) * 0.8 + 1.2rem))" }
+          : undefined
+      }
+    >
       <div className="polaroid-photo relative overflow-hidden">
         {member.photo_url ? (
           <img
             src={member.photo_url}
             alt=""
             loading="lazy"
+            decoding="async"
             referrerPolicy="no-referrer"
             className={cn(
               "size-full object-cover",
@@ -66,13 +82,13 @@ export const Polaroid = memo(function Polaroid({
             role="img"
             className="absolute inset-0 flex items-center justify-center"
           >
-            <span className="flex size-12 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur">
+            <span className="flex size-12 items-center justify-center rounded-full bg-black/60 text-white">
               <IconEyeOff className="size-6" strokeWidth={1.75} />
             </span>
           </span>
         )}
         {tag && (
-          <span className="absolute top-2 left-2 inline-flex items-center gap-1 rounded-full bg-black/70 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur">
+          <span className="absolute top-2 left-2 inline-flex items-center gap-1 rounded-full bg-black/75 px-2.5 py-1 text-[11px] font-medium text-white">
             {faded && (
               <IconEyeOff className="size-3.5" strokeWidth={2} aria-hidden />
             )}
@@ -80,7 +96,7 @@ export const Polaroid = memo(function Polaroid({
           </span>
         )}
         {badge && (
-          <Badge className="absolute bottom-2 left-2 max-w-[calc(100%-1rem)] border-transparent bg-zinc-800/80 text-white backdrop-blur">
+          <Badge className="absolute bottom-2 left-2 max-w-[calc(100%-1rem)] border-transparent bg-zinc-800/80 text-white">
             <span className="min-w-0 truncate">{badge}</span>
           </Badge>
         )}
@@ -89,6 +105,7 @@ export const Polaroid = memo(function Polaroid({
         className={cn(
           "text-left",
           full ? "px-1 py-4" : "px-0.5 py-3",
+          fill && "h-28 overflow-hidden",
           faded && "opacity-45",
         )}
       >
@@ -118,6 +135,28 @@ export const Polaroid = memo(function Polaroid({
             </span>
           )}
           {!member.pronouns && !pace && !member.title && <span>&nbsp;</span>}
+        </p>
+        {/* Always a line, so cards in a grid row keep one height. */}
+        <p
+          className={cn(
+            "mt-1 flex items-center gap-1.5 truncate opacity-70",
+            full ? "text-sm" : "text-xs",
+          )}
+        >
+          {member.teammates_wanted != null ? (
+            <>
+              <IconUsers
+                className="size-3.5 shrink-0"
+                strokeWidth={1.75}
+                aria-hidden
+              />
+              <span className="truncate">
+                {teammatesLabel(member.teammates_wanted)}
+              </span>
+            </>
+          ) : (
+            <span>&nbsp;</span>
+          )}
         </p>
       </div>
     </div>

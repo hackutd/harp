@@ -168,7 +168,8 @@ type DirectoryFilter struct {
 	Roles     []string
 	Companies []string
 	// Tab is "requests" (pending either way, incoming first), "connections"
-	// (accepted) or empty for everyone.
+	// (accepted), "discover" (everyone you aren't connected with) or empty for
+	// everyone.
 	Tab string
 	// Seed shuffles the order per browsing session, steady across pages.
 	Seed   string
@@ -301,7 +302,8 @@ func (s *DirectoryStore) queryMembers(ctx context.Context, viewerID string, incl
 				p.pronouns, p.title, s.name, p.skills::text, p.interests::text) ILIKE $9::text)
 			-- A request declined by the viewer is gone; one they sent still reads as pending.
 			AND ($10::text = '' OR ($10 = 'connections' AND c.status = 'accepted')
-				OR ($10 = 'requests' AND (c.status = 'pending' OR (c.status = 'declined' AND c.requester_id = $1))))
+				OR ($10 = 'requests' AND (c.status = 'pending' OR (c.status = 'declined' AND c.requester_id = $1)))
+				OR ($10 = 'discover' AND c.status IS DISTINCT FROM 'accepted'))
 		ORDER BY CASE WHEN $10 = 'requests' THEN c.requester_id = $1 END, md5($11::text || u.id::text), u.id
 		LIMIT $12 OFFSET $13
 	`, viewerID, includeHidden, onlyUserID, nonNil(f.Roles), nonNil(f.Companies), nonNil(f.Paces),
