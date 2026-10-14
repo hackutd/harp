@@ -7,6 +7,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 
 import { Button } from "@/components/ui/button";
+import { cn } from "@/shared/lib/utils";
 import { useAcceptanceTicketStore } from "@/shared/stores";
 import type { Application } from "@/types";
 
@@ -144,7 +145,7 @@ export function ApplicationStatusCards({
   const travelCard = travelCardContent(application);
   const travelLink = travelCard?.linkTo;
   const walkInQueue =
-    application.status === "waitlisted" && application.walk_in_queue != null;
+    application.status === "waitlisted" ? application.walk_in_queue : null;
   // Drafts have nothing submitted to review yet — the card stays static.
   const canViewSubmission = application.status !== "draft";
 
@@ -156,8 +157,6 @@ export function ApplicationStatusCards({
     setRefreshing(true);
     try {
       await onRefreshWalkInQueue();
-    } catch {
-      return;
     } finally {
       setRefreshing(false);
     }
@@ -195,7 +194,7 @@ export function ApplicationStatusCards({
                 STATUS_MESSAGES[application.status]
               )}
             </p>
-            {walkInQueue && application.walk_in_queue && (
+            {walkInQueue && (
               <div className="mt-4 rounded-lg bg-ink/[0.03] p-4">
                 <div className="flex items-start justify-between">
                   <p className="text-[11px] font-medium text-ink/55">
@@ -210,7 +209,11 @@ export function ApplicationStatusCards({
                       className="relative z-10 -mr-1 -mt-1 inline-flex size-7 items-center justify-center rounded-full text-ink/55 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50"
                     >
                       <IconRefresh
-                        className={`size-4 text-ink/55 hover:text-ink ${refreshing ? "animate-spin motion-reduce:animate-none" : ""}`}
+                        className={cn(
+                          "size-4",
+                          refreshing &&
+                            "animate-spin motion-reduce:animate-none",
+                        )}
                         strokeWidth={1.5}
                       />
                     </button>
@@ -218,10 +221,10 @@ export function ApplicationStatusCards({
                 </div>
                 <div className="mt-1 flex items-baseline gap-2">
                   <p className="text-2xl font-light tracking-tight text-ink">
-                    #{application.walk_in_queue.position}
+                    #{walkInQueue.position}
                   </p>
                   <p className="text-sm font-light text-ink/55">
-                    of {application.walk_in_queue.length} in line
+                    of {walkInQueue.length} in line
                   </p>
                 </div>
               </div>

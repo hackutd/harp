@@ -235,18 +235,14 @@ export default function DashboardPage() {
   }, []);
 
   const refreshApplication = useCallback(async (signal?: AbortSignal) => {
-    try {
-      const response = await getRequest<Application>(
-        "/applications/me",
-        "application",
-        signal,
-      );
-      if (signal?.aborted) return;
-      if (response.status === 200 && response.data) {
-        setApplication(response.data);
-      }
-    } catch {
-      return;
+    const response = await getRequest<Application>(
+      "/applications/me",
+      "application",
+      signal,
+    );
+    if (signal?.aborted) return;
+    if (response.status === 200 && response.data) {
+      setApplication(response.data);
     }
   }, []);
 
