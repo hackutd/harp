@@ -135,6 +135,8 @@ export function ApplicationStatusCards({
 
   const travelCard = travelCardContent(application);
   const travelLink = travelCard?.linkTo;
+  const walkInQueue =
+    application.status === "waitlisted" && application.walk_in_queue != null;
   // Drafts have nothing submitted to review yet — the card stays static.
   const canViewSubmission = application.status !== "draft";
 
@@ -158,14 +160,34 @@ export function ApplicationStatusCards({
           />
           <div>
             <span className={STATUS_PILL_CLASSES[application.status]}>
-              {STATUS_LABELS[application.status]}
+              {walkInQueue ? "Walk-in" : STATUS_LABELS[application.status]}
             </span>
             <h2 className="mt-3 text-xl font-light tracking-tight">
-              Application status
+              {walkInQueue ? "Walk-in queue" : "Application status"}
             </h2>
             <p className="mt-2 text-sm font-light text-ink/75">
-              {STATUS_MESSAGES[application.status]}
+              {walkInQueue ? (
+                <>
+                  Stay within 10 minutes of check-in. We&apos;ll email you when
+                  it&apos;s your turn.
+                </>
+              ) : (
+                STATUS_MESSAGES[application.status]
+              )}
             </p>
+            {walkInQueue && application.walk_in_queue && (
+              <div className="mt-4 rounded-lg bg-ink/[0.03] p-4">
+                <p className="text-[11px] font-medium text-ink/55">Your spot</p>
+                <div className="mt-1 flex items-baseline gap-2">
+                  <p className="text-2xl font-light tracking-tight text-ink">
+                    #{application.walk_in_queue.position}
+                  </p>
+                  <p className="text-sm font-light text-ink/55">
+                    of {application.walk_in_queue.length} in line
+                  </p>
+                </div>
+              </div>
+            )}
             {application.status === "accepted" && (
               <button
                 type="button"

@@ -1209,6 +1209,11 @@ func (m *MockWalkInsStore) State(ctx context.Context, userID string) (WalkInStat
 	return args.Get(0).(WalkInState), args.Error(1)
 }
 
+func (m *MockWalkInsStore) Position(ctx context.Context, userID string) (int, int, error) {
+	args := m.Called(userID)
+	return args.Int(0), args.Int(1), args.Error(2)
+}
+
 func (m *MockWalkInsStore) Enqueue(ctx context.Context, userID string) (bool, int, error) {
 	args := m.Called(userID)
 	return args.Bool(0), args.Int(1), args.Error(2)

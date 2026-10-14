@@ -53,6 +53,26 @@ func (s *WalkInsStore) State(ctx context.Context, userID string) (WalkInState, e
 	return WalkInQueued, nil
 }
 
+// Position returns a queued user's live FIFO spot and queue length.
+func (s *WalkInsStore) Position(ctx context.Context, userID string) (position, length int, err error) {
+	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
+	defer cancel()
+
+	err = s.db.QueryRowContext(ctx, `
+		SELECT pos, len FROM (
+			SELECT user_id,
+			       ROW_NUMBER() OVER (ORDER BY queued_at ASC, id ASC)::int AS pos,
+			       COUNT(*) OVER ()::int AS len
+			FROM walk_ins
+			WHERE promoted_at IS NULL
+		) ranked
+		WHERE user_id = $1`, userID).Scan(&position, &length)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, 0, nil
+	}
+	return position, length, err
+}
+
 // Enqueue adds a user to the walk-in queue.
 // Returns (inserted, position, err).
 // inserted=true on first enqueue; false on re-scan or if user is already accepted.

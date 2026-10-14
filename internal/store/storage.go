@@ -282,6 +282,9 @@ type Storage struct {
 	}
 	WalkIns interface {
 		State(ctx context.Context, userID string) (WalkInState, error)
+		// Position returns a queued user's live FIFO spot and the number of people
+		// still in the queue, or 0, 0 when the user isn't queued.
+		Position(ctx context.Context, userID string) (position, length int, err error)
 		Enqueue(ctx context.Context, userID string) (inserted bool, position int, err error)
 		PromoteNext(ctx context.Context, count int, promotedBy string) ([]User, error)
 		QueueDepth(ctx context.Context) (pending int, total int, err error)

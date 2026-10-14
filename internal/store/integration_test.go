@@ -127,6 +127,44 @@ func TestIntegrationWalkInsState(t *testing.T) {
 	}
 }
 
+func TestIntegrationWalkInsPosition(t *testing.T) {
+	db := integrationDB(t)
+	defer db.Close()
+	seedIntegration(t, db)
+
+	ctx := context.Background()
+	_, err := db.ExecContext(ctx, `
+		INSERT INTO walk_ins (user_id, queued_at) VALUES
+			('11111111-1111-1111-1111-111111111111', '2026-01-01T00:00:00Z'),
+			('22222222-2222-2222-2222-222222222222', '2026-01-02T00:00:00Z')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	s := &WalkInsStore{db: db}
+	for _, tc := range []struct {
+		name            string
+		userID          string
+		wantPosition    int
+		wantQueueLength int
+	}{
+		{name: "first queued user", userID: "11111111-1111-1111-1111-111111111111", wantPosition: 1, wantQueueLength: 2},
+		{name: "second queued user", userID: "22222222-2222-2222-2222-222222222222", wantPosition: 2, wantQueueLength: 2},
+		{name: "promoted user", userID: "33333333-3333-3333-3333-333333333333"},
+		{name: "never-enqueued user", userID: "44444444-4444-4444-4444-444444444444"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			position, length, err := s.Position(ctx, tc.userID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if position != tc.wantPosition || length != tc.wantQueueLength {
+				t.Fatalf("Position() = (%d, %d), want (%d, %d)", position, length, tc.wantPosition, tc.wantQueueLength)
+			}
+		})
+	}
+}
+
 func TestIntegrationList(t *testing.T) {
 	db := integrationDB(t)
 	defer db.Close()

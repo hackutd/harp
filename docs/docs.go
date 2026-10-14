@@ -16203,6 +16203,9 @@ const docTemplate = `{
                 },
                 "waitlist_votes": {
                     "type": "integer"
+                },
+                "walk_in_queue": {
+                    "$ref": "#/definitions/main.WalkInQueue"
                 }
             }
         },
@@ -18817,6 +18820,17 @@ const docTemplate = `{
             "properties": {
                 "public_key": {
                     "type": "string"
+                }
+            }
+        },
+        "main.WalkInQueue": {
+            "type": "object",
+            "properties": {
+                "length": {
+                    "type": "integer"
+                },
+                "position": {
+                    "type": "integer"
                 }
             }
         },

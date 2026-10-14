@@ -113,4 +113,27 @@ describe("status card", () => {
       screen.getByRole("button", { name: "RSVP to claim your spot" }),
     ).toBeInTheDocument();
   });
+
+  it("shows a queued walk-in badge and live queue position", () => {
+    renderCards(
+      application({
+        status: "waitlisted",
+        walk_in_queue: { position: 2, length: 5 },
+      }),
+    );
+
+    expect(screen.getByText("Walk-in")).toBeInTheDocument();
+    expect(screen.getByText("Walk-in queue")).toBeInTheDocument();
+    expect(screen.getByText("#2")).toBeInTheDocument();
+    expect(screen.getByText("of 5 in line")).toBeInTheDocument();
+    expect(screen.queryByText("Waitlisted")).not.toBeInTheDocument();
+  });
+
+  it("keeps a regular waitlist labeled Waitlisted", () => {
+    renderCards(application({ status: "waitlisted", walk_in_queue: null }));
+
+    expect(screen.getByText("Waitlisted")).toBeInTheDocument();
+    expect(screen.queryByText("Walk-in")).not.toBeInTheDocument();
+    expect(screen.getByText("Application status")).toBeInTheDocument();
+  });
 });
