@@ -125,6 +125,29 @@ func (s *SponsorsStore) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
+// RenameTier moves every sponsor in tier from to tier to. It returns
+// ErrConflict when another sponsor already uses to (ignoring case), so a
+// rename never silently merges two tiers.
+func (s *SponsorsStore) RenameTier(ctx context.Context, from, to string) error {
+	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
+	defer cancel()
+
+	var taken bool
+	err := s.db.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM sponsors WHERE lower(tier) = lower($2) AND tier <> $1)`,
+		from, to,
+	).Scan(&taken)
+	if err != nil {
+		return err
+	}
+	if taken {
+		return ErrConflict
+	}
+
+	_, err = s.db.ExecContext(ctx, `UPDATE sponsors SET tier = $2 WHERE tier = $1`, from, to)
+	return err
+}
+
 func (s *SponsorsStore) GetByID(ctx context.Context, id string) (*Sponsor, error) {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()

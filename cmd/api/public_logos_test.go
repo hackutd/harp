@@ -57,6 +57,7 @@ func TestGetPublicSponsorsLogoURL(t *testing.T) {
 		withLogo := testSponsorWithLogo()
 		noLogo := &store.Sponsor{ID: "sponsor-2", Name: "NoLogo", Tier: "silver", DisplayOrder: 2}
 		mockSponsors.On("List").Return([]store.Sponsor{*withLogo, *noLogo}, nil).Once()
+		app.store.Settings.(*store.MockSettingsStore).On("GetSponsorTierOrder").Return(store.DefaultSponsorTierOrder, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/v1/public/sponsors", nil)
 		require.NoError(t, err)

@@ -597,3 +597,46 @@ func TestIntegrationSponsorBoothShares(t *testing.T) {
 		t.Fatalf("unknown sponsor: got %v, want ErrNotFound", err)
 	}
 }
+
+func TestIntegrationSponsorRenameTier(t *testing.T) {
+	db := integrationDB(t)
+	ctx := context.Background()
+	if _, err := db.ExecContext(ctx, `TRUNCATE sponsors CASCADE`); err != nil {
+		t.Fatal(err)
+	}
+	sponsors := &SponsorsStore{db: db}
+	for _, sp := range []*Sponsor{
+		{Name: "A", Tier: "Other Sponsors"},
+		{Name: "B", Tier: "Other Sponsors"},
+		{Name: "C", Tier: "Gold"},
+	} {
+		if err := sponsors.Create(ctx, sp); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := sponsors.RenameTier(ctx, "Other Sponsors", "gold"); !errors.Is(err, ErrConflict) {
+		t.Fatalf("renaming onto Gold: got %v, want ErrConflict", err)
+	}
+	if err := sponsors.RenameTier(ctx, "Other Sponsors", "Partners"); err != nil {
+		t.Fatal(err)
+	}
+	if err := sponsors.RenameTier(ctx, "Gold", "GOLD"); err != nil {
+		t.Fatalf("case-only rename: %v", err)
+	}
+
+	got := map[string]string{}
+	list, err := sponsors.List(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, sp := range list {
+		got[sp.Name] = sp.Tier
+	}
+	want := map[string]string{"A": "Partners", "B": "Partners", "C": "GOLD"}
+	for name, tier := range want {
+		if got[name] != tier {
+			t.Errorf("%s: tier %q, want %q", name, got[name], tier)
+		}
+	}
+}

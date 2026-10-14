@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -162,7 +163,7 @@ func (app *application) getPublicScheduleHandler(w http.ResponseWriter, r *http.
 // getPublicSponsorsHandler returns all sponsors (public, API key auth)
 //
 //	@Summary		Get sponsors (Public)
-//	@Description	Returns all sponsors, ordered by display order. Each sponsor's logo is referenced by logo_url (an absolute, versioned URL to /public/sponsors/{sponsorID}/logo), or "" when the sponsor has no logo. Logo bytes are not inlined.
+//	@Description	Returns all sponsors grouped by tier in the admin-set tier order (tiers not in it last), then by display order within a tier. Each sponsor's logo is referenced by logo_url (an absolute, versioned URL to /public/sponsors/{sponsorID}/logo), or "" when the sponsor has no logo. Logo bytes are not inlined.
 //	@Tags			public
 //	@Produce		json
 //	@Param			X-API-Key	header		string	true	"API Key"
@@ -177,6 +178,13 @@ func (app *application) getPublicSponsorsHandler(w http.ResponseWriter, r *http.
 		return
 	}
 
+	tierOrder, err := app.store.Settings.GetSponsorTierOrder(r.Context())
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
+	sortSponsorsByTier(sponsors, tierOrder)
+
 	out := make([]PublicSponsor, 0, len(sponsors))
 	for _, s := range sponsors {
 		out = append(out, app.toPublicSponsor(s))
@@ -185,6 +193,25 @@ func (app *application) getPublicSponsorsHandler(w http.ResponseWriter, r *http.
 	if err := app.jsonResponse(w, http.StatusOK, PublicSponsorListResponse{Sponsors: out}); err != nil {
 		app.internalServerError(w, r, err)
 	}
+}
+
+// sortSponsorsByTier orders sponsors by their tier's position in tierOrder,
+// with unlisted tiers last. The sort is stable, so the display order List
+// returns holds within each tier, and the site's sections follow tierOrder.
+func sortSponsorsByTier(sponsors []store.Sponsor, tierOrder []string) {
+	rank := make(map[string]int, len(tierOrder))
+	for i, tier := range tierOrder {
+		rank[tier] = i
+	}
+	rankOf := func(tier string) int {
+		if i, ok := rank[strings.TrimSpace(tier)]; ok {
+			return i
+		}
+		return len(tierOrder)
+	}
+	sort.SliceStable(sponsors, func(i, j int) bool {
+		return rankOf(sponsors[i].Tier) < rankOf(sponsors[j].Tier)
+	})
 }
 
 // getPublicSponsorLogoHandler serves a sponsor's logo as an image (public, no auth)

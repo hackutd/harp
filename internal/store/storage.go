@@ -138,6 +138,8 @@ type Storage struct {
 		GetMealGroups(ctx context.Context) ([]string, error)
 		SetMealGroups(ctx context.Context, groups []string) error
 		GetMealGroupStats(ctx context.Context) (map[string]int, error)
+		GetSponsorTierOrder(ctx context.Context) ([]string, error)
+		SetSponsorTierOrder(ctx context.Context, tiers []string) error
 		GetApplicationsEnabled(ctx context.Context) (bool, error)
 		SetApplicationsEnabled(ctx context.Context, enabled bool) error
 		GetAdminSponsorEditEnabled(ctx context.Context) (bool, error)
@@ -184,6 +186,7 @@ type Storage struct {
 		Create(ctx context.Context, sponsor *Sponsor) error
 		Update(ctx context.Context, sponsor *Sponsor) error
 		Delete(ctx context.Context, id string) error
+		RenameTier(ctx context.Context, from, to string) error
 		GetByID(ctx context.Context, id string) (*Sponsor, error)
 		UpdateLogo(ctx context.Context, id string, logoData string, logoContentType string) error
 		ShareBooth(ctx context.Context, sponsorID, userID string) error
