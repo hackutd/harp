@@ -3,7 +3,7 @@ import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 
 import type { DirectoryMember } from "../types";
-import { ScrollFeed } from "./ScrollFeed";
+import { SwipeDeck } from "./SwipeDeck";
 
 vi.mock("../api", () => ({}));
 
@@ -29,11 +29,13 @@ const bo: DirectoryMember = {
   hidden_by_self: false,
 };
 
+const al: DirectoryMember = { ...bo, user_id: "al", first_name: "Al" };
+
 function swipe(dx: number, dy: number) {
   render(
     <MemoryRouter>
-      <ScrollFeed
-        items={[{ member: bo }]}
+      <SwipeDeck
+        items={[{ member: bo }, { member: al }]}
         userId="me"
         organizer={false}
         connectBlock={null}
@@ -46,7 +48,31 @@ function swipe(dx: number, dy: number) {
   fireEvent.pointerUp(card);
 }
 
-describe("ScrollFeed", () => {
+describe("SwipeDeck", () => {
+  it("shows the next person on a swipe left", () => {
+    swipe(-120, 10);
+    expect(
+      screen.getByRole("button", { name: "See Al's card" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "See Bo's card" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Note")).not.toBeInTheDocument();
+  });
+
+  it("keeps only the top card reachable", () => {
+    swipe(0, 0);
+    expect(
+      screen.queryByRole("button", { name: "See Al's card" }),
+    ).not.toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole("button", { name: "See Bo's card" }), {
+      key: "ArrowLeft",
+    });
+    expect(
+      screen.getByRole("button", { name: "See Al's card" }),
+    ).toBeInTheDocument();
+  });
+
   it("opens the note and connect sheet on a swipe right", () => {
     swipe(120, 10);
     expect(screen.getByLabelText("Note")).toBeInTheDocument();
@@ -61,6 +87,9 @@ describe("ScrollFeed", () => {
 
   it("ignores a short drag", () => {
     swipe(40, 0);
+    expect(
+      screen.getByRole("button", { name: "See Bo's card" }),
+    ).toBeInTheDocument();
     expect(screen.queryByLabelText("Note")).not.toBeInTheDocument();
   });
 });

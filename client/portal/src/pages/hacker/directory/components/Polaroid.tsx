@@ -16,7 +16,10 @@ interface PolaroidProps {
   /** Others can't see this card: fade it and mark the tag with a crossed-out eye. */
   faded?: boolean;
   className?: string;
-  /** Fill the parent's height: the photo shrinks to fit above the caption. */
+  /**
+   * Be as large as fits in the nearest size container (container-type: size),
+   * keeping the photo's 4:5 like the grid.
+   */
   fill?: boolean;
 }
 
@@ -39,20 +42,22 @@ export const Polaroid = memo(function Polaroid({
 
   return (
     <div
-      className={cn("polaroid relative", fill && "flex flex-col", className)}
+      className={cn("polaroid relative", fill && "mx-auto", className)}
+      // The fixed caption (h-28) and the frame's padding (0.6rem a side) make
+      // the photo's 4:5 solvable from the container's height.
+      style={
+        fill
+          ? { width: "min(100%, calc((100cqh - 7.6rem) * 0.8 + 1.2rem))" }
+          : undefined
+      }
     >
-      <div
-        className={cn(
-          "polaroid-photo relative overflow-hidden",
-          fill && "min-h-0 flex-1",
-        )}
-        style={fill ? { aspectRatio: "auto" } : undefined}
-      >
+      <div className="polaroid-photo relative overflow-hidden">
         {member.photo_url ? (
           <img
             src={member.photo_url}
             alt=""
             loading="lazy"
+            decoding="async"
             referrerPolicy="no-referrer"
             className={cn(
               "size-full object-cover",
@@ -77,13 +82,13 @@ export const Polaroid = memo(function Polaroid({
             role="img"
             className="absolute inset-0 flex items-center justify-center"
           >
-            <span className="flex size-12 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur">
+            <span className="flex size-12 items-center justify-center rounded-full bg-black/60 text-white">
               <IconEyeOff className="size-6" strokeWidth={1.75} />
             </span>
           </span>
         )}
         {tag && (
-          <span className="absolute top-2 left-2 inline-flex items-center gap-1 rounded-full bg-black/70 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur">
+          <span className="absolute top-2 left-2 inline-flex items-center gap-1 rounded-full bg-black/75 px-2.5 py-1 text-[11px] font-medium text-white">
             {faded && (
               <IconEyeOff className="size-3.5" strokeWidth={2} aria-hidden />
             )}
@@ -91,7 +96,7 @@ export const Polaroid = memo(function Polaroid({
           </span>
         )}
         {badge && (
-          <Badge className="absolute bottom-2 left-2 max-w-[calc(100%-1rem)] border-transparent bg-zinc-800/80 text-white backdrop-blur">
+          <Badge className="absolute bottom-2 left-2 max-w-[calc(100%-1rem)] border-transparent bg-zinc-800/80 text-white">
             <span className="min-w-0 truncate">{badge}</span>
           </Badge>
         )}
@@ -100,7 +105,7 @@ export const Polaroid = memo(function Polaroid({
         className={cn(
           "text-left",
           full ? "px-1 py-4" : "px-0.5 py-3",
-          fill && "shrink-0",
+          fill && "h-28 overflow-hidden",
           faded && "opacity-45",
         )}
       >

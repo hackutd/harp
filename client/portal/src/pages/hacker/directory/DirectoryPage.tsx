@@ -31,10 +31,10 @@ import { cn } from "@/shared/lib/utils";
 import { useUserStore } from "@/shared/stores";
 
 import { DirectoryWelcome } from "./components/DirectoryWelcome";
+import { ExploreIntro } from "./components/ExploreIntro";
 import { MemberDialog } from "./components/MemberDialog";
 import { Polaroid } from "./components/Polaroid";
-import { type FeedItem, ScrollFeed } from "./components/ScrollFeed";
-import { ScrollIntro } from "./components/ScrollIntro";
+import { type FeedItem, SwipeDeck } from "./components/SwipeDeck";
 import { FIELD_CLASS, PACE_LEVELS, PRESET_INTERESTS } from "./constants";
 import { directoryQueryKey, useDirectoryStore } from "./store";
 import type {
@@ -44,10 +44,10 @@ import type {
   DirectoryRole,
   DirectoryTab,
 } from "./types";
-import { markScrollIntroSeen, useDirectoryBase } from "./utils";
+import { useDirectoryBase } from "./utils";
 
 /** The tour, worded for hackers or for organizers and sponsors. */
-function tourSteps(hacker: boolean, mobile: boolean): TourStep[] {
+function tourSteps(hacker: boolean): TourStep[] {
   return [
     {
       target: '[data-tour="me"]',
@@ -63,14 +63,7 @@ function tourSteps(hacker: boolean, mobile: boolean): TourStep[] {
         ? "Add a headshot, pronouns, an icebreaker, your top skills, interests, weekend pace, and how people can reach you."
         : "Add a headshot, your title, an icebreaker, your skills, interests, and how people can reach you. You'll be listed once you save it.",
     },
-    ...SHARED_TOUR_STEPS.map((s) =>
-      mobile && s.target === '[data-tour="card"]'
-        ? {
-            ...s,
-            body: "Swipe up for the next person. Tap or swipe right to see their card and connect.",
-          }
-        : s,
-    ),
+    ...SHARED_TOUR_STEPS,
   ];
 }
 
@@ -167,10 +160,7 @@ export default function DirectoryPage() {
   const openUserId = searchParams.get("user");
   const organizer = role === "admin" || role === "super_admin";
   const isMobile = useIsMobile();
-  const steps = useMemo(
-    () => tourSteps(role === "hacker", isMobile),
-    [role, isMobile],
-  );
+  const steps = useMemo(() => tourSteps(role === "hacker"), [role]);
 
   useDebouncedChange(query.trim(), 250, setDebouncedQuery);
 
@@ -225,7 +215,7 @@ export default function DirectoryPage() {
     teammates,
     roles,
     companies,
-    // Scroll is for meeting new people, so it skips your connections.
+    // Explore is for meeting new people, so it skips your connections.
     tab: isMobile && tab === "all" ? "discover" : tab,
   });
   // The store keeps the last page (another tab, or an earlier visit), so its
@@ -282,7 +272,7 @@ export default function DirectoryPage() {
           ? "No connections yet. Tap someone to connect."
           : query || filterCount
             ? "Nobody matches that yet."
-            : // Scroll leaves out connections, so others listed means you know them all.
+            : // Explore leaves out connections, so others listed means you know them all.
               isMobile && othersListed > 0
               ? "You're connected with everyone here. Check back as more people join."
               : "You're one of the first here. Check back soon."
@@ -312,16 +302,48 @@ export default function DirectoryPage() {
     setParam("tab", null);
     setFiltersOpen(true);
     setTouring(true);
-    if (isMobile) markScrollIntroSeen();
   };
 
+  const tabList = (
+    <div
+      role="tablist"
+      aria-label="Directory views"
+      data-tour="tabs"
+      className="flex shrink-0 gap-2 overflow-x-auto [scrollbar-width:none] max-md:min-w-0 max-md:flex-1 md:mt-4"
+    >
+      {TABS.map((t) => (
+        <button
+          key={t.value}
+          type="button"
+          role="tab"
+          aria-selected={tab === t.value}
+          onClick={() => setParam("tab", t.value === "all" ? null : t.value)}
+          className={chipClass(tab === t.value)}
+        >
+          {t.label}
+          {t.value === "requests" && incoming > 0 && (
+            <span
+              className={cn(
+                "flex min-w-5 items-center justify-center rounded-full px-1.5 text-xs",
+                tab === t.value ? "bg-white text-tide" : "bg-tide text-white",
+              )}
+            >
+              {incoming}
+            </span>
+          )}
+        </button>
+      ))}
+    </div>
+  );
+
   return (
-    // Phones get the Scroll feed, which fills the screen above the tab bar.
-    <div className="mx-auto max-w-2xl px-5 pt-4 pb-8 max-md:flex max-md:h-[calc(100svh-6rem-env(safe-area-inset-bottom))] max-md:flex-col max-md:pb-0 md:max-w-6xl md:px-8 md:pt-6">
-      <div className="flex shrink-0 items-start justify-between gap-3">
-        <div>
+    // Phones get Explore, a card stack filling the screen above the tab bar.
+    <div className="mx-auto max-w-2xl px-5 pt-4 pb-8 max-md:flex max-md:h-[calc(100svh-5rem-env(safe-area-inset-bottom))] max-md:flex-col max-md:pb-0 md:max-w-none md:px-8 md:pt-6">
+      <div className="flex shrink-0 items-start justify-between gap-3 max-md:items-center">
+        {/* Phones put the tabs here instead, keeping the heading for screen readers. */}
+        <div className="max-md:sr-only">
           <h1 className="text-2xl font-light tracking-tight text-ink">
-            {isMobile ? "Scroll" : "Directory"}
+            {isMobile ? "Explore" : "Directory"}
           </h1>
           <p className="mt-1 text-sm font-light text-ink/65 max-md:hidden">
             {!!dir?.listed && (
@@ -334,33 +356,41 @@ export default function DirectoryPage() {
             Connect to swap contacts.
           </p>
         </div>
-        <div className="flex shrink-0 items-center gap-1">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                onClick={() => setScanning(true)}
-                aria-label="Scan a code"
-                className="flex size-11 items-center justify-center rounded-full text-ink/65 transition-colors hover:text-ink"
-              >
-                <IconScan className="size-5" strokeWidth={1.5} />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom">Scan a code</TooltipContent>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                onClick={startTour}
-                aria-label="Take the tour again"
-                className="flex size-11 items-center justify-center rounded-full text-ink/65 transition-colors hover:text-ink"
-              >
-                <IconHelpCircle className="size-5" strokeWidth={1.5} />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom">Take the tour again</TooltipContent>
-          </Tooltip>
+        {isMobile && tabList}
+        <div className="flex shrink-0 items-center gap-1 max-md:gap-0">
+          {/* Phones scan from the tab bar and learn Explore from its own intro. */}
+          {!isMobile && (
+            <>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    onClick={() => setScanning(true)}
+                    aria-label="Scan a code"
+                    className="flex size-11 items-center justify-center rounded-full text-ink/65 transition-colors hover:text-ink"
+                  >
+                    <IconScan className="size-5" strokeWidth={1.5} />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom">Scan a code</TooltipContent>
+              </Tooltip>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    onClick={startTour}
+                    aria-label="Take the tour again"
+                    className="flex size-11 items-center justify-center rounded-full text-ink/65 transition-colors hover:text-ink"
+                  >
+                    <IconHelpCircle className="size-5" strokeWidth={1.5} />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom">
+                  Take the tour again
+                </TooltipContent>
+              </Tooltip>
+            </>
+          )}
           <Button
             asChild
             variant="outline"
@@ -368,14 +398,14 @@ export default function DirectoryPage() {
           >
             <Link to={`${base}/me`} data-tour="edit-profile">
               <IconPencil className="size-4" strokeWidth={1.5} />
-              <span className="hidden sm:inline">Edit my profile</span>
-              <span className="sm:hidden">Edit</span>
+              <span className="max-md:hidden">Edit my profile</span>
+              <span className="sr-only md:hidden">Edit</span>
             </Link>
           </Button>
         </div>
       </div>
 
-      {/* Phones get the Scroll feed without search or filters. */}
+      {/* Phones get Explore without search or filters. */}
       {!isMobile && (
         <div className="mt-5 flex gap-2">
           <div className="relative flex-1" data-tour="search">
@@ -510,41 +540,13 @@ export default function DirectoryPage() {
         </div>
       )}
 
-      <div
-        role="tablist"
-        aria-label="Directory views"
-        data-tour="tabs"
-        className="mt-4 flex shrink-0 gap-2 overflow-x-auto max-md:mt-3"
-      >
-        {TABS.map((t) => (
-          <button
-            key={t.value}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.value}
-            onClick={() => setParam("tab", t.value === "all" ? null : t.value)}
-            className={chipClass(tab === t.value)}
-          >
-            {t.label}
-            {t.value === "requests" && incoming > 0 && (
-              <span
-                className={cn(
-                  "flex min-w-5 items-center justify-center rounded-full px-1.5 text-xs",
-                  tab === t.value ? "bg-white text-tide" : "bg-tide text-white",
-                )}
-              >
-                {incoming}
-              </span>
-            )}
-          </button>
-        ))}
-      </div>
+      {!isMobile && tabList}
 
       {!current ? (
         isMobile ? (
           <Skeleton className="mt-4 min-h-0 flex-1 rounded-sm" />
         ) : (
-          <div className="mt-6 grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-4">
+          <div className="mt-6 grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
             {Array.from({ length: 8 }, (_, i) => (
               <Skeleton key={i} className="aspect-[4/5.8] rounded-sm" />
             ))}
@@ -553,7 +555,7 @@ export default function DirectoryPage() {
       ) : isMobile ? (
         <>
           {feedItems.length > 0 && (
-            <ScrollFeed
+            <SwipeDeck
               items={feedItems}
               userId={userId}
               organizer={organizer}
@@ -581,14 +583,14 @@ export default function DirectoryPage() {
                       }
                       className="h-11 rounded-full bg-tide px-6 text-white hover:bg-tide-hover"
                     >
-                      {page < pageCount - 1 ? "Keep scrolling" : "Start over"}
+                      {page < pageCount - 1 ? "Keep going" : "Start over"}
                     </Button>
                   </>
                 )
               }
             />
           )}
-          {/* With your own card in the feed, the message is its last slide. */}
+          {/* With your own card in the deck, the message shows once it is swiped. */}
           {emptyText && feedItems.length === 0 && (
             <p className="pt-12 text-center text-sm font-light text-ink/65">
               {emptyText}
@@ -597,7 +599,7 @@ export default function DirectoryPage() {
         </>
       ) : (
         <>
-          <div className="mt-6 grid grid-cols-2 gap-x-5 gap-y-6 sm:grid-cols-3 lg:grid-cols-4">
+          <div className="mt-6 grid grid-cols-2 gap-x-5 gap-y-6 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
             {showMe && page === 0 && (
               <button
                 type="button"
@@ -688,9 +690,10 @@ export default function DirectoryPage() {
         </DialogContent>
       </Dialog>
 
-      <DirectoryWelcome onShowAround={startTour} />
+      {/* On phones the Explore intro follows the welcome in place of the tour. */}
+      <DirectoryWelcome onShowAround={isMobile ? () => {} : startTour} />
       {/* Waits for the welcome, so the two never stack. */}
-      {isMobile && <ScrollIntro ready={welcomed && !touring} />}
+      {isMobile && <ExploreIntro ready={welcomed && !touring} />}
       {touring && (
         <SpotlightTour steps={steps} onDone={() => setTouring(false)} />
       )}

@@ -1669,39 +1669,8 @@ button:focus-visible > .polaroid {
   }
 }
 
-/* Scroll (the phone directory feed): no hover lift, since a tap leaves hover
-   stuck on touch screens. Cards grow in as they snap up and shrink away as
-   they leave, driven by the feed's own scroll where the browser supports it. */
-.scroll-feed-card button > .polaroid {
+/* Explore (the phone card stack): no hover lift, since a tap leaves hover
+   stuck on touch screens. */
+.swipe-deck-card button > .polaroid {
   transform: none;
-}
-
-@supports (animation-timeline: view()) {
-  @media (prefers-reduced-motion: no-preference) {
-    .scroll-feed-card {
-      animation: scroll-feed-grow linear both;
-      animation-timeline: view();
-      animation-range: entry;
-    }
-    /* Separate elements, so growing in and shrinking away never overlap. */
-    .scroll-feed-card > button {
-      animation: scroll-feed-shrink linear both;
-      animation-timeline: view();
-      animation-range: exit;
-    }
-  }
-}
-
-@keyframes scroll-feed-grow {
-  from {
-    scale: 0.9;
-    opacity: 0.4;
-  }
-}
-
-@keyframes scroll-feed-shrink {
-  to {
-    scale: 0.9;
-    opacity: 0.4;
-  }
 }

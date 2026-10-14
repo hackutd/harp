@@ -37,10 +37,11 @@ export function memberInitials(m: DirectoryMember): string {
     .join("");
 }
 
-const SEEN_KEY = "harp-scroll-intro-seen";
+// Renamed from the old swipe-up Scroll intro, so everyone sees the new gestures once.
+const SEEN_KEY = "harp-explore-intro-seen";
 
-// Per device: Scroll only exists on phones, so a desktop visit doesn't count.
-export function scrollIntroSeen(): boolean {
+// Per device: Explore only exists on phones, so a desktop visit doesn't count.
+export function exploreIntroSeen(): boolean {
   try {
     return localStorage.getItem(SEEN_KEY) === "1";
   } catch {
@@ -49,7 +50,7 @@ export function scrollIntroSeen(): boolean {
 }
 
 /** Also called when the tour starts, which covers the same ground. */
-export function markScrollIntroSeen() {
+export function markExploreIntroSeen() {
   try {
     localStorage.setItem(SEEN_KEY, "1");
   } catch {

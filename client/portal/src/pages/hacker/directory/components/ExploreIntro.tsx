@@ -1,5 +1,5 @@
 import {
-  IconArrowUp,
+  IconChevronsLeft,
   IconChevronsRight,
   IconUserCheck,
 } from "@tabler/icons-react";
@@ -13,10 +13,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-import { markScrollIntroSeen, scrollIntroSeen } from "../utils";
+import { exploreIntroSeen, markExploreIntroSeen } from "../utils";
 
 const STEPS = [
-  { icon: IconArrowUp, text: "Swipe up to see the next person." },
+  { icon: IconChevronsLeft, text: "Swipe left to see the next person." },
   {
     icon: IconChevronsRight,
     text: "Tap or swipe right to see their whole card and connect, with an optional note.",
@@ -27,24 +27,24 @@ const STEPS = [
   },
 ];
 
-/** A one-time rundown of the gestures, the first time someone opens Scroll. */
-export function ScrollIntro({ ready }: { ready: boolean }) {
+/** A one-time rundown of the gestures, the first time someone opens Explore. */
+export function ExploreIntro({ ready }: { ready: boolean }) {
   const [dismissed, setDismissed] = useState(false);
 
   const close = () => {
-    markScrollIntroSeen();
+    markExploreIntroSeen();
     setDismissed(true);
   };
 
   return (
     <Dialog
-      open={ready && !dismissed && !scrollIntroSeen()}
+      open={ready && !dismissed && !exploreIntroSeen()}
       onOpenChange={(o) => !o && close()}
     >
       <DialogContent className="flex max-w-[calc(100%-3rem)] flex-col gap-6 rounded-2xl p-6 sm:max-w-sm">
         <div>
           <DialogTitle className="text-2xl font-light tracking-tight">
-            How Scroll works
+            How Explore works
           </DialogTitle>
           <DialogDescription className="mt-2 text-sm font-light text-ink/65">
             One person at a time, so you can meet everyone who&apos;s coming.
