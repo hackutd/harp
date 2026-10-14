@@ -20615,7 +20615,7 @@ var SwaggerInfo = &swag.Spec{
 	BasePath:         "/v1",
 	Schemes:          []string{},
 	Title:            "Harp API",
-	Description:      "API for Harp, the hackathon applications and review platform",
+	Description:      "API for HARP, the Hackathon Administration & Resources Platform",
 	InfoInstanceName: "swagger",
 	SwaggerTemplate:  docTemplate,
 	LeftDelim:        "{{",

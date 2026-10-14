@@ -1,7 +1,7 @@
 <div align="center">
   <img src=".github/assets/harp-logo.png" alt="Harp logo" width="160" />
   <h1>Harp</h1>
-  <h3>Hacker Applications &amp; Review Platform</h3>
+  <h3>Hackathon Administration &amp; Resources Platform</h3>
   <p><strong>A reusable foundation for running a hackathon</strong></p>
 </div>
 

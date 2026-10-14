@@ -24,7 +24,7 @@ var version = "dev"
 
 // @title						Harp API
 // @version					1.0
-// @description				API for Harp, the hackathon applications and review platform
+// @description				API for HARP, the Hackathon Administration & Resources Platform
 // @contact.name				Harp maintainers
 // @contact.url				https://github.com/hackutd/harp/issues
 // @license.name				MIT
