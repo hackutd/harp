@@ -667,6 +667,19 @@ func (m *MockSettingsStore) SetMealGroups(ctx context.Context, groups []string) 
 	return args.Error(0)
 }
 
+func (m *MockSettingsStore) GetSponsorTierOrder(ctx context.Context) ([]string, error) {
+	args := m.Called()
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]string), args.Error(1)
+}
+
+func (m *MockSettingsStore) SetSponsorTierOrder(ctx context.Context, tiers []string) error {
+	args := m.Called(tiers)
+	return args.Error(0)
+}
+
 func (m *MockSettingsStore) GetMealGroupStats(ctx context.Context) (map[string]int, error) {
 	args := m.Called()
 	if args.Get(0) == nil {
@@ -937,6 +950,11 @@ func (m *MockSponsorsStore) Update(ctx context.Context, sponsor *Sponsor) error 
 
 func (m *MockSponsorsStore) Delete(ctx context.Context, id string) error {
 	args := m.Called(id)
+	return args.Error(0)
+}
+
+func (m *MockSponsorsStore) RenameTier(ctx context.Context, from, to string) error {
+	args := m.Called(from, to)
 	return args.Error(0)
 }
 

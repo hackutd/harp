@@ -9,6 +9,7 @@ import { useSponsorsStore } from "./store";
 export default function SponsorsPage() {
   const {
     sponsors,
+    tierOrder,
     canEdit,
     loading,
     saving,
@@ -17,6 +18,8 @@ export default function SponsorsPage() {
     updateSponsor,
     deleteSponsor,
     uploadLogo,
+    saveTierOrder,
+    renameTier,
   } = useSponsorsStore();
 
   useEffect(() => {
@@ -46,8 +49,11 @@ export default function SponsorsPage() {
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
       <SponsorsTable
         sponsors={sponsors}
+        tierOrder={tierOrder}
         saving={saving}
         canEdit={canEdit}
+        onSaveTierOrder={saveTierOrder}
+        onRenameTier={renameTier}
         onCreateSponsor={createSponsor}
         onUpdateSponsor={updateSponsor}
         onDeleteSponsor={deleteSponsor}

@@ -11,6 +11,9 @@ const api = vi.hoisted(() => ({
   updateSponsor: vi.fn(),
   deleteSponsor: vi.fn(),
   uploadSponsorLogo: vi.fn(),
+  fetchTierOrder: vi.fn(),
+  saveTierOrder: vi.fn(),
+  renameTier: vi.fn(),
 }));
 
 vi.mock("./api", () => ({
@@ -20,6 +23,9 @@ vi.mock("./api", () => ({
   updateSponsor: api.updateSponsor,
   deleteSponsor: api.deleteSponsor,
   uploadSponsorLogo: api.uploadSponsorLogo,
+  fetchTierOrder: api.fetchTierOrder,
+  saveTierOrder: api.saveTierOrder,
+  renameTier: api.renameTier,
 }));
 
 // jsdom has no canvas, so the real downscale/re-encode step cannot run here.
@@ -63,6 +69,10 @@ beforeEach(() => {
     status: 200,
     data: { enabled: true },
   });
+  api.fetchTierOrder.mockResolvedValue({
+    status: 200,
+    data: { tiers: ["Gold", "Also Thanking"] },
+  });
 });
 
 describe("sponsor store: fetch", () => {
@@ -75,6 +85,7 @@ describe("sponsor store: fetch", () => {
     expect(s.loading).toBe(false);
     expect(s.sponsors.map((sp) => sp.id)).toEqual(["1", "2"]);
     expect(s.canEdit).toBe(true);
+    expect(s.tierOrder).toEqual(["Gold", "Also Thanking"]);
   });
 
   it("locks editing when the permission check says no or fails", async () => {
@@ -247,5 +258,67 @@ describe("sponsor store: logo upload", () => {
       .uploadLogo("1", new File(["x"], "logo.png", { type: "image/png" }));
     expect(result).toBeNull();
     expect(api.uploadSponsorLogo).not.toHaveBeenCalled();
+  });
+});
+
+describe("sponsor store: tier order", () => {
+  it("stores the saved order", async () => {
+    api.saveTierOrder.mockResolvedValue({
+      status: 200,
+      data: { tiers: ["Also Thanking", "Gold"] },
+    });
+    const ok = await useSponsorsStore
+      .getState()
+      .saveTierOrder(["Also Thanking", "Gold"]);
+    expect(ok).toBe(true);
+    expect(api.saveTierOrder).toHaveBeenCalledWith(["Also Thanking", "Gold"]);
+    expect(useSponsorsStore.getState().tierOrder).toEqual([
+      "Also Thanking",
+      "Gold",
+    ]);
+  });
+
+  it("keeps the old order when saving fails", async () => {
+    useSponsorsStore.setState({ tierOrder: ["Gold"] });
+    api.saveTierOrder.mockResolvedValue({ status: 500 });
+    const ok = await useSponsorsStore.getState().saveTierOrder([]);
+    expect(ok).toBe(false);
+    expect(toast.error).toHaveBeenCalled();
+    expect(useSponsorsStore.getState().tierOrder).toEqual(["Gold"]);
+  });
+});
+
+describe("sponsor store: rename tier", () => {
+  it("moves sponsors to the new name and takes the server's order", async () => {
+    useSponsorsStore.setState({
+      sponsors: [
+        sponsor("1", { tier: "Silver" }),
+        sponsor("2", { tier: "Gold" }),
+      ],
+      tierOrder: ["Gold", "Silver"],
+    });
+    api.renameTier.mockResolvedValue({
+      status: 200,
+      data: { tiers: ["Gold", "Partners"] },
+    });
+
+    const ok = await useSponsorsStore
+      .getState()
+      .renameTier("Silver", "Partners");
+
+    expect(ok).toBe(true);
+    const s = useSponsorsStore.getState();
+    expect(s.sponsors.map((sp) => sp.tier)).toEqual(["Partners", "Gold"]);
+    expect(s.tierOrder).toEqual(["Gold", "Partners"]);
+  });
+
+  it("changes nothing when the rename is refused", async () => {
+    useSponsorsStore.setState({ sponsors: [sponsor("1", { tier: "Silver" })] });
+    api.renameTier.mockResolvedValue({ status: 409, error: "taken" });
+
+    const ok = await useSponsorsStore.getState().renameTier("Silver", "Gold");
+
+    expect(ok).toBe(false);
+    expect(useSponsorsStore.getState().sponsors[0].tier).toBe("Silver");
   });
 });

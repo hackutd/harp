@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/hackutd/harp/internal/store"
@@ -34,6 +35,16 @@ type SponsorListResponse struct {
 type LogoUploadPayload struct {
 	LogoData    string `json:"logo_data" validate:"required"`
 	ContentType string `json:"content_type" validate:"required"`
+}
+
+// SponsorTierOrder is the order of tier sections on the public site.
+type SponsorTierOrder struct {
+	Tiers []string `json:"tiers" validate:"max=100,dive,required,max=50"`
+}
+
+type RenameSponsorTierPayload struct {
+	From string `json:"from" validate:"required,max=50"`
+	To   string `json:"to" validate:"required,max=50"`
 }
 
 type SponsorEditPermissionResponse struct {
@@ -70,6 +81,151 @@ func (app *application) getSponsorEditPermissionHandler(w http.ResponseWriter, r
 	}
 
 	if err := app.jsonResponse(w, http.StatusOK, SponsorEditPermissionResponse{Enabled: enabled}); err != nil {
+		app.internalServerError(w, r, err)
+	}
+}
+
+// getSponsorTierOrderHandler returns the order of sponsor tiers (Admin)
+//
+//	@Summary		Get sponsor tier order (Admin)
+//	@Description	Returns the tier names in the order the public site shows their sections. Tiers in use but missing from it are shown last.
+//	@Tags			admin/sponsors
+//	@Produce		json
+//	@Success		200	{object}	SponsorTierOrder
+//	@Failure		401	{object}	object{error=string}
+//	@Failure		403	{object}	object{error=string}
+//	@Failure		500	{object}	object{error=string}
+//	@Security		CookieAuth
+//	@Router			/admin/sponsors/tier-order [get]
+func (app *application) getSponsorTierOrderHandler(w http.ResponseWriter, r *http.Request) {
+	tiers, err := app.store.Settings.GetSponsorTierOrder(r.Context())
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
+
+	if err := app.jsonResponse(w, http.StatusOK, SponsorTierOrder{Tiers: tiers}); err != nil {
+		app.internalServerError(w, r, err)
+	}
+}
+
+// updateSponsorTierOrderHandler replaces the order of sponsor tiers (Admin)
+//
+//	@Summary		Update sponsor tier order (Admin)
+//	@Description	Replaces the tier order. Names are trimmed and must be unique.
+//	@Tags			admin/sponsors
+//	@Accept			json
+//	@Produce		json
+//	@Param			tiers	body		SponsorTierOrder	true	"Tiers in display order"
+//	@Success		200		{object}	SponsorTierOrder
+//	@Failure		400		{object}	object{error=string}
+//	@Failure		401		{object}	object{error=string}
+//	@Failure		403		{object}	object{error=string}
+//	@Failure		500		{object}	object{error=string}
+//	@Security		CookieAuth
+//	@Router			/admin/sponsors/tier-order [put]
+func (app *application) updateSponsorTierOrderHandler(w http.ResponseWriter, r *http.Request) {
+	var req SponsorTierOrder
+	if err := readJSON(w, r, &req); err != nil {
+		app.badRequestResponse(w, r, err)
+		return
+	}
+
+	seen := make(map[string]bool, len(req.Tiers))
+	for i := range req.Tiers {
+		req.Tiers[i] = strings.TrimSpace(req.Tiers[i])
+		if seen[req.Tiers[i]] {
+			app.badRequestResponse(w, r, errors.New("duplicate tier: "+req.Tiers[i]))
+			return
+		}
+		seen[req.Tiers[i]] = true
+	}
+	if req.Tiers == nil {
+		req.Tiers = []string{}
+	}
+
+	if err := Validate.Struct(req); err != nil {
+		app.badRequestResponse(w, r, err)
+		return
+	}
+
+	if err := app.store.Settings.SetSponsorTierOrder(r.Context(), req.Tiers); err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
+
+	if err := app.jsonResponse(w, http.StatusOK, req); err != nil {
+		app.internalServerError(w, r, err)
+	}
+}
+
+// renameSponsorTierHandler renames a sponsor tier (Admin)
+//
+//	@Summary		Rename sponsor tier (Admin)
+//	@Description	Moves every sponsor in tier from to tier to, and renames it in place in the tier order. Refused when to is already a tier (ignoring case). On-site interviews follow the name: Title and Platinum have them.
+//	@Tags			admin/sponsors
+//	@Accept			json
+//	@Produce		json
+//	@Param			rename	body		RenameSponsorTierPayload	true	"Old and new tier name"
+//	@Success		200		{object}	SponsorTierOrder
+//	@Failure		400		{object}	object{error=string}
+//	@Failure		401		{object}	object{error=string}
+//	@Failure		403		{object}	object{error=string}
+//	@Failure		409		{object}	object{error=string}
+//	@Failure		500		{object}	object{error=string}
+//	@Security		CookieAuth
+//	@Router			/admin/sponsors/tier-order/rename [post]
+func (app *application) renameSponsorTierHandler(w http.ResponseWriter, r *http.Request) {
+	var req RenameSponsorTierPayload
+	if err := readJSON(w, r, &req); err != nil {
+		app.badRequestResponse(w, r, err)
+		return
+	}
+	req.From = strings.TrimSpace(req.From)
+	req.To = strings.TrimSpace(req.To)
+	if err := Validate.Struct(req); err != nil {
+		app.badRequestResponse(w, r, err)
+		return
+	}
+	if req.From == req.To {
+		app.badRequestResponse(w, r, errors.New("the new name is the same as the old one"))
+		return
+	}
+
+	order, err := app.store.Settings.GetSponsorTierOrder(r.Context())
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
+	for _, tier := range order {
+		if tier != req.From && strings.EqualFold(tier, req.To) {
+			app.conflictResponse(w, r, errors.New("a tier named "+tier+" already exists"))
+			return
+		}
+	}
+
+	if err := app.store.Sponsors.RenameTier(r.Context(), req.From, req.To); err != nil {
+		if errors.Is(err, store.ErrConflict) {
+			app.conflictResponse(w, r, errors.New("a tier named "+req.To+" already exists"))
+			return
+		}
+		app.internalServerError(w, r, err)
+		return
+	}
+
+	// shortcut: sponsors and order are two writes; if this one fails the new
+	// name just sorts last until the order is saved again.
+	for i, tier := range order {
+		if tier == req.From {
+			order[i] = req.To
+		}
+	}
+	if err := app.store.Settings.SetSponsorTierOrder(r.Context(), order); err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
+
+	if err := app.jsonResponse(w, http.StatusOK, SponsorTierOrder{Tiers: order}); err != nil {
 		app.internalServerError(w, r, err)
 	}
 }

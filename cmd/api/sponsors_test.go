@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -78,6 +79,7 @@ func TestGetPublicSponsors(t *testing.T) {
 	t.Run("should return sponsors with valid api key", func(t *testing.T) {
 		sponsors := []store.Sponsor{newTestSponsor("sponsor-1")}
 		mockSponsors.On("List").Return(sponsors, nil).Once()
+		app.store.Settings.(*store.MockSettingsStore).On("GetSponsorTierOrder").Return(store.DefaultSponsorTierOrder, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/v1/public/sponsors", nil)
 		require.NoError(t, err)
@@ -94,6 +96,41 @@ func TestGetPublicSponsors(t *testing.T) {
 		assert.Len(t, body.Data.Sponsors, 1)
 
 		mockSponsors.AssertExpectations(t)
+	})
+
+	t.Run("should group sponsors by tier order, unlisted tiers last", func(t *testing.T) {
+		sponsor := func(id, tier string) store.Sponsor {
+			sp := newTestSponsor(id)
+			sp.Tier = tier
+			return sp
+		}
+		// List returns display order; tiers interleave.
+		sponsors := []store.Sponsor{
+			sponsor("thanks-1", "Also Thanking"),
+			sponsor("custom-1", "Food Partners"),
+			sponsor("gold-1", "Gold"),
+			sponsor("thanks-2", "Also Thanking"),
+			sponsor("gold-2", "Gold"),
+		}
+		mockSponsors.On("List").Return(sponsors, nil).Once()
+		app.store.Settings.(*store.MockSettingsStore).On("GetSponsorTierOrder").Return([]string{"Gold", "Also Thanking"}, nil).Once()
+
+		req, err := http.NewRequest(http.MethodGet, "/v1/public/sponsors", nil)
+		require.NoError(t, err)
+		req.Header.Set("X-API-Key", "test-api-key")
+
+		rr := executeRequest(req, mux)
+		checkResponseCode(t, http.StatusOK, rr.Code)
+
+		var body struct {
+			Data PublicSponsorListResponse `json:"data"`
+		}
+		require.NoError(t, json.NewDecoder(rr.Body).Decode(&body))
+		var ids []string
+		for _, sp := range body.Data.Sponsors {
+			ids = append(ids, sp.ID)
+		}
+		assert.Equal(t, []string{"gold-1", "gold-2", "thanks-1", "thanks-2", "custom-1"}, ids)
 	})
 
 	t.Run("should return 401 with invalid api key", func(t *testing.T) {
@@ -484,6 +521,98 @@ func TestGetSponsorEditPermission(t *testing.T) {
 			require.NoError(t, json.NewDecoder(rr.Body).Decode(&body))
 			assert.Equal(t, tt.want, body.Data.Enabled)
 			mockSettings.AssertExpectations(t)
+		})
+	}
+}
+
+func TestUpdateSponsorTierOrder(t *testing.T) {
+	put := func(app *application, body string) *httptest.ResponseRecorder {
+		req, err := http.NewRequest(http.MethodPut, "/", strings.NewReader(body))
+		require.NoError(t, err)
+		req = setUserContext(req, newAdminUser())
+		return executeRequest(req, http.HandlerFunc(app.updateSponsorTierOrderHandler))
+	}
+
+	t.Run("trims and saves the order", func(t *testing.T) {
+		app := newTestApplication(t)
+		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSettings.On("SetSponsorTierOrder", []string{"Gold", "Also Thanking"}).Return(nil).Once()
+
+		rr := put(app, `{"tiers":[" Gold ","Also Thanking"]}`)
+		checkResponseCode(t, http.StatusOK, rr.Code)
+		mockSettings.AssertExpectations(t)
+	})
+
+	for name, body := range map[string]string{
+		"duplicate": `{"tiers":["Gold"," Gold"]}`,
+		"blank":     `{"tiers":["Gold","  "]}`,
+		"too long":  `{"tiers":["` + strings.Repeat("x", 51) + `"]}`,
+	} {
+		t.Run("rejects "+name, func(t *testing.T) {
+			app := newTestApplication(t)
+			rr := put(app, body)
+			checkResponseCode(t, http.StatusBadRequest, rr.Code)
+		})
+	}
+}
+
+func TestRenameSponsorTier(t *testing.T) {
+	post := func(app *application, body string) *httptest.ResponseRecorder {
+		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+		require.NoError(t, err)
+		req = setUserContext(req, newAdminUser())
+		return executeRequest(req, http.HandlerFunc(app.renameSponsorTierHandler))
+	}
+
+	t.Run("renames sponsors and keeps the tier's place in the order", func(t *testing.T) {
+		app := newTestApplication(t)
+		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSponsors := app.store.Sponsors.(*store.MockSponsorsStore)
+		mockSettings.On("GetSponsorTierOrder").Return([]string{"Gold", "Other Sponsors", "Also Thanking"}, nil).Once()
+		mockSponsors.On("RenameTier", "Other Sponsors", "Partners").Return(nil).Once()
+		mockSettings.On("SetSponsorTierOrder", []string{"Gold", "Partners", "Also Thanking"}).Return(nil).Once()
+
+		rr := post(app, `{"from":"Other Sponsors","to":" Partners "}`)
+		checkResponseCode(t, http.StatusOK, rr.Code)
+		mockSettings.AssertExpectations(t)
+		mockSponsors.AssertExpectations(t)
+	})
+
+	t.Run("allows a change of case only", func(t *testing.T) {
+		app := newTestApplication(t)
+		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSettings.On("GetSponsorTierOrder").Return([]string{"gold"}, nil).Once()
+		app.store.Sponsors.(*store.MockSponsorsStore).On("RenameTier", "gold", "Gold").Return(nil).Once()
+		mockSettings.On("SetSponsorTierOrder", []string{"Gold"}).Return(nil).Once()
+
+		rr := post(app, `{"from":"gold","to":"Gold"}`)
+		checkResponseCode(t, http.StatusOK, rr.Code)
+	})
+
+	t.Run("refuses a name already in the order", func(t *testing.T) {
+		app := newTestApplication(t)
+		app.store.Settings.(*store.MockSettingsStore).On("GetSponsorTierOrder").Return([]string{"Gold", "Silver"}, nil).Once()
+
+		rr := post(app, `{"from":"Silver","to":"gold"}`)
+		checkResponseCode(t, http.StatusConflict, rr.Code)
+	})
+
+	t.Run("refuses a name a sponsor already uses", func(t *testing.T) {
+		app := newTestApplication(t)
+		app.store.Settings.(*store.MockSettingsStore).On("GetSponsorTierOrder").Return([]string{"Silver"}, nil).Once()
+		app.store.Sponsors.(*store.MockSponsorsStore).On("RenameTier", "Silver", "Food").Return(store.ErrConflict).Once()
+
+		rr := post(app, `{"from":"Silver","to":"Food"}`)
+		checkResponseCode(t, http.StatusConflict, rr.Code)
+	})
+
+	for name, body := range map[string]string{
+		"same name": `{"from":"Gold","to":" Gold "}`,
+		"blank":     `{"from":"Gold","to":"  "}`,
+	} {
+		t.Run("rejects "+name, func(t *testing.T) {
+			rr := post(newTestApplication(t), body)
+			checkResponseCode(t, http.StatusBadRequest, rr.Code)
 		})
 	}
 }

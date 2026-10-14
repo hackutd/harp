@@ -1,8 +1,21 @@
-import { IconPhotoPlus, IconX } from "@tabler/icons-react";
+import {
+  IconCheck,
+  IconPhotoPlus,
+  IconPlus,
+  IconSelector,
+  IconX,
+} from "@tabler/icons-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import {
+  Command,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
 import {
   Dialog,
   DialogContent,
@@ -13,43 +26,119 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/shared/lib/utils";
 
 import { ALLOWED_LOGO_TYPES, MAX_LOGO_SOURCE_BYTES } from "../constants";
+import { onsiteWarning } from "../tiers";
 import type { Sponsor, SponsorPayload } from "../types";
+import { OnsiteWarning } from "./TierOrderDialog";
 
-const TIER_OPTIONS = [
-  "Title",
-  "Platinum",
-  "Gold",
-  "Silver",
-  "Bronze",
-  "Other Sponsors",
-  // In-kind sponsors: food, drinks, swag, or services rather than money.
-  "Also Thanking",
-];
+/** Pick a tier, or type a name no tier has yet to create one. */
+function TierCombobox({
+  value,
+  tiers,
+  onChange,
+}: {
+  value: string;
+  tiers: string[];
+  onChange: (tier: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const typed = query.trim();
+  const isNew =
+    typed !== "" && !tiers.some((t) => t.toLowerCase() === typed.toLowerCase());
+
+  const pick = (tier: string) => {
+    onChange(tier);
+    setOpen(false);
+    setQuery("");
+  };
+
+  return (
+    // modal: the list must scroll while it sits inside the sponsor dialog.
+    <Popover open={open} onOpenChange={setOpen} modal>
+      <PopoverTrigger asChild>
+        <Button
+          id="sponsor-tier"
+          type="button"
+          variant="outline"
+          role="combobox"
+          aria-expanded={open}
+          className="w-full cursor-pointer justify-between font-normal"
+        >
+          {value || "Select tier"}
+          <IconSelector className="size-4 opacity-50" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="start"
+        className="w-(--radix-popover-trigger-width) p-0"
+      >
+        <Command>
+          <CommandInput
+            placeholder="Search or add a tier"
+            value={query}
+            onValueChange={setQuery}
+            maxLength={50}
+          />
+          <CommandList>
+            <CommandGroup>
+              {tiers.map((tier) => (
+                <CommandItem
+                  key={tier}
+                  value={tier}
+                  onSelect={() => pick(tier)}
+                >
+                  <IconCheck
+                    className={cn(
+                      "size-4",
+                      tier === value ? "opacity-100" : "opacity-0",
+                    )}
+                  />
+                  {tier}
+                </CommandItem>
+              ))}
+              {isNew && (
+                <CommandItem
+                  value={`create ${typed}`}
+                  onSelect={() => pick(typed)}
+                >
+                  <IconPlus className="size-4" />
+                  Create &quot;{typed}&quot;
+                </CommandItem>
+              )}
+            </CommandGroup>
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
+  );
+}
 
 interface SponsorFormDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   sponsor: Sponsor | null;
+  tiers: string[];
   saving: boolean;
   onSubmit: (payload: SponsorPayload, logoFile?: File) => void;
 }
 
 function SponsorForm({
   sponsor,
+  tiers,
   saving,
   onSubmit,
   onCancel,
 }: {
   sponsor: Sponsor | null;
+  tiers: string[];
   saving: boolean;
   onSubmit: (payload: SponsorPayload, logoFile?: File) => void;
   onCancel: () => void;
@@ -211,18 +300,10 @@ function SponsorForm({
       </div>
       <div className="space-y-2">
         <Label htmlFor="sponsor-tier">Tier</Label>
-        <Select value={tier} onValueChange={setTier}>
-          <SelectTrigger id="sponsor-tier">
-            <SelectValue placeholder="Select tier" />
-          </SelectTrigger>
-          <SelectContent>
-            {TIER_OPTIONS.map((t) => (
-              <SelectItem key={t} value={t}>
-                {t}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <TierCombobox value={tier} tiers={tiers} onChange={setTier} />
+        {sponsor && (
+          <OnsiteWarning message={onsiteWarning(sponsor.tier, tier)} />
+        )}
       </div>
       <div className="space-y-2">
         <Label htmlFor="sponsor-website">Website URL</Label>
@@ -280,6 +361,7 @@ export function SponsorFormDialog({
   open,
   onOpenChange,
   sponsor,
+  tiers,
   saving,
   onSubmit,
 }: SponsorFormDialogProps) {
@@ -293,6 +375,7 @@ export function SponsorFormDialog({
           <SponsorForm
             key={sponsor?.id ?? "new"}
             sponsor={sponsor}
+            tiers={tiers}
             saving={saving}
             onSubmit={onSubmit}
             onCancel={() => onOpenChange(false)}
