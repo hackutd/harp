@@ -36,3 +36,23 @@ export function memberInitials(m: DirectoryMember): string {
     .map((w) => w[0]?.toUpperCase() ?? "")
     .join("");
 }
+
+const SEEN_KEY = "harp-scroll-intro-seen";
+
+// Per device: Scroll only exists on phones, so a desktop visit doesn't count.
+export function scrollIntroSeen(): boolean {
+  try {
+    return localStorage.getItem(SEEN_KEY) === "1";
+  } catch {
+    return true;
+  }
+}
+
+/** Also called when the tour starts, which covers the same ground. */
+export function markScrollIntroSeen() {
+  try {
+    localStorage.setItem(SEEN_KEY, "1");
+  } catch {
+    // Private mode: it shows again next visit, which is harmless.
+  }
+}

@@ -1,5 +1,7 @@
 import { create } from "zustand";
 
+import { errorAlert } from "@/shared/lib/api";
+
 import {
   fetchDirectory,
   fetchDirectoryMember,
@@ -20,6 +22,8 @@ interface DirectoryState {
   /** A member opened by link who isn't on the page. */
   opened: DirectoryMember | null;
   loading: boolean;
+  /** directoryQueryKey of the query `page` answers. */
+  pageKey: string | null;
   lastQuery: DirectoryQuery | null;
   fetchStatus: (signal?: AbortSignal) => Promise<void>;
   /** Loads a page; with no query, reloads the last one. */
@@ -32,6 +36,8 @@ interface DirectoryState {
   dropConnection: (userId: string) => void;
   markWelcomed: () => void;
 }
+
+export const directoryQueryKey = (q: DirectoryQuery) => JSON.stringify(q);
 
 type Patch = (m: DirectoryMember) => DirectoryMember;
 
@@ -58,6 +64,7 @@ export const useDirectoryStore = create<DirectoryState>((set, get) => ({
   opened: null,
   // True from the start, so the page shows skeletons before its first fetch.
   loading: true,
+  pageKey: null,
   lastQuery: null,
 
   fetchStatus: async (signal) => {
@@ -72,8 +79,11 @@ export const useDirectoryStore = create<DirectoryState>((set, get) => ({
     set({ loading: true, lastQuery: q });
     const res = await fetchDirectory(q, signal);
     if (signal?.aborted) return;
+    // Otherwise a failed load reads as an empty directory.
+    if (res.status !== 200) errorAlert(res);
     set({
       page: res.status === 200 && res.data ? res.data : null,
+      pageKey: directoryQueryKey(q),
       loading: false,
     });
   },

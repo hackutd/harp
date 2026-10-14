@@ -99,7 +99,8 @@ export interface DirectoryQuery {
   teammates: number[];
   roles: DirectoryRole[];
   companies: string[];
-  tab: DirectoryTab;
+  /** discover is everyone but your connections, for the phone feed. */
+  tab: DirectoryTab | "discover";
 }
 
 /** A sponsor's booth page, opened from the booth's QR. */

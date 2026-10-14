@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -334,5 +335,8 @@ func TestIntegrationDirectoryFilters(t *testing.T) {
 	}
 	if got := ids(listDirectory(t, s, dirAlice, false, DirectoryFilter{Tab: "connections"})); len(got) != 1 || got[0] != dirRae {
 		t.Errorf("connections = %v, want Rae", got)
+	}
+	if got := ids(listDirectory(t, s, dirAlice, false, DirectoryFilter{Tab: "discover"})); len(got) != 2 || slices.Contains(got, dirRae) {
+		t.Errorf("discover = %v, want everyone but Rae", got)
 	}
 }

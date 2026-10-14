@@ -13,6 +13,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/hackutd/harp/internal/store"
+	"golang.org/x/sync/errgroup"
 )
 
 // The directory lists every hacker with a confirmed RSVP (or a promoted
@@ -209,12 +210,12 @@ func (app *application) getDirectoryStatusHandler(w http.ResponseWriter, r *http
 //	@Param			page		query		int			false	"Zero-based page"
 //	@Param			seed		query		string		false	"Shuffle seed, kept for a browsing session"
 //	@Param			q			query		string		false	"Search name, pronouns, title, company, skills and interests"
-//	@Param			tab			query		string		false	"requests or connections"		Enums(all, requests, connections)
-//	@Param			role		query		[]string	false	"hacker, organizer or sponsor"	collectionFormat(multi)
-//	@Param			company		query		[]string	false	"Sponsor company"				collectionFormat(multi)
-//	@Param			pace		query		[]string	false	"Weekend pace"					collectionFormat(multi)
-//	@Param			teammates	query		[]int		false	"Teammates wanted, 0-3"			collectionFormat(multi)
-//	@Param			interest	query		[]string	false	"Interest"						collectionFormat(multi)
+//	@Param			tab			query		string		false	"requests, connections, or discover (everyone you aren't connected with)"	Enums(all, requests, connections, discover)
+//	@Param			role		query		[]string	false	"hacker, organizer or sponsor"												collectionFormat(multi)
+//	@Param			company		query		[]string	false	"Sponsor company"															collectionFormat(multi)
+//	@Param			pace		query		[]string	false	"Weekend pace"																collectionFormat(multi)
+//	@Param			teammates	query		[]int		false	"Teammates wanted, 0-3"														collectionFormat(multi)
+//	@Param			interest	query		[]string	false	"Interest"																	collectionFormat(multi)
 //	@Success		200			{object}	DirectoryListResponse
 //	@Failure		400			{object}	object{error=string}
 //	@Failure		401			{object}	object{error=string}
@@ -243,8 +244,8 @@ func (app *application) listDirectoryHandler(w http.ResponseWriter, r *http.Requ
 	if filter.Tab == "all" {
 		filter.Tab = ""
 	}
-	if filter.Tab != "" && filter.Tab != "requests" && filter.Tab != "connections" {
-		app.badRequestResponse(w, r, errors.New("tab must be all, requests or connections"))
+	if filter.Tab != "" && filter.Tab != "requests" && filter.Tab != "connections" && filter.Tab != "discover" {
+		app.badRequestResponse(w, r, errors.New("tab must be all, requests, connections or discover"))
 		return
 	}
 	if len(filter.Query) > 100 || len(filter.Seed) > 64 {
@@ -268,13 +269,32 @@ func (app *application) listDirectoryHandler(w http.ResponseWriter, r *http.Requ
 		filter.Offset = page * directoryPageSize
 	}
 
-	members, total, err := app.store.Directory.ListMembers(r.Context(), user.ID, isOrganizer(user), filter)
-	if err != nil {
-		app.internalServerError(w, r, err)
-		return
-	}
-	summary, err := app.store.Directory.Summarize(r.Context(), user.ID)
-	if err != nil {
+	// The page, the summary and your own card are independent, so they load
+	// together rather than one round trip after another.
+	var (
+		members []store.DirectoryMember
+		total   int
+		summary *store.DirectorySummary
+		me      *store.DirectoryMember
+	)
+	g, ctx := errgroup.WithContext(r.Context())
+	g.Go(func() (err error) {
+		members, total, err = app.store.Directory.ListMembers(ctx, user.ID, isOrganizer(user), filter)
+		return err
+	})
+	g.Go(func() (err error) {
+		summary, err = app.store.Directory.Summarize(ctx, user.ID)
+		return err
+	})
+	g.Go(func() error {
+		m, err := app.store.Directory.GetMember(ctx, user.ID, user.ID)
+		if errors.Is(err, store.ErrNotFound) {
+			return nil
+		}
+		me = m
+		return err
+	})
+	if err := g.Wait(); err != nil {
 		app.internalServerError(w, r, err)
 		return
 	}
@@ -289,14 +309,9 @@ func (app *application) listDirectoryHandler(w http.ResponseWriter, r *http.Requ
 	for i := range members {
 		resp.Members[i] = newDirectoryMemberResponse(&members[i])
 	}
-	me, err := app.store.Directory.GetMember(r.Context(), user.ID, user.ID)
-	switch {
-	case err == nil:
+	if me != nil {
 		mine := newDirectoryMemberResponse(me)
 		resp.Me = &mine
-	case !errors.Is(err, store.ErrNotFound):
-		app.internalServerError(w, r, err)
-		return
 	}
 	if err := app.jsonResponse(w, http.StatusOK, resp); err != nil {
 		app.internalServerError(w, r, err)

@@ -1,10 +1,10 @@
-import { IconEyeOff } from "@tabler/icons-react";
+import { IconEyeOff, IconUsers } from "@tabler/icons-react";
 import { memo } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/shared/lib/utils";
 
-import { paceLevel } from "../constants";
+import { paceLevel, teammatesLabel } from "../constants";
 import type { DirectoryMember } from "../types";
 import { memberBadge, memberInitials, memberName } from "../utils";
 
@@ -16,6 +16,8 @@ interface PolaroidProps {
   /** Others can't see this card: fade it and mark the tag with a crossed-out eye. */
   faded?: boolean;
   className?: string;
+  /** Fill the parent's height: the photo shrinks to fit above the caption. */
+  fill?: boolean;
 }
 
 /**
@@ -29,14 +31,23 @@ export const Polaroid = memo(function Polaroid({
   tag,
   faded = false,
   className,
+  fill = false,
 }: PolaroidProps) {
   const pace = paceLevel(member.pace);
   const badge = memberBadge(member);
-  const full = size === "full";
+  const full = size === "full" || fill;
 
   return (
-    <div className={cn("polaroid relative", className)}>
-      <div className="polaroid-photo relative overflow-hidden">
+    <div
+      className={cn("polaroid relative", fill && "flex flex-col", className)}
+    >
+      <div
+        className={cn(
+          "polaroid-photo relative overflow-hidden",
+          fill && "min-h-0 flex-1",
+        )}
+        style={fill ? { aspectRatio: "auto" } : undefined}
+      >
         {member.photo_url ? (
           <img
             src={member.photo_url}
@@ -89,6 +100,7 @@ export const Polaroid = memo(function Polaroid({
         className={cn(
           "text-left",
           full ? "px-1 py-4" : "px-0.5 py-3",
+          fill && "shrink-0",
           faded && "opacity-45",
         )}
       >
@@ -118,6 +130,28 @@ export const Polaroid = memo(function Polaroid({
             </span>
           )}
           {!member.pronouns && !pace && !member.title && <span>&nbsp;</span>}
+        </p>
+        {/* Always a line, so cards in a grid row keep one height. */}
+        <p
+          className={cn(
+            "mt-1 flex items-center gap-1.5 truncate opacity-70",
+            full ? "text-sm" : "text-xs",
+          )}
+        >
+          {member.teammates_wanted != null ? (
+            <>
+              <IconUsers
+                className="size-3.5 shrink-0"
+                strokeWidth={1.75}
+                aria-hidden
+              />
+              <span className="truncate">
+                {teammatesLabel(member.teammates_wanted)}
+              </span>
+            </>
+          ) : (
+            <span>&nbsp;</span>
+          )}
         </p>
       </div>
     </div>
