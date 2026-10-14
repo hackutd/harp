@@ -1668,3 +1668,9 @@ button:focus-visible > .polaroid {
     transition: none;
   }
 }
+
+/* Explore (the phone card stack): no hover lift, since a tap leaves hover
+   stuck on touch screens. */
+.swipe-deck-card button > .polaroid {
+  transform: none;
+}

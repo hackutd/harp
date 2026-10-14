@@ -117,119 +117,126 @@ export function ScannerView() {
     const showPoints = pointsEnabled && activeScanType.points > 0;
     const resultPoints = lastScanResult?.scan?.points ?? 0;
     return (
-      <div className="w-full">
+      <div className="w-full md:flex md:items-start md:gap-2">
+        {/* Beside the heading on web, like the other back buttons; labelled on phones. */}
         <button
           type="button"
           onClick={() => setActiveScanType(null)}
-          className="-ml-2 flex h-9 items-center gap-1 rounded-full pr-3 pl-1 text-sm font-light text-ink transition-colors hover:bg-ink/5 active:scale-[0.98]"
+          aria-label="Back to scan types"
+          className="-ml-2 flex h-9 shrink-0 items-center gap-1 rounded-full pr-3 pl-1 text-sm font-light text-ink transition-colors hover:bg-ink/5 active:scale-[0.98] md:-ml-3 md:size-9 md:justify-center md:p-0"
         >
           <IconChevronLeft className="size-5" strokeWidth={1.5} />
-          Scan types
+          <span className="md:hidden">Scan types</span>
         </button>
 
-        <div className="mt-3 flex items-center gap-3">
-          <h1 className="min-w-0 truncate text-2xl font-light tracking-tight text-ink">
-            {activeScanType.display_name}
-          </h1>
-          {showPoints && (
-            <PointsPill scanType={activeScanType} pointsName={pointsName} />
-          )}
-        </div>
-        <p className="mt-1 text-sm font-light text-ink/65">
-          Point the camera at a hacker&apos;s QR code
-        </p>
+        <div className="min-w-0 flex-1">
+          <div className="mt-3 flex items-center gap-3 md:mt-0">
+            <h1 className="min-w-0 truncate text-2xl font-light tracking-tight text-ink">
+              {activeScanType.display_name}
+            </h1>
+            {showPoints && (
+              <PointsPill scanType={activeScanType} pointsName={pointsName} />
+            )}
+          </div>
+          <p className="mt-1 text-sm font-light text-ink/65">
+            Point the camera at a hacker&apos;s QR code
+          </p>
 
-        <div
-          data-hacker-keep-black
-          className="relative mt-6 aspect-square w-full overflow-hidden rounded-xl bg-black"
-        >
-          {error ? (
-            <div className="flex h-full items-center justify-center p-8 text-center">
-              <div className="space-y-3 text-ink/85">
-                <IconAlertCircle className="mx-auto size-8" strokeWidth={1.5} />
-                <p className="text-sm font-light">{error}</p>
+          <div
+            data-hacker-keep-black
+            className="relative mt-6 aspect-square w-full overflow-hidden rounded-xl bg-black"
+          >
+            {error ? (
+              <div className="flex h-full items-center justify-center p-8 text-center">
+                <div className="space-y-3 text-ink/85">
+                  <IconAlertCircle
+                    className="mx-auto size-8"
+                    strokeWidth={1.5}
+                  />
+                  <p className="text-sm font-light">{error}</p>
+                </div>
               </div>
-            </div>
-          ) : (
-            <>
-              <video
-                ref={videoRef}
-                className="h-full w-full object-cover"
-                playsInline
-                muted
-              />
-              <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                <div
-                  className={cn(
-                    "size-56 rounded-xl border-2",
-                    !showPoints
-                      ? "border-ink/25"
-                      : spends
-                        ? "border-red-400"
-                        : "border-emerald-400",
-                  )}
-                  style={{ boxShadow: "0 0 0 9999px rgba(0,0,0,0.5)" }}
+            ) : (
+              <>
+                <video
+                  ref={videoRef}
+                  className="h-full w-full object-cover"
+                  playsInline
+                  muted
                 />
-              </div>
-            </>
-          )}
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                  <div
+                    className={cn(
+                      "size-56 rounded-xl border-2",
+                      !showPoints
+                        ? "border-ink/25"
+                        : spends
+                          ? "border-red-400"
+                          : "border-emerald-400",
+                    )}
+                    style={{ boxShadow: "0 0 0 9999px rgba(0,0,0,0.5)" }}
+                  />
+                </div>
+              </>
+            )}
 
-          {lastScanResult && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-canvas/95 px-6 text-center">
-              {lastScanResult.success ? (
-                <IconCircleCheck
-                  className="size-12 text-emerald-400"
-                  strokeWidth={1.5}
-                />
-              ) : (
-                <IconCircleX
-                  className="size-12 text-red-400"
-                  strokeWidth={1.5}
-                />
-              )}
-              <p className="text-lg font-normal text-ink">
-                {lastScanResult.message}
-              </p>
-              {lastScanResult.success && resultPoints !== 0 && (
-                <p
-                  className={cn(
-                    "text-2xl font-medium tabular-nums",
-                    resultPoints > 0 ? "text-emerald-400" : "text-red-400",
-                  )}
-                >
-                  {resultPoints > 0
-                    ? `+${resultPoints}`
-                    : `−${Math.abs(resultPoints)}`}{" "}
-                  {pointsName}
+            {lastScanResult && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-canvas/95 px-6 text-center">
+                {lastScanResult.success ? (
+                  <IconCircleCheck
+                    className="size-12 text-emerald-400"
+                    strokeWidth={1.5}
+                  />
+                ) : (
+                  <IconCircleX
+                    className="size-12 text-red-400"
+                    strokeWidth={1.5}
+                  />
+                )}
+                <p className="text-lg font-normal text-ink">
+                  {lastScanResult.message}
                 </p>
-              )}
-              {lastScanResult.success &&
-                lastScanResult.scan?.balance !== undefined && (
-                  <p className="text-sm font-light text-ink/65">
-                    Remaining balance: {lastScanResult.scan.balance}{" "}
+                {lastScanResult.success && resultPoints !== 0 && (
+                  <p
+                    className={cn(
+                      "text-2xl font-medium tabular-nums",
+                      resultPoints > 0 ? "text-emerald-400" : "text-red-400",
+                    )}
+                  >
+                    {resultPoints > 0
+                      ? `+${resultPoints}`
+                      : `−${Math.abs(resultPoints)}`}{" "}
                     {pointsName}
                   </p>
                 )}
-              {lastScanResult.success && lastScanResult.scan?.meal_group && (
-                <p className="text-sm font-medium text-ink">
-                  Meal group: {lastScanResult.scan.meal_group}
-                </p>
-              )}
-              <button
-                type="button"
-                onClick={clearLastResult}
-                className="mt-2 inline-flex h-11 items-center justify-center gap-2 rounded-full bg-tide px-6 text-sm font-medium text-white transition-transform active:scale-[0.98]"
-              >
-                <IconScan className="size-4.5" strokeWidth={1.5} />
-                Scan next
-              </button>
-            </div>
-          )}
-        </div>
+                {lastScanResult.success &&
+                  lastScanResult.scan?.balance !== undefined && (
+                    <p className="text-sm font-light text-ink/65">
+                      Remaining balance: {lastScanResult.scan.balance}{" "}
+                      {pointsName}
+                    </p>
+                  )}
+                {lastScanResult.success && lastScanResult.scan?.meal_group && (
+                  <p className="text-sm font-medium text-ink">
+                    Meal group: {lastScanResult.scan.meal_group}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  onClick={clearLastResult}
+                  className="mt-2 inline-flex h-11 items-center justify-center gap-2 rounded-full bg-tide px-6 text-sm font-medium text-white transition-transform active:scale-[0.98]"
+                >
+                  <IconScan className="size-4.5" strokeWidth={1.5} />
+                  Scan next
+                </button>
+              </div>
+            )}
+          </div>
 
-        <p className="mt-4 text-center text-xs font-light text-ink/65">
-          {count} scanned
-        </p>
+          <p className="mt-4 text-center text-xs font-light text-ink/65">
+            {count} scanned
+          </p>
+        </div>
       </div>
     );
   }

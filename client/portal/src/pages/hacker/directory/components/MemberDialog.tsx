@@ -27,12 +27,7 @@ import {
   removeConnection,
   setMemberHidden,
 } from "../api";
-import {
-  contactType,
-  FIELD_CLASS,
-  ICEBREAKER_QUESTIONS,
-  teammatesLabel,
-} from "../constants";
+import { contactType, FIELD_CLASS, ICEBREAKER_QUESTIONS } from "../constants";
 import { useDirectoryStore } from "../store";
 import type { DirectoryContact, DirectoryMember } from "../types";
 import { memberName, useDirectoryBase } from "../utils";
@@ -127,13 +122,20 @@ function ReachRow({
   );
 }
 
-export function MemberDialog({
+type MemberActionsProps = Omit<MemberDialogProps, "onOpenChange"> & {
+  member: DirectoryMember;
+  /** Called after an action that changes the connection succeeds. */
+  onDone?: () => void;
+};
+
+/** The request note and the connect, accept or remove buttons for a member. */
+export function MemberActions({
   member,
-  onOpenChange,
   isSelf,
   canModerate,
   connectBlock,
-}: MemberDialogProps) {
+  onDone,
+}: MemberActionsProps) {
   const base = useDirectoryBase();
   const replaceMember = useDirectoryStore((s) => s.replaceMember);
   const dropConnection = useDirectoryStore((s) => s.dropConnection);
@@ -142,18 +144,16 @@ export function MemberDialog({
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
 
-  if (!member) return null;
   const name = memberName(member);
   const conn = member.connection;
-  const question = member.icebreaker_question
-    ? (ICEBREAKER_QUESTIONS[member.icebreaker_question] ?? null)
-    : null;
-  const revealed = isSelf || conn?.status === "accepted";
 
   const run = async (action: () => Promise<boolean>) => {
     setBusy(true);
     try {
-      if (await action()) void fetchStatus();
+      if (await action()) {
+        void fetchStatus();
+        onDone?.();
+      }
     } finally {
       setBusy(false);
     }
@@ -231,6 +231,217 @@ export function MemberDialog({
     });
 
   return (
+    <>
+      {conn?.note && !conn.outgoing && conn.status === "pending" && (
+        <blockquote className="rounded-lg border border-ink/10 bg-surface px-4 py-3 text-sm font-light text-ink/85">
+          &ldquo;{conn.note}&rdquo;
+        </blockquote>
+      )}
+
+      <div className="flex flex-col gap-2">
+        {isSelf ? (
+          <Button
+            asChild
+            className="h-11 rounded-full bg-tide text-white hover:bg-tide-hover"
+          >
+            <Link to={`${base}/me`}>Edit my profile</Link>
+          </Button>
+        ) : !conn ? (
+          !connectBlock ? (
+            <>
+              <Textarea
+                value={note}
+                onChange={(e) => setNote(e.target.value.slice(0, 200))}
+                placeholder={`Add a note for ${name} (optional)`}
+                aria-label="Note"
+                rows={2}
+                className={cn(FIELD_CLASS, "resize-none")}
+              />
+              <Button
+                className="h-11 rounded-full bg-tide text-white hover:bg-tide-hover"
+                loading={busy}
+                onClick={() => void handleConnect()}
+              >
+                Connect
+              </Button>
+            </>
+          ) : (
+            <p className="text-center text-sm font-light text-ink/65">
+              <Link
+                to={`${base}/me`}
+                className="text-ice underline-offset-4 hover:underline"
+              >
+                {connectBlock === "hidden"
+                  ? "Show your card in the directory"
+                  : "Add a photo and display name"}
+              </Link>{" "}
+              to start connecting.
+            </p>
+          )
+        ) : conn.status === "accepted" ? (
+          <Button
+            variant="ghost"
+            className="h-11 rounded-full text-red-400 hover:bg-red-400/10 hover:text-red-400"
+            loading={busy}
+            onClick={() => void handleRemove()}
+          >
+            Remove connection
+          </Button>
+        ) : conn.outgoing ? (
+          <>
+            <Button disabled className="h-11 rounded-full">
+              Requested
+            </Button>
+            <Button
+              variant="ghost"
+              className="h-11 rounded-full text-ink/65 hover:text-ink"
+              disabled={busy}
+              onClick={() => void handleRemove()}
+            >
+              Withdraw request
+            </Button>
+          </>
+        ) : (
+          <div className="grid grid-cols-2 gap-2">
+            <Button
+              variant="outline"
+              className="h-11 rounded-full border-ink/15 bg-transparent"
+              disabled={busy}
+              onClick={() => void handleDecline()}
+            >
+              Decline
+            </Button>
+            <Button
+              className="h-11 rounded-full bg-tide text-white hover:bg-tide-hover"
+              loading={busy}
+              onClick={() => void handleAccept()}
+            >
+              Accept
+            </Button>
+          </div>
+        )}
+        {canModerate && (
+          <Button
+            variant="ghost"
+            className="h-11 rounded-full text-ink/65 hover:text-ink"
+            disabled={busy}
+            onClick={() => void handleHidden()}
+          >
+            {member.hidden ? "Show in directory" : "Hide from directory"}
+          </Button>
+        )}
+      </div>
+    </>
+  );
+}
+
+/** Everything about a member below their polaroid: icebreaker, skills, team, interests, contacts. */
+export function MemberDetails({
+  member,
+  isSelf,
+}: {
+  member: DirectoryMember;
+  isSelf: boolean;
+}) {
+  const name = memberName(member);
+  const question = member.icebreaker_question
+    ? (ICEBREAKER_QUESTIONS[member.icebreaker_question] ?? null)
+    : null;
+  const revealed = isSelf || member.connection?.status === "accepted";
+
+  return (
+    <>
+      {question && member.icebreaker_answer && (
+        <section>
+          <p className={SECTION_LABEL}>{question}</p>
+          <p className="mt-1 text-sm font-light text-ink">
+            {member.icebreaker_answer}
+          </p>
+        </section>
+      )}
+
+      {member.skills.length > 0 && (
+        <section>
+          <p className={SECTION_LABEL}>Strongest skills</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {member.skills.map((s) => (
+              <span key={s} className={CHIP}>
+                {s}
+              </span>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {member.interests.length > 0 && (
+        <section>
+          <p className={SECTION_LABEL}>Interests</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {member.interests.map((s) => (
+              <span key={s} className={CHIP}>
+                {s}
+              </span>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <section>
+        <p className={SECTION_LABEL}>How to reach {isSelf ? "you" : name}</p>
+        {revealed ? (
+          <div className="mt-2 divide-y divide-ink/10 overflow-hidden rounded-lg border border-ink/10 bg-surface">
+            {member.discord && (
+              <ReachRow
+                icon={IconBrandDiscord}
+                label="Discord"
+                value={member.discord}
+              />
+            )}
+            {member.contacts.map((c, i) => {
+              const type = contactType(c.type);
+              return (
+                <ReachRow
+                  key={i}
+                  icon={type.icon}
+                  label={
+                    c.type === "other" ? c.label || type.label : type.label
+                  }
+                  value={c.value}
+                  href={contactHref(c)}
+                />
+              );
+            })}
+            {!member.discord && member.contacts.length === 0 && (
+              <p className="px-4 py-3 text-sm font-light text-ink/65">
+                Nothing here yet.
+              </p>
+            )}
+          </div>
+        ) : (
+          <p className="mt-2 flex items-center gap-2 text-sm font-light text-ink/65">
+            <IconLock className="size-4 shrink-0" strokeWidth={1.5} />
+            {/* Sponsors lead with LinkedIn; Discord is optional for them. */}
+            {member.role === "sponsor"
+              ? "Connect to see their contacts."
+              : "Connect to see their Discord and contacts."}
+          </p>
+        )}
+      </section>
+    </>
+  );
+}
+
+export function MemberDialog({
+  member,
+  onOpenChange,
+  isSelf,
+  canModerate,
+  connectBlock,
+}: MemberDialogProps) {
+  if (!member) return null;
+  const name = memberName(member);
+
+  return (
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90svh] max-w-4xl overflow-y-auto rounded-xl p-5 sm:max-w-4xl sm:p-8">
         <DialogTitle className="sr-only">{name}</DialogTitle>
@@ -254,195 +465,13 @@ export function MemberDialog({
           </div>
 
           <div className="flex min-w-0 flex-col gap-5">
-            {question && member.icebreaker_answer && (
-              <section>
-                <p className={SECTION_LABEL}>{question}</p>
-                <p className="mt-1 text-sm font-light text-ink">
-                  {member.icebreaker_answer}
-                </p>
-              </section>
-            )}
-
-            {member.skills.length > 0 && (
-              <section>
-                <p className={SECTION_LABEL}>Strongest skills</p>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {member.skills.map((s) => (
-                    <span key={s} className={CHIP}>
-                      {s}
-                    </span>
-                  ))}
-                </div>
-              </section>
-            )}
-
-            {member.teammates_wanted != null && (
-              <section>
-                <p className={SECTION_LABEL}>Team</p>
-                <p className="mt-1 text-sm font-light text-ink">
-                  {teammatesLabel(member.teammates_wanted)}
-                </p>
-              </section>
-            )}
-
-            {member.interests.length > 0 && (
-              <section>
-                <p className={SECTION_LABEL}>Interests</p>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {member.interests.map((s) => (
-                    <span key={s} className={CHIP}>
-                      {s}
-                    </span>
-                  ))}
-                </div>
-              </section>
-            )}
-
-            <section>
-              <p className={SECTION_LABEL}>
-                How to reach {isSelf ? "you" : name}
-              </p>
-              {revealed ? (
-                <div className="mt-2 divide-y divide-ink/10 overflow-hidden rounded-lg border border-ink/10 bg-surface">
-                  {member.discord && (
-                    <ReachRow
-                      icon={IconBrandDiscord}
-                      label="Discord"
-                      value={member.discord}
-                    />
-                  )}
-                  {member.contacts.map((c, i) => {
-                    const type = contactType(c.type);
-                    return (
-                      <ReachRow
-                        key={i}
-                        icon={type.icon}
-                        label={
-                          c.type === "other"
-                            ? c.label || type.label
-                            : type.label
-                        }
-                        value={c.value}
-                        href={contactHref(c)}
-                      />
-                    );
-                  })}
-                  {!member.discord && member.contacts.length === 0 && (
-                    <p className="px-4 py-3 text-sm font-light text-ink/65">
-                      Nothing here yet.
-                    </p>
-                  )}
-                </div>
-              ) : (
-                <p className="mt-2 flex items-center gap-2 text-sm font-light text-ink/65">
-                  <IconLock className="size-4 shrink-0" strokeWidth={1.5} />
-                  {/* Sponsors lead with LinkedIn; Discord is optional for them. */}
-                  {member.role === "sponsor"
-                    ? "Connect to see their contacts."
-                    : "Connect to see their Discord and contacts."}
-                </p>
-              )}
-            </section>
-
-            {conn?.note && !conn.outgoing && conn.status === "pending" && (
-              <blockquote className="rounded-lg border border-ink/10 bg-surface px-4 py-3 text-sm font-light text-ink/85">
-                &ldquo;{conn.note}&rdquo;
-              </blockquote>
-            )}
-
-            <div className="flex flex-col gap-2">
-              {isSelf ? (
-                <Button
-                  asChild
-                  className="h-11 rounded-full bg-tide text-white hover:bg-tide-hover"
-                >
-                  <Link to={`${base}/me`}>Edit my profile</Link>
-                </Button>
-              ) : !conn ? (
-                !connectBlock ? (
-                  <>
-                    <Textarea
-                      value={note}
-                      onChange={(e) => setNote(e.target.value.slice(0, 200))}
-                      placeholder={`Add a note for ${name} (optional)`}
-                      aria-label="Note"
-                      rows={2}
-                      className={cn(FIELD_CLASS, "resize-none")}
-                    />
-                    <Button
-                      className="h-11 rounded-full bg-tide text-white hover:bg-tide-hover"
-                      loading={busy}
-                      onClick={() => void handleConnect()}
-                    >
-                      Connect
-                    </Button>
-                  </>
-                ) : (
-                  <p className="text-center text-sm font-light text-ink/65">
-                    <Link
-                      to={`${base}/me`}
-                      className="text-ice underline-offset-4 hover:underline"
-                    >
-                      {connectBlock === "hidden"
-                        ? "Show your card in the directory"
-                        : "Add a photo and display name"}
-                    </Link>{" "}
-                    to start connecting.
-                  </p>
-                )
-              ) : conn.status === "accepted" ? (
-                <Button
-                  variant="ghost"
-                  className="h-11 rounded-full text-red-400 hover:bg-red-400/10 hover:text-red-400"
-                  loading={busy}
-                  onClick={() => void handleRemove()}
-                >
-                  Remove connection
-                </Button>
-              ) : conn.outgoing ? (
-                <>
-                  <Button disabled className="h-11 rounded-full">
-                    Requested
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    className="h-11 rounded-full text-ink/65 hover:text-ink"
-                    disabled={busy}
-                    onClick={() => void handleRemove()}
-                  >
-                    Withdraw request
-                  </Button>
-                </>
-              ) : (
-                <div className="grid grid-cols-2 gap-2">
-                  <Button
-                    variant="outline"
-                    className="h-11 rounded-full border-ink/15 bg-transparent"
-                    disabled={busy}
-                    onClick={() => void handleDecline()}
-                  >
-                    Decline
-                  </Button>
-                  <Button
-                    className="h-11 rounded-full bg-tide text-white hover:bg-tide-hover"
-                    loading={busy}
-                    onClick={() => void handleAccept()}
-                  >
-                    Accept
-                  </Button>
-                </div>
-              )}
-              {canModerate && (
-                <Button
-                  variant="ghost"
-                  className="h-11 rounded-full text-ink/65 hover:text-ink"
-                  disabled={busy}
-                  onClick={() => void handleHidden()}
-                >
-                  {member.hidden ? "Show in directory" : "Hide from directory"}
-                </Button>
-              )}
-            </div>
+            <MemberDetails member={member} isSelf={isSelf} />
+            <MemberActions
+              member={member}
+              isSelf={isSelf}
+              canModerate={canModerate}
+              connectBlock={connectBlock}
+            />
           </div>
         </div>
       </DialogContent>

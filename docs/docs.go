@@ -4856,10 +4856,11 @@ const docTemplate = `{
                         "enum": [
                             "all",
                             "requests",
-                            "connections"
+                            "connections",
+                            "discover"
                         ],
                         "type": "string",
-                        "description": "requests or connections",
+                        "description": "requests, connections, or discover (everyone you aren't connected with)",
                         "name": "tab",
                         "in": "query"
                     },

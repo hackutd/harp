@@ -116,7 +116,12 @@ export default function HackerLayout() {
         ...NAV_ITEMS.slice(1),
       ]
     : NAV_ITEMS;
-  const tabItems = navItems.filter((item) => item.to !== NOTIFICATIONS_PATH);
+  // On phones the directory is a swipeable card stack, named to match.
+  const tabItems = navItems
+    .filter((item) => item.to !== NOTIFICATIONS_PATH)
+    .map((item) =>
+      item.to === DIRECTORY_ITEM.to ? { ...item, label: "Explore" } : item,
+    );
   const index = activeIndex(tabItems, location.pathname);
   const hasActive = index >= 0;
 
