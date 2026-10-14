@@ -1,4 +1,9 @@
-import { IconChevronRight, IconConfetti } from "@tabler/icons-react";
+import {
+  IconChevronRight,
+  IconConfetti,
+  IconRefresh,
+} from "@tabler/icons-react";
+import { useState } from "react";
 import { useNavigate } from "react-router";
 
 import { Button } from "@/components/ui/button";
@@ -118,6 +123,7 @@ function travelCardContent(application: Application): TravelCard | null {
 
 interface ApplicationStatusCardsProps {
   application: Application;
+  onRefreshWalkInQueue?: () => Promise<void>;
 }
 
 /**
@@ -128,9 +134,11 @@ interface ApplicationStatusCardsProps {
  */
 export function ApplicationStatusCards({
   application,
+  onRefreshWalkInQueue,
 }: ApplicationStatusCardsProps) {
   const navigate = useNavigate();
   const playTicket = useAcceptanceTicketStore((s) => s.play);
+  const [refreshing, setRefreshing] = useState(false);
   useAcceptanceTicketOnce(application);
 
   const travelCard = travelCardContent(application);
@@ -142,6 +150,18 @@ export function ApplicationStatusCards({
 
   const statusCardShell =
     "hacker-application-card rounded-xl bg-surface p-5 text-ink";
+
+  const refreshWalkInQueue = async () => {
+    if (!onRefreshWalkInQueue) return;
+    setRefreshing(true);
+    try {
+      await onRefreshWalkInQueue();
+    } catch {
+      return;
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   return (
     <>
@@ -177,7 +197,25 @@ export function ApplicationStatusCards({
             </p>
             {walkInQueue && application.walk_in_queue && (
               <div className="mt-4 rounded-lg bg-ink/[0.03] p-4">
-                <p className="text-[11px] font-medium text-ink/55">Your spot</p>
+                <div className="flex items-start justify-between">
+                  <p className="text-[11px] font-medium text-ink/55">
+                    Your spot
+                  </p>
+                  {onRefreshWalkInQueue && (
+                    <button
+                      type="button"
+                      aria-label="Refresh my spot"
+                      disabled={refreshing}
+                      onClick={() => void refreshWalkInQueue()}
+                      className="relative z-10 -mr-1 -mt-1 inline-flex size-7 items-center justify-center rounded-full text-ink/55 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50"
+                    >
+                      <IconRefresh
+                        className={`size-4 text-ink/55 hover:text-ink ${refreshing ? "animate-spin motion-reduce:animate-none" : ""}`}
+                        strokeWidth={1.5}
+                      />
+                    </button>
+                  )}
+                </div>
                 <div className="mt-1 flex items-baseline gap-2">
                   <p className="text-2xl font-light tracking-tight text-ink">
                     #{application.walk_in_queue.position}

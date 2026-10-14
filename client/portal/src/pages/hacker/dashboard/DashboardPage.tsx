@@ -234,30 +234,35 @@ export default function DashboardPage() {
     return () => controller.abort();
   }, []);
 
+  const refreshApplication = useCallback(async (signal?: AbortSignal) => {
+    try {
+      const response = await getRequest<Application>(
+        "/applications/me",
+        "application",
+        signal,
+      );
+      if (signal?.aborted) return;
+      if (response.status === 200 && response.data) {
+        setApplication(response.data);
+      }
+    } catch {
+      return;
+    }
+  }, []);
+
   useEffect(() => {
     if (!isQueuedWalkIn) return;
 
     const controller = new AbortController();
-    const refreshApplication = async () => {
-      const response = await getRequest<Application>(
-        "/applications/me",
-        "application",
-        controller.signal,
-      );
-      if (controller.signal.aborted) return;
-      if (response.status === 200 && response.data) {
-        setApplication(response.data);
-      }
-    };
     const interval = window.setInterval(() => {
-      void refreshApplication();
+      void refreshApplication(controller.signal);
     }, 30_000);
 
     return () => {
       window.clearInterval(interval);
       controller.abort();
     };
-  }, [isQueuedWalkIn]);
+  }, [isQueuedWalkIn, refreshApplication]);
 
   const dates = importantDates(config);
   const firstName = application?.responses["first_name"];
@@ -358,7 +363,10 @@ export default function DashboardPage() {
             cluster (decision, RSVP, travel) with its one-time celebration;
             before that it keeps the neutral hackathon card. */}
         {decided ? (
-          <ApplicationStatusCards application={application} />
+          <ApplicationStatusCards
+            application={application}
+            onRefreshWalkInQueue={refreshApplication}
+          />
         ) : (
           <div className="hacker-application-card rounded-xl bg-surface p-5 text-ink">
             <span className={`${PILL_BASE} ${status.color}`}>
