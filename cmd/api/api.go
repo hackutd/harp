@@ -410,9 +410,12 @@ func (app *application) mount() http.Handler {
 					r.Route("/sponsors", func(r chi.Router) {
 						r.Get("/", app.listSponsorsHandler)
 						r.Get("/edit-permission", app.getSponsorEditPermissionHandler)
+						r.Get("/tier-order", app.getSponsorTierOrderHandler)
 
 						r.Group(func(r chi.Router) {
 							r.Use(app.AdminSponsorEditPermissionMiddleware)
+							r.Put("/tier-order", app.updateSponsorTierOrderHandler)
+							r.Post("/tier-order/rename", app.renameSponsorTierHandler)
 							r.Post("/", app.createSponsorHandler)
 							r.Put("/{sponsorID}", app.updateSponsorHandler)
 							r.Delete("/{sponsorID}", app.deleteSponsorHandler)

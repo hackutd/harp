@@ -163,6 +163,7 @@ const SettingsKeyAdminFAQEditEnabled = "admin_faq_edit_enabled"
 const SettingsKeyAdminTrackEditEnabled = "admin_track_edit_enabled"
 const SettingsKeyHackathonDateRange = "hackathon_date_range"
 const SettingsKeyMealGroups = "meal_groups"
+const SettingsKeySponsorTierOrder = "sponsor_tier_order"
 const SettingsKeyApplicationsEnabled = "applications_enabled"
 const SettingsKeyPointsName = "points_name"
 const SettingsKeyPointsEnabled = "points_enabled"
@@ -966,6 +967,32 @@ func (s *SettingsStore) SetMealGroups(ctx context.Context, groups []string) erro
 
 	_, err = s.db.ExecContext(ctx, query, SettingsKeyMealGroups, value)
 	return err
+}
+
+// DefaultSponsorTierOrder is the tier order before an admin first saves one.
+var DefaultSponsorTierOrder = []string{"Title", "Platinum", "Gold", "Silver", "Bronze", "Other Sponsors", "Also Thanking"}
+
+// GetSponsorTierOrder returns the tier names in the order the public site
+// shows them, or DefaultSponsorTierOrder when none has been saved.
+func (s *SettingsStore) GetSponsorTierOrder(ctx context.Context) ([]string, error) {
+	value, found, err := s.getCachedRaw(ctx, SettingsKeySponsorTierOrder)
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		return append([]string(nil), DefaultSponsorTierOrder...), nil
+	}
+
+	var tiers []string
+	if err := json.Unmarshal(value, &tiers); err != nil {
+		return nil, err
+	}
+	return tiers, nil
+}
+
+// SetSponsorTierOrder replaces the sponsor tier order.
+func (s *SettingsStore) SetSponsorTierOrder(ctx context.Context, tiers []string) error {
+	return s.setSetting(ctx, SettingsKeySponsorTierOrder, tiers)
 }
 
 // GetMealGroupStats returns the number of hackers assigned to each meal group

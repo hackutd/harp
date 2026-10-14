@@ -113,3 +113,14 @@ export interface DirectoryBooth {
   /** The caller shared their profile here (hackers only). */
   shared: boolean;
 }
+
+/** A sponsor's booth page, opened from the booth's QR. */
+export interface DirectoryBooth {
+  id: string;
+  name: string;
+  tier: string;
+  description: string;
+  website_url: string;
+  /** The caller shared their profile here (hackers only). */
+  shared: boolean;
+}

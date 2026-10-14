@@ -64,7 +64,7 @@ than linking a CDN — the service worker already precaches `woff`/`woff2`, so
 self-hosted faces survive bad venue wifi.
 
 **Harp's own wordmark is in `src/`.** The letter-by-letter "Hackathon
-Application Review Platform" block lives in `src/pages/public/LoginPage.tsx`.
+Administration & Resources Platform" block lives in `src/pages/public/LoginPage.tsx`.
 Go delete it. Keep the sign-in logic in that file working — magic-link creation,
 the wrong-sign-in-method check, third-party redirects — and change the markup
 around it freely.

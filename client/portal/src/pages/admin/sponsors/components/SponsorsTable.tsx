@@ -1,5 +1,6 @@
 import {
   IconExternalLink,
+  IconListNumbers,
   IconPencil,
   IconPhotoPlus,
   IconPlus,
@@ -48,13 +49,18 @@ import { boothCodeURL } from "@/shared/lib/connect-code";
 import { cn } from "@/shared/lib/utils";
 
 import { ALLOWED_LOGO_TYPES, MAX_LOGO_SOURCE_BYTES } from "../constants";
+import { tierOptions } from "../tiers";
 import type { Sponsor, SponsorPayload } from "../types";
 import { SponsorFormDialog } from "./SponsorFormDialog";
+import { TierOrderDialog } from "./TierOrderDialog";
 
 interface SponsorsTableProps {
   sponsors: Sponsor[];
+  tierOrder: string[];
   saving: boolean;
   canEdit: boolean;
+  onSaveTierOrder: (tiers: string[]) => Promise<boolean>;
+  onRenameTier: (from: string, to: string) => Promise<boolean>;
   onCreateSponsor: (payload: SponsorPayload) => Promise<string | null>;
   onUpdateSponsor: (id: string, payload: SponsorPayload) => Promise<boolean>;
   onDeleteSponsor: (id: string) => Promise<boolean>;
@@ -80,14 +86,19 @@ function downloadBoothQr(sponsor: Sponsor) {
 
 export function SponsorsTable({
   sponsors,
+  tierOrder,
   saving,
   canEdit,
+  onSaveTierOrder,
+  onRenameTier,
   onCreateSponsor,
   onUpdateSponsor,
   onDeleteSponsor,
   onUploadLogo,
 }: SponsorsTableProps) {
   const [formOpen, setFormOpen] = useState(false);
+  const [tierOrderOpen, setTierOrderOpen] = useState(false);
+  const tiers = tierOptions(tierOrder, sponsors);
   const [editTarget, setEditTarget] = useState<Sponsor | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Sponsor | null>(null);
   const [uploadingLogoId, setUploadingLogoId] = useState<string | null>(null);
@@ -225,6 +236,17 @@ export function SponsorsTable({
           <div className="flex items-center gap-2">
             {saving && <Skeleton className="size-4 rounded-full" />}
             <JsonPreviewPopover path="sponsors" />
+            {canEdit && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setTierOrderOpen(true)}
+                className="cursor-pointer"
+              >
+                <IconListNumbers className="mr-1 size-4" />
+                Tier order
+              </Button>
+            )}
             <Button
               size="sm"
               onClick={openCreate}
@@ -359,8 +381,19 @@ export function SponsorsTable({
         open={formOpen}
         onOpenChange={setFormOpen}
         sponsor={editTarget}
+        tiers={tiers}
         saving={saving}
         onSubmit={handleSubmit}
+      />
+
+      <TierOrderDialog
+        open={tierOrderOpen}
+        onOpenChange={setTierOrderOpen}
+        tiers={tiers}
+        usedTiers={new Set(sponsors.map((s) => s.tier.trim()))}
+        saving={saving}
+        onSave={onSaveTierOrder}
+        onRename={onRenameTier}
       />
 
       <AlertDialog

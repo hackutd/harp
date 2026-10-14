@@ -64,3 +64,34 @@ export async function uploadSponsorLogo(
     signal,
   );
 }
+
+export async function fetchTierOrder(
+  signal?: AbortSignal,
+): Promise<ApiResponse<{ tiers: string[] }>> {
+  return getRequest<{ tiers: string[] }>(
+    "/admin/sponsors/tier-order",
+    "sponsor tier order",
+    signal,
+  );
+}
+
+export async function saveTierOrder(
+  tiers: string[],
+): Promise<ApiResponse<{ tiers: string[] }>> {
+  return putRequest<{ tiers: string[] }>(
+    "/admin/sponsors/tier-order",
+    { tiers },
+    "sponsor tier order",
+  );
+}
+
+export async function renameTier(
+  from: string,
+  to: string,
+): Promise<ApiResponse<{ tiers: string[] }>> {
+  return postRequest<{ tiers: string[] }>(
+    "/admin/sponsors/tier-order/rename",
+    { from, to },
+    "sponsor tier",
+  );
+}
