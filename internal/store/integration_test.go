@@ -67,6 +67,66 @@ func seedIntegration(t *testing.T, db *sql.DB) {
 	}
 }
 
+func TestIntegrationWalkInsIsQueued(t *testing.T) {
+	db := integrationDB(t)
+	defer db.Close()
+	seedIntegration(t, db)
+
+	s := &WalkInsStore{db: db}
+	ctx := context.Background()
+	const (
+		bobID   = "22222222-2222-2222-2222-222222222222"
+		aliceID = "11111111-1111-1111-1111-111111111111"
+		adminID = "44444444-4444-4444-4444-444444444444"
+	)
+
+	queued, err := s.IsQueued(ctx, bobID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if queued {
+		t.Fatal("user is queued before enqueue")
+	}
+
+	inserted, _, err := s.Enqueue(ctx, bobID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !inserted {
+		t.Fatal("Enqueue did not insert the user")
+	}
+	queued, err = s.IsQueued(ctx, bobID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !queued {
+		t.Fatal("user is not queued after enqueue")
+	}
+
+	promoted, err := s.PromoteNext(ctx, 1, adminID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(promoted) != 1 || promoted[0].ID != bobID {
+		t.Fatalf("PromoteNext returned %+v, want user %s", promoted, bobID)
+	}
+	queued, err = s.IsQueued(ctx, bobID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if queued {
+		t.Fatal("promoted user is still queued")
+	}
+
+	queued, err = s.IsQueued(ctx, aliceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if queued {
+		t.Fatal("never-enqueued user is queued")
+	}
+}
+
 func TestIntegrationList(t *testing.T) {
 	db := integrationDB(t)
 	defer db.Close()

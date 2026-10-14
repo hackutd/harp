@@ -281,6 +281,7 @@ type Storage struct {
 		ListForUser(ctx context.Context, userID string, limit int) ([]UserNotification, error)
 	}
 	WalkIns interface {
+		IsQueued(ctx context.Context, userID string) (bool, error)
 		Enqueue(ctx context.Context, userID string) (inserted bool, position int, err error)
 		PromoteNext(ctx context.Context, count int, promotedBy string) ([]User, error)
 		QueueDepth(ctx context.Context) (pending int, total int, err error)

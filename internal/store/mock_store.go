@@ -1204,6 +1204,11 @@ type MockWalkInsStore struct {
 	mock.Mock
 }
 
+func (m *MockWalkInsStore) IsQueued(ctx context.Context, userID string) (bool, error) {
+	args := m.Called(userID)
+	return args.Bool(0), args.Error(1)
+}
+
 func (m *MockWalkInsStore) Enqueue(ctx context.Context, userID string) (bool, int, error) {
 	args := m.Called(userID)
 	return args.Bool(0), args.Int(1), args.Error(2)

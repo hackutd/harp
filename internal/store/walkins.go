@@ -21,6 +21,21 @@ type WalkInsStore struct {
 	db *sql.DB
 }
 
+// IsQueued reports whether a user has an unpromoted walk-in entry.
+func (s *WalkInsStore) IsQueued(ctx context.Context, userID string) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
+	defer cancel()
+
+	var queued bool
+	err := s.db.QueryRowContext(ctx, `
+		SELECT EXISTS(
+			SELECT 1 FROM walk_ins
+			WHERE user_id = $1 AND promoted_at IS NULL
+		)
+	`, userID).Scan(&queued)
+	return queued, err
+}
+
 // Enqueue adds a user to the walk-in queue.
 // Returns (inserted, position, err).
 // inserted=true on first enqueue; false on re-scan or if user is already accepted.

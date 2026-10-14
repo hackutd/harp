@@ -119,6 +119,76 @@ func TestGetOrCreateApplication(t *testing.T) {
 	})
 }
 
+func TestGetOrCreateApplicationShowsQueuedWaitlist(t *testing.T) {
+	getStatus := func(t *testing.T, application *store.Application, queued *bool) (store.ApplicationStatus, *store.MockWalkInsStore) {
+		t.Helper()
+
+		app := newTestApplication(t)
+		user := &store.User{ID: application.UserID, Role: store.RoleHacker}
+		mockApps := app.store.Application.(*store.MockApplicationStore)
+		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockScans := app.store.Scans.(*store.MockScansStore)
+		mockWalkIns := app.store.WalkIns.(*store.MockWalkInsStore)
+
+		mockApps.On("GetByUserID", user.ID).Return(application, nil).Once()
+		mockSettings.On("GetApplicationSchema").Return([]store.ApplicationSchemaField{}, nil).Once()
+		mockScans.On("GetTotalPointsByUserID", user.ID).Return(0, nil).Once()
+		if queued != nil {
+			mockWalkIns.On("IsQueued", user.ID).Return(*queued, nil).Once()
+		}
+
+		req, err := http.NewRequest(http.MethodGet, "/", nil)
+		require.NoError(t, err)
+		req = setUserContext(req, user)
+
+		rr := executeRequest(req, http.HandlerFunc(app.getOrCreateApplicationHandler))
+		checkResponseCode(t, http.StatusOK, rr.Code)
+
+		var envelope struct {
+			Data struct {
+				Status store.ApplicationStatus `json:"status"`
+			} `json:"data"`
+		}
+		require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &envelope))
+
+		mockApps.AssertExpectations(t)
+		mockSettings.AssertExpectations(t)
+		mockScans.AssertExpectations(t)
+		if queued != nil {
+			mockWalkIns.AssertExpectations(t)
+		}
+		return envelope.Data.Status, mockWalkIns
+	}
+
+	t.Run("shows an actively queued waitlist before decision release", func(t *testing.T) {
+		queued := true
+		application := &store.Application{ID: "app-1", UserID: "user-1", Status: store.StatusWaitlisted}
+
+		status, _ := getStatus(t, application, &queued)
+
+		assert.Equal(t, store.StatusWaitlisted, status)
+	})
+
+	t.Run("masks a waitlist after the user leaves the queue", func(t *testing.T) {
+		queued := false
+		application := &store.Application{ID: "app-1", UserID: "user-1", Status: store.StatusWaitlisted}
+
+		status, _ := getStatus(t, application, &queued)
+
+		assert.Equal(t, store.StatusSubmitted, status)
+	})
+
+	t.Run("uses a released waitlist without checking the queue", func(t *testing.T) {
+		released := store.StatusWaitlisted
+		application := &store.Application{ID: "app-1", UserID: "user-1", Status: store.StatusAccepted, ReleasedStatus: &released}
+
+		status, mockWalkIns := getStatus(t, application, nil)
+
+		assert.Equal(t, store.StatusWaitlisted, status)
+		mockWalkIns.AssertNotCalled(t, "IsQueued", "user-1")
+	})
+}
+
 func TestUpdateApplication(t *testing.T) {
 	app := newTestApplication(t)
 	mockApps := app.store.Application.(*store.MockApplicationStore)

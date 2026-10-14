@@ -125,7 +125,19 @@ func (app *application) getOrCreateApplicationHandler(w http.ResponseWriter, r *
 		}
 	}
 
+	liveStatus := application.Status
 	showReleasedDecision(application)
+	if liveStatus == store.StatusWaitlisted && application.Status != store.StatusWaitlisted {
+		// The walk-in queue is shown live and never goes through a decision release.
+		queued, err := app.store.WalkIns.IsQueued(r.Context(), user.ID)
+		if err != nil {
+			app.internalServerError(w, r, err)
+			return
+		}
+		if queued {
+			application.Status = store.StatusWaitlisted
+		}
+	}
 
 	// Fetch the schema the applicant sees to embed in response, keeping any
 	// since-hidden questions a submitted application answered
