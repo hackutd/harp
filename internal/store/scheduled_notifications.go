@@ -129,7 +129,9 @@ func (s *ScheduledNotificationsStore) ListSentForRole(ctx context.Context, role 
 	query := `
 		SELECT id, title, body, url, target_role, scheduled_at, sent_at, recipient_count, schedule_id, created_by, created_at, updated_at, claimed_at, attempts, failed_at, last_error
 		FROM scheduled_notifications
-		WHERE sent_at IS NOT NULL AND (target_role IS NULL OR target_role = $1)
+		-- Same hierarchy as PushSubscriptionsStore.ListByRole: user_role sorts
+		-- hacker < admin < super_admin < sponsor.
+		WHERE sent_at IS NOT NULL AND (target_role IS NULL OR $1 BETWEEN target_role AND 'super_admin')
 		ORDER BY sent_at DESC
 		LIMIT $2
 	`
