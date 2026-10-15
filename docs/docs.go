@@ -4836,8 +4836,14 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "integer",
-                        "description": "Zero-based page",
-                        "name": "page",
+                        "description": "Members to skip",
+                        "name": "offset",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size, 1-60 (default 40)",
+                        "name": "limit",
                         "in": "query"
                     },
                     {

@@ -100,14 +100,31 @@ export const useDirectoryStore = create<DirectoryState>((set, get) => ({
     set((s) => patchMember(s, member.user_id, () => member)),
 
   dropConnection: (userId) =>
-    set((s) =>
-      patchMember(s, userId, (m) => ({
+    set((s) => {
+      const next = patchMember(s, userId, (m) => ({
         ...m,
         connection: null,
         discord: null,
         contacts: [],
-      })),
-    ),
+      }));
+      const tab = s.lastQuery?.tab;
+      const dropped = next.page?.members.find((m) => m.user_id === userId);
+      // Requests and connections only list people you're linked with, so they
+      // leave at once. Their open card moves to `opened` to finish closing.
+      if (
+        next.page &&
+        dropped &&
+        (tab === "requests" || tab === "connections")
+      ) {
+        next.page = {
+          ...next.page,
+          members: next.page.members.filter((m) => m.user_id !== userId),
+          total: Math.max(0, next.page.total - 1),
+        };
+        next.opened = dropped;
+      }
+      return next;
+    }),
 
   markWelcomed: () =>
     set((s) => (s.status ? { status: { ...s.status, welcomed: true } } : {})),

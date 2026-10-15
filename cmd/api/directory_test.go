@@ -144,15 +144,15 @@ func TestListDirectory(t *testing.T) {
 		Companies: []string{"Acme, Inc."},
 		Tab:       "requests",
 		Seed:      "abc",
-		Limit:     directoryPageSize,
-		Offset:    2 * directoryPageSize,
+		Limit:     25,
+		Offset:    49,
 	}, []store.DirectoryMember{
 		{UserID: "user-2", PhotoPath: strPtr("profile-photos/user-2/abc.jpg")},
 		{UserID: "user-3", ProfilePictureURL: strPtr("https://google/pic")},
 		{UserID: "user-4"},
 	}, 83)
 
-	req, _ := http.NewRequest(http.MethodGet, "/?page=2&seed=abc&q=rust&tab=requests&role=hacker"+
+	req, _ := http.NewRequest(http.MethodGet, "/?offset=49&limit=25&seed=abc&q=rust&tab=requests&role=hacker"+
 		"&company=Acme%2C+Inc.&pace=no_sleep&teammates=0&teammates=2&interest=AI%2FML&interest=Web", nil)
 	rr := executeRequest(setUserContext(req, newTestUser()), directoryRouter(app))
 	checkResponseCode(t, http.StatusOK, rr.Code)
@@ -161,7 +161,7 @@ func TestListDirectory(t *testing.T) {
 	require.NoError(t, json.NewDecoder(rr.Body).Decode(&body))
 	require.Len(t, body.Data.Members, 3)
 	assert.Equal(t, 83, body.Data.Total)
-	assert.Equal(t, directoryPageSize, body.Data.PageSize)
+	assert.Equal(t, 25, body.Data.PageSize)
 	assert.Equal(t, 84, body.Data.Listed)
 	require.NotNil(t, body.Data.Me)
 	assert.Equal(t, "user-1", body.Data.Me.UserID)
@@ -176,8 +176,10 @@ func TestListDirectory(t *testing.T) {
 func TestListDirectoryRejectsBadFilters(t *testing.T) {
 	for name, query := range map[string]string{
 		"unknown tab":          "tab=blocked",
-		"negative page":        "page=-1",
-		"non-numeric page":     "page=two",
+		"negative offset":      "offset=-1",
+		"non-numeric offset":   "offset=two",
+		"zero limit":           "limit=0",
+		"limit over the max":   "limit=61",
 		"teammates out of 0-3": "teammates=4",
 		"long search":          "q=" + strings.Repeat("a", 101),
 	} {

@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import type { DirectoryMember } from "./types";
-import { memberBadge, memberInitials, memberName } from "./utils";
+import {
+  directoryWindow,
+  memberBadge,
+  memberInitials,
+  memberName,
+} from "./utils";
 
 function member(overrides: Partial<DirectoryMember> = {}): DirectoryMember {
   return {
@@ -54,5 +59,17 @@ describe("memberBadge", () => {
     [member({ role: "sponsor" }), "Sponsor"],
   ])("%#", (m, badge) => {
     expect(memberBadge(m)).toBe(badge);
+  });
+});
+
+describe("directoryWindow", () => {
+  it.each([
+    [0, false, { offset: 0, limit: 25 }],
+    [2, false, { offset: 50, limit: 25 }],
+    [0, true, { offset: 0, limit: 24 }],
+    [1, true, { offset: 24, limit: 25 }],
+    [2, true, { offset: 49, limit: 25 }],
+  ])("page %i with your card %s", (page, withMe, expected) => {
+    expect(directoryWindow(page, 25, withMe)).toEqual(expected);
   });
 });

@@ -20,7 +20,8 @@ export const fetchDirectoryStatus = (signal?: AbortSignal) =>
 
 export function fetchDirectory(q: DirectoryQuery, signal?: AbortSignal) {
   const params = new URLSearchParams({
-    page: String(q.page),
+    offset: String(q.offset),
+    limit: String(q.limit),
     seed: q.seed,
     q: q.query,
     tab: q.tab,

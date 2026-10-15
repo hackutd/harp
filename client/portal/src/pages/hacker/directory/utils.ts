@@ -21,6 +21,21 @@ export function memberBadge(m: DirectoryMember): string | null {
   return null;
 }
 
+/**
+ * The members a directory page asks for. Your own card opens the first page
+ * when it shows, so every page after it shifts back one to stay whole rows.
+ */
+export function directoryWindow(
+  page: number,
+  size: number,
+  withMe: boolean,
+): { offset: number; limit: number } {
+  const shift = withMe ? 1 : 0;
+  return page === 0
+    ? { offset: 0, limit: size - shift }
+    : { offset: page * size - shift, limit: size };
+}
+
 /** Sponsors use the directory inside their own portal. */
 export function useDirectoryBase(): string {
   const { pathname } = useLocation();

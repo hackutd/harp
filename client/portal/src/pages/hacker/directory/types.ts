@@ -90,7 +90,8 @@ export interface DirectoryPage {
 }
 
 export interface DirectoryQuery {
-  page: number;
+  offset: number;
+  limit: number;
   seed: string;
   query: string;
   interests: string[];
