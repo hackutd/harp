@@ -4,16 +4,19 @@
 {{define "content"}}
 <p style="{{template "p-style"}}">Hi <strong>{{.Email}}</strong>!</p>
 <p style="{{template "p-style"}}">
-  You have a walk-in spot at <strong>{{.HackathonName}}</strong>. Your QR code
-  is attached. Please get in line <strong>within 10 minutes</strong>, or your
-  spot may go to the next person.
+  You have a walk-in spot at <strong>{{.HackathonName}}</strong>. Please get in
+  line <strong>within 10 minutes</strong>, or your spot may go to the next
+  person.
 </p>
 {{template "details-open"}}
 {{template "row" (accentRow "Get in line" "Within 10 minutes")}}
-{{template "row" (row "QR code" "Attached to this email")}}
+{{template "row" (row "Sign in with" .Email)}}
+{{template "row" (row "QR code" "Scan tab in Harp")}}
 {{template "row" (row "Where" "ECSW, UT Dallas")}}
 {{template "details-close"}}
+{{template "button" (button .PortalURL "Open Harp")}}
 <p style="margin: 24px 0 0; color: #1f1f1f; font-size: 16px; line-height: 1.6">
-  Show your QR code at the check-in desk to get in.
+  Sign in to Harp with this email, the same one you used to join the walk-in
+  queue, and show the QR code on the Scan tab at the check-in desk.
 </p>
 {{end}}

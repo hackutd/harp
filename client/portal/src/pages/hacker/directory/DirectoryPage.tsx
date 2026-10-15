@@ -1,17 +1,27 @@
 import {
   IconAdjustmentsHorizontal,
+  IconArrowsShuffle,
   IconChevronLeft,
   IconChevronRight,
   IconHelpCircle,
+  IconMessageCircle,
   IconPencil,
   IconScan,
   IconSearch,
+  IconUser,
 } from "@tabler/icons-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { Link, useSearchParams } from "react-router";
 
 import { ConnectScanner } from "@/components/ConnectScanner";
 import { SpotlightTour, type TourStep } from "@/components/SpotlightTour";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -44,7 +54,35 @@ import type {
   DirectoryRole,
   DirectoryTab,
 } from "./types";
-import { useDirectoryBase } from "./utils";
+import {
+  directoryWindow,
+  memberBadge,
+  memberInitials,
+  memberName,
+  useDirectoryBase,
+} from "./utils";
+
+// Desktop pages are whole grid rows, so the last row never has gaps.
+const GRID_ROWS = 5;
+// The phone feed is a swipe deck, not a grid.
+const MOBILE_PAGE_SIZE = 40;
+// The grid's columns at each breakpoint (Tailwind sm/lg/xl/2xl), widest first.
+const GRID_BREAKPOINTS: [query: string, columns: number][] = [
+  ["(min-width: 96rem)", 6],
+  ["(min-width: 80rem)", 5],
+  ["(min-width: 64rem)", 4],
+  ["(min-width: 40rem)", 3],
+];
+
+const gridColumns = () =>
+  GRID_BREAKPOINTS.find(([q]) => window.matchMedia(q).matches)?.[1] ?? 2;
+
+function subscribeGridColumns(onChange: () => void) {
+  const queries = GRID_BREAKPOINTS.map(([q]) => window.matchMedia(q));
+  queries.forEach((m) => m.addEventListener("change", onChange));
+  return () =>
+    queries.forEach((m) => m.removeEventListener("change", onChange));
+}
 
 /** The tour, worded for hackers or for organizers and sponsors. */
 function tourSteps(hacker: boolean): TourStep[] {
@@ -97,7 +135,7 @@ const ROLES: { value: DirectoryRole; label: string }[] = [
 ];
 
 const TABS: { value: DirectoryTab; label: string }[] = [
-  { value: "all", label: "Everyone" },
+  { value: "all", label: "Explore" },
   { value: "requests", label: "Requests" },
   { value: "connections", label: "Connections" },
 ];
@@ -112,12 +150,14 @@ const chipClass = (selected: boolean) =>
       : "border-ink/10 text-ink/65 hover:text-ink",
   );
 
+const SEED_KEY = "harp-directory-seed";
+
 function sessionSeed(): string {
   try {
-    let seed = sessionStorage.getItem("harp-directory-seed");
+    let seed = sessionStorage.getItem(SEED_KEY);
     if (!seed) {
       seed = Math.random().toString(36).slice(2);
-      sessionStorage.setItem("harp-directory-seed", seed);
+      sessionStorage.setItem(SEED_KEY, seed);
     }
     return seed;
   } catch {
@@ -154,13 +194,16 @@ export default function DirectoryPage() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [touring, setTouring] = useState(false);
   const [scanning, setScanning] = useState(false);
-  const [seed] = useState(sessionSeed);
+  const [seed, setSeed] = useState(sessionSeed);
+  const photoUrl = useUserStore((s) => s.user?.profilePictureUrl);
 
   const tab = (searchParams.get("tab") as DirectoryTab | null) ?? "all";
   const openUserId = searchParams.get("user");
   const organizer = role === "admin" || role === "super_admin";
   const isMobile = useIsMobile();
   const steps = useMemo(() => tourSteps(role === "hacker"), [role]);
+  const columns = useSyncExternalStore(subscribeGridColumns, gridColumns);
+  const pageSize = isMobile ? MOBILE_PAGE_SIZE : columns * GRID_ROWS;
 
   useDebouncedChange(query.trim(), 250, setDebouncedQuery);
 
@@ -188,13 +231,35 @@ export default function DirectoryPage() {
     companies,
     tab,
   ]);
+  const filterCount =
+    interests.length +
+    paces.length +
+    teammates.length +
+    roles.length +
+    companies.length;
+  // Your own card opens the first page of the unfiltered desktop grid, taking
+  // a slot. Phones reach it from the photo in the top row instead.
+  const meSlot =
+    !isMobile && tab === "all" && !debouncedQuery && filterCount === 0;
   const [paging, setPaging] = useState({ key: filterKey, page: 0 });
-  const pageCount = dir ? Math.max(1, Math.ceil(dir.total / dir.page_size)) : 1;
+  const pageCount = dir
+    ? Math.max(1, Math.ceil((dir.total + (meSlot ? 1 : 0)) / pageSize))
+    : 1;
   // Clamped, so a list that shrank since the last load refetches a real page.
   const page = Math.min(
     paging.key === filterKey ? paging.page : 0,
     pageCount - 1,
   );
+  const randomize = () => {
+    const next = Math.random().toString(36).slice(2);
+    try {
+      sessionStorage.setItem(SEED_KEY, next);
+    } catch {
+      // Storage blocked: the new order lasts until the page reloads
+    }
+    setSeed(next);
+    setPaging({ key: filterKey, page: 0 });
+  };
   const goToPage = (next: number) => {
     setPaging({ key: filterKey, page: next });
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -207,7 +272,7 @@ export default function DirectoryPage() {
         : "You";
 
   const queryKey = directoryQueryKey({
-    page,
+    ...directoryWindow(page, pageSize, meSlot),
     seed,
     query: debouncedQuery,
     interests,
@@ -246,13 +311,7 @@ export default function DirectoryPage() {
     return () => controller.abort();
   }, [openUserId, dir, loading, openMember, fetchMember, setParam]);
 
-  const filterCount =
-    interests.length +
-    paces.length +
-    teammates.length +
-    roles.length +
-    companies.length;
-  const showMe = !!me && tab === "all" && !debouncedQuery && filterCount === 0;
+  const showMe = !!me && meSlot;
   const connectBlock =
     me?.hidden || me?.hidden_by_self
       ? "hidden"
@@ -336,9 +395,38 @@ export default function DirectoryPage() {
     </div>
   );
 
+  const pageNav = pageCount > 1 && (
+    <nav
+      aria-label="Directory pages"
+      className="mt-8 flex items-center justify-center gap-3"
+    >
+      <Button
+        variant="outline"
+        onClick={() => goToPage(page - 1)}
+        disabled={page === 0}
+        className="h-10 rounded-full border-ink/15 bg-transparent text-ink hover:bg-surface-2"
+      >
+        <IconChevronLeft className="size-4" strokeWidth={1.5} />
+        Prev
+      </Button>
+      <span className="text-sm font-light text-ink/65">
+        Page {page + 1} of {pageCount}
+      </span>
+      <Button
+        variant="outline"
+        onClick={() => goToPage(page + 1)}
+        disabled={page === pageCount - 1}
+        className="h-10 rounded-full border-ink/15 bg-transparent text-ink hover:bg-surface-2"
+      >
+        Next
+        <IconChevronRight className="size-4" strokeWidth={1.5} />
+      </Button>
+    </nav>
+  );
+
   return (
     // Phones get Explore, a card stack filling the screen above the tab bar.
-    <div className="mx-auto max-w-2xl px-5 pt-4 pb-8 max-md:flex max-md:h-[calc(100svh-5rem-env(safe-area-inset-bottom))] max-md:flex-col max-md:pb-0 md:max-w-none md:px-8 md:pt-6">
+    <div className="mx-auto max-w-2xl px-5 pt-10 pb-8 max-md:flex max-md:h-[calc(100svh-6rem-env(safe-area-inset-bottom))] max-md:flex-col max-md:pb-0 md:max-w-none md:px-8 md:pt-6">
       <div className="flex shrink-0 items-start justify-between gap-3 max-md:items-center">
         {/* Phones put the tabs here instead, keeping the heading for screen readers. */}
         <div className="max-md:sr-only">
@@ -356,56 +444,93 @@ export default function DirectoryPage() {
             Connect to swap contacts.
           </p>
         </div>
-        {isMobile && tabList}
-        <div className="flex shrink-0 items-center gap-1 max-md:gap-0">
-          {/* Phones scan from the tab bar and learn Explore from its own intro. */}
-          {!isMobile && (
-            <>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <button
-                    type="button"
-                    onClick={() => setScanning(true)}
-                    aria-label="Scan a code"
-                    className="flex size-11 items-center justify-center rounded-full text-ink/65 transition-colors hover:text-ink"
-                  >
-                    <IconScan className="size-5" strokeWidth={1.5} />
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent side="bottom">Scan a code</TooltipContent>
-              </Tooltip>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <button
-                    type="button"
-                    onClick={startTour}
-                    aria-label="Take the tour again"
-                    className="flex size-11 items-center justify-center rounded-full text-ink/65 transition-colors hover:text-ink"
-                  >
-                    <IconHelpCircle className="size-5" strokeWidth={1.5} />
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent side="bottom">
-                  Take the tour again
-                </TooltipContent>
-              </Tooltip>
-            </>
-          )}
-          <Button
-            asChild
-            variant="outline"
-            className="h-10 rounded-full border-ink/15 bg-transparent text-ink hover:bg-surface-2"
-          >
-            <Link to={`${base}/me`} data-tour="edit-profile">
-              <IconPencil className="size-4" strokeWidth={1.5} />
-              <span className="max-md:hidden">Edit my profile</span>
-              <span className="sr-only md:hidden">Edit</span>
-            </Link>
-          </Button>
-        </div>
+        {/* Phones scan from the tab bar and learn Explore from its own intro. */}
+        {!isMobile && (
+          <div className="flex shrink-0 items-center gap-1">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  onClick={() => setScanning(true)}
+                  aria-label="Scan a code"
+                  className="flex size-11 items-center justify-center rounded-full text-ink/65 transition-colors hover:text-ink"
+                >
+                  <IconScan className="size-5" strokeWidth={1.5} />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">Scan a code</TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  onClick={startTour}
+                  aria-label="Take the tour again"
+                  className="flex size-11 items-center justify-center rounded-full text-ink/65 transition-colors hover:text-ink"
+                >
+                  <IconHelpCircle className="size-5" strokeWidth={1.5} />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">Take the tour again</TooltipContent>
+            </Tooltip>
+            <Button
+              asChild
+              variant="outline"
+              className="h-10 rounded-full border-ink/15 bg-transparent text-ink hover:bg-surface-2"
+            >
+              <Link to={`${base}/me`} data-tour="edit-profile">
+                <IconPencil className="size-4" strokeWidth={1.5} />
+                Edit my profile
+              </Link>
+            </Button>
+          </div>
+        )}
       </div>
 
-      {/* Phones get Explore without search or filters. */}
+      {/* Phones: your photo opens your card's editor, the shuffle button reshuffles the deck. */}
+      {isMobile && (
+        <>
+          <div className="flex shrink-0 items-center gap-2">
+            <Link
+              to={`${base}/me`}
+              aria-label="Edit my profile"
+              className="shrink-0 rounded-full focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+            >
+              <Avatar className="size-11 shrink-0 rounded-full border border-ink/15">
+                <AvatarImage src={photoUrl || undefined} alt="" />
+                <AvatarFallback className="rounded-full bg-surface-2">
+                  <IconUser aria-hidden className="size-5" strokeWidth={1.5} />
+                </AvatarFallback>
+              </Avatar>
+            </Link>
+            <div className="relative min-w-0 flex-1">
+              <IconSearch
+                className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink/55"
+                strokeWidth={1.5}
+              />
+              <Input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search"
+                aria-label="Search the directory"
+                className={cn(FIELD_CLASS, "h-11 rounded-full pl-10")}
+              />
+            </div>
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={randomize}
+              aria-label="Randomize"
+              className="size-11 shrink-0 rounded-full border-ink/15 bg-transparent text-ink hover:bg-surface-2"
+            >
+              <IconArrowsShuffle className="size-5" strokeWidth={1.5} />
+            </Button>
+          </div>
+          <div className="mt-4 flex shrink-0">{tabList}</div>
+        </>
+      )}
+
+      {/* Phones search from the row above and get no filters. */}
       {!isMobile && (
         <div className="mt-5 flex gap-2">
           <div className="relative flex-1" data-tour="search">
@@ -544,14 +669,69 @@ export default function DirectoryPage() {
 
       {!current ? (
         isMobile ? (
-          <Skeleton className="mt-4 min-h-0 flex-1 rounded-sm" />
+          <Skeleton className="mt-3 min-h-0 flex-1 rounded-sm" />
         ) : (
           <div className="mt-6 grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
-            {Array.from({ length: 8 }, (_, i) => (
+            {Array.from({ length: columns * 2 }, (_, i) => (
               <Skeleton key={i} className="aspect-[4/5.8] rounded-sm" />
             ))}
           </div>
         )
+      ) : isMobile && tab !== "all" ? (
+        // Requests and connections are a list to scan, not a deck to swipe.
+        <div className="mt-3 min-h-0 flex-1 overflow-y-auto pb-4">
+          {emptyText ? (
+            <p className="pt-12 text-center text-sm font-light text-ink/65">
+              {emptyText}
+            </p>
+          ) : (
+            <ul className="divide-y divide-ink/10">
+              {members.map((m) => (
+                <li key={m.user_id}>
+                  <button
+                    type="button"
+                    onClick={() => setParam("user", m.user_id)}
+                    className="flex w-full items-center gap-3 py-3 text-left focus-visible:bg-surface-2 focus-visible:outline-none"
+                  >
+                    <Avatar className="size-12 rounded-full">
+                      <AvatarImage
+                        src={m.photo_url || undefined}
+                        alt=""
+                        className="object-cover"
+                      />
+                      <AvatarFallback className="rounded-full bg-surface-2 text-sm text-ink/65">
+                        {memberInitials(m)}
+                      </AvatarFallback>
+                    </Avatar>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm text-ink">
+                        {memberName(m)}
+                      </span>
+                      <span className="block truncate text-xs font-light text-ink/55">
+                        {[memberBadge(m), cardTag(m)]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                    </span>
+                    {m.connection?.note && (
+                      <IconMessageCircle
+                        role="img"
+                        aria-label="Sent with a message"
+                        className="size-4 shrink-0 text-ink/55"
+                        strokeWidth={1.75}
+                      />
+                    )}
+                    <IconChevronRight
+                      className="size-4 shrink-0 text-ink/40"
+                      strokeWidth={1.5}
+                    />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {pageNav}
+        </div>
       ) : isMobile ? (
         <>
           {feedItems.length > 0 && (
@@ -560,8 +740,8 @@ export default function DirectoryPage() {
               userId={userId}
               organizer={organizer}
               connectBlock={connectBlock}
-              key={`${filterKey}:${page}`}
-              className="mt-4 min-h-0 flex-1"
+              key={`${filterKey}:${seed}:${page}`}
+              className="mt-3 min-h-0 flex-1"
               footer={
                 emptyText ? (
                   <p className="px-6 text-sm font-light text-ink/65">
@@ -590,7 +770,6 @@ export default function DirectoryPage() {
               }
             />
           )}
-          {/* With your own card in the deck, the message shows once it is swiped. */}
           {emptyText && feedItems.length === 0 && (
             <p className="pt-12 text-center text-sm font-light text-ink/65">
               {emptyText}
@@ -626,34 +805,7 @@ export default function DirectoryPage() {
               </button>
             ))}
           </div>
-          {pageCount > 1 && (
-            <nav
-              aria-label="Directory pages"
-              className="mt-8 flex items-center justify-center gap-3"
-            >
-              <Button
-                variant="outline"
-                onClick={() => goToPage(page - 1)}
-                disabled={page === 0}
-                className="h-10 rounded-full border-ink/15 bg-transparent text-ink hover:bg-surface-2"
-              >
-                <IconChevronLeft className="size-4" strokeWidth={1.5} />
-                Prev
-              </Button>
-              <span className="text-sm font-light text-ink/65">
-                Page {page + 1} of {pageCount}
-              </span>
-              <Button
-                variant="outline"
-                onClick={() => goToPage(page + 1)}
-                disabled={page === pageCount - 1}
-                className="h-10 rounded-full border-ink/15 bg-transparent text-ink hover:bg-surface-2"
-              >
-                Next
-                <IconChevronRight className="size-4" strokeWidth={1.5} />
-              </Button>
-            </nav>
-          )}
+          {pageNav}
           {emptyText && (
             <p className="pt-12 text-center text-sm font-light text-ink/65">
               {emptyText}

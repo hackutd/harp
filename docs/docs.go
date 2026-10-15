@@ -4836,8 +4836,14 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "integer",
-                        "description": "Zero-based page",
-                        "name": "page",
+                        "description": "Members to skip",
+                        "name": "offset",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size, 1-60 (default 40)",
+                        "name": "limit",
                         "in": "query"
                     },
                     {
@@ -16109,6 +16115,9 @@ const docTemplate = `{
                     "description": "Points is the user's total scan points; populated on read endpoints only.",
                     "type": "integer"
                 },
+                "promoted_walk_in": {
+                    "type": "boolean"
+                },
                 "reject_votes": {
                     "type": "integer"
                 },
@@ -16201,6 +16210,9 @@ const docTemplate = `{
                 },
                 "waitlist_votes": {
                     "type": "integer"
+                },
+                "walk_in_queue": {
+                    "$ref": "#/definitions/main.WalkInQueue"
                 }
             }
         },
@@ -18815,6 +18827,17 @@ const docTemplate = `{
             "properties": {
                 "public_key": {
                     "type": "string"
+                }
+            }
+        },
+        "main.WalkInQueue": {
+            "type": "object",
+            "properties": {
+                "length": {
+                    "type": "integer"
+                },
+                "position": {
+                    "type": "integer"
                 }
             }
         },

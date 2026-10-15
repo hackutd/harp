@@ -1,7 +1,13 @@
-import { IconChevronRight, IconConfetti } from "@tabler/icons-react";
+import {
+  IconChevronRight,
+  IconConfetti,
+  IconRefresh,
+} from "@tabler/icons-react";
+import { useState } from "react";
 import { useNavigate } from "react-router";
 
 import { Button } from "@/components/ui/button";
+import { cn } from "@/shared/lib/utils";
 import { useAcceptanceTicketStore } from "@/shared/stores";
 import type { Application } from "@/types";
 
@@ -118,6 +124,7 @@ function travelCardContent(application: Application): TravelCard | null {
 
 interface ApplicationStatusCardsProps {
   application: Application;
+  onRefreshWalkInQueue?: () => Promise<void>;
 }
 
 /**
@@ -128,18 +135,32 @@ interface ApplicationStatusCardsProps {
  */
 export function ApplicationStatusCards({
   application,
+  onRefreshWalkInQueue,
 }: ApplicationStatusCardsProps) {
   const navigate = useNavigate();
   const playTicket = useAcceptanceTicketStore((s) => s.play);
+  const [refreshing, setRefreshing] = useState(false);
   useAcceptanceTicketOnce(application);
 
   const travelCard = travelCardContent(application);
   const travelLink = travelCard?.linkTo;
+  const walkInQueue =
+    application.status === "waitlisted" ? application.walk_in_queue : null;
   // Drafts have nothing submitted to review yet — the card stays static.
   const canViewSubmission = application.status !== "draft";
 
   const statusCardShell =
     "hacker-application-card rounded-xl bg-surface p-5 text-ink";
+
+  const refreshWalkInQueue = async () => {
+    if (!onRefreshWalkInQueue) return;
+    setRefreshing(true);
+    try {
+      await onRefreshWalkInQueue();
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   return (
     <>
@@ -158,14 +179,56 @@ export function ApplicationStatusCards({
           />
           <div>
             <span className={STATUS_PILL_CLASSES[application.status]}>
-              {STATUS_LABELS[application.status]}
+              {walkInQueue ? "Walk-in" : STATUS_LABELS[application.status]}
             </span>
             <h2 className="mt-3 text-xl font-light tracking-tight">
-              Application status
+              {walkInQueue ? "Walk-in queue" : "Application status"}
             </h2>
             <p className="mt-2 text-sm font-light text-ink/75">
-              {STATUS_MESSAGES[application.status]}
+              {walkInQueue ? (
+                <>
+                  Stay within 10 minutes of check-in. We&apos;ll email you when
+                  it&apos;s your turn.
+                </>
+              ) : (
+                STATUS_MESSAGES[application.status]
+              )}
             </p>
+            {walkInQueue && (
+              <div className="mt-4 rounded-lg bg-ink/[0.03] p-4">
+                <div className="flex items-start justify-between">
+                  <p className="text-[11px] font-medium text-ink/55">
+                    Your spot
+                  </p>
+                  {onRefreshWalkInQueue && (
+                    <button
+                      type="button"
+                      aria-label="Refresh my spot"
+                      disabled={refreshing}
+                      onClick={() => void refreshWalkInQueue()}
+                      className="relative z-10 -mr-1 -mt-1 inline-flex size-7 items-center justify-center rounded-full text-ink/55 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50"
+                    >
+                      <IconRefresh
+                        className={cn(
+                          "size-4",
+                          refreshing &&
+                            "animate-spin motion-reduce:animate-none",
+                        )}
+                        strokeWidth={1.5}
+                      />
+                    </button>
+                  )}
+                </div>
+                <div className="mt-1 flex items-baseline gap-2">
+                  <p className="text-2xl font-light tracking-tight text-ink">
+                    #{walkInQueue.position}
+                  </p>
+                  <p className="text-sm font-light text-ink/55">
+                    of {walkInQueue.length} in line
+                  </p>
+                </div>
+              </div>
+            )}
             {application.status === "accepted" && (
               <button
                 type="button"
@@ -199,52 +262,67 @@ export function ApplicationStatusCards({
         </div>
       )}
 
-      {/* RSVP: accepted hackers claim (or decline) their spot */}
+      {/* Promoted walk-ins skip the RSVP and go straight to check-in. */}
       {application.status === "accepted" &&
-        application.rsvp_status === "pending" && (
+        (application.promoted_walk_in ? (
           <div className={`mt-4 ${statusCardShell}`}>
-            <p className="text-sm font-normal text-ink">Claim your spot</p>
+            <p className="text-sm font-normal text-ink">Head to check-in</p>
             <p className="mt-1 text-xs font-light text-ink/55">
-              Confirm you&apos;re coming so we can save you a seat.
+              Show the QR code on your Scan tab at the check-in desk.
             </p>
             <Button
-              onClick={() => navigate("/app/rsvp")}
+              onClick={() => navigate("/app/scan")}
               className="mt-4 h-12 w-full rounded-full bg-tide text-sm font-normal text-white hover:bg-tide-hover"
             >
-              RSVP to claim your spot
+              Open my QR code
             </Button>
           </div>
-        )}
-      {application.status === "accepted" &&
-        application.rsvp_status === "confirmed" && (
-          <button
-            type="button"
-            onClick={() => navigate("/app/rsvp")}
-            className={`${statusCardShell} group mt-4 flex w-full items-center justify-between gap-4 text-left transition-colors hover:bg-surface-2`}
-          >
-            <span className="block">
-              <span className={pillClass("success")}>Spot claimed</span>
-              <span className="mt-3 block text-sm font-light text-ink/65">
-                Your RSVP is confirmed. We can&apos;t wait to see you at the
-                event!
-              </span>
-            </span>
-            <IconChevronRight
-              className="size-5 shrink-0 text-ink transition-transform group-hover:translate-x-1"
-              strokeWidth={1.75}
-            />
-          </button>
-        )}
-      {application.status === "accepted" &&
-        application.rsvp_status === "declined" && (
-          <div className={`mt-4 ${statusCardShell}`}>
-            <span className={pillClass("neutral")}>Spot declined</span>
-            <p className="mt-3 text-sm font-light text-ink/65">
-              You&apos;ve declined your spot. Sorry you can&apos;t make it — we
-              hope to see you next time!
-            </p>
-          </div>
-        )}
+        ) : (
+          <>
+            {application.rsvp_status === "pending" && (
+              <div className={`mt-4 ${statusCardShell}`}>
+                <p className="text-sm font-normal text-ink">Claim your spot</p>
+                <p className="mt-1 text-xs font-light text-ink/55">
+                  Confirm you&apos;re coming so we can save you a seat.
+                </p>
+                <Button
+                  onClick={() => navigate("/app/rsvp")}
+                  className="mt-4 h-12 w-full rounded-full bg-tide text-sm font-normal text-white hover:bg-tide-hover"
+                >
+                  RSVP to claim your spot
+                </Button>
+              </div>
+            )}
+            {application.rsvp_status === "confirmed" && (
+              <button
+                type="button"
+                onClick={() => navigate("/app/rsvp")}
+                className={`${statusCardShell} group mt-4 flex w-full items-center justify-between gap-4 text-left transition-colors hover:bg-surface-2`}
+              >
+                <span className="block">
+                  <span className={pillClass("success")}>Spot claimed</span>
+                  <span className="mt-3 block text-sm font-light text-ink/65">
+                    Your RSVP is confirmed. We can&apos;t wait to see you at the
+                    event!
+                  </span>
+                </span>
+                <IconChevronRight
+                  className="size-5 shrink-0 text-ink transition-transform group-hover:translate-x-1"
+                  strokeWidth={1.75}
+                />
+              </button>
+            )}
+            {application.rsvp_status === "declined" && (
+              <div className={`mt-4 ${statusCardShell}`}>
+                <span className={pillClass("neutral")}>Spot declined</span>
+                <p className="mt-3 text-sm font-light text-ink/65">
+                  You&apos;ve declined your spot. Sorry you can&apos;t make it —
+                  we hope to see you next time!
+                </p>
+              </div>
+            )}
+          </>
+        ))}
 
       {/* Travel reimbursement: reviewed separately from the application */}
       {travelCard &&

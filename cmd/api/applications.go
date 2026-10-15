@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -23,7 +24,15 @@ type ApplicationWithSchema struct {
 	*store.Application
 	ApplicationSchema []store.ApplicationSchemaField `json:"application_schema"`
 	// Points is the user's total scan points; populated on read endpoints only.
-	Points int `json:"points"`
+	Points         int          `json:"points"`
+	PromotedWalkIn bool         `json:"promoted_walk_in"`
+	WalkInQueue    *WalkInQueue `json:"walk_in_queue"`
+}
+
+// WalkInQueue is the user's live position in the walk-in queue.
+type WalkInQueue struct {
+	Position int `json:"position"`
+	Length   int `json:"length"`
 }
 
 func isDecided(status store.ApplicationStatus) bool {
@@ -68,6 +77,30 @@ func showReleasedDecision(a *store.Application) {
 	// fields the hacker portal reads.
 	a.ReleasedStatus, a.ReleasedTravelStatus, a.ReleasedTravelAmountCents = nil, nil, nil
 	a.DecisionReleasedAt = nil
+}
+
+// showHackerDecision is showReleasedDecision plus the walk-in queue, which is
+// never decision-released: a queued walk-in sees waitlisted and a promoted one
+// sees accepted. It returns the walk-in state applied to the decision.
+func (app *application) showHackerDecision(ctx context.Context, a *store.Application) (store.WalkInState, error) {
+	live := a.Status
+	showReleasedDecision(a)
+	if live != store.StatusWaitlisted && (live != store.StatusAccepted || a.Status == store.StatusAccepted) {
+		return store.WalkInNone, nil
+	}
+	state, err := app.store.WalkIns.State(ctx, a.UserID)
+	if err != nil {
+		return store.WalkInNone, err
+	}
+	switch {
+	case live == store.StatusWaitlisted && state == store.WalkInQueued:
+		a.Status = store.StatusWaitlisted
+		return store.WalkInQueued, nil
+	case live == store.StatusAccepted && state == store.WalkInPromoted:
+		a.Status = store.StatusAccepted
+		return store.WalkInPromoted, nil
+	}
+	return store.WalkInNone, nil
 }
 
 // userPoints returns the user's total scan points. Points are cosmetic, so a
@@ -125,7 +158,23 @@ func (app *application) getOrCreateApplicationHandler(w http.ResponseWriter, r *
 		}
 	}
 
-	showReleasedDecision(application)
+	walkInState, err := app.showHackerDecision(r.Context(), application)
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
+
+	var walkInQueue *WalkInQueue
+	if walkInState == store.WalkInQueued {
+		position, length, err := app.store.WalkIns.Position(r.Context(), user.ID)
+		if err != nil {
+			app.internalServerError(w, r, err)
+			return
+		}
+		if position > 0 {
+			walkInQueue = &WalkInQueue{Position: position, Length: length}
+		}
+	}
 
 	// Fetch the schema the applicant sees to embed in response, keeping any
 	// since-hidden questions a submitted application answered
@@ -139,6 +188,8 @@ func (app *application) getOrCreateApplicationHandler(w http.ResponseWriter, r *
 		Application:       application,
 		ApplicationSchema: schema,
 		Points:            app.userPoints(r, user.ID),
+		PromotedWalkIn:    walkInState == store.WalkInPromoted,
+		WalkInQueue:       walkInQueue,
 	}
 
 	if err := app.jsonResponse(w, http.StatusOK, response); err != nil {

@@ -1,6 +1,6 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
-import { describe, expect, it } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router";
+import { describe, expect, it, vi } from "vitest";
 
 import { useAcceptanceTicketStore } from "@/shared/stores";
 import type { Application } from "@/types";
@@ -42,10 +42,39 @@ function application(overrides: Partial<Application> = {}): Application {
   };
 }
 
-function renderCards(app: Application) {
+function CurrentPath() {
+  return <span data-testid="current-path">{useLocation().pathname}</span>;
+}
+
+function renderCards(
+  app: Application,
+  onRefreshWalkInQueue?: () => Promise<void>,
+) {
   render(
-    <MemoryRouter>
-      <ApplicationStatusCards application={app} />
+    <MemoryRouter initialEntries={["/app"]}>
+      <Routes>
+        <Route
+          path="/app"
+          element={
+            <>
+              <ApplicationStatusCards
+                application={app}
+                onRefreshWalkInQueue={onRefreshWalkInQueue}
+              />
+              <CurrentPath />
+            </>
+          }
+        />
+        <Route
+          path="/app/application"
+          element={
+            <>
+              <p>Application page</p>
+              <CurrentPath />
+            </>
+          }
+        />
+      </Routes>
     </MemoryRouter>,
   );
 }
@@ -82,5 +111,113 @@ describe("status card", () => {
     expect(
       screen.queryByRole("button", { name: "Replay animation" }),
     ).toBeNull();
+  });
+
+  it.each(["pending", "confirmed", "declined"] as const)(
+    "shows check-in instead of the %s RSVP card for a promoted walk-in",
+    (rsvp_status) => {
+      renderCards(application({ promoted_walk_in: true, rsvp_status }));
+
+      expect(screen.getByText("Head to check-in")).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          "Show the QR code on your Scan tab at the check-in desk.",
+        ),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "Open my QR code" }),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "RSVP to claim your spot" }),
+      ).not.toBeInTheDocument();
+      expect(screen.queryByText("Spot claimed")).not.toBeInTheDocument();
+      expect(screen.queryByText("Spot declined")).not.toBeInTheDocument();
+    },
+  );
+
+  it("keeps the RSVP button for a regular accepted hacker", () => {
+    renderCards(application());
+
+    expect(
+      screen.getByRole("button", { name: "RSVP to claim your spot" }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows a queued walk-in badge and live queue position", () => {
+    renderCards(
+      application({
+        status: "waitlisted",
+        walk_in_queue: { position: 2, length: 5 },
+      }),
+    );
+
+    expect(screen.getByText("Walk-in")).toBeInTheDocument();
+    expect(screen.getByText("Walk-in queue")).toBeInTheDocument();
+    expect(screen.getByText("#2")).toBeInTheDocument();
+    expect(screen.getByText("of 5 in line")).toBeInTheDocument();
+    expect(screen.queryByText("Waitlisted")).not.toBeInTheDocument();
+  });
+
+  it("keeps a regular waitlist labeled Waitlisted", () => {
+    renderCards(application({ status: "waitlisted", walk_in_queue: null }));
+
+    expect(screen.getByText("Waitlisted")).toBeInTheDocument();
+    expect(screen.queryByText("Walk-in")).not.toBeInTheDocument();
+    expect(screen.getByText("Application status")).toBeInTheDocument();
+  });
+
+  it("refreshes the spot without navigating and disables the button while pending", async () => {
+    let resolveRefresh!: () => void;
+    const refresh = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveRefresh = resolve;
+        }),
+    );
+    renderCards(
+      application({
+        status: "waitlisted",
+        walk_in_queue: { position: 2, length: 5 },
+      }),
+      refresh,
+    );
+
+    const button = screen.getByRole("button", { name: "Refresh my spot" });
+    fireEvent.click(button);
+
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(button).toBeDisabled();
+    expect(screen.getByTestId("current-path")).toHaveTextContent("/app");
+
+    await act(async () => {
+      resolveRefresh();
+    });
+
+    expect(button).toBeEnabled();
+    expect(screen.getByTestId("current-path")).toHaveTextContent("/app");
+  });
+
+  it("hides the refresh button when no callback is provided", () => {
+    renderCards(
+      application({
+        status: "waitlisted",
+        walk_in_queue: { position: 2, length: 5 },
+      }),
+    );
+
+    expect(
+      screen.queryByRole("button", { name: "Refresh my spot" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("hides the refresh button when the hacker is not queued", () => {
+    renderCards(
+      application({ status: "waitlisted", walk_in_queue: null }),
+      vi.fn().mockResolvedValue(undefined),
+    );
+
+    expect(
+      screen.queryByRole("button", { name: "Refresh my spot" }),
+    ).not.toBeInTheDocument();
   });
 });

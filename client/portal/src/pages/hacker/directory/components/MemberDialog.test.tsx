@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -71,6 +71,7 @@ function renderDialog(
     isSelf?: boolean;
     canModerate?: boolean;
     connectBlock?: "hidden" | "incomplete" | null;
+    onOpenChange?: (open: boolean) => void;
   } = {},
 ) {
   useDirectoryStore.setState({
@@ -87,7 +88,7 @@ function renderDialog(
     <MemoryRouter>
       <MemberDialog
         member={m}
-        onOpenChange={vi.fn()}
+        onOpenChange={props.onOpenChange ?? vi.fn()}
         isSelf={props.isSelf ?? false}
         canModerate={props.canModerate ?? false}
         connectBlock={props.connectBlock ?? null}
@@ -96,7 +97,15 @@ function renderDialog(
   );
 }
 
+// The dialog lays out for phones by viewport width; jsdom's 1024px is desktop.
+const mediaQuery = () => ({
+  matches: false,
+  addEventListener: vi.fn(),
+  removeEventListener: vi.fn(),
+});
+
 beforeEach(() => {
+  vi.stubGlobal("matchMedia", mediaQuery);
   useDirectoryStore.setState(useDirectoryStore.getInitialState(), true);
   api.fetchDirectoryStatus.mockResolvedValue({ status: 200, data: null });
 });
@@ -201,6 +210,27 @@ describe("MemberDialog", () => {
     ).toBeEnabled();
   });
 
+  it.each([
+    ["desktop", 1024],
+    ["phone", 390],
+  ])("closes on %s once a request is withdrawn", async (_, width) => {
+    vi.stubGlobal("innerWidth", width);
+    api.removeConnection.mockResolvedValue({ status: 204 });
+    const onOpenChange = vi.fn();
+    renderDialog(member({ connection: conn({ outgoing: true }) }), {
+      onOpenChange,
+    });
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Withdraw request" }),
+    );
+
+    expect(api.removeConnection).toHaveBeenCalledWith("c1");
+    // It leaves as it was, not as a connect form asking for a note.
+    expect(screen.queryByLabelText("Note")).not.toBeInTheDocument();
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  });
+
   it("reveals Discord and contacts once connected", () => {
     renderDialog(
       member({
@@ -252,5 +282,60 @@ describe("MemberDialog", () => {
     expect(
       screen.queryByRole("button", { name: "Hide from directory" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("fits a phone: skills and interests share one line, contacts are pills", async () => {
+    vi.stubGlobal("innerWidth", 390);
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    renderDialog(
+      member({
+        discord: "bo.dev",
+        contacts: [{ type: "instagram", value: "@bo" }],
+        connection: conn({ status: "accepted" }),
+      }),
+    );
+
+    expect(screen.getByText("Skills and interests")).toBeInTheDocument();
+    expect(screen.queryByText("Strongest skills")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /@bo/ })).toHaveAttribute(
+      "href",
+      "https://instagram.com/bo",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Copy Discord" }));
+    expect(writeText).toHaveBeenCalledWith("bo.dev");
+  });
+
+  it("shows a request's note behind the message button on a phone", async () => {
+    vi.stubGlobal("innerWidth", 390);
+    renderDialog(
+      member({ connection: conn({ outgoing: true, note: "Team up?" }) }),
+    );
+
+    expect(screen.queryByText(/team up\?/i)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Show message" }));
+    expect(screen.getByText("Your message")).toBeInTheDocument();
+    expect(screen.getByText(/team up\?/i)).toBeInTheDocument();
+  });
+
+  it("opens an incoming request's note on a phone", () => {
+    vi.stubGlobal("innerWidth", 390);
+    renderDialog(member({ connection: conn({ note: "Love your hack" }) }));
+
+    expect(screen.getByText("Bo's message")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Hide message" }),
+    ).toBeInTheDocument();
+  });
+
+  it("closes on a phone tap outside the card once the exit plays", async () => {
+    vi.stubGlobal("innerWidth", 390);
+    const onOpenChange = vi.fn();
+    renderDialog(member(), { onOpenChange });
+
+    await userEvent.click(screen.getByRole("dialog"));
+    // Only after the exit animation, so the details can slide away first.
+    expect(onOpenChange).not.toHaveBeenCalled();
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
   });
 });

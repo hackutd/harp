@@ -152,19 +152,15 @@ func (m *SMTPMailer) SendWalkInQueuedEmail(toEmail string, position int) error {
 	return nil
 }
 
-func (m *SMTPMailer) SendWalkInAcceptedEmail(toEmail, userID string) error {
+func (m *SMTPMailer) SendWalkInAcceptedEmail(toEmail string) error {
 	id := m.resolve()
-	qr, err := qrAttachment(id.HackathonName, userID)
+
+	htmlBody, err := renderTemplate("walk_in_accepted", walkInAcceptedData{Email: toEmail, HackathonName: id.HackathonName, PortalURL: m.portalURL, From: id.FromName})
 	if err != nil {
 		return err
 	}
 
-	htmlBody, err := renderTemplate("walk_in_accepted", walkInAcceptedData{Email: toEmail, HackathonName: id.HackathonName, From: id.FromName})
-	if err != nil {
-		return err
-	}
-
-	if err := m.send(id, toEmail, toEmail, fmt.Sprintf("You're in for %s", id.HackathonName), htmlBody, qr); err != nil {
+	if err := m.send(id, toEmail, toEmail, fmt.Sprintf("You're in for %s", id.HackathonName), htmlBody); err != nil {
 		return fmt.Errorf("sending walk-in accepted email: %w", err)
 	}
 	return nil

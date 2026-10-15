@@ -17,8 +17,60 @@ type WalkIn struct {
 	Position   int        `json:"position"`
 }
 
+// WalkInState is where a user is in the walk-in flow.
+type WalkInState int
+
+const (
+	WalkInNone WalkInState = iota
+	WalkInQueued
+	WalkInPromoted
+)
+
 type WalkInsStore struct {
 	db *sql.DB
+}
+
+// State returns where a user is in the walk-in flow.
+func (s *WalkInsStore) State(ctx context.Context, userID string) (WalkInState, error) {
+	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
+	defer cancel()
+
+	var promoted bool
+	err := s.db.QueryRowContext(ctx, `
+		SELECT promoted_at IS NOT NULL
+		FROM walk_ins
+		WHERE user_id = $1
+	`, userID).Scan(&promoted)
+	if errors.Is(err, sql.ErrNoRows) {
+		return WalkInNone, nil
+	}
+	if err != nil {
+		return WalkInNone, err
+	}
+	if promoted {
+		return WalkInPromoted, nil
+	}
+	return WalkInQueued, nil
+}
+
+// Position returns a queued user's live FIFO spot and queue length.
+func (s *WalkInsStore) Position(ctx context.Context, userID string) (position, length int, err error) {
+	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
+	defer cancel()
+
+	err = s.db.QueryRowContext(ctx, `
+		SELECT pos, len FROM (
+			SELECT user_id,
+			       ROW_NUMBER() OVER (ORDER BY queued_at ASC, id ASC)::int AS pos,
+			       COUNT(*) OVER ()::int AS len
+			FROM walk_ins
+			WHERE promoted_at IS NULL
+		) ranked
+		WHERE user_id = $1`, userID).Scan(&position, &length)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, 0, nil
+	}
+	return position, length, err
 }
 
 // Enqueue adds a user to the walk-in queue.

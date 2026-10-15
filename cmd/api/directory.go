@@ -29,6 +29,9 @@ const (
 	// directoryPushTTL: a connect request is still worth delivering a day late.
 	directoryPushTTL  = 24 * time.Hour
 	directoryPageSize = 40
+	// directoryMaxPageSize bounds limit; the portal asks for a whole number of grid rows.
+	directoryMaxPageSize = 60
+	directoryMaxOffset   = 400000
 )
 
 type DirectoryStatusResponse struct {
@@ -207,7 +210,8 @@ func (app *application) getDirectoryStatusHandler(w http.ResponseWriter, r *http
 //	@Description	One page of members (hackers with a confirmed RSVP, organizers, sponsors) who have saved a card with a display name, as the caller sees them, shuffled by seed. The caller's own card comes separately as me. Discord and contacts are only filled for the caller and their accepted connections. Organizers also see hidden members. Interests match any of those given; the other repeated filters match one of their values.
 //	@Tags			directory
 //	@Produce		json
-//	@Param			page		query		int			false	"Zero-based page"
+//	@Param			offset		query		int			false	"Members to skip"
+//	@Param			limit		query		int			false	"Page size, 1-60 (default 40)"
 //	@Param			seed		query		string		false	"Shuffle seed, kept for a browsing session"
 //	@Param			q			query		string		false	"Search name, pronouns, title, company, skills and interests"
 //	@Param			tab			query		string		false	"requests, connections, or discover (everyone you aren't connected with)"	Enums(all, requests, connections, discover)
@@ -260,13 +264,21 @@ func (app *application) listDirectoryHandler(w http.ResponseWriter, r *http.Requ
 		}
 		filter.Teammates = append(filter.Teammates, n)
 	}
-	if v := qs.Get("page"); v != "" {
-		page, err := strconv.Atoi(v)
-		if err != nil || page < 0 || page > 10000 {
-			app.badRequestResponse(w, r, errors.New("page must be a non-negative number"))
+	if v := qs.Get("offset"); v != "" {
+		offset, err := strconv.Atoi(v)
+		if err != nil || offset < 0 || offset > directoryMaxOffset {
+			app.badRequestResponse(w, r, errors.New("offset must be a non-negative number"))
 			return
 		}
-		filter.Offset = page * directoryPageSize
+		filter.Offset = offset
+	}
+	if v := qs.Get("limit"); v != "" {
+		limit, err := strconv.Atoi(v)
+		if err != nil || limit < 1 || limit > directoryMaxPageSize {
+			app.badRequestResponse(w, r, fmt.Errorf("limit must be 1-%d", directoryMaxPageSize))
+			return
+		}
+		filter.Limit = limit
 	}
 
 	// The page, the summary and your own card are independent, so they load
@@ -302,7 +314,7 @@ func (app *application) listDirectoryHandler(w http.ResponseWriter, r *http.Requ
 	resp := DirectoryListResponse{
 		Members:   make([]DirectoryMemberResponse, len(members)),
 		Total:     total,
-		PageSize:  directoryPageSize,
+		PageSize:  filter.Limit,
 		Listed:    summary.Listed,
 		Companies: summary.Companies,
 	}

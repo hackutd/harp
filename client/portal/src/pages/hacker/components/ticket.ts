@@ -24,6 +24,7 @@ export function ticketFor(application: Application): AcceptanceTicket {
   return {
     name: name || "Hacker",
     code: ticketCode(application.id),
+    walkIn: application.promoted_walk_in === true,
   };
 }
 

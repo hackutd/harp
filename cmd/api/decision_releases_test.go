@@ -158,6 +158,8 @@ func TestDecisionGateOnHackerEndpoints(t *testing.T) {
 		mockApps.On("GetByUserID", application.UserID).Return(application, nil).Once()
 		mockSettings.On("GetApplicationSchema").Return([]store.ApplicationSchemaField{}, nil).Once()
 		mockScans.On("GetTotalPointsByUserID", application.UserID).Return(0, nil).Once()
+		app.store.WalkIns.(*store.MockWalkInsStore).
+			On("State", application.UserID).Return(store.WalkInNone, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)

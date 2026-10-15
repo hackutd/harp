@@ -5,8 +5,7 @@
 <p style="{{template "p-style"}}">Hi <strong>{{.Email}}</strong>!</p>
 <p style="{{template "p-style"}}">
   You're in the <strong>{{.HackathonName}}</strong> walk-in queue. Your
-  application status is now waitlisted, and we'll email you a QR code if a spot
-  opens up.
+  application status is now waitlisted, and we'll email you if a spot opens up.
 </p>
 {{template "details-open"}}
 {{template "row" (accentRow "Position" (printf "#%d" .Position))}}

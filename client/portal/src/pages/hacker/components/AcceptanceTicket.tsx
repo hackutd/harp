@@ -168,11 +168,11 @@ export function AcceptanceTicketDialog() {
               <Button
                 onClick={() => {
                   close();
-                  navigate("/app/rsvp");
+                  navigate(ticket.walkIn ? "/app/scan" : "/app/rsvp");
                 }}
                 className="h-11 rounded-full bg-[#00ffa8] px-8 font-elevon text-sm font-medium text-[#04211b] shadow-[0_0_24px_rgb(0_255_168/0.45)] hover:bg-[#0bd99a]"
               >
-                RSVP to confirm
+                {ticket.walkIn ? "Open my QR code" : "RSVP to confirm"}
               </Button>
               <div className="flex items-center gap-1">
                 <Button

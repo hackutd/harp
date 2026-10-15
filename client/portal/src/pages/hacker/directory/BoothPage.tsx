@@ -45,7 +45,8 @@ export default function BoothPage() {
       setBooth(found);
       void fetchDirectory(
         {
-          page: 0,
+          offset: 0,
+          limit: 40,
           seed: "",
           query: "",
           interests: [],

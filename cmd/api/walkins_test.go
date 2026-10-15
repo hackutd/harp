@@ -101,7 +101,7 @@ func TestPromoteWalkIns(t *testing.T) {
 			{ID: "user-3", Email: "c@test.com"},
 		}
 		mockWalkIns.On("PromoteNext", 3, "superadmin-1").Return(promoted, nil).Once()
-		mockMailer.On("SendWalkInAcceptedEmail", mock.AnythingOfType("string"), mock.AnythingOfType("string")).Return(nil).Maybe()
+		mockMailer.On("SendWalkInAcceptedEmail", mock.AnythingOfType("string")).Return(nil).Maybe()
 
 		body := `{"count":3}`
 		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(body))
@@ -145,7 +145,7 @@ func TestPromoteWalkIns(t *testing.T) {
 			{ID: "user-1", Email: "a@test.com"},
 		}
 		mockWalkIns.On("PromoteNext", 5, "superadmin-1").Return(promoted, nil).Once()
-		mockMailer.On("SendWalkInAcceptedEmail", mock.AnythingOfType("string"), mock.AnythingOfType("string")).Return(nil).Maybe()
+		mockMailer.On("SendWalkInAcceptedEmail", mock.AnythingOfType("string")).Return(nil).Maybe()
 
 		body := `{"count":5}`
 		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(body))

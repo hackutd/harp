@@ -152,6 +152,7 @@ export default function DashboardPage() {
     if (sendToDirectory) navigate("/app/directory", { replace: true });
   }, [sendToDirectory, navigate]);
   const [application, setApplication] = useState<Application | null>(null);
+  const isQueuedWalkIn = application?.walk_in_queue != null;
   const [feed, setFeed] = useState<NotificationFeedItem[]>([]);
   const [seenAt, setSeenAt] = useState<string | null>(null);
   const [config, setConfig] = useState<HackathonConfig | null>(null);
@@ -233,6 +234,32 @@ export default function DashboardPage() {
     return () => controller.abort();
   }, []);
 
+  const refreshApplication = useCallback(async (signal?: AbortSignal) => {
+    const response = await getRequest<Application>(
+      "/applications/me",
+      "application",
+      signal,
+    );
+    if (signal?.aborted) return;
+    if (response.status === 200 && response.data) {
+      setApplication(response.data);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isQueuedWalkIn) return;
+
+    const controller = new AbortController();
+    const interval = window.setInterval(() => {
+      void refreshApplication(controller.signal);
+    }, 30_000);
+
+    return () => {
+      window.clearInterval(interval);
+      controller.abort();
+    };
+  }, [isQueuedWalkIn, refreshApplication]);
+
   const dates = importantDates(config);
   const firstName = application?.responses["first_name"];
   const greetingName =
@@ -279,30 +306,35 @@ export default function DashboardPage() {
           unseen: isUnseen(n, seenAt),
         }))
       : [
-          applicationsClosed
+          application?.walk_in_queue
             ? {
-                title: "Applications closed",
-                body: "The portal is not accepting submissions right now",
+                title: "You're in the walk-in queue",
+                body: "We'll email you when it's your turn",
               }
-            : application?.status === "draft"
+            : applicationsClosed
               ? {
-                  title: "Application progress saved",
-                  body: "You can pick up where you left off",
+                  title: "Applications closed",
+                  body: "The portal is not accepting submissions right now",
                 }
-              : application?.status === "submitted"
+              : application?.status === "draft"
                 ? {
-                    title: "Application under review",
-                    body: "We'll email you when decisions are out",
+                    title: "Application progress saved",
+                    body: "You can pick up where you left off",
                   }
-                : application
+                : application?.status === "submitted"
                   ? {
-                      title: "Decisions are out",
-                      body: "View your status to see your decision",
+                      title: "Application under review",
+                      body: "We'll email you when decisions are out",
                     }
-                  : {
-                      title: "Start your application",
-                      body: `Applications for ${hackathonName} are open`,
-                    },
+                  : application
+                    ? {
+                        title: "Decisions are out",
+                        body: "View your status to see your decision",
+                      }
+                    : {
+                        title: "Start your application",
+                        body: `Applications for ${hackathonName} are open`,
+                      },
         ];
 
   // Continues the route's Suspense fallback so the skeleton doesn't blink out
@@ -327,7 +359,10 @@ export default function DashboardPage() {
             cluster (decision, RSVP, travel) with its one-time celebration;
             before that it keeps the neutral hackathon card. */}
         {decided ? (
-          <ApplicationStatusCards application={application} />
+          <ApplicationStatusCards
+            application={application}
+            onRefreshWalkInQueue={refreshApplication}
+          />
         ) : (
           <div className="hacker-application-card rounded-xl bg-surface p-5 text-ink">
             <span className={`${PILL_BASE} ${status.color}`}>
