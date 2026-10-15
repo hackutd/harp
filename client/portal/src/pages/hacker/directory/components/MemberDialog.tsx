@@ -182,8 +182,6 @@ export function MemberActions({
   const fetchStatus = useDirectoryStore((s) => s.fetchStatus);
   const fetchMembers = useDirectoryStore((s) => s.fetchMembers);
   const [note, setNote] = useState("");
-  // The note box stays out of the way (and the keyboard down) until asked for.
-  const [noteOpen, setNoteOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const name = memberName(member);
@@ -295,36 +293,21 @@ export function MemberActions({
         ) : !conn ? (
           !connectBlock ? (
             <>
-              {noteOpen && (
-                <Textarea
-                  autoFocus
-                  value={note}
-                  onChange={(e) => setNote(e.target.value.slice(0, 200))}
-                  placeholder={`Add a note for ${name} (optional)`}
-                  aria-label="Note"
-                  rows={2}
-                  className={cn(FIELD_CLASS, "resize-none")}
-                />
-              )}
-              <div className="flex gap-2">
-                {!noteOpen && (
-                  <Button
-                    variant="outline"
-                    className="h-11 flex-1 rounded-full border-ink/15 bg-transparent text-ink hover:bg-surface-2"
-                    onClick={() => setNoteOpen(true)}
-                  >
-                    <IconMessageCircle className="size-4" strokeWidth={1.5} />
-                    Add a note
-                  </Button>
-                )}
-                <Button
-                  className="h-11 flex-1 rounded-full bg-tide text-white hover:bg-tide-hover"
-                  loading={busy}
-                  onClick={() => void handleConnect()}
-                >
-                  Connect
-                </Button>
-              </div>
+              <Textarea
+                value={note}
+                onChange={(e) => setNote(e.target.value.slice(0, 200))}
+                placeholder={`Add a note for ${name} (optional)`}
+                aria-label="Note"
+                rows={2}
+                className={cn(FIELD_CLASS, "resize-none")}
+              />
+              <Button
+                className="h-11 rounded-full bg-tide text-white hover:bg-tide-hover"
+                loading={busy}
+                onClick={() => void handleConnect()}
+              >
+                Connect
+              </Button>
             </>
           ) : (
             <p className="text-center text-sm font-light text-ink/65">
@@ -573,6 +556,8 @@ export function MemberDialog({
       <Dialog open onOpenChange={(next) => !next && setClosing(true)}>
         {/* "!" beats the dark theme's solid dialog and overlay colours in index.css. */}
         <DialogContent
+          // Phones: leave the note box unfocused so the keyboard stays down.
+          onOpenAutoFocus={(e) => e.preventDefault()}
           showCloseButton={false}
           overlayClassName={cn(
             "bg-transparent! backdrop-blur-xs",

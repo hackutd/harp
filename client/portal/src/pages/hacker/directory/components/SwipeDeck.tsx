@@ -39,8 +39,8 @@ const STACK_DEPTH = 2;
  * Explore, the phone directory: a stack of cards, one person on top. Swiping
  * left (or the left arrow key) moves to the next person; tapping or swiping
  * right opens a sheet with the rest of their card and the connect button. The
- * note box only appears once asked for, so opening a card never raises the
- * keyboard.
+ * sheet doesn't focus the note box on open, so the keyboard stays down until
+ * it's tapped.
  */
 export function SwipeDeck({
   items,
@@ -161,6 +161,7 @@ export function SwipeDeck({
       >
         <SheetContent
           side="bottom"
+          onOpenAutoFocus={(e) => e.preventDefault()}
           className="max-h-[85svh] overflow-y-auto rounded-t-xl p-5 pb-8"
         >
           {connecting && (
