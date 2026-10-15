@@ -54,7 +54,11 @@ export const Polaroid = memo(function Polaroid({
       <div className="polaroid-photo relative overflow-hidden">
         {member.photo_url ? (
           <img
-            src={member.photo_url}
+            src={
+              full
+                ? member.photo_url
+                : (member.photo_thumb_url ?? member.photo_url)
+            }
             alt=""
             loading="lazy"
             decoding="async"

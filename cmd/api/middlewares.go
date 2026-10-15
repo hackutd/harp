@@ -100,10 +100,21 @@ func (app *application) RateLimiterMiddleware(next http.Handler) http.Handler {
 func (app *application) rateLimiterFor(w http.ResponseWriter, r *http.Request) (ratelimiter.Limiter, string) {
 	if app.sessionUserID != nil {
 		if userID, ok := app.sessionUserID(w, r); ok {
+			if app.photoRateLimiter != nil && isPhotoRequest(r) {
+				return app.photoRateLimiter, "photo:" + userID
+			}
 			return app.rateLimiter, "user:" + userID
 		}
 	}
 	return app.ipRateLimiter, "ip:" + clientIP(r)
+}
+
+// isPhotoRequest matches the photo redirects, GET /v1/directory/{userID}/photo
+// and GET /v1/users/me/photo.
+func isPhotoRequest(r *http.Request) bool {
+	p := r.URL.Path
+	return r.Method == http.MethodGet && strings.HasSuffix(p, "/photo") &&
+		(strings.HasPrefix(p, "/v1/directory/") || p == "/v1/users/me/photo")
 }
 
 // clientIPMiddleware picks how the client address is derived, per config:

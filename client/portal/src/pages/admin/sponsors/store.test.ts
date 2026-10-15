@@ -42,8 +42,7 @@ function sponsor(id: string, overrides: Partial<Sponsor> = {}): Sponsor {
     id,
     name: `Sponsor ${id}`,
     tier: "gold",
-    logo_data: "",
-    logo_content_type: "image/png",
+    logo_url: "",
     website_url: "https://example.com",
     description: "desc",
     display_order: 1,
@@ -208,7 +207,7 @@ describe("sponsor store: logo upload", () => {
     });
     api.uploadSponsorLogo.mockResolvedValue({
       status: 200,
-      data: sponsor("1", { logo_data: "AAAA" }),
+      data: sponsor("1", { logo_url: "/v1/public/sponsors/1/logo?v=2" }),
     });
 
     const result = await useSponsorsStore
@@ -221,7 +220,9 @@ describe("sponsor store: logo upload", () => {
       "AAAA",
       "image/webp",
     );
-    expect(useSponsorsStore.getState().sponsors[0].logo_data).toBe("AAAA");
+    expect(useSponsorsStore.getState().sponsors[0].logo_url).toBe(
+      "/v1/public/sponsors/1/logo?v=2",
+    );
   });
 
   it("returns null when logo upload fails", async () => {

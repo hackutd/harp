@@ -86,6 +86,8 @@ export default defineConfig({
         // No html/js/css: the shell must always come from the network and
         // the fingerprinted bundles are runtime-cached by src/sw.ts.
         globPatterns: ["**/*.{png,svg,ico,webp,woff,woff2}"],
+        // Only iOS visitors who open the install guide ever see these.
+        globIgnores: ["install-guide/**"],
       },
       // Serve the service worker during `vite dev` so push notifications can be
       // tested without a production build. Has no effect on prod builds.

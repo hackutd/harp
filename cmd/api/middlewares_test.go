@@ -307,6 +307,26 @@ func TestRateLimiterMiddleware(t *testing.T) {
 		checkResponseCode(t, http.StatusTooManyRequests, rr.Code)
 	})
 
+	t.Run("should give a signed-in user's photos their own bucket", func(t *testing.T) {
+		app := newTestApplication(t)
+		app.sessionUserID = headerSessionUserID
+		app.rateLimiter = ratelimiter.NewFixedWindowLimiter(1, 5*time.Second)
+		app.photoRateLimiter = ratelimiter.NewFixedWindowLimiter(2, 5*time.Second)
+		handler := app.RateLimiterMiddleware(ok)
+		photo := func() *http.Request {
+			req := newRequest(t, "203.0.113.30:1234", "st-user-1")
+			req.URL.Path = "/v1/directory/user-2/photo"
+			return req
+		}
+
+		// a page of photos leaves the API budget alone...
+		checkResponseCode(t, http.StatusOK, executeRequest(photo(), handler).Code)
+		checkResponseCode(t, http.StatusOK, executeRequest(photo(), handler).Code)
+		checkResponseCode(t, http.StatusOK, executeRequest(newRequest(t, "203.0.113.30:1234", "st-user-1"), handler).Code)
+		// ...and photos still have a limit of their own
+		checkResponseCode(t, http.StatusTooManyRequests, executeRequest(photo(), handler).Code)
+	})
+
 	t.Run("should keep user and IP budgets separate", func(t *testing.T) {
 		app := newTestApplication(t)
 		app.sessionUserID = headerSessionUserID

@@ -197,10 +197,10 @@ export function SponsorsTable({
     >
       {uploadingLogoId === sponsor.id ? (
         <Skeleton className="size-10 rounded border" />
-      ) : sponsor.logo_data ? (
+      ) : sponsor.logo_url ? (
         <div className="relative">
           <img
-            src={`data:${sponsor.logo_content_type};base64,${sponsor.logo_data}`}
+            src={sponsor.logo_url}
             alt={sponsor.name}
             className="size-10 rounded object-contain border"
           />

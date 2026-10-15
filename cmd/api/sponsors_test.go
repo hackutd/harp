@@ -31,6 +31,7 @@ func newTestSponsor(id string) store.Sponsor {
 		Tier:            "Gold",
 		LogoData:        "iVBORw0KGgo=",
 		LogoContentType: "image/png",
+		HasLogo:         true,
 		WebsiteURL:      "https://example.com",
 		Description:     "A test sponsor.",
 		DisplayOrder:    1,
@@ -47,6 +48,7 @@ func TestListSponsors(t *testing.T) {
 		sponsors := []store.Sponsor{newTestSponsor("sponsor-1"), newTestSponsor("sponsor-2")}
 		sponsors[1].LogoData = ""
 		sponsors[1].LogoContentType = ""
+		sponsors[1].HasLogo = false
 
 		mockSponsors.On("List").Return(sponsors, nil).Once()
 
@@ -57,15 +59,16 @@ func TestListSponsors(t *testing.T) {
 		rr := executeRequest(req, http.HandlerFunc(app.listSponsorsHandler))
 		checkResponseCode(t, http.StatusOK, rr.Code)
 
+		raw := rr.Body.String()
+		assert.NotContains(t, raw, "logo_data", "the list links logos instead of carrying them")
 		var body struct {
 			Data SponsorListResponse `json:"data"`
 		}
-		err = json.NewDecoder(rr.Body).Decode(&body)
+		err = json.NewDecoder(strings.NewReader(raw)).Decode(&body)
 		require.NoError(t, err)
 		assert.Len(t, body.Data.Sponsors, 2)
-		assert.Equal(t, "iVBORw0KGgo=", body.Data.Sponsors[0].LogoData)
-		assert.Equal(t, "image/png", body.Data.Sponsors[0].LogoContentType)
-		assert.Empty(t, body.Data.Sponsors[1].LogoData)
+		assert.Contains(t, body.Data.Sponsors[0].LogoURL, "/v1/public/sponsors/sponsor-1/logo?v=")
+		assert.Empty(t, body.Data.Sponsors[1].LogoURL)
 
 		mockSponsors.AssertExpectations(t)
 	})

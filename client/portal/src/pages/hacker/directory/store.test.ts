@@ -35,6 +35,7 @@ function member(user_id: string): DirectoryMember {
       created_at: "2026-10-01T00:00:00Z",
     },
     photo_url: null,
+    photo_thumb_url: null,
     hidden_by_self: false,
   };
 }

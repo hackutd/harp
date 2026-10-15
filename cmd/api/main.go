@@ -243,6 +243,10 @@ func main() {
 		cfg.rateLimiter.IPRequestPerTimeFrame,
 		cfg.rateLimiter.TimeFrame,
 	)
+	photoRateLimiter := ratelimiter.NewFixedWindowLimiter(
+		cfg.rateLimiter.RequestPerTimeFrame*6,
+		cfg.rateLimiter.TimeFrame,
+	)
 
 	// Apple Wallet signing is optional. If explicitly enabled, invalid or
 	// incomplete signing material is a deployment error.
@@ -264,6 +268,7 @@ func main() {
 		appleWalletPasses: appleWalletPasses,
 		rateLimiter:       rateLimiter,
 		ipRateLimiter:     ipRateLimiter,
+		photoRateLimiter:  photoRateLimiter,
 		sessionUserID:     supertokensSessionUserID,
 		dbPinger:          db,
 	}

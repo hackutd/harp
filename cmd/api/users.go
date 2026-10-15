@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/hackutd/harp/internal/gcs"
 	"github.com/hackutd/harp/internal/store"
 	"github.com/supertokens/supertokens-golang/supertokens"
 )
@@ -42,6 +43,9 @@ func (app *application) deleteUserAndIdentity(r *http.Request, user *store.User)
 // own context so the work outlives the request that triggered it.
 func (app *application) deleteUserUploads(userID string, paths *store.DeletedUserPaths) {
 	objectPaths := append(append(append([]string{}, paths.Resumes...), paths.TravelReceipts...), paths.Photos...)
+	for _, photo := range paths.Photos {
+		objectPaths = append(objectPaths, photoThumbPath(photo))
+	}
 
 	if app.gcsClient == nil {
 		app.logger.Warnw("skipping upload cleanup because gcs is not configured",
@@ -54,7 +58,8 @@ func (app *application) deleteUserUploads(userID string, paths *store.DeletedUse
 	defer cancel()
 
 	for _, objectPath := range objectPaths {
-		if err := app.gcsClient.DeleteObject(ctx, objectPath); err != nil {
+		// A photo only has a thumbnail once someone viewed it in the directory.
+		if err := app.gcsClient.DeleteObject(ctx, objectPath); err != nil && !errors.Is(err, gcs.ErrObjectNotExist) {
 			app.logger.Warnw("failed to delete uploaded file from object storage",
 				"user_id", userID, "path", objectPath, "error", err,
 			)

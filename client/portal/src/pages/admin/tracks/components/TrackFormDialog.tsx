@@ -26,9 +26,7 @@ interface TrackFormDialogProps {
 }
 
 function logoPreviewFor(track: Track | null): string {
-  return track?.logo_data
-    ? `data:${track.logo_content_type};base64,${track.logo_data}`
-    : "";
+  return track?.logo_url ?? "";
 }
 
 function TrackForm({

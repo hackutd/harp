@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/hackutd/harp/internal/gcs"
 	"github.com/hackutd/harp/internal/store"
 )
 
@@ -95,7 +96,8 @@ func newUserResponse(user *store.User) UserResponse {
 	}
 }
 
-// deleteUserPhoto removes a replaced or cleared photo on a best-effort basis.
+// deleteUserPhoto removes a replaced or cleared photo, and its thumbnail if
+// one was made, on a best-effort basis.
 func (app *application) deleteUserPhoto(userID, objectPath string) {
 	if app.gcsClient == nil {
 		return
@@ -105,8 +107,10 @@ func (app *application) deleteUserPhoto(userID, objectPath string) {
 		defer app.backgroundJobs.Done()
 		ctx, cancel := context.WithTimeout(context.Background(), userUploadDeleteTimeout)
 		defer cancel()
-		if err := app.gcsClient.DeleteObject(ctx, objectPath); err != nil {
-			app.logger.Warnw("failed to delete replaced profile photo", "user_id", userID, "path", objectPath, "error", err)
+		for _, p := range []string{objectPath, photoThumbPath(objectPath)} {
+			if err := app.gcsClient.DeleteObject(ctx, p); err != nil && !errors.Is(err, gcs.ErrObjectNotExist) {
+				app.logger.Warnw("failed to delete replaced profile photo", "user_id", userID, "path", p, "error", err)
+			}
 		}
 	}()
 }
@@ -274,8 +278,6 @@ func (app *application) getMyPhotoHandler(w http.ResponseWriter, r *http.Request
 		app.notFoundResponse(w, r, errors.New("no profile photo"))
 		return
 	}
-	// Signed URLs live 15 minutes; the browser may reuse this hop for 10,
-	// matching the server's signing cache.
-	w.Header().Set("Cache-Control", "private, max-age=600")
+	w.Header().Set("Cache-Control", photoRedirectCacheControl)
 	http.Redirect(w, r, *url, http.StatusFound)
 }

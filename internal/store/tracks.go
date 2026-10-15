@@ -59,14 +59,17 @@ func (p TrackPrizes) Value() (driver.Value, error) {
 	return json.Marshal([]TrackPrize(p))
 }
 
+// Track's logo bytes are only loaded with a single track, for the logo route
+// to serve; lists fill HasLogo alone, and responses link to that route.
 type Track struct {
 	ID              string      `json:"id"`
 	Title           string      `json:"title"`
 	SponsorName     string      `json:"sponsor_name"`
 	Description     string      `json:"description"`
 	Prizes          TrackPrizes `json:"prizes"`
-	LogoData        string      `json:"logo_data"`
-	LogoContentType string      `json:"logo_content_type"`
+	LogoData        string      `json:"-"`
+	LogoContentType string      `json:"-"`
+	HasLogo         bool        `json:"-"`
 	DisplayOrder    int         `json:"display_order"`
 	CreatedAt       time.Time   `json:"created_at"`
 	UpdatedAt       time.Time   `json:"updated_at"`
@@ -81,7 +84,7 @@ func (s *TracksStore) List(ctx context.Context) ([]Track, error) {
 	defer cancel()
 
 	query := `
-		SELECT id, title, sponsor_name, description, prizes, logo_data, logo_content_type,
+		SELECT id, title, sponsor_name, description, prizes, logo_data <> '',
 		       display_order, created_at, updated_at
 		FROM tracks
 		ORDER BY display_order ASC
@@ -98,7 +101,7 @@ func (s *TracksStore) List(ctx context.Context) ([]Track, error) {
 		var track Track
 		if err := rows.Scan(
 			&track.ID, &track.Title, &track.SponsorName, &track.Description, &track.Prizes,
-			&track.LogoData, &track.LogoContentType, &track.DisplayOrder,
+			&track.HasLogo, &track.DisplayOrder,
 			&track.CreatedAt, &track.UpdatedAt,
 		); err != nil {
 			return nil, err
@@ -136,6 +139,7 @@ func (s *TracksStore) GetByID(ctx context.Context, id string) (*Track, error) {
 		}
 		return nil, err
 	}
+	track.HasLogo = track.LogoData != ""
 
 	return &track, nil
 }
@@ -159,18 +163,18 @@ func (s *TracksStore) Update(ctx context.Context, track *Track) error {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	// The logo columns are read back but never written here, so editing a track
-	// can't blank a logo that was uploaded through UpdateLogo.
+	// The logo columns are never written here, so editing a track can't blank a
+	// logo that was uploaded through UpdateLogo.
 	query := `
 		UPDATE tracks
 		SET title = $1, sponsor_name = $2, description = $3, prizes = $4, display_order = $5
 		WHERE id = $6
-		RETURNING logo_data, logo_content_type, created_at, updated_at
+		RETURNING logo_data <> '', created_at, updated_at
 	`
 
 	err := s.db.QueryRowContext(ctx, query,
 		track.Title, track.SponsorName, track.Description, track.Prizes, track.DisplayOrder, track.ID,
-	).Scan(&track.LogoData, &track.LogoContentType, &track.CreatedAt, &track.UpdatedAt)
+	).Scan(&track.HasLogo, &track.CreatedAt, &track.UpdatedAt)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound

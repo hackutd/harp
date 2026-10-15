@@ -18,8 +18,8 @@ interface JsonPreviewPopoverProps<T> {
   footer?: ReactNode;
 }
 
-// The public route needs an API key, so this previews its admin twin. Schedule
-// and FAQ match exactly; public sponsors/tracks serve logo URLs, not logo_data.
+// The public route needs an API key, so this previews its admin twin, which has
+// the same shape (public sponsors also come grouped by tier order).
 export function JsonPreviewPopover<T>({
   path,
   onLoad,
@@ -29,7 +29,6 @@ export function JsonPreviewPopover<T>({
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [json, setJson] = useState("");
-  const [truncated, setTruncated] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = async () => {
@@ -39,21 +38,7 @@ export function JsonPreviewPopover<T>({
     const response = await getRequest<T>(`/admin/${path}`, path);
 
     if (response.status === 200 && response.data) {
-      let didTruncate = false;
-      // Base64 logos would bury the rest of the payload.
-      const text = JSON.stringify(
-        { data: response.data },
-        (key, value: unknown) => {
-          if (key !== "logo_data" || typeof value !== "string" || !value) {
-            return value;
-          }
-          didTruncate = true;
-          return `${value.slice(0, 40)}... (${Math.round((value.length * 3) / 4 / 1024)}KB)`;
-        },
-        2,
-      );
-      setJson(text);
-      setTruncated(didTruncate);
+      setJson(JSON.stringify({ data: response.data }, null, 2));
       onLoad?.(response.data);
     } else {
       setJson("");
@@ -81,7 +66,6 @@ export function JsonPreviewPopover<T>({
           <div className="flex items-center justify-between gap-2">
             <p className="text-xs text-muted-foreground">
               <code>GET /v1/public/{path}</code>
-              {truncated && " — logo_data truncated"}
             </p>
             {!loading && !error && actions?.(() => setOpen(false))}
           </div>

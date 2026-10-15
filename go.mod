@@ -22,6 +22,7 @@ require (
 	github.com/wneessen/go-mail v0.7.2
 	go.mozilla.org/pkcs7 v0.10.0
 	go.uber.org/zap v1.27.1
+	golang.org/x/image v0.46.0
 	golang.org/x/sync v0.23.0
 	google.golang.org/api v0.265.0
 )

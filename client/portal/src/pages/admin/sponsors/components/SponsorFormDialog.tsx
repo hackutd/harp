@@ -150,9 +150,7 @@ function SponsorForm({
   const [displayOrder, setDisplayOrder] = useState(sponsor?.display_order ?? 0);
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [logoPreview, setLogoPreview] = useState<string>(
-    sponsor?.logo_data
-      ? `data:${sponsor.logo_content_type};base64,${sponsor.logo_data}`
-      : "",
+    sponsor?.logo_url ?? "",
   );
   const [isDraggingLogo, setIsDraggingLogo] = useState(false);
   const logoInputRef = useRef<HTMLInputElement>(null);
@@ -201,11 +199,7 @@ function SponsorForm({
 
   const clearLogo = () => {
     setLogoFile(null);
-    setLogoPreview(
-      sponsor?.logo_data
-        ? `data:${sponsor.logo_content_type};base64,${sponsor.logo_data}`
-        : "",
-    );
+    setLogoPreview(sponsor?.logo_url ?? "");
     if (logoInputRef.current) logoInputRef.current.value = "";
   };
 

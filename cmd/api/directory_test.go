@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/hackutd/harp/internal/gcs"
 	"github.com/hackutd/harp/internal/store"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -18,6 +19,7 @@ func directoryRouter(app *application) chi.Router {
 	r := chi.NewRouter()
 	r.Use(app.DirectoryAccessMiddleware)
 	r.Get("/", app.listDirectoryHandler)
+	r.Get("/{userID}/photo", app.getDirectoryPhotoHandler)
 	r.Put("/{userID}/hidden", app.setDirectoryHiddenHandler)
 	r.Put("/me", app.updateMyDirectoryProfileHandler)
 	r.Put("/me/hidden", app.setMyDirectoryHiddenHandler)
@@ -167,10 +169,33 @@ func TestListDirectory(t *testing.T) {
 	assert.Equal(t, "user-1", body.Data.Me.UserID)
 	require.NotNil(t, body.Data.Members[0].PhotoURL)
 	assert.True(t, strings.HasPrefix(*body.Data.Members[0].PhotoURL, "/v1/directory/user-2/photo?v="))
+	assert.Equal(t, *body.Data.Members[0].PhotoURL+"&size=thumb", *body.Data.Members[0].PhotoThumbURL)
 	assert.Equal(t, "https://google/pic", *body.Data.Members[1].PhotoURL)
+	assert.Equal(t, "https://google/pic", *body.Data.Members[1].PhotoThumbURL)
 	assert.Nil(t, body.Data.Members[2].PhotoURL)
+	assert.Nil(t, body.Data.Members[2].PhotoThumbURL)
 	assert.NotContains(t, rr.Body.String(), "profile-photos/", "the object path stays server-side")
 	mockDir.AssertExpectations(t)
+}
+
+func TestDirectoryPhotoThumbRedirect(t *testing.T) {
+	app := newTestApplication(t)
+	mockDir := app.store.Directory.(*store.MockDirectoryStore)
+	mockGCS := app.gcsClient.(*gcs.MockClient)
+	memberOf(mockDir, "user-1")
+	mockDir.On("GetMember", "user-1", "user-2").
+		Return(&store.DirectoryMember{UserID: "user-2", PhotoPath: strPtr(testPhotoPath)}, nil).Once()
+	mockGCS.On("ObjectExists", mock.Anything, photoThumbPath(testPhotoPath)).Return(true, nil).Once()
+	mockGCS.On("GenerateImageDownloadURL", mock.Anything, photoThumbPath(testPhotoPath)).
+		Return("https://signed/thumb", nil).Once()
+
+	req, _ := http.NewRequest(http.MethodGet, "/user-2/photo?v=abc&size=thumb", nil)
+	rr := executeRequest(setUserContext(req, newTestUser()), directoryRouter(app))
+
+	checkResponseCode(t, http.StatusFound, rr.Code)
+	assert.Equal(t, "https://signed/thumb", rr.Header().Get("Location"))
+	assert.Equal(t, photoRedirectCacheControl, rr.Header().Get("Cache-Control"))
+	mockGCS.AssertExpectations(t)
 }
 
 func TestListDirectoryRejectsBadFilters(t *testing.T) {

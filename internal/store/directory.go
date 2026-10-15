@@ -232,7 +232,7 @@ func (s *DirectoryStore) Summarize(ctx context.Context, viewerID string) (*Direc
 
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT COUNT(*) OVER (), s.name `+directoryJoins+`
-		WHERE `+directoryListed+` AND COALESCE(p.display_name, '') <> '' AND NOT `+directoryHidden+`
+		WHERE `+directoryListed+` AND p.display_name <> '' AND NOT `+directoryHidden+`
 	`, viewerID)
 	if err != nil {
 		return nil, err
@@ -261,13 +261,65 @@ func (s *DirectoryStore) queryMembers(ctx context.Context, viewerID string, incl
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	query := ""
-	if q := strings.TrimSpace(f.Query); q != "" {
-		query = "%" + likeEscaper.Replace(q) + "%"
+	// Each predicate is appended only when it applies. One statement written as
+	// ($n IS NULL OR ...) settles on a generic plan that scans every user, even
+	// for the single card each photo request looks up (see ApplicationsStore.List).
+	args := []any{viewerID}
+	param := func(v any) string {
+		args = append(args, v)
+		return fmt.Sprintf("$%d", len(args))
 	}
-	teammates := make([]int32, len(f.Teammates))
-	for i, n := range f.Teammates {
-		teammates[i] = int32(n)
+
+	conds := []string{directoryListed}
+	if onlyUserID != nil {
+		conds = append(conds, "u.id = "+param(*onlyUserID)+"::uuid")
+	} else {
+		// Lists leave out the viewer, whose card the portal shows on its own, so
+		// a display name is required outright; that lets the planner start from
+		// the cards rather than from every user.
+		conds = append(conds, "u.id <> $1", "p.display_name <> ''")
+		if !includeHidden {
+			conds = append(conds, "NOT "+directoryHidden)
+		}
+	}
+	if len(f.Roles) > 0 {
+		conds = append(conds, "dr.role = ANY("+param(f.Roles)+"::text[])")
+	}
+	if len(f.Companies) > 0 {
+		conds = append(conds, "s.name = ANY("+param(f.Companies)+"::text[])")
+	}
+	if len(f.Paces) > 0 {
+		conds = append(conds, "p.pace::text = ANY("+param(f.Paces)+"::text[])")
+	}
+	if len(f.Teammates) > 0 {
+		teammates := make([]int32, len(f.Teammates))
+		for i, n := range f.Teammates {
+			teammates[i] = int32(n)
+		}
+		conds = append(conds, "p.teammates_wanted = ANY("+param(teammates)+"::int[])")
+	}
+	if len(f.Interests) > 0 {
+		conds = append(conds, "p.interests ?| "+param(f.Interests)+"::text[]")
+	}
+	if q := strings.TrimSpace(f.Query); q != "" {
+		// skills and interests match as JSON text, so "rust" finds ["Go","Rust"].
+		conds = append(conds, `concat_ws(' ', COALESCE(NULLIF(p.display_name, ''), a.responses->>'first_name'),
+				p.pronouns, p.title, s.name, p.skills::text, p.interests::text) ILIKE `+param("%"+likeEscaper.Replace(q)+"%"))
+	}
+	// A request declined by the viewer is gone; one they sent still reads as pending.
+	order := ""
+	switch f.Tab {
+	case "":
+	case "connections":
+		conds = append(conds, "c.status = 'accepted'")
+	case "requests":
+		conds = append(conds, "(c.status = 'pending' OR (c.status = 'declined' AND c.requester_id = $1))")
+		// Incoming requests first.
+		order = "c.requester_id = $1, "
+	case "discover":
+		conds = append(conds, "c.status IS DISTINCT FROM 'accepted'")
+	default:
+		conds = append(conds, "false")
 	}
 
 	rows, err := s.db.QueryContext(ctx, `
@@ -287,27 +339,10 @@ func (s *DirectoryStore) queryMembers(ctx context.Context, viewerID string, incl
 		LEFT JOIN directory_connections c
 			ON LEAST(c.requester_id, c.addressee_id) = LEAST(u.id, $1::uuid)
 			AND GREATEST(c.requester_id, c.addressee_id) = GREATEST(u.id, $1::uuid)
-		WHERE `+directoryListed+`
-			AND (CASE WHEN $3::uuid IS NULL
-				-- Lists leave out the viewer, whose card the portal shows on its own.
-				THEN u.id <> $1 AND ($2 OR NOT `+directoryHidden+`)
-				ELSE u.id = $3::uuid END)
-			AND (cardinality($4::text[]) = 0 OR dr.role = ANY($4::text[]))
-			AND (cardinality($5::text[]) = 0 OR s.name = ANY($5::text[]))
-			AND (cardinality($6::text[]) = 0 OR p.pace::text = ANY($6::text[]))
-			AND (cardinality($7::int[]) = 0 OR p.teammates_wanted = ANY($7::int[]))
-			AND (cardinality($8::text[]) = 0 OR p.interests ?| $8::text[])
-			-- skills and interests match as JSON text, so "rust" finds ["Go","Rust"].
-			AND ($9::text = '' OR concat_ws(' ', COALESCE(NULLIF(p.display_name, ''), a.responses->>'first_name'),
-				p.pronouns, p.title, s.name, p.skills::text, p.interests::text) ILIKE $9::text)
-			-- A request declined by the viewer is gone; one they sent still reads as pending.
-			AND ($10::text = '' OR ($10 = 'connections' AND c.status = 'accepted')
-				OR ($10 = 'requests' AND (c.status = 'pending' OR (c.status = 'declined' AND c.requester_id = $1)))
-				OR ($10 = 'discover' AND c.status IS DISTINCT FROM 'accepted'))
-		ORDER BY CASE WHEN $10 = 'requests' THEN c.requester_id = $1 END, md5($11::text || u.id::text), u.id
-		LIMIT $12 OFFSET $13
-	`, viewerID, includeHidden, onlyUserID, nonNil(f.Roles), nonNil(f.Companies), nonNil(f.Paces),
-		teammates, nonNil(f.Interests), query, f.Tab, f.Seed, f.Limit, f.Offset)
+		WHERE `+strings.Join(conds, "\n\t\t\tAND ")+`
+		ORDER BY `+order+`md5(`+param(f.Seed)+`::text || u.id::text), u.id
+		LIMIT `+param(f.Limit)+` OFFSET `+param(f.Offset)+`
+	`, args...)
 	if err != nil {
 		return nil, 0, err
 	}

@@ -44,6 +44,8 @@ type DirectoryStatusResponse struct {
 type DirectoryMemberResponse struct {
 	store.DirectoryMember
 	PhotoURL *string `json:"photo_url"`
+	// PhotoThumbURL is a smaller photo_url, for grid cards and avatars.
+	PhotoThumbURL *string `json:"photo_thumb_url"`
 }
 
 type DirectoryListResponse struct {
@@ -157,7 +159,13 @@ func directoryPhotoURL(m *store.DirectoryMember) *string {
 }
 
 func newDirectoryMemberResponse(m *store.DirectoryMember) DirectoryMemberResponse {
-	return DirectoryMemberResponse{DirectoryMember: *m, PhotoURL: directoryPhotoURL(m)}
+	resp := DirectoryMemberResponse{DirectoryMember: *m, PhotoURL: directoryPhotoURL(m)}
+	resp.PhotoThumbURL = resp.PhotoURL
+	if m.PhotoPath != nil && *m.PhotoPath != "" {
+		thumb := *resp.PhotoURL + "&size=thumb"
+		resp.PhotoThumbURL = &thumb
+	}
+	return resp
 }
 
 // directoryName is how a member is named to others.
@@ -582,9 +590,10 @@ func (app *application) markDirectoryWelcomedHandler(w http.ResponseWriter, r *h
 // getDirectoryPhotoHandler redirects to a member's photo.
 //
 //	@Summary		View a member's photo
-//	@Description	Redirects to a signed URL for a directory member's photo, or their Google picture. 404 when they have none.
+//	@Description	Redirects to a signed URL for a directory member's photo, or their Google picture. 404 when they have none. size=thumb redirects to a copy at most 480x600, made on first request.
 //	@Tags			directory
 //	@Param			userID	path	string	true	"Member user ID"
+//	@Param			size	query	string	false	"thumb for the small copy"	Enums(thumb)
 //	@Success		302
 //	@Failure		401	{object}	object{error=string}
 //	@Failure		403	{object}	object{error=string}
@@ -601,13 +610,16 @@ func (app *application) getDirectoryPhotoHandler(w http.ResponseWriter, r *http.
 	if !ok {
 		return
 	}
-	url := app.photoURL(r.Context(), member.PhotoPath, member.ProfilePictureURL)
+	resolve := app.photoURL
+	if r.URL.Query().Get("size") == "thumb" {
+		resolve = app.photoThumbURL
+	}
+	url := resolve(r.Context(), member.PhotoPath, member.ProfilePictureURL)
 	if url == nil {
 		app.notFoundResponse(w, r, errors.New("no photo"))
 		return
 	}
-	// Signed URLs live 15 minutes; matches getMyPhotoHandler.
-	w.Header().Set("Cache-Control", "private, max-age=600")
+	w.Header().Set("Cache-Control", photoRedirectCacheControl)
 	http.Redirect(w, r, *url, http.StatusFound)
 }
 
