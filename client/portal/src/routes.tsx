@@ -27,17 +27,17 @@ const AllApplicantsPage = lazy(
 const ReviewsPage = lazy(() => import("@/pages/admin/reviews/ReviewsPage"));
 const SchedulePage = lazy(() => import("@/pages/admin/schedule/SchedulePage"));
 const ScansPage = lazy(() => import("@/pages/admin/scans/ScansPage"));
-const DashboardPage = lazy(
-  () => import("@/pages/hacker/dashboard/DashboardPage"),
-);
+const loadDashboardPage = () =>
+  import("@/pages/hacker/dashboard/DashboardPage");
+const DashboardPage = lazy(loadDashboardPage);
 const ApplyPage = lazy(() => import("@/pages/hacker/apply/ApplyPage"));
 const ApplicationDetailPage = lazy(
   () => import("@/pages/hacker/application/ApplicationDetailPage"),
 );
 const HackerRSVPPage = lazy(() => import("@/pages/hacker/rsvp/RSVPPage"));
-const HackerDirectoryPage = lazy(
-  () => import("@/pages/hacker/directory/DirectoryPage"),
-);
+const loadHackerDirectoryPage = () =>
+  import("@/pages/hacker/directory/DirectoryPage");
+const HackerDirectoryPage = lazy(loadHackerDirectoryPage);
 const HackerDirectoryProfilePage = lazy(
   () => import("@/pages/hacker/directory/DirectoryProfilePage"),
 );
@@ -50,16 +50,34 @@ const ConnectRedirect = lazy(
 const HackerTravelRSVPPage = lazy(
   () => import("@/pages/hacker/travel-rsvp/TravelRSVPPage"),
 );
-const HackerLayout = lazy(() => import("@/layouts/HackerLayout"));
-const HackerScanPage = lazy(() => import("@/pages/hacker/scan/ScanPage"));
-const HackerSchedulePage = lazy(
-  () => import("@/pages/hacker/schedule/SchedulePage"),
-);
-const HackerProfilePage = lazy(
-  () => import("@/pages/hacker/profile/ProfilePage"),
-);
-const HackerNotificationsPage = lazy(
-  () => import("@/pages/hacker/notifications/NotificationsPage"),
+const loadHackerScanPage = () => import("@/pages/hacker/scan/ScanPage");
+const HackerScanPage = lazy(loadHackerScanPage);
+const loadHackerSchedulePage = () =>
+  import("@/pages/hacker/schedule/SchedulePage");
+const HackerSchedulePage = lazy(loadHackerSchedulePage);
+const loadHackerProfilePage = () =>
+  import("@/pages/hacker/profile/ProfilePage");
+const HackerProfilePage = lazy(loadHackerProfilePage);
+const loadHackerNotificationsPage = () =>
+  import("@/pages/hacker/notifications/NotificationsPage");
+const HackerNotificationsPage = lazy(loadHackerNotificationsPage);
+// The tab pages are fetched as soon as the layout is, so switching tabs never
+// waits on a chunk behind the dashboard-shaped fallback.
+const HackerLayout = lazy(() =>
+  import("@/layouts/HackerLayout").then((module) => {
+    for (const load of [
+      loadDashboardPage,
+      loadHackerDirectoryPage,
+      loadHackerScanPage,
+      loadHackerSchedulePage,
+      loadHackerProfilePage,
+      loadHackerNotificationsPage,
+    ]) {
+      // A miss here is retried by the route's own lazy load on navigation.
+      load().catch(() => {});
+    }
+    return module;
+  }),
 );
 const HackerFAQPage = lazy(() => import("@/pages/hacker/faq/FAQPage"));
 const HackerNotionPage = lazy(() => import("@/pages/hacker/notion/NotionPage"));

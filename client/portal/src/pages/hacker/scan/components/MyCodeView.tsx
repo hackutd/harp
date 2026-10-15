@@ -40,9 +40,11 @@ export function MyCodeView({ className }: MyCodeViewProps) {
     string | null
   >(null);
   const [application, setApplication] = useState<Application | null>(null);
+  const [applicationLoaded, setApplicationLoaded] = useState(false);
 
   const pointsName = usePointsConfigStore((s) => s.pointsName);
   const pointsEnabled = usePointsConfigStore((s) => s.pointsEnabled);
+  const pointsLoaded = usePointsConfigStore((s) => s.loaded);
   const fetchPointsConfig = usePointsConfigStore((s) => s.fetchPointsConfig);
 
   useEffect(() => {
@@ -52,7 +54,9 @@ export function MyCodeView({ className }: MyCodeViewProps) {
       "application",
       controller.signal,
     ).then((res) => {
+      if (controller.signal.aborted) return;
       if (res.status === 200 && res.data) setApplication(res.data);
+      setApplicationLoaded(true);
     });
     fetchPointsConfig(controller.signal);
     return () => controller.abort();
@@ -123,7 +127,13 @@ export function MyCodeView({ className }: MyCodeViewProps) {
         <p className="mt-6 text-xs font-light text-ink/65">{user.email}</p>
       )}
 
-      <div className="mt-5 flex w-full max-w-xs divide-x divide-ink/10 *:flex-1">
+      {/* Held invisible, at the same height, until the values arrive. */}
+      <div
+        className={cn(
+          "mt-5 flex w-full max-w-xs divide-x divide-ink/10 *:flex-1",
+          !(applicationLoaded && pointsLoaded) && "invisible",
+        )}
+      >
         {/* Hidden entirely when super admins turn the points system off */}
         {pointsEnabled && (
           <div className={TILE_CLASS}>

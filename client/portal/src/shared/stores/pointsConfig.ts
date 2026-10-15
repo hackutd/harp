@@ -14,6 +14,8 @@ export interface PointsConfigState {
   pointsName: string;
   pointsEnabled: boolean;
   loading: boolean;
+  /** True once the first fetch has answered, so pages can wait for it. */
+  loaded: boolean;
   fetchPointsConfig: (signal?: AbortSignal) => Promise<void>;
   setPointsName: (name: string) => void;
   setPointsEnabled: (enabled: boolean) => void;
@@ -26,6 +28,7 @@ export const usePointsConfigStore = create<PointsConfigState>((set) => ({
   pointsName: DEFAULT_POINTS_NAME,
   pointsEnabled: DEFAULT_FEATURE_FLAGS.pointsEnabled,
   loading: false,
+  loaded: false,
   fetchPointsConfig: async (signal) => {
     set({ loading: true });
     const res = await getRequest<PointsConfigResponse>(
@@ -39,11 +42,12 @@ export const usePointsConfigStore = create<PointsConfigState>((set) => ({
         pointsName: res.data.name,
         pointsEnabled: res.data.enabled,
         loading: false,
+        loaded: true,
       });
     } else {
       // A missing config shouldn't surface an error on every page that shows
       // points — keep the defaults and move on.
-      set({ loading: false });
+      set({ loading: false, loaded: true });
     }
   },
   setPointsName: (name) => set({ pointsName: name }),

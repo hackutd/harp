@@ -330,6 +330,7 @@ export default function DashboardPage() {
                     ? {
                         title: "Decisions are out",
                         body: "View your status to see your decision",
+                        href: "/app/application",
                       }
                     : {
                         title: "Start your application",

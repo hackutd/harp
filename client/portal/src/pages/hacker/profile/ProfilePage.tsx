@@ -8,6 +8,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { Link } from "react-router";
 
 import { AdminPortalButton } from "@/components/AdminPortalButton";
+import { HackerSkeleton } from "@/components/HackerSkeleton";
 import { ProfilePhotoEditor } from "@/components/ProfilePhotoEditor";
 import { SponsorPortalButton } from "@/components/SponsorPortalButton";
 import { getRequest } from "@/shared/lib/api";
@@ -28,6 +29,8 @@ import {
   SettingsGroup,
   SignOutRow,
 } from "../settings";
+
+const PAGE_CLASS = "mx-auto max-w-2xl px-5 pt-10 pb-8 md:max-w-5xl md:px-8";
 
 // Filled cards on the page; the light theme adds a hairline edge.
 const GROUP_CLASS = "bg-surface theme-light:border theme-light:border-ink/10";
@@ -71,6 +74,31 @@ function initials(name: string | null, email?: string): string {
   return (email?.[0] ?? "?").toUpperCase();
 }
 
+/** Mirrors the loaded page — photo and name, the strip, two groups. */
+function ProfileSkeleton() {
+  return (
+    <div role="status" aria-label="Loading" className={PAGE_CLASS}>
+      <div className="md:flex md:items-center md:gap-8">
+        <div className="flex flex-col items-center md:w-64 md:shrink-0">
+          <HackerSkeleton className="size-24 rounded-full" />
+          <HackerSkeleton className="mt-4 h-7 w-40" />
+          <HackerSkeleton className="mt-2 h-4 w-48" />
+        </div>
+        <HackerSkeleton className="mt-8 h-[76px] rounded-xl md:mt-0 md:flex-1" />
+      </div>
+      {[1, 3].map((rows) => (
+        <div key={rows} className="mt-8">
+          <HackerSkeleton className="mb-2 h-4 w-24" />
+          <HackerSkeleton
+            className="rounded-xl"
+            style={{ height: `${rows * 3.75}rem` }}
+          />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function ProfilePage() {
   const user = useUserStore((s) => s.user);
   const openSettings = useSettingsDialogStore((s) => s.setOpen);
@@ -78,6 +106,7 @@ export default function ProfilePage() {
 
   const pointsName = usePointsConfigStore((s) => s.pointsName);
   const pointsEnabled = usePointsConfigStore((s) => s.pointsEnabled);
+  const pointsLoaded = usePointsConfigStore((s) => s.loaded);
   const fetchPointsConfig = usePointsConfigStore((s) => s.fetchPointsConfig);
 
   const [application, setApplication] = useState<Application | null>(null);
@@ -106,8 +135,14 @@ export default function ProfilePage() {
 
   const tileIcon = "size-6 text-ink";
 
+  // Rendering before both answers would show "Hacker", no points tile and no
+  // ticket row, then pop them in.
+  if (applicationLoading || !pointsLoaded) {
+    return <ProfileSkeleton />;
+  }
+
   return (
-    <div className="mx-auto max-w-2xl px-5 pt-10 pb-8 md:max-w-5xl md:px-8">
+    <div className={PAGE_CLASS}>
       {/* Phones stack the photo over the strip; wider screens set them side
           by side. */}
       <div className="md:flex md:items-center md:gap-8">

@@ -304,7 +304,7 @@ func countDistinctUsers(subs []store.PushSubscription) int {
 // lock screen is not where someone should learn they were rejected, and the
 // email that just went out has the details.
 func decisionPushPayload(kind store.DecisionEmailKind) pushPayload {
-	url := "/app"
+	url := "/app/application"
 	return pushPayload{
 		ID:    "decision-" + string(kind),
 		Title: "Decisions are out",
