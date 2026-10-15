@@ -385,6 +385,7 @@ func TestUploadTrackLogo(t *testing.T) {
 		updated := newTestTrack("track-1")
 		updated.LogoData = logoData
 		updated.LogoContentType = "image/png"
+		updated.HasLogo = true
 
 		// Once for the existence check, once to return the refreshed row.
 		mockTracks.On("GetByID", "track-1").Return(&existing, nil).Once()
@@ -402,11 +403,10 @@ func TestUploadTrackLogo(t *testing.T) {
 		checkResponseCode(t, http.StatusOK, rr.Code)
 
 		var respBody struct {
-			Data store.Track `json:"data"`
+			Data TrackResponse `json:"data"`
 		}
 		require.NoError(t, json.NewDecoder(rr.Body).Decode(&respBody))
-		assert.Equal(t, logoData, respBody.Data.LogoData)
-		assert.Equal(t, "image/png", respBody.Data.LogoContentType)
+		assert.Contains(t, respBody.Data.LogoURL, "/v1/public/tracks/track-1/logo?v=")
 
 		mockTracks.AssertExpectations(t)
 	})

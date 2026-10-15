@@ -100,10 +100,21 @@ func (app *application) RateLimiterMiddleware(next http.Handler) http.Handler {
 func (app *application) rateLimiterFor(w http.ResponseWriter, r *http.Request) (ratelimiter.Limiter, string) {
 	if app.sessionUserID != nil {
 		if userID, ok := app.sessionUserID(w, r); ok {
+			if app.photoRateLimiter != nil && isPhotoRequest(r) {
+				return app.photoRateLimiter, "photo:" + userID
+			}
 			return app.rateLimiter, "user:" + userID
 		}
 	}
 	return app.ipRateLimiter, "ip:" + clientIP(r)
+}
+
+// isPhotoRequest matches the photo redirects, GET /v1/directory/{userID}/photo
+// and GET /v1/users/me/photo.
+func isPhotoRequest(r *http.Request) bool {
+	p := r.URL.Path
+	return r.Method == http.MethodGet && strings.HasSuffix(p, "/photo") &&
+		(strings.HasPrefix(p, "/v1/directory/") || p == "/v1/users/me/photo")
 }
 
 // clientIPMiddleware picks how the client address is derived, per config:
@@ -144,13 +155,11 @@ func (app *application) AuthRequiredMiddleware(next http.Handler) http.Handler {
 			return
 		}
 
-		// Grab profile picture URL from - Google OAuth
+		// Google OAuth picture, set in the access token at sign-in (internal/auth)
+		accessTokenPayload := sessionContainer.GetAccessTokenPayload()
 		var profilePictureURL *string
-		sessionData, err := sessionContainer.GetSessionDataInDatabase()
-		if err == nil && sessionData != nil {
-			if pictureURL, ok := sessionData["profilePictureUrl"].(string); ok && pictureURL != "" {
-				profilePictureURL = &pictureURL
-			}
+		if pictureURL, ok := accessTokenPayload["profilePictureUrl"].(string); ok && pictureURL != "" {
+			profilePictureURL = &pictureURL
 		}
 
 		user, err := app.store.Users.GetBySuperTokensID(r.Context(), sessionContainer.GetUserID())
@@ -193,7 +202,6 @@ func (app *application) AuthRequiredMiddleware(next http.Handler) http.Handler {
 		}
 
 		// Sync role from DB to session claims if they differ
-		accessTokenPayload := sessionContainer.GetAccessTokenPayload()
 		if sessionRole, _ := accessTokenPayload["role"].(string); sessionRole != string(user.Role) {
 			if err := sessionContainer.MergeIntoAccessTokenPayload(map[string]any{
 				"role":         string(user.Role),

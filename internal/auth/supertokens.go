@@ -195,13 +195,11 @@ func sessionOverrides() *sessmodels.OverrideStruct {
 				}
 				accessTokenPayload["role"] = string(DefaultSessionRole)
 
-				// Store profile picture URL in session database (from Google OAuth)
+				// Carry the Google picture in the access token, which every request
+				// verifies locally; session data in the database costs a call to the core.
 				if userContext != nil {
 					if pictureURL, ok := (*userContext)["profilePictureUrl"].(string); ok && pictureURL != "" {
-						if sessionDataInDatabase == nil {
-							sessionDataInDatabase = map[string]interface{}{}
-						}
-						sessionDataInDatabase["profilePictureUrl"] = pictureURL
+						accessTokenPayload["profilePictureUrl"] = pictureURL
 					}
 				}
 

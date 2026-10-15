@@ -695,7 +695,7 @@ export default function DirectoryPage() {
                   >
                     <Avatar className="size-12 rounded-full">
                       <AvatarImage
-                        src={m.photo_url || undefined}
+                        src={m.photo_thumb_url || m.photo_url || undefined}
                         alt=""
                         className="object-cover"
                       />

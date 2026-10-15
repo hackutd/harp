@@ -234,6 +234,7 @@ export default function DirectoryProfilePage() {
     title: values.title?.trim() || null,
     pace: values.pace ?? null,
     photo_url: photoUrl,
+    photo_thumb_url: photoUrl,
   };
   const hiddenBySelf = me.member.hidden_by_self;
   const pronounIsPreset = PRONOUN_PRESETS.includes(values.pronouns ?? "");

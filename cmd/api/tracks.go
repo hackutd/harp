@@ -41,7 +41,18 @@ func (p TrackPayload) prizes() store.TrackPrizes {
 }
 
 type TrackListResponse struct {
-	Tracks []store.Track `json:"tracks"`
+	Tracks []TrackResponse `json:"tracks"`
+}
+
+// TrackResponse links the logo instead of carrying it, like SponsorResponse.
+type TrackResponse struct {
+	store.Track
+	// LogoURL is the versioned /public/tracks/{trackID}/logo URL, or "".
+	LogoURL string `json:"logo_url"`
+}
+
+func (app *application) newTrackResponse(t store.Track) TrackResponse {
+	return TrackResponse{Track: t, LogoURL: app.publicLogoURL("tracks", t.ID, t.HasLogo, t.UpdatedAt)}
 }
 
 type TrackEditPermissionResponse struct {
@@ -101,7 +112,11 @@ func (app *application) listTracksHandler(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	if err := app.jsonResponse(w, http.StatusOK, TrackListResponse{Tracks: tracks}); err != nil {
+	out := make([]TrackResponse, len(tracks))
+	for i, t := range tracks {
+		out[i] = app.newTrackResponse(t)
+	}
+	if err := app.jsonResponse(w, http.StatusOK, TrackListResponse{Tracks: out}); err != nil {
 		app.internalServerError(w, r, err)
 	}
 }
@@ -114,7 +129,7 @@ func (app *application) listTracksHandler(w http.ResponseWriter, r *http.Request
 //	@Accept			json
 //	@Produce		json
 //	@Param			track	body		TrackPayload	true	"Track to create"
-//	@Success		201		{object}	store.Track
+//	@Success		201		{object}	TrackResponse
 //	@Failure		400		{object}	object{error=string}
 //	@Failure		401		{object}	object{error=string}
 //	@Failure		403		{object}	object{error=string}
@@ -146,7 +161,7 @@ func (app *application) createTrackHandler(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	if err := app.jsonResponse(w, http.StatusCreated, track); err != nil {
+	if err := app.jsonResponse(w, http.StatusCreated, app.newTrackResponse(*track)); err != nil {
 		app.internalServerError(w, r, err)
 	}
 }
@@ -160,7 +175,7 @@ func (app *application) createTrackHandler(w http.ResponseWriter, r *http.Reques
 //	@Produce		json
 //	@Param			trackID	path		string			true	"Track ID"
 //	@Param			track	body		TrackPayload	true	"Track updates"
-//	@Success		200		{object}	store.Track
+//	@Success		200		{object}	TrackResponse
 //	@Failure		400		{object}	object{error=string}
 //	@Failure		401		{object}	object{error=string}
 //	@Failure		403		{object}	object{error=string}
@@ -204,7 +219,7 @@ func (app *application) updateTrackHandler(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	if err := app.jsonResponse(w, http.StatusOK, track); err != nil {
+	if err := app.jsonResponse(w, http.StatusOK, app.newTrackResponse(*track)); err != nil {
 		app.internalServerError(w, r, err)
 	}
 }
@@ -250,7 +265,7 @@ func (app *application) deleteTrackHandler(w http.ResponseWriter, r *http.Reques
 //	@Produce		json
 //	@Param			trackID	path		string				true	"Track ID"
 //	@Param			body	body		LogoUploadPayload	true	"Base64-encoded logo"
-//	@Success		200		{object}	store.Track
+//	@Success		200		{object}	TrackResponse
 //	@Failure		400		{object}	object{error=string}
 //	@Failure		401		{object}	object{error=string}
 //	@Failure		403		{object}	object{error=string}
@@ -316,7 +331,7 @@ func (app *application) uploadTrackLogoHandler(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	if err := app.jsonResponse(w, http.StatusOK, track); err != nil {
+	if err := app.jsonResponse(w, http.StatusOK, app.newTrackResponse(*track)); err != nil {
 		app.internalServerError(w, r, err)
 	}
 }

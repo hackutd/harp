@@ -165,10 +165,10 @@ export function TracksTable({
     >
       {uploadingLogoId === track.id ? (
         <Skeleton className="size-10 rounded border" />
-      ) : track.logo_data ? (
+      ) : track.logo_url ? (
         <div className="relative">
           <img
-            src={`data:${track.logo_content_type};base64,${track.logo_data}`}
+            src={track.logo_url}
             alt={track.sponsor_name || track.title}
             className="size-10 rounded object-contain border"
           />

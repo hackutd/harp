@@ -2,6 +2,7 @@ package gcs
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"time"
@@ -10,8 +11,15 @@ import (
 	"google.golang.org/api/iterator"
 )
 
+// ErrObjectNotExist is what DeleteObject and OpenObject return for a missing
+// object.
+var ErrObjectNotExist = storage.ErrObjectNotExist
+
 const (
-	signedURLExpiry    = 15 * time.Minute
+	signedURLExpiry = 15 * time.Minute
+	// Images sit in pages that stay open for hours, and the browser caches them
+	// for as long as their URL holds, so theirs is signed for a day.
+	imageURLExpiry     = 24 * time.Hour
 	resumeContentType  = "application/pdf"
 	maxResumeSizeBytes = 5 * 1024 * 1024
 	maxImageSizeBytes  = 2 * 1024 * 1024
@@ -88,6 +96,33 @@ func (c *GCSClient) GenerateDownloadURL(_ context.Context, objectPath string) (s
 	}
 
 	return url, nil
+}
+
+func (c *GCSClient) GenerateImageDownloadURL(_ context.Context, objectPath string) (string, error) {
+	return c.bucket.SignedURL(objectPath, &storage.SignedURLOptions{
+		Method:  "GET",
+		Expires: time.Now().Add(imageURLExpiry),
+		Scheme:  storage.SigningSchemeV4,
+	})
+}
+
+func (c *GCSClient) ObjectExists(ctx context.Context, objectPath string) (bool, error) {
+	_, err := c.bucket.Object(objectPath).Attrs(ctx)
+	if errors.Is(err, storage.ErrObjectNotExist) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+func (c *GCSClient) WriteObject(ctx context.Context, objectPath, contentType, cacheControl string, data []byte) error {
+	w := c.bucket.Object(objectPath).NewWriter(ctx)
+	w.ContentType = contentType
+	w.CacheControl = cacheControl
+	if _, err := w.Write(data); err != nil {
+		w.Close()
+		return err
+	}
+	return w.Close()
 }
 
 func (c *GCSClient) ListObjects(ctx context.Context, prefix string) ([]string, error) {

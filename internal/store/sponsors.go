@@ -9,12 +9,15 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
+// Sponsor's logo bytes are only loaded with a single sponsor, for the logo route
+// to serve; lists fill HasLogo alone, and responses link to that route.
 type Sponsor struct {
 	ID              string    `json:"id"`
 	Name            string    `json:"name"`
 	Tier            string    `json:"tier"`
-	LogoData        string    `json:"logo_data"`
-	LogoContentType string    `json:"logo_content_type"`
+	LogoData        string    `json:"-"`
+	LogoContentType string    `json:"-"`
+	HasLogo         bool      `json:"-"`
 	WebsiteURL      string    `json:"website_url"`
 	Description     string    `json:"description"`
 	DisplayOrder    int       `json:"display_order"`
@@ -32,7 +35,7 @@ func (s *SponsorsStore) List(ctx context.Context) ([]Sponsor, error) {
 	defer cancel()
 
 	query := `
-		SELECT id, name, tier, logo_data, logo_content_type, website_url, description, display_order, created_at, updated_at
+		SELECT id, name, tier, logo_data <> '', website_url, description, display_order, created_at, updated_at
 		FROM sponsors
 		ORDER BY display_order ASC
 	`
@@ -47,7 +50,7 @@ func (s *SponsorsStore) List(ctx context.Context) ([]Sponsor, error) {
 	for rows.Next() {
 		var sponsor Sponsor
 		if err := rows.Scan(
-			&sponsor.ID, &sponsor.Name, &sponsor.Tier, &sponsor.LogoData, &sponsor.LogoContentType,
+			&sponsor.ID, &sponsor.Name, &sponsor.Tier, &sponsor.HasLogo,
 			&sponsor.WebsiteURL, &sponsor.Description, &sponsor.DisplayOrder,
 			&sponsor.CreatedAt, &sponsor.UpdatedAt,
 		); err != nil {
@@ -86,12 +89,12 @@ func (s *SponsorsStore) Update(ctx context.Context, sponsor *Sponsor) error {
 		UPDATE sponsors
 		SET name = $1, tier = $2, website_url = $3, description = $4, display_order = $5
 		WHERE id = $6
-		RETURNING logo_data, logo_content_type, created_at, updated_at
+		RETURNING logo_data <> '', created_at, updated_at
 	`
 
 	err := s.db.QueryRowContext(ctx, query,
 		sponsor.Name, sponsor.Tier, sponsor.WebsiteURL, sponsor.Description, sponsor.DisplayOrder, sponsor.ID,
-	).Scan(&sponsor.LogoData, &sponsor.LogoContentType, &sponsor.CreatedAt, &sponsor.UpdatedAt)
+	).Scan(&sponsor.HasLogo, &sponsor.CreatedAt, &sponsor.UpdatedAt)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
@@ -170,6 +173,7 @@ func (s *SponsorsStore) GetByID(ctx context.Context, id string) (*Sponsor, error
 		}
 		return nil, err
 	}
+	sponsor.HasLogo = sponsor.LogoData != ""
 
 	return &sponsor, nil
 }

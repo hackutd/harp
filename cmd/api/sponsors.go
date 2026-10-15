@@ -29,7 +29,19 @@ type SponsorPayload struct {
 }
 
 type SponsorListResponse struct {
-	Sponsors []store.Sponsor `json:"sponsors"`
+	Sponsors []SponsorResponse `json:"sponsors"`
+}
+
+// SponsorResponse links the logo instead of carrying it, so the admin list
+// stays small however many sponsors upload one.
+type SponsorResponse struct {
+	store.Sponsor
+	// LogoURL is the versioned /public/sponsors/{sponsorID}/logo URL, or "".
+	LogoURL string `json:"logo_url"`
+}
+
+func (app *application) newSponsorResponse(s store.Sponsor) SponsorResponse {
+	return SponsorResponse{Sponsor: s, LogoURL: app.publicLogoURL("sponsors", s.ID, s.HasLogo, s.UpdatedAt)}
 }
 
 type LogoUploadPayload struct {
@@ -249,7 +261,11 @@ func (app *application) listSponsorsHandler(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	if err := app.jsonResponse(w, http.StatusOK, SponsorListResponse{Sponsors: sponsors}); err != nil {
+	out := make([]SponsorResponse, len(sponsors))
+	for i, s := range sponsors {
+		out[i] = app.newSponsorResponse(s)
+	}
+	if err := app.jsonResponse(w, http.StatusOK, SponsorListResponse{Sponsors: out}); err != nil {
 		app.internalServerError(w, r, err)
 	}
 }
@@ -262,7 +278,7 @@ func (app *application) listSponsorsHandler(w http.ResponseWriter, r *http.Reque
 //	@Accept			json
 //	@Produce		json
 //	@Param			sponsor	body		SponsorPayload	true	"Sponsor to create"
-//	@Success		201		{object}	store.Sponsor
+//	@Success		201		{object}	SponsorResponse
 //	@Failure		400		{object}	object{error=string}
 //	@Failure		401		{object}	object{error=string}
 //	@Failure		403		{object}	object{error=string}
@@ -294,7 +310,7 @@ func (app *application) createSponsorHandler(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	if err := app.jsonResponse(w, http.StatusCreated, sponsor); err != nil {
+	if err := app.jsonResponse(w, http.StatusCreated, app.newSponsorResponse(*sponsor)); err != nil {
 		app.internalServerError(w, r, err)
 	}
 }
@@ -308,7 +324,7 @@ func (app *application) createSponsorHandler(w http.ResponseWriter, r *http.Requ
 //	@Produce		json
 //	@Param			sponsorID	path		string			true	"Sponsor ID"
 //	@Param			sponsor		body		SponsorPayload	true	"Sponsor updates"
-//	@Success		200			{object}	store.Sponsor
+//	@Success		200			{object}	SponsorResponse
 //	@Failure		400			{object}	object{error=string}
 //	@Failure		401			{object}	object{error=string}
 //	@Failure		403			{object}	object{error=string}
@@ -352,7 +368,7 @@ func (app *application) updateSponsorHandler(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	if err := app.jsonResponse(w, http.StatusOK, sponsor); err != nil {
+	if err := app.jsonResponse(w, http.StatusOK, app.newSponsorResponse(*sponsor)); err != nil {
 		app.internalServerError(w, r, err)
 	}
 }
@@ -398,7 +414,7 @@ func (app *application) deleteSponsorHandler(w http.ResponseWriter, r *http.Requ
 //	@Produce		json
 //	@Param			sponsorID	path		string				true	"Sponsor ID"
 //	@Param			body		body		LogoUploadPayload	true	"Base64-encoded logo"
-//	@Success		200			{object}	store.Sponsor
+//	@Success		200			{object}	SponsorResponse
 //	@Failure		400			{object}	object{error=string}
 //	@Failure		401			{object}	object{error=string}
 //	@Failure		403			{object}	object{error=string}
@@ -464,7 +480,7 @@ func (app *application) uploadLogoHandler(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	if err := app.jsonResponse(w, http.StatusOK, sponsor); err != nil {
+	if err := app.jsonResponse(w, http.StatusOK, app.newSponsorResponse(*sponsor)); err != nil {
 		app.internalServerError(w, r, err)
 	}
 }

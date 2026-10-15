@@ -65,8 +65,8 @@ func logoVersion(updatedAt time.Time) string {
 
 // publicLogoURL builds the absolute, versioned URL for a resource's logo, or ""
 // when the row has no logo.
-func (app *application) publicLogoURL(resource, id, logoData string, updatedAt time.Time) string {
-	if logoData == "" {
+func (app *application) publicLogoURL(resource, id string, hasLogo bool, updatedAt time.Time) string {
+	if !hasLogo {
 		return ""
 	}
 	return fmt.Sprintf("%s/v1/public/%s/%s/logo?v=%s",
@@ -78,7 +78,7 @@ func (app *application) toPublicSponsor(s store.Sponsor) PublicSponsor {
 		ID:           s.ID,
 		Name:         s.Name,
 		Tier:         s.Tier,
-		LogoURL:      app.publicLogoURL("sponsors", s.ID, s.LogoData, s.UpdatedAt),
+		LogoURL:      app.publicLogoURL("sponsors", s.ID, s.HasLogo, s.UpdatedAt),
 		WebsiteURL:   s.WebsiteURL,
 		Description:  s.Description,
 		DisplayOrder: s.DisplayOrder,
@@ -98,7 +98,7 @@ func (app *application) toPublicTrack(t store.Track) PublicTrack {
 		SponsorName:  t.SponsorName,
 		Description:  t.Description,
 		Prizes:       prizes,
-		LogoURL:      app.publicLogoURL("tracks", t.ID, t.LogoData, t.UpdatedAt),
+		LogoURL:      app.publicLogoURL("tracks", t.ID, t.HasLogo, t.UpdatedAt),
 		DisplayOrder: t.DisplayOrder,
 		CreatedAt:    t.CreatedAt,
 		UpdatedAt:    t.UpdatedAt,

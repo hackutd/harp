@@ -86,6 +86,8 @@ export default defineConfig({
         // No html/js/css: the shell must always come from the network and
         // the fingerprinted bundles are runtime-cached by src/sw.ts.
         globPatterns: ["**/*.{png,svg,ico,webp,woff,woff2}"],
+        // Only iOS visitors who open the install guide ever see these.
+        globIgnores: ["install-guide/**"],
       },
       // Serve the service worker during `vite dev` so push notifications can be
       // tested without a production build. Has no effect on prod builds.
@@ -178,6 +180,9 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
+        // A manual chunk also takes in its deps' shared modules, so a rule for
+        // a lazy-only library (Recharts, Radix) pulled the whole chunk into the
+        // first page load through clsx and Slot. Leave those to Rollup.
         manualChunks(id) {
           if (!id.includes("node_modules")) return;
 
@@ -191,10 +196,6 @@ export default defineConfig({
           // 3D — only the hacker QR city loads it
           if (id.includes("/node_modules/three/")) return "vendor-three";
 
-          // Charts — only used on admin dashboard/stats pages
-          if (id.includes("recharts") || id.includes("d3-"))
-            return "vendor-charts";
-
           // Forms — react-hook-form, zod, resolvers
           if (
             id.includes("react-hook-form") ||
@@ -206,9 +207,6 @@ export default defineConfig({
           // Date/calendar — react-day-picker, date-fns
           if (id.includes("date-fns") || id.includes("react-day-picker"))
             return "vendor-calendar";
-
-          // Radix UI primitives — shared across many pages
-          if (id.includes("@radix-ui")) return "vendor-radix";
         },
       },
     },

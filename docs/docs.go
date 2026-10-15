@@ -2592,7 +2592,7 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/store.Sponsor"
+                            "$ref": "#/definitions/main.SponsorResponse"
                         }
                     },
                     "400": {
@@ -2973,7 +2973,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/store.Sponsor"
+                            "$ref": "#/definitions/main.SponsorResponse"
                         }
                     },
                     "400": {
@@ -3144,7 +3144,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/store.Sponsor"
+                            "$ref": "#/definitions/main.SponsorResponse"
                         }
                     },
                     "400": {
@@ -3294,7 +3294,7 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/store.Track"
+                            "$ref": "#/definitions/main.TrackResponse"
                         }
                     },
                     "400": {
@@ -3442,7 +3442,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/store.Track"
+                            "$ref": "#/definitions/main.TrackResponse"
                         }
                     },
                     "400": {
@@ -3613,7 +3613,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/store.Track"
+                            "$ref": "#/definitions/main.TrackResponse"
                         }
                     },
                     "400": {
@@ -6042,7 +6042,7 @@ const docTemplate = `{
                         "CookieAuth": []
                     }
                 ],
-                "description": "Redirects to a signed URL for a directory member's photo, or their Google picture. 404 when they have none.",
+                "description": "Redirects to a signed URL for a directory member's photo, or their Google picture. 404 when they have none. size=thumb redirects to a copy at most 480x600, made on first request.",
                 "tags": [
                     "directory"
                 ],
@@ -6054,6 +6054,15 @@ const docTemplate = `{
                         "name": "userID",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "enum": [
+                            "thumb"
+                        ],
+                        "type": "string",
+                        "description": "thumb for the small copy",
+                        "name": "size",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -16611,6 +16620,10 @@ const docTemplate = `{
                 "pace": {
                     "$ref": "#/definitions/store.DirectoryPace"
                 },
+                "photo_thumb_url": {
+                    "description": "PhotoThumbURL is a smaller photo_url, for grid cards and avatars.",
+                    "type": "string"
+                },
                 "photo_url": {
                     "type": "string"
                 },
@@ -18043,7 +18056,7 @@ const docTemplate = `{
                 "sponsors": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/store.Sponsor"
+                        "$ref": "#/definitions/main.SponsorResponse"
                     }
                 }
             }
@@ -18123,6 +18136,39 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                }
+            }
+        },
+        "main.SponsorResponse": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "display_order": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "logo_url": {
+                    "description": "LogoURL is the versioned /public/sponsors/{sponsorID}/logo URL, or \"\".",
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "tier": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "website_url": {
+                    "type": "string"
                 }
             }
         },
@@ -18294,7 +18340,7 @@ const docTemplate = `{
                 "tracks": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/store.Track"
+                        "$ref": "#/definitions/main.TrackResponse"
                     }
                 }
             }
@@ -18346,6 +18392,42 @@ const docTemplate = `{
                     "type": "string",
                     "maxLength": 200,
                     "minLength": 1
+                }
+            }
+        },
+        "main.TrackResponse": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "display_order": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "logo_url": {
+                    "description": "LogoURL is the versioned /public/tracks/{trackID}/logo URL, or \"\".",
+                    "type": "string"
+                },
+                "prizes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/store.TrackPrize"
+                    }
+                },
+                "sponsor_name": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
                 }
             }
         },
@@ -20191,41 +20273,6 @@ const docTemplate = `{
                 }
             }
         },
-        "store.Sponsor": {
-            "type": "object",
-            "properties": {
-                "created_at": {
-                    "type": "string"
-                },
-                "description": {
-                    "type": "string"
-                },
-                "display_order": {
-                    "type": "integer"
-                },
-                "id": {
-                    "type": "string"
-                },
-                "logo_content_type": {
-                    "type": "string"
-                },
-                "logo_data": {
-                    "type": "string"
-                },
-                "name": {
-                    "type": "string"
-                },
-                "tier": {
-                    "type": "string"
-                },
-                "updated_at": {
-                    "type": "string"
-                },
-                "website_url": {
-                    "type": "string"
-                }
-            }
-        },
         "store.SponsorAccess": {
             "type": "object",
             "properties": {
@@ -20390,44 +20437,6 @@ const docTemplate = `{
                 "ThemeLight",
                 "ThemeDark"
             ]
-        },
-        "store.Track": {
-            "type": "object",
-            "properties": {
-                "created_at": {
-                    "type": "string"
-                },
-                "description": {
-                    "type": "string"
-                },
-                "display_order": {
-                    "type": "integer"
-                },
-                "id": {
-                    "type": "string"
-                },
-                "logo_content_type": {
-                    "type": "string"
-                },
-                "logo_data": {
-                    "type": "string"
-                },
-                "prizes": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/store.TrackPrize"
-                    }
-                },
-                "sponsor_name": {
-                    "type": "string"
-                },
-                "title": {
-                    "type": "string"
-                },
-                "updated_at": {
-                    "type": "string"
-                }
-            }
         },
         "store.TrackPrize": {
             "type": "object",

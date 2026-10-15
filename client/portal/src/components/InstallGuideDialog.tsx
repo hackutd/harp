@@ -17,23 +17,23 @@ interface GuideStep {
 
 const IOS_STEPS: GuideStep[] = [
   {
-    src: "/install-guide/ios-step-1.png",
+    src: "/install-guide/ios-step-1.webp",
     caption: "Tap the \u2022\u2022\u2022 button next to the address bar",
   },
   {
-    src: "/install-guide/ios-step-2.png",
+    src: "/install-guide/ios-step-2.webp",
     caption: 'Tap "Share"',
   },
   {
-    src: "/install-guide/ios-step-3.png",
+    src: "/install-guide/ios-step-3.webp",
     caption: 'Tap "View More"',
   },
   {
-    src: "/install-guide/ios-step-4.png",
+    src: "/install-guide/ios-step-4.webp",
     caption: 'Tap "Add to Home Screen"',
   },
   {
-    src: "/install-guide/ios-step-5.png",
+    src: "/install-guide/ios-step-5.webp",
     caption: 'Tap "Add" and the app will appear on your home screen',
   },
 ];

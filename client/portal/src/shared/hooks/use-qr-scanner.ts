@@ -1,4 +1,4 @@
-import jsQR from "jsqr";
+import type jsQRDecoder from "jsqr";
 import { useEffect, useRef, useState } from "react";
 
 interface UseQrScannerOptions {
@@ -84,11 +84,15 @@ export function useQrScanner({
     let rafId: number;
     let lastTime = 0;
     let detected = false;
+    // Loaded on demand: a static import kept the decoder in the main bundle
+    // through the @/shared/hooks barrel.
+    let jsQR: typeof jsQRDecoder | undefined;
+    void import("jsqr").then((m) => (jsQR = m.default));
 
     function tick(timestamp: number) {
       rafId = requestAnimationFrame(tick);
 
-      if (detected) return;
+      if (detected || !jsQR) return;
       if (timestamp - lastTime < DETECTION_INTERVAL_MS) return;
       lastTime = timestamp;
 
@@ -102,8 +106,11 @@ export function useQrScanner({
       const ctx = canvas.getContext("2d", { willReadFrequently: true });
       if (!ctx) return;
 
-      canvas.width = videoWidth;
-      canvas.height = videoHeight;
+      // Resizing reallocates the canvas, so only do it when the camera changes.
+      if (canvas.width !== videoWidth || canvas.height !== videoHeight) {
+        canvas.width = videoWidth;
+        canvas.height = videoHeight;
+      }
       ctx.drawImage(video, 0, 0, videoWidth, videoHeight);
 
       const imageData = ctx.getImageData(0, 0, videoWidth, videoHeight);

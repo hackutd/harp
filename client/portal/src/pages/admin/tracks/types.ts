@@ -9,8 +9,8 @@ export interface Track {
   sponsor_name: string;
   description: string;
   prizes: TrackPrize[];
-  logo_data: string;
-  logo_content_type: string;
+  /** Versioned logo URL, or "" without a logo. */
+  logo_url: string;
   display_order: number;
   created_at: string;
   updated_at: string;

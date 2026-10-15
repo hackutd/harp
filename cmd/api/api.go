@@ -23,6 +23,7 @@ import (
 	"github.com/supertokens/supertokens-golang/supertokens"
 	httpSwagger "github.com/swaggo/http-swagger"
 	"go.uber.org/zap"
+	"golang.org/x/sync/singleflight"
 )
 
 type application struct {
@@ -38,6 +39,9 @@ type application struct {
 	// (a venue full of hackers behind one NAT) can be tuned independently.
 	rateLimiter   ratelimiter.Limiter
 	ipRateLimiter ratelimiter.Limiter
+	// photoRateLimiter is a signed-in user's separate, roomier budget for photo
+	// redirects: one directory page asks for dozens of photos at once.
+	photoRateLimiter ratelimiter.Limiter
 	// sessionUserID resolves the SuperTokens user ID for a request without
 	// requiring a session. Injected so tests can stub it.
 	sessionUserID    sessionUserIDResolver
@@ -52,6 +56,8 @@ type application struct {
 	decisionEmailInFlight atomic.Bool
 	// photoURLs caches signed profile photo URLs across requests.
 	photoURLs signedURLCache
+	// photoThumbs lets requests for the same missing thumbnail share one attempt.
+	photoThumbs singleflight.Group
 	// dbPinger backs the health check's database probe; nil skips the probe.
 	dbPinger dbPinger
 }

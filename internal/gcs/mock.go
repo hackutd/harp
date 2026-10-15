@@ -26,6 +26,21 @@ func (m *MockClient) GenerateDownloadURL(ctx context.Context, objectPath string)
 	return args.String(0), args.Error(1)
 }
 
+func (m *MockClient) GenerateImageDownloadURL(ctx context.Context, objectPath string) (string, error) {
+	args := m.Called(ctx, objectPath)
+	return args.String(0), args.Error(1)
+}
+
+func (m *MockClient) ObjectExists(ctx context.Context, objectPath string) (bool, error) {
+	args := m.Called(ctx, objectPath)
+	return args.Bool(0), args.Error(1)
+}
+
+func (m *MockClient) WriteObject(ctx context.Context, objectPath, contentType, cacheControl string, data []byte) error {
+	args := m.Called(ctx, objectPath, contentType, cacheControl, data)
+	return args.Error(0)
+}
+
 func (m *MockClient) ListObjects(ctx context.Context, prefix string) ([]string, error) {
 	args := m.Called(ctx, prefix)
 	if args.Get(0) == nil {

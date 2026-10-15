@@ -2,8 +2,8 @@ export interface Sponsor {
   id: string;
   name: string;
   tier: string;
-  logo_data: string;
-  logo_content_type: string;
+  /** Versioned logo URL, or "" without a logo. */
+  logo_url: string;
   website_url: string;
   description: string;
   display_order: number;

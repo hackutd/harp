@@ -43,6 +43,8 @@ export interface DirectoryMember {
   hidden: boolean;
   connection: DirectoryConnection | null;
   photo_url: string | null;
+  /** A smaller photo_url, for grid cards and avatars. */
+  photo_thumb_url: string | null;
   /** They took their own card out of the directory. */
   hidden_by_self: boolean;
 }

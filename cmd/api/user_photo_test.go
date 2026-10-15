@@ -127,6 +127,8 @@ func TestSetMyPhoto(t *testing.T) {
 			return p != nil && *p == testPhotoPath
 		})).Return(&previous, nil).Once()
 		mockGCS.On("DeleteObject", mock.Anything, previous).Return(nil).Once()
+		// No one had viewed it in the directory, so it never got a thumbnail.
+		mockGCS.On("DeleteObject", mock.Anything, photoThumbPath(previous)).Return(gcs.ErrObjectNotExist).Once()
 
 		req := userJSONRequest(t, http.MethodPut, map[string]string{"photo_path": testPhotoPath})
 		rr := executeRequest(req, http.HandlerFunc(app.setMyPhotoHandler))
@@ -146,6 +148,7 @@ func TestDeleteMyPhoto(t *testing.T) {
 
 	users.On("SetPhoto", "user-1", (*string)(nil)).Return(strPtr(testPhotoPath), nil).Once()
 	mockGCS.On("DeleteObject", mock.Anything, testPhotoPath).Return(nil).Once()
+	mockGCS.On("DeleteObject", mock.Anything, photoThumbPath(testPhotoPath)).Return(nil).Once()
 
 	rr := executeRequest(userJSONRequest(t, http.MethodDelete, nil), http.HandlerFunc(app.deleteMyPhotoHandler))
 	app.backgroundJobs.Wait()
@@ -159,7 +162,7 @@ func TestGetMyPhoto(t *testing.T) {
 	t.Run("redirects to a signed URL", func(t *testing.T) {
 		app := newTestApplication(t)
 		mockGCS := app.gcsClient.(*gcs.MockClient)
-		mockGCS.On("GenerateDownloadURL", mock.Anything, testPhotoPath).Return("https://signed.example.com/photo", nil).Once()
+		mockGCS.On("GenerateImageDownloadURL", mock.Anything, testPhotoPath).Return("https://signed.example.com/photo", nil).Once()
 
 		user := newTestUser()
 		user.PhotoPath = strPtr(testPhotoPath)
@@ -169,6 +172,7 @@ func TestGetMyPhoto(t *testing.T) {
 
 		checkResponseCode(t, http.StatusFound, rr.Code)
 		assert.Equal(t, "https://signed.example.com/photo", rr.Header().Get("Location"))
+		assert.Equal(t, "private, max-age=43200", rr.Header().Get("Cache-Control"))
 	})
 
 	t.Run("404s without an upload", func(t *testing.T) {

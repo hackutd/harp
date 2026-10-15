@@ -26,6 +26,7 @@ const bo: DirectoryMember = {
   hidden: false,
   connection: null,
   photo_url: null,
+  photo_thumb_url: null,
   hidden_by_self: false,
 };
 
