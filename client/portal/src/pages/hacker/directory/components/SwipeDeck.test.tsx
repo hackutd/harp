@@ -73,10 +73,11 @@ describe("SwipeDeck", () => {
     ).toBeInTheDocument();
   });
 
-  it("opens the note and connect sheet on a swipe right", () => {
+  it("opens the note and connect sheet on a swipe right, note unfocused", () => {
     swipe(120, 10);
     expect(screen.getByLabelText("Note")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Connect" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Note")).not.toHaveFocus();
   });
 
   it("opens the card on a tap", () => {

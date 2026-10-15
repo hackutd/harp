@@ -556,6 +556,8 @@ export function MemberDialog({
       <Dialog open onOpenChange={(next) => !next && setClosing(true)}>
         {/* "!" beats the dark theme's solid dialog and overlay colours in index.css. */}
         <DialogContent
+          // Phones: leave the note box unfocused so the keyboard stays down.
+          onOpenAutoFocus={(e) => e.preventDefault()}
           showCloseButton={false}
           overlayClassName={cn(
             "bg-transparent! backdrop-blur-xs",

@@ -426,7 +426,7 @@ export default function DirectoryPage() {
 
   return (
     // Phones get Explore, a card stack filling the screen above the tab bar.
-    <div className="mx-auto max-w-2xl px-5 pt-10 pb-8 max-md:flex max-md:h-[calc(100svh-6rem-env(safe-area-inset-bottom))] max-md:flex-col max-md:pb-0 md:max-w-none md:px-8 md:pt-6">
+    <div className="mx-auto max-w-2xl px-5 pt-4 pb-8 max-md:flex max-md:h-[calc(100svh-6rem-env(safe-area-inset-bottom))] max-md:flex-col max-md:pb-0 md:max-w-none md:px-8 md:pt-6">
       <div className="flex shrink-0 items-start justify-between gap-3 max-md:items-center">
         {/* Phones put the tabs here instead, keeping the heading for screen readers. */}
         <div className="max-md:sr-only">
