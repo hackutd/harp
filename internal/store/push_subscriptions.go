@@ -94,7 +94,9 @@ func (s *PushSubscriptionsStore) ListByRole(ctx context.Context, role *UserRole)
 			SELECT ps.id, ps.user_id, ps.endpoint, ps.p256dh, ps.auth, ps.user_agent, ps.created_at, ps.updated_at
 			FROM push_subscriptions ps
 			INNER JOIN users u ON u.id = ps.user_id
-			WHERE u.role = $1
+			-- user_role sorts hacker < admin < super_admin < sponsor, so higher roles get
+			-- lower roles' notifications and sponsors (outside the hierarchy) never do.
+			WHERE u.role BETWEEN $1 AND 'super_admin'
 		`
 		rows, err = s.db.QueryContext(ctx, query, *role)
 	}

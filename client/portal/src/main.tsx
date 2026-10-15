@@ -5,11 +5,13 @@ import { RouterProvider } from "react-router/dom";
 
 import { initSuperTokens } from "@/shared/auth";
 import { installStaleChunkReload } from "@/shared/lib/stale-chunk-reload";
+import { installNotificationNavigation } from "@/shared/push/notification-navigation";
 
 import { Providers } from "./providers";
 import { router } from "./routes";
 
 installStaleChunkReload();
+installNotificationNavigation((url) => void router.navigate(url));
 
 // Initialize SuperTokens before rendering
 initSuperTokens();

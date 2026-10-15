@@ -5,6 +5,10 @@ import { registerRoute } from "workbox-routing";
 import { CacheFirst } from "workbox-strategies";
 
 import { branding } from "@/branding";
+import {
+  NOTIFICATION_NAVIGATE,
+  NOTIFICATION_URL_REQUEST,
+} from "@/shared/push/notification-navigation";
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -46,6 +50,11 @@ interface PushPayload {
 }
 
 const DEFAULT_NOTIFICATION_URL = "/app";
+const PENDING_NOTIFICATION_TTL_MS = 30_000;
+
+// The URL a notification tap launched a new window for, until that window asks.
+let pendingNotificationUrl: string | null = null;
+let releasePendingNotification: (() => void) | null = null;
 
 function resolveSameOriginNotificationUrl(value?: string): string {
   if (!value) return DEFAULT_NOTIFICATION_URL;
@@ -95,14 +104,37 @@ self.addEventListener("notificationclick", (event) => {
         includeUncontrolled: true,
       });
 
-      for (const client of allClients) {
-        if ("focus" in client) {
-          await (client as WindowClient).navigate(url).catch(() => undefined);
-          return (client as WindowClient).focus();
-        }
+      const open = allClients.find((client) => "focus" in client) as
+        | WindowClient
+        | undefined;
+      if (open) {
+        await open.focus();
+        open.postMessage({ type: NOTIFICATION_NAVIGATE, url });
+        return;
       }
 
-      return self.clients.openWindow(url);
+      pendingNotificationUrl = url;
+      await self.clients.openWindow(url);
+      // Stay alive until the new window asks for the URL, or give up on it so a
+      // later, unrelated launch is not sent there.
+      await new Promise<void>((resolve) => {
+        releasePendingNotification = resolve;
+        setTimeout(resolve, PENDING_NOTIFICATION_TTL_MS);
+      });
+      pendingNotificationUrl = null;
     })(),
   );
+});
+
+// A window launched by a notification tap asks for the URL once it has loaded.
+self.addEventListener("message", (event) => {
+  if (event.data?.type !== NOTIFICATION_URL_REQUEST) return;
+  if (pendingNotificationUrl) {
+    event.source?.postMessage({
+      type: NOTIFICATION_NAVIGATE,
+      url: pendingNotificationUrl,
+    });
+  }
+  pendingNotificationUrl = null;
+  releasePendingNotification?.();
 });
