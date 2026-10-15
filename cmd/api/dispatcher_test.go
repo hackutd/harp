@@ -283,12 +283,23 @@ func newTestDispatcherAppWithVAPID(t *testing.T, srv *httptest.Server) *applicat
 	return app
 }
 
-// ctxRecordingNotificationsStore records the context ReleaseClaim was called with,
-// so a test can prove bookkeeping is detached from a cancelled dispatcher context.
+// ctxRecordingNotificationsStore records the contexts ReleaseClaim and MarkSent were
+// called with, so a test can prove bookkeeping is detached from a cancelled
+// dispatcher context and gets its full deadline after a slow delivery.
 type ctxRecordingNotificationsStore struct {
 	*store.MockScheduledNotificationsStore
 	released      bool
 	releaseCtxErr error
+	marked        bool
+	markTimeLeft  time.Duration
+}
+
+func (s *ctxRecordingNotificationsStore) MarkSent(ctx context.Context, _ string, _ int) error {
+	s.marked = true
+	if deadline, ok := ctx.Deadline(); ok {
+		s.markTimeLeft = time.Until(deadline)
+	}
+	return nil
 }
 
 func (s *ctxRecordingNotificationsStore) ReleaseClaim(ctx context.Context, _, _ string) error {
@@ -420,6 +431,32 @@ func TestDispatchDueNotifications(t *testing.T) {
 		// instance retries it. Before the fix the row stayed marked sent forever.
 		require.True(t, recorder.released, "claim was not resolved after cancellation")
 		require.NoError(t, recorder.releaseCtxErr, "bookkeeping ran on the cancelled context")
+	})
+
+	t.Run("bookkeeping deadline starts after delivery, not before", func(t *testing.T) {
+		live := newPushServer(t, http.StatusCreated)
+		app := newTestDispatcherAppWithVAPID(t, live)
+
+		recorder := &ctxRecordingNotificationsStore{
+			MockScheduledNotificationsStore: app.store.ScheduledNotifications.(*store.MockScheduledNotificationsStore),
+		}
+		app.store.ScheduledNotifications = recorder
+		mockSubs := app.store.PushSubscriptions.(*store.MockPushSubscriptionsStore)
+
+		const deliveryTime = 300 * time.Millisecond
+		recorder.On("ClaimDue", anyClaim...).
+			Return([]store.ScheduledNotification{claimed("n1", time.Now(), 1)}, nil).Once()
+		mockSubs.On("ListByRole", mock.Anything).
+			Run(func(mock.Arguments) { time.Sleep(deliveryTime) }).
+			Return([]store.PushSubscription{newTestPushSub(t, live.URL)}, nil).Once()
+
+		app.dispatchDueNotifications(context.Background())
+
+		// A fan-out slower than the bookkeeping timeout used to leave MarkSent with an
+		// expired context, so the row stayed leased and was re-sent every lease.
+		require.True(t, recorder.marked, "notification was not marked sent")
+		require.Greater(t, recorder.markTimeLeft, dispatcherBookkeepingTimeout-deliveryTime/2,
+			"bookkeeping deadline was spent during delivery")
 	})
 }
 

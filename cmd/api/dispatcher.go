@@ -153,16 +153,13 @@ func (app *application) releaseUnattempted(ctx context.Context, deferred []store
 // claim — marking it sent, releasing it for the next tick, or failing it terminally.
 // A claim that is never resolved is exactly the bug this is here to prevent.
 func (app *application) processNotification(ctx context.Context, n store.ScheduledNotification, options *webpush.Options, batchDeadline time.Time) {
-	// Bookkeeping must outlive the dispatcher context. On SIGTERM ctx is already
-	// cancelled, and the write below is what stops the notification being lost.
-	book, cancelBook := context.WithTimeout(context.WithoutCancel(ctx), dispatcherBookkeepingTimeout)
-	defer cancelBook()
-
 	// A "starting in 15 minutes" reminder delivered an hour late is worse than none,
 	// so past the grace window the notification is failed rather than sent.
 	if late := time.Since(n.ScheduledAt); late > app.config.dispatcher.maxLateness {
 		cause := fmt.Sprintf("expired: %s past scheduled time", late.Round(time.Second))
 		app.logger.Warnw("skipping stale notification", "id", n.ID, "title", n.Title, "late", late)
+		book, cancelBook := context.WithTimeout(context.WithoutCancel(ctx), dispatcherBookkeepingTimeout)
+		defer cancelBook()
 		if err := app.store.ScheduledNotifications.MarkFailed(book, n.ID, cause); err != nil {
 			app.logger.Errorw("failed to mark notification expired", "id", n.ID, "error", err)
 		}
@@ -180,6 +177,12 @@ func (app *application) processNotification(ctx context.Context, n store.Schedul
 	defer cancel()
 
 	count, err := app.deliverNotification(deliverCtx, n, options)
+
+	// Bookkeeping must outlive the dispatcher context: on SIGTERM ctx is already
+	// cancelled, and the write below is what stops the notification being lost. Its
+	// deadline starts only now, since delivery alone can take dispatcherDeliveryTimeout.
+	book, cancelBook := context.WithTimeout(context.WithoutCancel(ctx), dispatcherBookkeepingTimeout)
+	defer cancelBook()
 
 	switch {
 	case err == nil:
@@ -328,6 +331,9 @@ func (app *application) sendToSubscription(ctx context.Context, body []byte, sub
 		return sendResult{transient: true}
 	}
 
+	// The start of an error body carries the push service's reason (Apple sends
+	// {"reason":"..."}), which the status code alone does not.
+	reason, _ := io.ReadAll(io.LimitReader(resp.Body, 256))
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, pushResponseBodyCap))
 	resp.Body.Close()
 
@@ -337,10 +343,10 @@ func (app *application) sendToSubscription(ctx context.Context, body []byte, sub
 	case resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone:
 		return sendResult{prune: true}
 	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
-		app.logger.Warnw("push auth rejected (stale VAPID key?)", "endpoint_host", pushEndpointHost(sub.Endpoint), "status", resp.StatusCode)
+		app.logger.Warnw("push auth rejected (stale VAPID key?)", "endpoint_host", pushEndpointHost(sub.Endpoint), "status", resp.StatusCode, "reason", string(reason))
 		return sendResult{authFail: true, prune: true}
 	default:
-		app.logger.Warnw("push send returned unexpected status", "endpoint_host", pushEndpointHost(sub.Endpoint), "status", resp.StatusCode)
+		app.logger.Warnw("push send returned unexpected status", "endpoint_host", pushEndpointHost(sub.Endpoint), "status", resp.StatusCode, "reason", string(reason))
 		return sendResult{transient: true}
 	}
 }
