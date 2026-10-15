@@ -182,6 +182,8 @@ export function MemberActions({
   const fetchStatus = useDirectoryStore((s) => s.fetchStatus);
   const fetchMembers = useDirectoryStore((s) => s.fetchMembers);
   const [note, setNote] = useState("");
+  // The note box stays out of the way (and the keyboard down) until asked for.
+  const [noteOpen, setNoteOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const name = memberName(member);
@@ -293,21 +295,36 @@ export function MemberActions({
         ) : !conn ? (
           !connectBlock ? (
             <>
-              <Textarea
-                value={note}
-                onChange={(e) => setNote(e.target.value.slice(0, 200))}
-                placeholder={`Add a note for ${name} (optional)`}
-                aria-label="Note"
-                rows={2}
-                className={cn(FIELD_CLASS, "resize-none")}
-              />
-              <Button
-                className="h-11 rounded-full bg-tide text-white hover:bg-tide-hover"
-                loading={busy}
-                onClick={() => void handleConnect()}
-              >
-                Connect
-              </Button>
+              {noteOpen && (
+                <Textarea
+                  autoFocus
+                  value={note}
+                  onChange={(e) => setNote(e.target.value.slice(0, 200))}
+                  placeholder={`Add a note for ${name} (optional)`}
+                  aria-label="Note"
+                  rows={2}
+                  className={cn(FIELD_CLASS, "resize-none")}
+                />
+              )}
+              <div className="flex gap-2">
+                {!noteOpen && (
+                  <Button
+                    variant="outline"
+                    className="h-11 flex-1 rounded-full border-ink/15 bg-transparent text-ink hover:bg-surface-2"
+                    onClick={() => setNoteOpen(true)}
+                  >
+                    <IconMessageCircle className="size-4" strokeWidth={1.5} />
+                    Add a note
+                  </Button>
+                )}
+                <Button
+                  className="h-11 flex-1 rounded-full bg-tide text-white hover:bg-tide-hover"
+                  loading={busy}
+                  onClick={() => void handleConnect()}
+                >
+                  Connect
+                </Button>
+              </div>
             </>
           ) : (
             <p className="text-center text-sm font-light text-ink/65">

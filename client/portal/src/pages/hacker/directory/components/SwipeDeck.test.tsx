@@ -57,7 +57,9 @@ describe("SwipeDeck", () => {
     expect(
       screen.queryByRole("button", { name: "See Bo's card" }),
     ).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Note")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Connect" }),
+    ).not.toBeInTheDocument();
   });
 
   it("keeps only the top card reachable", () => {
@@ -73,16 +75,19 @@ describe("SwipeDeck", () => {
     ).toBeInTheDocument();
   });
 
-  it("opens the note and connect sheet on a swipe right", () => {
+  it("opens the connect sheet on a swipe right, note box closed", () => {
     swipe(120, 10);
-    expect(screen.getByLabelText("Note")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Connect" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Note")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Add a note" }));
+    expect(screen.getByLabelText("Note")).toBeInTheDocument();
   });
 
   it("opens the card on a tap", () => {
     swipe(0, 0);
     fireEvent.click(screen.getByRole("button", { name: "See Bo's card" }));
-    expect(screen.getByLabelText("Note")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Connect" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Note")).not.toBeInTheDocument();
   });
 
   it("ignores a short drag", () => {
@@ -90,6 +95,8 @@ describe("SwipeDeck", () => {
     expect(
       screen.getByRole("button", { name: "See Bo's card" }),
     ).toBeInTheDocument();
-    expect(screen.queryByLabelText("Note")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Connect" }),
+    ).not.toBeInTheDocument();
   });
 });

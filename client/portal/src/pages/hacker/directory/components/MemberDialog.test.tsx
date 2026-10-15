@@ -126,6 +126,8 @@ describe("MemberDialog", () => {
     api.connectWith.mockResolvedValue({ status: 200, data: sent });
     renderDialog(member());
 
+    expect(screen.queryByLabelText("Note")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Add a note" }));
     await userEvent.type(screen.getByLabelText("Note"), "Team up?");
     await userEvent.click(screen.getByRole("button", { name: "Connect" }));
 

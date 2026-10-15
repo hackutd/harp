@@ -38,7 +38,9 @@ const STACK_DEPTH = 2;
 /**
  * Explore, the phone directory: a stack of cards, one person on top. Swiping
  * left (or the left arrow key) moves to the next person; tapping or swiping
- * right opens a sheet with the rest of their card and the connect button.
+ * right opens a sheet with the rest of their card and the connect button. The
+ * note box only appears once asked for, so opening a card never raises the
+ * keyboard.
  */
 export function SwipeDeck({
   items,
