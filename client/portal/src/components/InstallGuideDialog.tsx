@@ -59,7 +59,7 @@ export function InstallGuideDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-w-sm rounded-xl p-5 sm:max-w-sm">
+      <DialogContent className="max-w-xs gap-3 rounded-xl p-4 sm:max-w-xs">
         <DialogHeader>
           <DialogTitle className="font-normal">Add to Home Screen</DialogTitle>
           <DialogDescription className="min-h-10">
@@ -67,7 +67,7 @@ export function InstallGuideDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex h-[min(45vh,24rem)] items-center justify-center overflow-hidden rounded-xl border border-ink/10">
+        <div className="flex h-[min(38vh,20rem)] items-center justify-center overflow-hidden rounded-xl border border-ink/10">
           <img
             src={current.src}
             alt={current.caption}
