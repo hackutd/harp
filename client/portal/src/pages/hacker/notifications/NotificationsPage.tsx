@@ -1,4 +1,4 @@
-import { IconChevronLeft } from "@tabler/icons-react";
+import { IconX } from "@tabler/icons-react";
 import {
   format,
   formatDistanceToNow,
@@ -63,18 +63,20 @@ export default function NotificationsPage() {
 
   return (
     <div className="mx-auto max-w-2xl px-5 pt-4 pb-8 md:max-w-5xl md:px-8 md:pt-6">
-      {/* Mobile only: the tab bar has no Notifications tab, desktop has the sidebar */}
-      <button
-        type="button"
-        onClick={() => navigate("/app")}
-        aria-label="Back"
-        className="-ml-3 mb-3 flex size-9 items-center justify-center rounded-full text-ink transition-transform hover:-translate-x-1 md:hidden"
-      >
-        <IconChevronLeft className="size-5" strokeWidth={1.75} />
-      </button>
-      <h1 className="text-2xl font-light tracking-tight text-ink">
-        Notifications
-      </h1>
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-2xl font-light tracking-tight text-ink">
+          Notifications
+        </h1>
+        {/* Mobile only: the tab bar has no Notifications tab, desktop has the sidebar */}
+        <button
+          type="button"
+          onClick={() => navigate("/app")}
+          aria-label="Close"
+          className="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface text-ink transition-colors outline-none hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ink/40 md:hidden theme-light:border theme-light:border-ink/10"
+        >
+          <IconX className="size-4.5" strokeWidth={1.75} />
+        </button>
+      </div>
 
       {loading ? (
         <div className="mt-6 space-y-3">

@@ -27,18 +27,19 @@ beforeEach(() => {
 });
 
 describe("isPushApplicable", () => {
-  it("prompts in a desktop or Android browser tab", () => {
-    expect(isPushApplicable()).toBe(true);
-    env.platform = "android";
+  it("prompts in a desktop browser tab", () => {
     expect(isPushApplicable()).toBe(true);
   });
 
-  it("prompts on iOS only once installed to the home screen", () => {
-    env.platform = "ios";
-    expect(isPushApplicable()).toBe(false);
-    env.standalone = true;
-    expect(isPushApplicable()).toBe(true);
-  });
+  it.each(["ios", "android"] as const)(
+    "prompts on %s only once installed to the home screen",
+    (platform) => {
+      env.platform = platform;
+      expect(isPushApplicable()).toBe(false);
+      env.standalone = true;
+      expect(isPushApplicable()).toBe(true);
+    },
+  );
 
   it("skips when permission is already answered", () => {
     setPermission("granted");

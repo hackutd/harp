@@ -7,12 +7,14 @@ import {
   IconMail,
   IconMessageCircle,
   IconShieldLock,
+  IconX,
 } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogHeader,
@@ -97,9 +99,15 @@ export function UserSettingsDialog() {
           e.preventDefault();
           (e.currentTarget as HTMLElement).focus();
         }}
-        className="flex max-h-[90svh] flex-col gap-0 overflow-hidden bg-canvas! p-0 sm:max-w-xl lg:max-w-2xl"
+        showCloseButton={false}
+        // Phones: a full-screen sheet instead of a centred card.
+        className="flex max-h-[90svh] flex-col gap-0 overflow-hidden bg-canvas! p-0 max-sm:top-0 max-sm:left-0 max-sm:h-svh max-sm:max-h-none max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none max-sm:border-0 sm:max-w-xl lg:max-w-2xl"
       >
-        <DialogHeader className="shrink-0 border-b border-ink/10 px-5 py-4 text-left">
+        <DialogClose className="absolute top-2.5 right-3 z-10 flex size-10 items-center justify-center rounded-full bg-surface text-ink transition-colors outline-none hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ink/40 theme-light:border theme-light:border-ink/10 max-sm:top-[calc(0.625rem+env(safe-area-inset-top))]">
+          <IconX className="size-4.5" strokeWidth={1.75} />
+          <span className="sr-only">Close</span>
+        </DialogClose>
+        <DialogHeader className="shrink-0 border-b border-ink/10 px-5 py-4 text-left max-sm:pt-[calc(1rem+env(safe-area-inset-top))]">
           <DialogTitle className="text-lg font-light tracking-tight text-ink">
             Settings
           </DialogTitle>
@@ -107,7 +115,7 @@ export function UserSettingsDialog() {
             Help, legal documents, and your account.
           </DialogDescription>
         </DialogHeader>
-        <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5">
+        <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5 max-sm:pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
           <SettingsGroup title="Help" className={GROUP_CLASS}>
             {showFaq && (
               <Link

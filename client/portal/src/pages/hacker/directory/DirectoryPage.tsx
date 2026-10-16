@@ -30,6 +30,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import {
+  Popover,
+  PopoverAnchor,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Tooltip,
@@ -359,7 +365,6 @@ export default function DirectoryPage() {
 
   const startTour = () => {
     setParam("tab", null);
-    setFiltersOpen(true);
     setTouring(true);
   };
 
@@ -532,137 +537,149 @@ export default function DirectoryPage() {
 
       {/* Phones search from the row above and get no filters. */}
       {!isMobile && (
-        <div className="mt-5 flex gap-2">
-          <div className="relative flex-1" data-tour="search">
-            <IconSearch
-              className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink/55"
-              strokeWidth={1.5}
-            />
-            <Input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search names, skills, interests"
-              aria-label="Search the directory"
-              className={cn(FIELD_CLASS, "h-11 rounded-full pl-10")}
-            />
-          </div>
-          <button
-            type="button"
-            data-tour="filters"
-            onClick={() => setFiltersOpen((o) => !o)}
-            aria-expanded={filtersOpen}
-            className={cn(chipClass(filtersOpen || filterCount > 0), "h-11")}
-          >
-            <IconAdjustmentsHorizontal className="size-4" strokeWidth={1.5} />
-            <span className="hidden sm:inline">Filters</span>
-            {filterCount > 0 && <span>{filterCount}</span>}
-          </button>
-        </div>
-      )}
-
-      {filtersOpen && !isMobile && (
-        <div className="mt-3 space-y-3 rounded-xl border border-ink/10 bg-surface p-4">
-          <div>
-            <p className="text-xs font-light text-ink/55">Who</p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {ROLES.map((r) => (
-                <button
-                  key={r.value}
-                  type="button"
-                  aria-pressed={roles.includes(r.value)}
-                  onClick={() => setRoles((list) => toggle(list, r.value))}
-                  className={chipClass(roles.includes(r.value))}
-                >
-                  {r.label}
-                </button>
-              ))}
+        <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
+          <PopoverAnchor className="mt-5 flex gap-2">
+            <div className="relative flex-1" data-tour="search">
+              <IconSearch
+                className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink/55"
+                strokeWidth={1.5}
+              />
+              <Input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search names, skills, interests"
+                aria-label="Search the directory"
+                className={cn(FIELD_CLASS, "h-11 rounded-full pl-10")}
+              />
             </div>
-          </div>
-          {!!dir?.companies.length && (
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                data-tour="filters"
+                className={cn(
+                  chipClass(filtersOpen || filterCount > 0),
+                  "h-11",
+                )}
+              >
+                <IconAdjustmentsHorizontal
+                  className="size-4"
+                  strokeWidth={1.5}
+                />
+                <span className="hidden sm:inline">Filters</span>
+                {filterCount > 0 && <span>{filterCount}</span>}
+              </button>
+            </PopoverTrigger>
+          </PopoverAnchor>
+          {/* Floats over the grid so opening it doesn't push the cards down. */}
+          <PopoverContent
+            align="start"
+            side="bottom"
+            sideOffset={12}
+            avoidCollisions={false}
+            className="max-h-(--radix-popover-content-available-height) w-(--radix-popover-trigger-width) space-y-3 overflow-y-auto rounded-xl border-ink/10 bg-surface/60! p-4 text-ink shadow-xl backdrop-blur-xl"
+          >
             <div>
-              <p className="text-xs font-light text-ink/55">Company</p>
+              <p className="text-xs text-ink">Who</p>
               <div className="mt-2 flex flex-wrap gap-2">
-                {dir.companies.map((c) => (
+                {ROLES.map((r) => (
                   <button
-                    key={c}
+                    key={r.value}
                     type="button"
-                    aria-pressed={companies.includes(c)}
-                    onClick={() => setCompanies((list) => toggle(list, c))}
-                    className={chipClass(companies.includes(c))}
+                    aria-pressed={roles.includes(r.value)}
+                    onClick={() => setRoles((list) => toggle(list, r.value))}
+                    className={chipClass(roles.includes(r.value))}
                   >
-                    {c}
+                    {r.label}
                   </button>
                 ))}
               </div>
             </div>
-          )}
-          <div>
-            <p className="text-xs font-light text-ink/55">Weekend pace</p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {PACE_LEVELS.map((p) => (
-                <button
-                  key={p.value}
-                  type="button"
-                  aria-pressed={paces.includes(p.value)}
-                  onClick={() => setPaces((list) => toggle(list, p.value))}
-                  className={chipClass(paces.includes(p.value))}
-                >
-                  <p.icon className="size-4" strokeWidth={1.5} />
-                  {p.label}
-                </button>
-              ))}
+            {!!dir?.companies.length && (
+              <div>
+                <p className="text-xs text-ink">Company</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {dir.companies.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      aria-pressed={companies.includes(c)}
+                      onClick={() => setCompanies((list) => toggle(list, c))}
+                      className={chipClass(companies.includes(c))}
+                    >
+                      {c}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            <div>
+              <p className="text-xs text-ink">Weekend pace</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {PACE_LEVELS.map((p) => (
+                  <button
+                    key={p.value}
+                    type="button"
+                    aria-pressed={paces.includes(p.value)}
+                    onClick={() => setPaces((list) => toggle(list, p.value))}
+                    className={chipClass(paces.includes(p.value))}
+                  >
+                    <p.icon className="size-4" strokeWidth={1.5} />
+                    {p.label}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
-          <div>
-            <p className="text-xs font-light text-ink/55">
-              Teammates they&apos;re looking for
-            </p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {[1, 2, 3, 0].map((n) => (
-                <button
-                  key={n}
-                  type="button"
-                  aria-pressed={teammates.includes(n)}
-                  onClick={() => setTeammates((list) => toggle(list, n))}
-                  className={chipClass(teammates.includes(n))}
-                >
-                  {n === 0 ? "Not looking" : n}
-                </button>
-              ))}
+            <div>
+              <p className="text-xs text-ink">
+                Teammates they&apos;re looking for
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {[1, 2, 3, 0].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    aria-pressed={teammates.includes(n)}
+                    onClick={() => setTeammates((list) => toggle(list, n))}
+                    className={chipClass(teammates.includes(n))}
+                  >
+                    {n === 0 ? "Not looking" : n}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
-          <div>
-            <p className="text-xs font-light text-ink/55">Interests</p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {PRESET_INTERESTS.map((i) => (
-                <button
-                  key={i}
-                  type="button"
-                  aria-pressed={interests.includes(i)}
-                  onClick={() => setInterests((list) => toggle(list, i))}
-                  className={chipClass(interests.includes(i))}
-                >
-                  {i}
-                </button>
-              ))}
+            <div>
+              <p className="text-xs text-ink">Interests</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {PRESET_INTERESTS.map((i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    aria-pressed={interests.includes(i)}
+                    onClick={() => setInterests((list) => toggle(list, i))}
+                    className={chipClass(interests.includes(i))}
+                  >
+                    {i}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
-          {filterCount > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                setInterests([]);
-                setPaces([]);
-                setTeammates([]);
-                setRoles([]);
-                setCompanies([]);
-              }}
-              className="text-sm font-light text-ink/65 hover:text-ink"
-            >
-              Clear filters
-            </button>
-          )}
-        </div>
+            {filterCount > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setInterests([]);
+                  setPaces([]);
+                  setTeammates([]);
+                  setRoles([]);
+                  setCompanies([]);
+                }}
+                className="text-sm font-light text-ink/65 hover:text-ink"
+              >
+                Clear filters
+              </button>
+            )}
+          </PopoverContent>
+        </Popover>
       )}
 
       {!isMobile && tabList}

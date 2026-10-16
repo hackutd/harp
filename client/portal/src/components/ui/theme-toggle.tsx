@@ -15,8 +15,8 @@ interface ThemeToggleProps extends Omit<
 /**
  * A light/dark switch, a little larger than the shadcn Switch (52 x 28px): the knob
  * carries the current mode's icon and slides across, and the other mode's
- * icon waits faintly on the free side. Colours come from the theme tokens, so
- * it repaints with the portal as it flips.
+ * icon waits faintly on the free side. The knob follows the theme tokens and
+ * the track takes the mode's sky colour, so it repaints as it flips.
  */
 export function ThemeToggle({
   dark,
@@ -35,7 +35,9 @@ export function ThemeToggle({
       data-slot="theme-toggle"
       onClick={() => onDarkChange(!dark)}
       className={cn(
-        "relative inline-flex h-7 w-13 shrink-0 cursor-pointer items-center rounded-full border border-transparent bg-input px-px transition-colors duration-300 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50",
+        "relative inline-flex h-7 w-13 shrink-0 cursor-pointer items-center rounded-full border border-transparent px-px shadow-[inset_0_1px_2px_rgb(0_0_0/0.18)] transition-colors duration-300 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50",
+        // The track takes the mode's sky: honey gold by day, twilight navy by night.
+        dark ? "bg-[#1B2B57]" : "bg-[#F5C451]",
         className,
       )}
       {...props}

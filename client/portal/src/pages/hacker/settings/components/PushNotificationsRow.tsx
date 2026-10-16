@@ -53,7 +53,7 @@ export function PushNotificationsRow() {
         checked={push.enabled}
         disabled={!push.supported || push.loading}
         onCheckedChange={handleToggle}
-        className="data-[state=checked]:bg-input"
+        className="data-[state=checked]:bg-tide"
       />
     </div>
   );

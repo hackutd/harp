@@ -18,14 +18,15 @@ export function isInstallApplicable(): boolean {
   return !isStandalone();
 }
 
-// Browser tabs (Chrome, Firefox, desktop Safari) get the prompt too; only iOS
-// needs the standalone gate, since iOS 16.4+ exposes web push to home-screen
-// apps alone. Once permission has been granted or denied there is nothing left
-// to ask.
+// Desktop browser tabs get the prompt; phones wait for the home-screen app.
+// iOS 16.4+ exposes web push to home-screen apps alone, and on Android the
+// installed app shares the tab's storage, so a "Not now" in the tab would
+// silence the prompt in the app for good. Once permission has been granted or
+// denied there is nothing left to ask.
 export function isPushApplicable(): boolean {
   return (
     isPushSupported() &&
-    (detectPlatform() !== "ios" || isStandalone()) &&
+    (detectPlatform() === "desktop" || isStandalone()) &&
     Notification.permission === "default"
   );
 }

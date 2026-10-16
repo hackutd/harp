@@ -564,7 +564,10 @@ export function MemberDialog({
             closing && PHONE_EXIT_FADE,
           )}
           onClick={closeOnBackdrop}
-          className="top-0 left-0 flex h-svh max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 bg-transparent! p-0 shadow-none! sm:max-w-none"
+          // inset-0, not h-svh: svh is shorter than the screen once Safari's toolbar
+          // collapses, which left the sheet floating above the bottom edge. No zoom,
+          // or the sheet starts its slide-up from above the bottom.
+          className="inset-0 flex max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 bg-transparent! p-0 shadow-none! data-[state=open]:zoom-in-100! data-[state=closed]:zoom-out-100! sm:max-w-none"
         >
           <DialogTitle className="sr-only">{name}</DialogTitle>
           <DialogDescription className="sr-only">

@@ -8,6 +8,7 @@ export interface AdminUser {
   last_name: string | null;
   profile_picture_url?: string | null;
   created_at: string;
+  auth_method?: "passwordless" | "google";
   review_assignment_enabled: boolean | null;
 }
 
