@@ -167,3 +167,37 @@ func TestSetSponsorViewed(t *testing.T) {
 		checkResponseCode(t, http.StatusNotFound, rr.Code)
 	})
 }
+
+func TestListSponsorTeam(t *testing.T) {
+	t.Run("links a photo only for members with an open card", func(t *testing.T) {
+		app := newTestApplication(t)
+		name, path := "Ada", "photos/ada.jpg"
+		app.store.SponsorTeam.(*store.MockSponsorTeamStore).On("ListMembers", testSponsorID).Return([]store.SponsorTeamMember{
+			{UserID: "u-ada", Email: "ada@acme.com", DisplayName: &name, PhotoPath: &path},
+			{UserID: "u-bob", Email: "bob@acme.com", PhotoPath: &path},
+		}, nil)
+
+		rr := executeRequest(teamRequest(t, http.MethodGet, ""), http.HandlerFunc(app.listSponsorTeamHandler))
+		checkResponseCode(t, http.StatusOK, rr.Code)
+
+		var body struct {
+			Data SponsorTeamResponse `json:"data"`
+		}
+		require.NoError(t, json.NewDecoder(rr.Body).Decode(&body))
+		require.Len(t, body.Data.Members, 2)
+		require.NotNil(t, body.Data.Members[0].PhotoURL)
+		assert.Contains(t, *body.Data.Members[0].PhotoURL, "/v1/directory/u-ada/photo")
+		assert.Nil(t, body.Data.Members[1].PhotoURL)
+	})
+
+	t.Run("a super admin preview has no team", func(t *testing.T) {
+		app := newTestApplication(t)
+		req, err := http.NewRequest(http.MethodGet, "/", nil)
+		require.NoError(t, err)
+		req = setUserContext(req, newSuperAdminUser())
+
+		rr := executeRequest(req, http.HandlerFunc(app.listSponsorTeamHandler))
+		checkResponseCode(t, http.StatusOK, rr.Code)
+		assert.JSONEq(t, `{"data":{"members":[]}}`, rr.Body.String())
+	})
+}

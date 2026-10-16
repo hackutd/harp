@@ -36,6 +36,8 @@ interface MyCodeViewProps {
 
 export function MyCodeView({ className }: MyCodeViewProps) {
   const { user } = useUserStore();
+  // Sponsors use this view too: no application, points, group or wallet pass.
+  const sponsor = user?.role === "sponsor";
   const [walletAvailableForUser, setWalletAvailableForUser] = useState<
     string | null
   >(null);
@@ -48,6 +50,7 @@ export function MyCodeView({ className }: MyCodeViewProps) {
   const fetchPointsConfig = usePointsConfigStore((s) => s.fetchPointsConfig);
 
   useEffect(() => {
+    if (sponsor) return;
     const controller = new AbortController();
     void getRequest<Application>(
       "/applications/me",
@@ -60,10 +63,10 @@ export function MyCodeView({ className }: MyCodeViewProps) {
     });
     fetchPointsConfig(controller.signal);
     return () => controller.abort();
-  }, [fetchPointsConfig]);
+  }, [sponsor, fetchPointsConfig]);
 
   useEffect(() => {
-    if (!user?.id || !isIOS()) return;
+    if (!user?.id || sponsor || !isIOS()) return;
 
     const controller = new AbortController();
     void getAppleWalletStatus(controller.signal).then((response) => {
@@ -73,7 +76,7 @@ export function MyCodeView({ className }: MyCodeViewProps) {
     });
 
     return () => controller.abort();
-  }, [user?.id]);
+  }, [user?.id, sponsor]);
 
   // Anchor navigations bypass the SuperTokens fetch interceptor, so an
   // expired access token would return a JSON error instead of a pass.
@@ -107,7 +110,9 @@ export function MyCodeView({ className }: MyCodeViewProps) {
     >
       <h1 className="text-2xl font-light tracking-tight text-ink">QR Code</h1>
       <p className="mt-1 text-center text-sm font-light text-ink/65">
-        Show this at check-in, meals, and events
+        {sponsor
+          ? "Let hackers and teammates scan this to connect with you"
+          : "Show this at check-in, meals, and events"}
       </p>
 
       {user?.id ? (
@@ -132,6 +137,7 @@ export function MyCodeView({ className }: MyCodeViewProps) {
         className={cn(
           "mt-5 flex w-full max-w-xs divide-x divide-ink/10 *:flex-1",
           !(applicationLoaded && pointsLoaded) && "invisible",
+          sponsor && "hidden",
         )}
       >
         {/* Hidden entirely when super admins turn the points system off */}

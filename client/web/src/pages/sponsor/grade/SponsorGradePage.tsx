@@ -1,6 +1,6 @@
 import { IconArrowLeft } from "@tabler/icons-react";
 import { useCallback, useEffect } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import { Navigate, useNavigate, useSearchParams } from "react-router";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,7 @@ import {
   GradingPageLayout,
   useGradingKeyboardShortcuts,
 } from "@/pages/admin/_shared/grading";
+import { useIsMobile } from "@/shared/hooks";
 import { useUserStore } from "@/shared/stores";
 
 import { useSponsorApplicantsStore } from "../applicants/store";
@@ -104,6 +105,10 @@ export default function SponsorGradePage() {
   });
 
   const myNote = notes.find((n) => n.author_id === userId);
+
+  // Grading is desk work: a phone (or a link opened on one) goes back.
+  const isMobile = useIsMobile();
+  if (isMobile) return <Navigate to={BACK_URL} replace />;
 
   return (
     <GradingPageLayout

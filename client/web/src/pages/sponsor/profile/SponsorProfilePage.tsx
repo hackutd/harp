@@ -1,16 +1,18 @@
-import { IconChevronRight, IconHelp } from "@tabler/icons-react";
+import { IconChevronRight, IconHelp, IconSettings } from "@tabler/icons-react";
 import { type ReactNode, useEffect } from "react";
 import { Link } from "react-router";
 
 import { ProfilePhotoEditor } from "@/components/ProfilePhotoEditor";
 import {
   AppearanceRow,
+  InstallAppRow,
   SettingsGroup,
   SignOutRow,
 } from "@/pages/hacker/settings";
-import { useUserStore } from "@/shared/stores";
+import { useSettingsDialogStore, useUserStore } from "@/shared/stores";
 
 import { useSponsorApplicantsStore } from "../applicants/store";
+import { TeamTree } from "./TeamTree";
 
 // Matches the hacker Profile page's cards.
 const GROUP_CLASS = "bg-surface theme-light:border theme-light:border-ink/10";
@@ -28,6 +30,7 @@ function DetailRow({ label, value }: { label: string; value: ReactNode }) {
 
 export default function SponsorProfilePage() {
   const user = useUserStore((s) => s.user);
+  const openSettings = useSettingsDialogStore((s) => s.setOpen);
   const config = useSponsorApplicantsStore((s) => s.config);
   const fetchConfig = useSponsorApplicantsStore((s) => s.fetchConfig);
 
@@ -73,7 +76,20 @@ export default function SponsorProfilePage() {
         </div>
       )}
 
-      <div className="mt-6">
+      {sponsorName && (
+        <div className="mt-6">
+          <SettingsGroup title="Your team" className={GROUP_CLASS}>
+            <TeamTree
+              sponsorId={config.sponsor_id}
+              sponsorName={sponsorName}
+              domain={config.access_domain}
+            />
+          </SettingsGroup>
+        </div>
+      )}
+
+      {/* The tour is desktop-only. */}
+      <div className="mt-6 max-md:hidden">
         <SettingsGroup title="Help" className={GROUP_CLASS}>
           {/* Replays the first-sign-in welcome and tour (SponsorWelcomeDialog). */}
           <Link
@@ -91,12 +107,26 @@ export default function SponsorProfilePage() {
 
       <div className="mt-6">
         <SettingsGroup title="Preferences" className={GROUP_CLASS}>
+          <InstallAppRow />
           <AppearanceRow />
         </SettingsGroup>
       </div>
 
       <div className="mt-6">
         <SettingsGroup className={GROUP_CLASS}>
+          {/* The hackers' Settings dialog (SponsorLayout renders it): help,
+              version, legal links, and deleting the account. */}
+          <button
+            type="button"
+            onClick={() => openSettings(true)}
+            className="flex min-h-15 w-full items-center gap-3 px-5 py-3.5 text-left transition-colors outline-none hover:bg-ink/5 focus-visible:bg-ink/5"
+          >
+            <IconSettings className="size-4.5 text-ink" strokeWidth={1.5} />
+            <span className="flex-1 text-sm font-normal text-ink">
+              Settings
+            </span>
+            <IconChevronRight className="size-4 text-ink/45" />
+          </button>
           <SignOutRow />
         </SettingsGroup>
       </div>

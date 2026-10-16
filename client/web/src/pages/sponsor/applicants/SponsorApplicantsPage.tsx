@@ -25,7 +25,11 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { FilterTabs, parseDeadline, SearchBar } from "@/pages/admin/_shared";
-import { useAdjacentSelection, useDebouncedChange } from "@/shared/hooks";
+import {
+  useAdjacentSelection,
+  useDebouncedChange,
+  useIsMobile,
+} from "@/shared/hooks";
 import { downloadFile, errorAlert } from "@/shared/lib/api";
 import type { ApplicationSchemaField } from "@/types";
 
@@ -39,6 +43,7 @@ import {
   buildSponsorParams,
   defaultQuery,
   describeFilters,
+  EMPTY_QUERY,
   isDefaultQuery,
   selectionParams,
 } from "./filters";
@@ -92,6 +97,7 @@ export default function SponsorApplicantsPage({
   const toggleStar = useSponsorApplicantsStore((s) => s.toggleStar);
   const toggleViewed = useSponsorApplicantsStore((s) => s.toggleViewed);
 
+  const isMobile = useIsMobile();
   const fields = config?.fields ?? NO_FIELDS;
   const priorityDeadline = useMemo(
     () => parseDeadline(config?.priority_deadline),
@@ -112,7 +118,19 @@ export default function SponsorApplicantsPage({
     const controller = new AbortController();
     // The overview only shows on Applicants; Starred is a slice of it.
     if (!starredOnly) fetchStats(controller.signal);
-    if (useSponsorApplicantsStore.getState().config) {
+    if (isMobile) {
+      // Phones have no filters, so the search covers every applicant.
+      fetchConfig(controller.signal);
+      fetchApplicants(
+        {
+          ...EMPTY_QUERY,
+          starred: starredOnly,
+          search: useSponsorApplicantsStore.getState().query.search,
+        },
+        undefined,
+        controller.signal,
+      );
+    } else if (useSponsorApplicantsStore.getState().config) {
       fetchConfig(controller.signal);
       fetchApplicants({ starred: starredOnly }, undefined, controller.signal);
     } else {
@@ -130,7 +148,7 @@ export default function SponsorApplicantsPage({
       });
     }
     return () => controller.abort();
-  }, [fetchConfig, fetchStats, fetchApplicants, starredOnly]);
+  }, [fetchConfig, fetchStats, fetchApplicants, starredOnly, isMobile]);
 
   useDebouncedChange(searchInput, 500, (search) => fetchApplicants({ search }));
 
@@ -279,6 +297,16 @@ export default function SponsorApplicantsPage({
   const gradeTip = ["Review", actCount, scope || "applicants"].join(" ");
   const selectedApplicant = applicants.find((a) => a.id === selectedId);
 
+  // On phones the list ignores every filter (see the first fetch), so
+  // only the search shows, in the table card beside the paging.
+  const searchBar = (
+    <SearchBar
+      value={searchInput}
+      onChange={setSearchInput}
+      placeholder="Search name, major, skills..."
+    />
+  );
+
   return (
     <div className="flex flex-col gap-3 h-full min-h-0">
       {config && !config.consent_configured && (
@@ -300,7 +328,7 @@ export default function SponsorApplicantsPage({
 
       {/* @container: the tabs fold into dropdowns when this row is narrow
           (see FilterTabs). */}
-      <div className="@container shrink-0 flex flex-wrap items-center gap-3">
+      <div className="@container shrink-0 flex flex-wrap items-center gap-3 max-md:hidden">
         {/* data-tour: stops on the sponsor walkthrough (SpotlightTour). */}
         <div data-tour="filters" className="flex flex-wrap items-center gap-3">
           {/* Hidden until the organizers set a deadline and the interest
@@ -355,19 +383,28 @@ export default function SponsorApplicantsPage({
                         ? "any"
                         : String(query.viewed)
                 }
-                onValueChange={(value) =>
+                onValueChange={(value) => {
+                  if (value === "booth") {
+                    // Booth visitors are everyone who shared at the booth,
+                    // so every other filter (and the search) is dropped.
+                    setSearchInput("");
+                    fetchApplicants({
+                      ...EMPTY_QUERY,
+                      starred: starredOnly,
+                      booth: true,
+                    });
+                    return;
+                  }
                   fetchApplicants(
                     value === "starred"
                       ? { starred: true, viewed: null, booth: false }
-                      : value === "booth"
-                        ? { starred: starredOnly, viewed: null, booth: true }
-                        : {
-                            starred: starredOnly,
-                            viewed: value === "any" ? null : value === "true",
-                            booth: false,
-                          },
-                  )
-                }
+                      : {
+                          starred: starredOnly,
+                          viewed: value === "any" ? null : value === "true",
+                          booth: false,
+                        },
+                  );
+                }}
               />
               <div className="h-5 w-px bg-border shrink-0" />
             </>
@@ -401,12 +438,9 @@ export default function SponsorApplicantsPage({
               <TooltipContent>Reset to default</TooltipContent>
             </Tooltip>
           )}
-          <SearchBar
-            value={searchInput}
-            onChange={setSearchInput}
-            placeholder="Search name, major, skills..."
-          />
+          {searchBar}
         </div>
+        {/* Exports and grading are desk work, so phones leave them out. */}
         <div className="ml-auto flex items-center gap-2">
           {selectionCount > 0 && (
             <Button
@@ -475,7 +509,8 @@ export default function SponsorApplicantsPage({
         <Card className="overflow-hidden flex flex-col w-full pt-3">
           {/* pb-1 plus the card's gap matches its pt-3: 12px above and below. */}
           <CardHeader className="shrink-0 flex flex-wrap items-center gap-3 pb-1">
-            <CardDescription className="font-light flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+            {/* Phones skip the summary: they have no filters to describe. */}
+            <CardDescription className="font-light hidden min-w-0 flex-1 flex-wrap items-center gap-1.5 md:flex">
               <span>
                 {totalCount.toLocaleString()} {starredOnly ? "starred " : ""}
                 applicant(s) · {applicants.length} on this page
@@ -493,10 +528,11 @@ export default function SponsorApplicantsPage({
               ))}
               {query.search && <span>matching "{query.search}"</span>}
             </CardDescription>
+            <div className="md:hidden">{searchBar}</div>
             {/* Paging sits with the page summary it changes. */}
             <div className="ml-auto flex items-center gap-3 text-sm font-light text-muted-foreground">
               {config?.expires_at && (
-                <span>
+                <span className="hidden md:inline">
                   {config.sponsor_name} access until{" "}
                   {new Date(config.expires_at).toLocaleDateString()}
                 </span>

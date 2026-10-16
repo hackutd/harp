@@ -178,6 +178,21 @@ func TestListDirectory(t *testing.T) {
 	mockDir.AssertExpectations(t)
 }
 
+func TestListDirectoryBoothVisitors(t *testing.T) {
+	app := newTestApplication(t)
+	mockDir := app.store.Directory.(*store.MockDirectoryStore)
+	mockDir.On("GetStatus", "sponsor-1").Return(&store.DirectoryStatus{}, nil).Once()
+	activeSponsor(app, 2) // the middleware, then the booth lookup
+	listsPage(mockDir, "sponsor-1", false, store.DirectoryFilter{
+		Tab: "booth", BoothSponsorID: "acme", Limit: directoryPageSize,
+	}, []store.DirectoryMember{{UserID: "user-2"}}, 1)
+
+	req, _ := http.NewRequest(http.MethodGet, "/?tab=booth", nil)
+	rr := executeRequest(setUserContext(req, newSponsorUser()), directoryRouter(app))
+	checkResponseCode(t, http.StatusOK, rr.Code)
+	mockDir.AssertExpectations(t)
+}
+
 func TestDirectoryPhotoThumbRedirect(t *testing.T) {
 	app := newTestApplication(t)
 	mockDir := app.store.Directory.(*store.MockDirectoryStore)
@@ -201,6 +216,7 @@ func TestDirectoryPhotoThumbRedirect(t *testing.T) {
 func TestListDirectoryRejectsBadFilters(t *testing.T) {
 	for name, query := range map[string]string{
 		"unknown tab":          "tab=blocked",
+		"booth for a hacker":   "tab=booth",
 		"negative offset":      "offset=-1",
 		"non-numeric offset":   "offset=two",
 		"zero limit":           "limit=0",

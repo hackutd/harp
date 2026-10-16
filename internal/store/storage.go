@@ -15,6 +15,7 @@ var (
 	ErrNotFound           = errors.New("resource not found")
 	ErrConflict           = errors.New("resource already exists")
 	ErrInsufficientPoints = errors.New("insufficient points")
+	ErrNotCheckedIn       = errors.New("not checked in")
 	QueryTimeoutDuration  = time.Second * 5
 )
 
@@ -198,6 +199,7 @@ type Storage struct {
 		SaveNote(ctx context.Context, sponsorID, applicationID, authorID, notes string) error
 		SetStar(ctx context.Context, sponsorID, applicationID, userID string, starred bool) error
 		SetViewed(ctx context.Context, sponsorID, applicationID, userID string, viewed bool) error
+		ListMembers(ctx context.Context, sponsorID string) ([]SponsorTeamMember, error)
 	}
 	SponsorAccess interface {
 		List(ctx context.Context) ([]SponsorAccess, error)

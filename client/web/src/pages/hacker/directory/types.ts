@@ -75,7 +75,8 @@ export interface DirectoryProfileInput {
   discord_username?: string;
 }
 
-export type DirectoryTab = "all" | "requests" | "connections";
+/** "booth" is sponsors only: hackers who shared at their booth. */
+export type DirectoryTab = "all" | "requests" | "connections" | "booth";
 
 /** One page of the directory, plus what the page needs about the whole of it. */
 export interface DirectoryPage {

@@ -245,3 +245,50 @@ func (app *application) setSponsorViewedHandler(w http.ResponseWriter, r *http.R
 		app.internalServerError(w, r, err)
 	}
 }
+
+type SponsorTeamMemberResponse struct {
+	store.SponsorTeamMember
+	// PhotoURL is their directory card's picture, only when the card can be
+	// opened (display_name is set).
+	PhotoURL *string `json:"photo_url"`
+}
+
+type SponsorTeamResponse struct {
+	Members []SponsorTeamMemberResponse `json:"members"`
+}
+
+// listSponsorTeamHandler lists everyone signed in for the same sponsor.
+//
+//	@Summary		List my sponsor team (Sponsor)
+//	@Description	Returns every sponsor user whose active access belongs to the signed-in sponsor, the caller included, with their directory card's name and picture when others can open it. Empty for a super admin preview.
+//	@Tags			sponsor
+//	@Produce		json
+//	@Success		200	{object}	SponsorTeamResponse
+//	@Failure		401	{object}	object{error=string}
+//	@Failure		403	{object}	object{error=string}
+//	@Failure		500	{object}	object{error=string}
+//	@Security		CookieAuth
+//	@Router			/sponsor/team [get]
+func (app *application) listSponsorTeamHandler(w http.ResponseWriter, r *http.Request) {
+	resp := SponsorTeamResponse{Members: []SponsorTeamMemberResponse{}}
+	if sponsorID := sponsorIDFromContext(r.Context()); sponsorID != "" {
+		members, err := app.store.SponsorTeam.ListMembers(r.Context(), sponsorID)
+		if err != nil {
+			app.internalServerError(w, r, err)
+			return
+		}
+		for _, m := range members {
+			item := SponsorTeamMemberResponse{SponsorTeamMember: m}
+			if m.DisplayName != nil {
+				item.PhotoURL = newDirectoryMemberResponse(&store.DirectoryMember{
+					UserID: m.UserID, PhotoPath: m.PhotoPath, ProfilePictureURL: m.ProfilePictureURL,
+				}).PhotoThumbURL
+			}
+			resp.Members = append(resp.Members, item)
+		}
+	}
+
+	if err := app.jsonResponse(w, http.StatusOK, resp); err != nil {
+		app.internalServerError(w, r, err)
+	}
+}

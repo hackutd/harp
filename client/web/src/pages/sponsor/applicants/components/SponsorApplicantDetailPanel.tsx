@@ -138,7 +138,12 @@ export const SponsorApplicantDetailPanel = memo(
                   </Button>
                 )}
                 {applicant && !loading && (
-                  <Button size="sm" className="font-normal" onClick={onGrade}>
+                  // No grading on phones.
+                  <Button
+                    size="sm"
+                    className="font-normal max-md:hidden"
+                    onClick={onGrade}
+                  >
                     <IconClipboardText className="size-4" />
                     Grade
                   </Button>

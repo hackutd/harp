@@ -109,3 +109,53 @@ func (s *SponsorTeamStore) SetViewed(ctx context.Context, sponsorID, application
 		sponsorID, applicationID, userID)
 	return err
 }
+
+// SponsorTeamMember is someone signed in to the sponsor portal for a sponsor.
+type SponsorTeamMember struct {
+	UserID string `json:"user_id"`
+	Email  string `json:"email"`
+	// DisplayName is the name on their directory card, set only when the card
+	// can be opened from the directory (saved with a company, not hidden).
+	DisplayName       *string `json:"display_name"`
+	PhotoPath         *string `json:"-"`
+	ProfilePictureURL *string `json:"-"`
+}
+
+// ListMembers returns the sponsor users whose active access belongs to
+// sponsorID, by email. Access is resolved as FindActive does, so an exact
+// email entry for another sponsor wins over this sponsor's domain.
+func (s *SponsorTeamStore) ListMembers(ctx context.Context, sponsorID string) ([]SponsorTeamMember, error) {
+	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
+	defer cancel()
+
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT u.id, u.email,
+			CASE WHEN p.display_name <> '' AND p.sponsor_id IS NOT NULL
+				AND NOT (p.hidden_by_admin OR p.hidden_by_self) THEN p.display_name END,
+			u.photo_path, u.profile_picture_url
+		FROM users u
+		CROSS JOIN LATERAL (
+			SELECT sa.sponsor_id FROM sponsor_access sa
+			WHERE sa.expires_at > now()
+			  AND (sa.email = u.email OR sa.domain = split_part(u.email, '@', 2)::citext)
+			ORDER BY sa.email IS NULL
+			LIMIT 1
+		) a
+		LEFT JOIN directory_profiles p ON p.user_id = u.id
+		WHERE u.role = 'sponsor' AND a.sponsor_id = $1
+		ORDER BY u.email`, sponsorID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	members := []SponsorTeamMember{}
+	for rows.Next() {
+		var m SponsorTeamMember
+		if err := rows.Scan(&m.UserID, &m.Email, &m.DisplayName, &m.PhotoPath, &m.ProfilePictureURL); err != nil {
+			return nil, err
+		}
+		members = append(members, m)
+	}
+	return members, rows.Err()
+}

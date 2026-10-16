@@ -3,6 +3,7 @@ import {
   IconCalendarMonthFilled,
   IconFileCv,
   IconFileCvFilled,
+  IconQrcode,
   IconStar,
   IconStarFilled,
   IconUser,
@@ -12,11 +13,9 @@ import {
 import { useEffect, useLayoutEffect } from "react";
 import { Outlet, useLocation } from "react-router";
 
-import {
-  SidebarInset,
-  SidebarProvider,
-  SidebarTrigger,
-} from "@/components/ui/sidebar";
+import { IconUsersFilled } from "@/components/IconUsersFilled";
+import { InstallPromptHost } from "@/components/InstallPromptHost";
+import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { useDirectoryStore } from "@/pages/hacker/directory/store";
 import { UserSettingsDialog } from "@/pages/hacker/settings";
 import { SponsorWelcomeDialog } from "@/pages/sponsor/welcome/SponsorWelcomeDialog";
@@ -24,6 +23,7 @@ import { themeClass, useApplyPortalTheme, useTheme } from "@/shared/hooks";
 import { cn } from "@/shared/lib/utils";
 import { useUserStore } from "@/shared/stores";
 
+import { MobileTabBar } from "./MobileTabBar";
 import { PortalSidebar, type SidebarNavSection } from "./PortalSidebar";
 
 const ITEMS: SidebarNavSection["items"] = [
@@ -85,14 +85,37 @@ export default function SponsorLayout() {
                 label: "Directory",
                 to: "/sponsor/directory",
                 icon: IconUsers,
+                activeIcon: IconUsersFilled,
                 end: false,
                 badge: directory.pending_requests,
+              },
+              {
+                label: "Scan",
+                to: "/sponsor/scan",
+                icon: IconQrcode,
+                end: true,
               },
               ...ITEMS.slice(2),
             ]
           : ITEMS,
     },
   ];
+
+  // Phones get the hacker tab bar. With the directory there are six items,
+  // so Starred (Applicants filters to starred too) is left to desktop,
+  // and the directory is named Explore as it is for hackers.
+  const items = sections[0].items;
+  const tabItems = (
+    items.length > 5 ? items.filter((i) => i.to !== "/sponsor/starred") : items
+  ).map((i) =>
+    i.to === "/sponsor/directory" ? { ...i, label: "Explore" } : i,
+  );
+
+  // Pages shared with the hacker portal pad themselves, so phones show them
+  // as hackers see them rather than inside this layout's padding too.
+  const hackerPage = /^\/sponsor\/(directory|schedule|scan)(\/|$)/.test(
+    pathname,
+  );
 
   // Same admin chrome as AdminLayout, so the applicants table looks the same.
   useLayoutEffect(() => {
@@ -104,21 +127,35 @@ export default function SponsorLayout() {
     <SidebarProvider className={cn(themeClass(theme), "h-svh min-h-0!")}>
       <UserSettingsDialog />
       <SponsorWelcomeDialog />
+      {/* The add-to-home-screen guide hackers get; not for a super admin
+          previewing on their own phone. */}
+      {sponsor && <InstallPromptHost />}
       <PortalSidebar portal="sponsor" theme={theme} sections={sections} />
       <SidebarInset className="overflow-hidden">
-        <header className="flex items-center gap-2 border-b px-4 py-2 md:hidden">
-          <SidebarTrigger />
-        </header>
         {/* The scroller has no padding so sticky headers (the schedule's day
             strip) pin to its very top edge instead of 16px below it. */}
         <div className="flex flex-1 flex-col overflow-y-auto min-h-0 min-w-0">
           {/* *:w-full: the hacker pages centre with mx-auto, which in a flex
               column would shrink them to their content instead of filling. */}
-          <div className="flex flex-1 flex-col p-4 min-h-0 *:w-full">
+          <div
+            className={cn(
+              "flex flex-1 flex-col min-h-0 *:w-full",
+              hackerPage ? "md:p-4" : "p-4",
+            )}
+          >
             <Outlet />
+            {/* Room to scroll past the phone tab bar. A spacer, not padding:
+                this box is held to the screen height (min-h-0, so the
+                applicants table scrolls inside it), and a taller page spills
+                past its padding, while the spacer stacks below the page. */}
+            <div
+              aria-hidden
+              className="h-[calc(5rem+env(safe-area-inset-bottom))] shrink-0 md:hidden"
+            />
           </div>
         </div>
       </SidebarInset>
+      <MobileTabBar items={tabItems} />
     </SidebarProvider>
   );
 }

@@ -84,7 +84,7 @@ func (app *application) getDirectoryBoothHandler(w http.ResponseWriter, r *http.
 // shareDirectoryBoothHandler shares the caller's profile with a sponsor.
 //
 //	@Summary		Share profile at a sponsor booth
-//	@Description	Lets this sponsor see the caller's application and resume in the sponsor portal, as if they had ticked the consent box. Hackers only.
+//	@Description	Lets this sponsor see the caller's application and resume in the sponsor portal, as if they had ticked the consent box. Hackers only, once checked in at the event.
 //	@Tags			directory
 //	@Produce		json
 //	@Param			sponsorID	path		string	true	"Sponsor ID"
@@ -142,6 +142,10 @@ func (app *application) setDirectoryBoothShare(w http.ResponseWriter, r *http.Re
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			app.notFoundResponse(w, r, err)
+			return
+		}
+		if errors.Is(err, store.ErrNotCheckedIn) {
+			app.forbiddenResponse(w, r, errors.New("check in at the event before sharing at a booth"))
 			return
 		}
 		app.internalServerError(w, r, err)

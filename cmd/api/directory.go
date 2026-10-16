@@ -222,12 +222,12 @@ func (app *application) getDirectoryStatusHandler(w http.ResponseWriter, r *http
 //	@Param			limit		query		int			false	"Page size, 1-60 (default 40)"
 //	@Param			seed		query		string		false	"Shuffle seed, kept for a browsing session"
 //	@Param			q			query		string		false	"Search name, pronouns, title, company, skills and interests"
-//	@Param			tab			query		string		false	"requests, connections, or discover (everyone you aren't connected with)"	Enums(all, requests, connections, discover)
-//	@Param			role		query		[]string	false	"hacker, organizer or sponsor"												collectionFormat(multi)
-//	@Param			company		query		[]string	false	"Sponsor company"															collectionFormat(multi)
-//	@Param			pace		query		[]string	false	"Weekend pace"																collectionFormat(multi)
-//	@Param			teammates	query		[]int		false	"Teammates wanted, 0-3"														collectionFormat(multi)
-//	@Param			interest	query		[]string	false	"Interest"																	collectionFormat(multi)
+//	@Param			tab			query		string		false	"requests, connections, discover (everyone you aren't connected with), or booth (sponsors: who shared at your booth)"	Enums(all, requests, connections, discover, booth)
+//	@Param			role		query		[]string	false	"hacker, organizer or sponsor"																							collectionFormat(multi)
+//	@Param			company		query		[]string	false	"Sponsor company"																										collectionFormat(multi)
+//	@Param			pace		query		[]string	false	"Weekend pace"																											collectionFormat(multi)
+//	@Param			teammates	query		[]int		false	"Teammates wanted, 0-3"																									collectionFormat(multi)
+//	@Param			interest	query		[]string	false	"Interest"																												collectionFormat(multi)
 //	@Success		200			{object}	DirectoryListResponse
 //	@Failure		400			{object}	object{error=string}
 //	@Failure		401			{object}	object{error=string}
@@ -256,8 +256,22 @@ func (app *application) listDirectoryHandler(w http.ResponseWriter, r *http.Requ
 	if filter.Tab == "all" {
 		filter.Tab = ""
 	}
-	if filter.Tab != "" && filter.Tab != "requests" && filter.Tab != "connections" && filter.Tab != "discover" {
-		app.badRequestResponse(w, r, errors.New("tab must be all, requests, connections or discover"))
+	switch filter.Tab {
+	case "", "requests", "connections", "discover":
+	case "booth":
+		// Only a sponsor has a booth: theirs is the one their access belongs to.
+		if user.Role != store.RoleSponsor {
+			app.badRequestResponse(w, r, errors.New("only sponsors have booth visitors"))
+			return
+		}
+		access, err := app.store.SponsorAccess.FindActive(r.Context(), user.Email)
+		if err != nil {
+			app.internalServerError(w, r, err)
+			return
+		}
+		filter.BoothSponsorID = access.SponsorID
+	default:
+		app.badRequestResponse(w, r, errors.New("tab must be all, requests, connections, discover or booth"))
 		return
 	}
 	if len(filter.Query) > 100 || len(filter.Seed) > 64 {

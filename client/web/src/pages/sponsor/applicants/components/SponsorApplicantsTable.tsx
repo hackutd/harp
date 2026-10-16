@@ -173,7 +173,8 @@ export const SponsorApplicantsTable = memo(function SponsorApplicantsTable({
                           e.stopPropagation();
                           onGrade(applicant.id);
                         }}
-                        className="absolute right-2 top-1/2 z-10 -translate-y-1/2 rounded-md border border-border/60 bg-background/70 p-1.5 text-foreground opacity-0 shadow-sm backdrop-blur-md backdrop-saturate-150 transition-[opacity,color,background-color] hover:bg-background/90 hover:text-primary focus-visible:opacity-100 group-hover:opacity-100"
+                        // No grading on phones.
+                        className="max-md:hidden absolute right-2 top-1/2 z-10 -translate-y-1/2 rounded-md border border-border/60 bg-background/70 p-1.5 text-foreground opacity-0 shadow-sm backdrop-blur-md backdrop-saturate-150 transition-[opacity,color,background-color] hover:bg-background/90 hover:text-primary focus-visible:opacity-100 group-hover:opacity-100"
                       >
                         <IconClipboardText className="h-4 w-4" />
                       </button>

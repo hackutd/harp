@@ -7,7 +7,6 @@ import {
   IconQrcode,
   IconTrash,
 } from "@tabler/icons-react";
-import qrcode from "qrcode-generator";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -45,7 +44,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { JsonPreviewPopover } from "@/pages/admin/_shared";
-import { boothCodeURL } from "@/shared/lib/connect-code";
+import { downloadBoothQr } from "@/shared/lib/booth-qr";
 import { cn } from "@/shared/lib/utils";
 
 import { ALLOWED_LOGO_TYPES, MAX_LOGO_SOURCE_BYTES } from "../constants";
@@ -68,20 +67,6 @@ interface SponsorsTableProps {
     sponsorId: string,
     file: File,
   ) => Promise<{ success: boolean } | null>;
-}
-
-/** Saves the QR for a sponsor's booth table as a print-ready SVG. */
-function downloadBoothQr(sponsor: Sponsor) {
-  const qr = qrcode(0, "M");
-  qr.addData(boothCodeURL(sponsor.id), "Byte");
-  qr.make();
-  const svg = qr.createSvgTag({ cellSize: 16, margin: 4, scalable: true });
-  const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `${sponsor.name.replace(/[^\w-]+/g, "_")}_booth_qr.svg`;
-  link.click();
-  URL.revokeObjectURL(url);
 }
 
 export function SponsorsTable({
@@ -345,7 +330,7 @@ export function SponsorsTable({
                             className="cursor-pointer text-muted-foreground hover:text-foreground shrink-0"
                             onClick={(e) => {
                               e.stopPropagation();
-                              downloadBoothQr(sponsor);
+                              downloadBoothQr(sponsor.id, sponsor.name);
                             }}
                             title="Download booth QR"
                             aria-label={`Download ${sponsor.name} booth QR`}

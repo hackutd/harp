@@ -69,6 +69,9 @@ export default function BoothPage() {
     const res = await setBoothShared(sponsorId, shared);
     setSaving(false);
     if (res.status === 200 && res.data) setBooth(res.data);
+    // Shares need a check-in, so a photo of the QR can't share from home.
+    else if (res.status === 403)
+      errorAlert(res, "Check in at the event before sharing your profile");
     else errorAlert(res);
   };
 

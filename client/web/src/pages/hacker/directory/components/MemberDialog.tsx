@@ -32,6 +32,7 @@ import {
 import { contactType, FIELD_CLASS, ICEBREAKER_QUESTIONS } from "../constants";
 import { useDirectoryStore } from "../store";
 import type { DirectoryContact, DirectoryMember } from "../types";
+import { useSwipeDownToClose } from "../useSwipeDownToClose";
 import { memberName, useDirectoryBase } from "../utils";
 import { Polaroid } from "./Polaroid";
 
@@ -534,6 +535,8 @@ export function MemberDialog({
     const t = setTimeout(() => onOpenChange(false), PHONE_EXIT_MS);
     return () => clearTimeout(t);
   }, [closing, onOpenChange]);
+  // Phones: pulling the details down closes the card.
+  const swipe = useSwipeDownToClose(() => setClosing(true));
   // Withdrawing a request closes the card, and it keeps showing as it was
   // while it animates away rather than flipping to the connect form.
   const [frozen, setFrozen] = useState<DirectoryMember | null>(null);
@@ -589,6 +592,7 @@ export function MemberDialog({
             <Polaroid member={member} size="full" fill />
           </div>
           <div
+            {...swipe}
             className={cn(
               "relative flex shrink-0 flex-col gap-3 rounded-t-xl border-t bg-background p-5 pb-[calc(2rem+env(safe-area-inset-bottom))] theme-dark:border-white/10 theme-dark:bg-surface",
               closing
