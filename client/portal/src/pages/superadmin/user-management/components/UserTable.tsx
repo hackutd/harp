@@ -1,4 +1,4 @@
-import { IconTrash } from "@tabler/icons-react";
+import { IconBrandGoogle, IconMail, IconTrash } from "@tabler/icons-react";
 import { useEffect, useRef, useState } from "react";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -167,8 +167,35 @@ export function UserTable({
                       <span className="text-muted-foreground">&mdash;</span>
                     )}
                   </TableCell>
-                  <TableCell className="max-w-36 truncate">
-                    {user.email}
+                  <TableCell className="max-w-36">
+                    <div className="flex items-center gap-1.5">
+                      {user.auth_method && (
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span
+                              className="shrink-0 text-muted-foreground"
+                              aria-label={
+                                user.auth_method === "google"
+                                  ? "Signs in with Google"
+                                  : "Signs in with magic link"
+                              }
+                            >
+                              {user.auth_method === "google" ? (
+                                <IconBrandGoogle className="size-3.5" />
+                              ) : (
+                                <IconMail className="size-3.5" />
+                              )}
+                            </span>
+                          </TooltipTrigger>
+                          <TooltipContent>
+                            {user.auth_method === "google"
+                              ? "Signs in with Google"
+                              : "Signs in with magic link"}
+                          </TooltipContent>
+                        </Tooltip>
+                      )}
+                      <span className="truncate">{user.email}</span>
+                    </div>
                   </TableCell>
                   <TableCell
                     ref={

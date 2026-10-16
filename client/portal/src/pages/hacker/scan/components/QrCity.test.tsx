@@ -39,6 +39,7 @@ describe("QrCity", () => {
   beforeEach(() => {
     sceneState.shouldThrow = false;
     sceneState.instances.length = 0;
+    localStorage.clear();
   });
 
   it("renders the vector QR with the quiet zone baked into the viewBox", async () => {
@@ -78,6 +79,30 @@ describe("QrCity", () => {
     expect(button).toHaveAttribute("aria-pressed", "false");
     expect(svg.style.opacity).toBe("0");
     expect(scene.setProgress).toHaveBeenLastCalledWith(0);
+  });
+
+  it("reopens on the view picked last time", async () => {
+    stubReducedMotion(true);
+    const user = userEvent.setup();
+    const { unmount } = render(<QrCity value={USER_ID} />);
+    const button = await screen.findByRole("button", {
+      name: "Show my QR code",
+    });
+    await waitFor(() => expect(button).toBeEnabled());
+    await user.click(button);
+    unmount();
+
+    render(<QrCity value={USER_ID} />);
+    const reopened = screen.getByRole("button", {
+      name: "Return to the city view",
+    });
+    expect(reopened).toHaveAttribute("aria-pressed", "true");
+    expect(
+      screen.getByRole("img", { name: "Your QR code" }).style.opacity,
+    ).toBe("1");
+    await waitFor(() =>
+      expect(sceneState.instances.at(-1)?.setProgress).toHaveBeenCalledWith(1),
+    );
   });
 
   it("orbits the city on drag without showing the QR", async () => {

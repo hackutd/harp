@@ -1,8 +1,9 @@
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 
-import { useOnboardingStep } from "@/shared/onboarding";
+import { useOnboardingStep, wasPrompted } from "@/shared/onboarding";
 import { useUserStore } from "@/shared/stores";
 
+import { isPushSupported } from "./client";
 import { enablePushSubscription } from "./subscription";
 
 export interface UsePushPromptResult {
@@ -27,6 +28,20 @@ export function usePushPrompt(): UsePushPromptResult {
       settle();
     }
   }, [settle]);
+
+  // Permission granted outside the prompt (e.g. in Chrome's site settings)
+  // makes the step inapplicable, so nothing would ever subscribe this device.
+  // Do it once, silently: requestPermission resolves at once when granted.
+  useEffect(() => {
+    if (
+      user &&
+      isPushSupported() &&
+      Notification.permission === "granted" &&
+      !wasPrompted("push")
+    ) {
+      void accept().catch(() => undefined);
+    }
+  }, [user, accept]);
 
   return { shouldPrompt: isActive, accept, dismiss: settle };
 }

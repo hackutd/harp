@@ -1,3 +1,4 @@
+import { IconBrandAndroid, IconBrandApple } from "@tabler/icons-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -8,6 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import type { InstallPlatform } from "@/shared/install";
 import { cn } from "@/shared/lib/utils";
 
 interface GuideStep {
@@ -41,13 +43,63 @@ const IOS_STEPS: GuideStep[] = [
 export interface InstallGuideDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  platform?: InstallPlatform;
+  /** Opens Chrome's native install sheet; set once the browser offers one. */
+  onInstall?: () => void;
 }
 
 export function InstallGuideDialog({
   open,
   onOpenChange,
+  platform,
+  onInstall,
 }: InstallGuideDialogProps) {
   const [step, setStep] = useState(0);
+
+  // Android installs from one tap on Chrome's own sheet, or its menu when
+  // Chrome hasn't offered the sheet yet — the iPhone walkthrough doesn't apply.
+  if (platform === "android") {
+    return (
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent className="flex max-w-xs flex-col rounded-xl p-5 sm:max-w-xs">
+          <DialogHeader>
+            <IconBrandAndroid
+              aria-hidden
+              className="mx-auto size-8 text-ink sm:mx-0"
+              strokeWidth={1.5}
+            />
+            <DialogTitle className="font-normal">
+              Add to Home Screen
+            </DialogTitle>
+            <DialogDescription>
+              {onInstall
+                ? "Install the app to get event updates and notifications."
+                : 'Tap \u22EE in the top right, then "Add to Home screen" or "Install app".'}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-2">
+            {onInstall && (
+              <Button
+                type="button"
+                className="w-full rounded-full"
+                onClick={onInstall}
+              >
+                Install app
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full rounded-full"
+              onClick={() => onOpenChange(false)}
+            >
+              {onInstall ? "Not now" : "Done"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    );
+  }
 
   const handleOpenChange = (next: boolean) => {
     if (!next) setStep(0);
@@ -61,6 +113,11 @@ export function InstallGuideDialog({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="max-w-xs gap-3 rounded-xl p-4 sm:max-w-xs">
         <DialogHeader>
+          <IconBrandApple
+            aria-hidden
+            className="mx-auto size-8 text-ink sm:mx-0"
+            strokeWidth={1.5}
+          />
           <DialogTitle className="font-normal">Add to Home Screen</DialogTitle>
           <DialogDescription className="min-h-10">
             {current.caption}

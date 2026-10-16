@@ -6,7 +6,14 @@ import { useUserStore } from "@/shared/stores";
 
 export function InstallPromptHost() {
   const user = useUserStore((s) => s.user);
-  const { shouldPrompt, platform, installed, dismiss } = useInstallPrompt();
+  const {
+    shouldPrompt,
+    platform,
+    installed,
+    canPromptNatively,
+    promptInstall,
+    dismiss,
+  } = useInstallPrompt();
   const [closed, setClosed] = useState(false);
 
   const isMobile = platform === "ios" || platform === "android";
@@ -25,6 +32,15 @@ export function InstallPromptHost() {
   return (
     <InstallGuideDialog
       open={guideOpen}
+      platform={platform}
+      onInstall={
+        canPromptNatively
+          ? () => {
+              setClosed(true);
+              void promptInstall();
+            }
+          : undefined
+      }
       onOpenChange={(open) => {
         if (!open) {
           setClosed(true);

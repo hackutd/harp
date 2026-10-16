@@ -456,7 +456,7 @@ export default function SchedulePage() {
                       );
                     })}
 
-                    {/* Filter toggle — a frosted-glass disc parked on the
+                    {/* Filter toggle — a grey disc parked on the
                         right end of the strip. At the top of the page it
                         lifts to the month title; once the strip pins it
                         snaps onto the strip's corner. */}
@@ -466,8 +466,8 @@ export default function SchedulePage() {
                           type="button"
                           aria-label="Filter events"
                           className={cn(
-                            "zero-glass-button absolute top-1/2 -right-px flex size-10 items-center justify-center rounded-full text-ink transition-[translate,background-color,box-shadow] duration-300 ease-out motion-reduce:transition-none",
-                            filterOpen && "is-open",
+                            "absolute top-1/2 -right-px flex size-10 items-center justify-center rounded-full bg-surface text-ink transition-[translate,background-color] duration-300 ease-out outline-none hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ink/40 motion-reduce:transition-none theme-light:border theme-light:border-ink/10",
+                            filterOpen && "bg-surface-2",
                           )}
                           style={{
                             translate: `0 calc(-50% - ${stuck ? 0 : lift}px)`,

@@ -20567,6 +20567,14 @@ const docTemplate = `{
         "store.UserListItem": {
             "type": "object",
             "properties": {
+                "auth_method": {
+                    "description": "AuthMethod is only filled by ListUsers (the super admin users table).",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/store.AuthMethod"
+                        }
+                    ]
+                },
                 "created_at": {
                     "type": "string"
                 },
