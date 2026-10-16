@@ -7,6 +7,7 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import { type ReactNode, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { useFieldArray, useForm, useWatch } from "react-hook-form";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
@@ -256,15 +257,20 @@ export default function DirectoryProfilePage() {
         </h1>
         {/* Phones close like settings and notifications, pinned so it stays
             in reach while the form scrolls under it; desktop keeps the chevron.
-            The outline keeps it visible over the surface-coloured cards. */}
-        <button
-          type="button"
-          onClick={() => navigate(base)}
-          aria-label="Close"
-          className="fixed top-[calc(1rem+env(safe-area-inset-top))] right-5 z-20 flex size-10 items-center justify-center rounded-full border border-ink/15 bg-surface/30 text-ink backdrop-blur-md transition-colors outline-none hover:bg-surface-2/45 focus-visible:ring-2 focus-visible:ring-ink/40 md:hidden"
-        >
-          <IconX className="size-4.5" strokeWidth={1.75} />
-        </button>
+            The outline keeps it visible over the surface-coloured cards, and
+            the portal lifts it out of the page-enter wrapper's stacking
+            context so it sits above open dropdowns (z-50). */}
+        {createPortal(
+          <button
+            type="button"
+            onClick={() => navigate(base)}
+            aria-label="Close"
+            className="fixed top-[calc(1rem+env(safe-area-inset-top))] right-5 z-[60] flex size-10 items-center justify-center rounded-full border border-ink/15 bg-surface/30 text-ink backdrop-blur-md transition-colors outline-none hover:bg-surface-2/45 focus-visible:ring-2 focus-visible:ring-ink/40 md:hidden"
+          >
+            <IconX className="size-4.5" strokeWidth={1.75} />
+          </button>,
+          document.body,
+        )}
         {me.hidden && (
           <p className="mt-3 rounded-lg border border-ink/10 bg-surface px-4 py-3 text-sm font-light text-ink/75">
             An organizer has hidden your card from the directory. Reach out to
