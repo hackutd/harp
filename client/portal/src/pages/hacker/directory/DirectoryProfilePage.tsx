@@ -251,20 +251,19 @@ export default function DirectoryProfilePage() {
       </button>
 
       <div className="min-w-0 flex-1">
-        <div className="flex items-center justify-between gap-3">
-          <h1 className="text-2xl font-light tracking-tight text-ink">
-            Your directory card
-          </h1>
-          {/* Phones close like settings and notifications; desktop keeps the chevron. */}
-          <button
-            type="button"
-            onClick={() => navigate(base)}
-            aria-label="Close"
-            className="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface text-ink transition-colors outline-none hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ink/40 md:hidden theme-light:border theme-light:border-ink/10"
-          >
-            <IconX className="size-4.5" strokeWidth={1.75} />
-          </button>
-        </div>
+        <h1 className="pr-12 text-2xl font-light tracking-tight text-ink md:pr-0">
+          Your directory card
+        </h1>
+        {/* Phones close like settings and notifications, pinned so it stays
+            in reach while the form scrolls under it; desktop keeps the chevron. */}
+        <button
+          type="button"
+          onClick={() => navigate(base)}
+          aria-label="Close"
+          className="fixed top-[calc(1rem+env(safe-area-inset-top))] right-5 z-20 flex size-10 items-center justify-center rounded-full bg-surface/60 text-ink backdrop-blur-md transition-colors outline-none hover:bg-surface-2/70 focus-visible:ring-2 focus-visible:ring-ink/40 md:hidden theme-light:border theme-light:border-ink/10"
+        >
+          <IconX className="size-4.5" strokeWidth={1.75} />
+        </button>
         {me.hidden && (
           <p className="mt-3 rounded-lg border border-ink/10 bg-surface px-4 py-3 text-sm font-light text-ink/75">
             An organizer has hidden your card from the directory. Reach out to
