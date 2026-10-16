@@ -891,6 +891,14 @@ func (m *MockSponsorTeamStore) SetViewed(ctx context.Context, sponsorID, applica
 	return args.Error(0)
 }
 
+func (m *MockSponsorTeamStore) ListMembers(ctx context.Context, sponsorID string) ([]SponsorTeamMember, error) {
+	args := m.Called(sponsorID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]SponsorTeamMember), args.Error(1)
+}
+
 type MockSponsorAccessStore struct {
 	mock.Mock
 }

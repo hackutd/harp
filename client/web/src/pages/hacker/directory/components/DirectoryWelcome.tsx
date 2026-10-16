@@ -92,19 +92,26 @@ export function DirectoryWelcome({ onShowAround }: DirectoryWelcomeProps) {
             </DialogDescription>
           </div>
         )}
+        {/* No tour on phones; Explore explains its gestures itself. */}
         <div className="flex flex-col gap-2">
           <Button
-            className="h-11 rounded-full bg-tide text-white hover:bg-tide-hover"
+            className="h-11 rounded-full bg-tide text-white hover:bg-tide-hover max-md:hidden"
             onClick={() => close(true)}
           >
             Show me around
           </Button>
           <Button
             variant="outline"
-            className="h-11 rounded-full border-ink/15 bg-transparent"
+            className="h-11 rounded-full border-ink/15 bg-transparent max-md:hidden"
             onClick={() => close(false)}
           >
             Maybe later
+          </Button>
+          <Button
+            className="h-11 rounded-full bg-tide text-white hover:bg-tide-hover md:hidden"
+            onClick={() => close(false)}
+          >
+            Get started
           </Button>
         </div>
       </DialogContent>

@@ -547,6 +547,18 @@ func TestIntegrationSponsorBoothShares(t *testing.T) {
 		daveApp  = "aaaaaaaa-0000-0000-0000-000000000005"
 	)
 
+	// No share before checking in, so a photo of the QR can't share from home.
+	if err := sponsors.ShareBooth(ctx, acme.ID, daveUser); !errors.Is(err, ErrNotCheckedIn) {
+		t.Fatalf("before check-in: got %v, want ErrNotCheckedIn", err)
+	}
+	if shared, err := sponsors.HasSharedBooth(ctx, acme.ID, daveUser); err != nil || shared {
+		t.Fatalf("shared before check-in: %v, %v", shared, err)
+	}
+	if _, err := s.db.ExecContext(ctx,
+		`INSERT INTO scans (user_id, scan_type) VALUES ($1, 'check_in')`, daveUser); err != nil {
+		t.Fatal(err)
+	}
+
 	// Dave never ticked the consent box; sharing at Acme's booth shows him to Acme alone.
 	if err := sponsors.ShareBooth(ctx, acme.ID, daveUser); err != nil {
 		t.Fatal(err)
@@ -637,6 +649,74 @@ func TestIntegrationSponsorRenameTier(t *testing.T) {
 	for name, tier := range want {
 		if got[name] != tier {
 			t.Errorf("%s: tier %q, want %q", name, got[name], tier)
+		}
+	}
+}
+
+func TestIntegrationSponsorTeamListMembers(t *testing.T) {
+	db := integrationDB(t)
+	defer db.Close()
+	ctx := context.Background()
+	if _, err := db.ExecContext(ctx, `TRUNCATE sponsors, users CASCADE`); err != nil {
+		t.Fatal(err)
+	}
+
+	sponsors := &SponsorsStore{db: db}
+	acme := &Sponsor{Name: "Acme"}
+	vip := &Sponsor{Name: "VIP Corp"}
+	for _, sp := range []*Sponsor{acme, vip} {
+		if err := sponsors.Create(ctx, sp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	access := &SponsorAccessStore{db: db}
+	str := func(s string) *string { return &s }
+	future, past := time.Now().Add(time.Hour), time.Now().Add(-time.Hour)
+	for _, a := range []*SponsorAccess{
+		{SponsorID: acme.ID, Domain: str("acme.com"), ExpiresAt: future},
+		{SponsorID: acme.ID, Email: str("guest@gmail.com"), ExpiresAt: future},
+		{SponsorID: acme.ID, Email: str("gone@old.com"), ExpiresAt: past},
+		{SponsorID: vip.ID, Email: str("vip@acme.com"), ExpiresAt: future},
+	} {
+		if err := access.Create(ctx, a); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	stmts := []string{
+		`INSERT INTO users (id, supertokens_user_id, email, role) VALUES
+		  ('11111111-0000-0000-0000-000000000001','st-a','ada@acme.com','sponsor'),
+		  ('11111111-0000-0000-0000-000000000002','st-b','bob@ACME.com','sponsor'),
+		  ('11111111-0000-0000-0000-000000000003','st-g','guest@gmail.com','sponsor'),
+		  ('11111111-0000-0000-0000-000000000004','st-v','vip@acme.com','sponsor'),
+		  ('11111111-0000-0000-0000-000000000005','st-o','gone@old.com','sponsor'),
+		  ('11111111-0000-0000-0000-000000000006','st-h','hacker@acme.com','hacker')`,
+		`INSERT INTO directory_profiles (user_id, display_name, sponsor_id, hidden_by_self) VALUES
+		  ('11111111-0000-0000-0000-000000000001','Ada','` + acme.ID + `',false),
+		  ('11111111-0000-0000-0000-000000000002','Bob','` + acme.ID + `',true)`,
+	}
+	for _, s := range stmts {
+		if _, err := db.ExecContext(ctx, s); err != nil {
+			t.Fatalf("seed failed: %v\n%s", err, s)
+		}
+	}
+
+	members, err := (&SponsorTeamStore{db: db}).ListMembers(ctx, acme.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, m := range members {
+		got[m.Email] = deref(m.DisplayName)
+	}
+	// vip@acme.com is VIP Corp's (exact email wins), gone@ expired, hacker@ isn't a sponsor.
+	want := map[string]string{"ada@acme.com": "Ada", "bob@ACME.com": "", "guest@gmail.com": ""}
+	if len(got) != len(want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	for email, name := range want {
+		if n, ok := got[email]; !ok || n != name {
+			t.Errorf("%s: got %q (present %v), want %q", email, n, ok, name)
 		}
 	}
 }

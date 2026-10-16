@@ -270,11 +270,17 @@ export function SponsorWelcomeDialog() {
               .
             </p>
           )}
+          {/* No tour on phones: it points at desktop-only controls. */}
           <DialogFooter className="sm:justify-center">
-            <Button variant="ghost" onClick={close}>
+            <Button variant="ghost" onClick={close} className="max-md:hidden">
               Skip
             </Button>
-            <Button onClick={startTour}>Show me around</Button>
+            <Button onClick={startTour} className="max-md:hidden">
+              Show me around
+            </Button>
+            <Button onClick={close} className="md:hidden">
+              Get started
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

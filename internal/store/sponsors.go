@@ -202,19 +202,36 @@ func (s *SponsorsStore) UpdateLogo(ctx context.Context, id string, logoData stri
 }
 
 // ShareBooth records that userID shared their profile at sponsorID's booth.
-// Sharing twice is a no-op; ErrNotFound when the sponsor doesn't exist.
+// Sharing twice is a no-op; ErrNotFound when the sponsor doesn't exist, and
+// ErrNotCheckedIn before userID checks in, so a photo of the booth QR (or a
+// link built from the public sponsor ID) can't share from outside the venue.
 func (s *SponsorsStore) ShareBooth(ctx context.Context, sponsorID, userID string) error {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	_, err := s.db.ExecContext(ctx, `
-		INSERT INTO sponsor_booth_shares (sponsor_id, user_id) VALUES ($1, $2)
-		ON CONFLICT DO NOTHING`, sponsorID, userID)
+	var checkedIn bool
+	err := s.db.QueryRowContext(ctx, `
+		WITH checked AS (
+			SELECT EXISTS (SELECT 1 FROM scans s
+			               WHERE s.user_id = $2
+			                 AND s.scan_type IN (`+checkInScanTypesSQL+`)) AS ok
+		), shared AS (
+			INSERT INTO sponsor_booth_shares (sponsor_id, user_id)
+			SELECT $1, $2 FROM checked WHERE ok
+			ON CONFLICT DO NOTHING
+		)
+		SELECT ok FROM checked`, sponsorID, userID).Scan(&checkedIn)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23503" {
 		return ErrNotFound
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	if !checkedIn {
+		return ErrNotCheckedIn
+	}
+	return nil
 }
 
 // UnshareBooth withdraws userID's booth share with sponsorID, if any.

@@ -4863,10 +4863,11 @@ const docTemplate = `{
                             "all",
                             "requests",
                             "connections",
-                            "discover"
+                            "discover",
+                            "booth"
                         ],
                         "type": "string",
-                        "description": "requests, connections, or discover (everyone you aren't connected with)",
+                        "description": "requests, connections, discover (everyone you aren't connected with), or booth (sponsors: who shared at your booth)",
                         "name": "tab",
                         "in": "query"
                     },
@@ -5556,7 +5557,7 @@ const docTemplate = `{
                         "CookieAuth": []
                     }
                 ],
-                "description": "Lets this sponsor see the caller's application and resume in the sponsor portal, as if they had ticked the consent box. Hackers only.",
+                "description": "Lets this sponsor see the caller's application and resume in the sponsor portal, as if they had ticked the consent box. Hackers only, once checked in at the event.",
                 "produces": [
                     "application/json"
                 ],
@@ -8220,6 +8221,64 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/main.SponsorConfigResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/sponsor/team": {
+            "get": {
+                "security": [
+                    {
+                        "CookieAuth": []
+                    }
+                ],
+                "description": "Returns every sponsor user whose active access belongs to the signed-in sponsor, the caller included, with their directory card's name and picture when others can open it. Empty for a super admin preview.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "sponsor"
+                ],
+                "summary": "List my sponsor team (Sponsor)",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/main.SponsorTeamResponse"
                         }
                     },
                     "401": {
@@ -18188,6 +18247,36 @@ const docTemplate = `{
             "properties": {
                 "starred": {
                     "type": "boolean"
+                }
+            }
+        },
+        "main.SponsorTeamMemberResponse": {
+            "type": "object",
+            "properties": {
+                "display_name": {
+                    "description": "DisplayName is the name on their directory card, set only when the card\ncan be opened from the directory (saved with a company, not hidden).",
+                    "type": "string"
+                },
+                "email": {
+                    "type": "string"
+                },
+                "photo_url": {
+                    "description": "PhotoURL is their directory card's picture, only when the card can be\nopened (display_name is set).",
+                    "type": "string"
+                },
+                "user_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "main.SponsorTeamResponse": {
+            "type": "object",
+            "properties": {
+                "members": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/main.SponsorTeamMemberResponse"
+                    }
                 }
             }
         },

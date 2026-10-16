@@ -9,6 +9,7 @@ import {
 import { cn } from "@/shared/lib/utils";
 
 import type { DirectoryMember } from "../types";
+import { useSwipeDownToClose } from "../useSwipeDownToClose";
 import { memberName } from "../utils";
 import { MemberActions, MemberDetails } from "./MemberDialog";
 import { Polaroid } from "./Polaroid";
@@ -57,6 +58,8 @@ export function SwipeDeck({
   const dragged = useRef(false);
   const [dx, setDx] = useState(0);
   const [connectingId, setConnectingId] = useState<string | null>(null);
+  // Pulling the connect sheet down closes it.
+  const swipe = useSwipeDownToClose(() => setConnectingId(null));
   // Looked up on each render, so the sheet follows the store after connecting.
   const connecting =
     items.find((i) => i.member.user_id === connectingId)?.member ?? null;
@@ -162,7 +165,9 @@ export function SwipeDeck({
         <SheetContent
           side="bottom"
           onOpenAutoFocus={(e) => e.preventDefault()}
-          className="max-h-[85svh] overflow-y-auto rounded-t-xl p-5 pb-8"
+          {...swipe}
+          // overscroll-none: no rubber-band at the top fighting the pull.
+          className="max-h-[85svh] overflow-y-auto overscroll-none rounded-t-xl p-5 pb-8"
         >
           {connecting && (
             <>

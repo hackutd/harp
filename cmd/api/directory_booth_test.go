@@ -84,6 +84,18 @@ func TestDirectoryBooth(t *testing.T) {
 		mockSponsors.AssertExpectations(t)
 	})
 
+	t.Run("403 for a hacker who hasn't checked in", func(t *testing.T) {
+		app := newTestApplication(t)
+		mockSponsors := app.store.Sponsors.(*store.MockSponsorsStore)
+		memberOf(app.store.Directory.(*store.MockDirectoryStore), "user-1")
+		mockSponsors.On("ShareBooth", boothSponsorID, "user-1").Return(store.ErrNotCheckedIn).Once()
+
+		req, _ := http.NewRequest(http.MethodPut, "/sponsors/"+boothSponsorID+"/share", nil)
+		rr := executeRequest(setUserContext(req, newTestUser()), directoryRouter(app))
+		checkResponseCode(t, http.StatusForbidden, rr.Code)
+		mockSponsors.AssertExpectations(t)
+	})
+
 	t.Run("403 for an organizer, who has no application to share", func(t *testing.T) {
 		app := newTestApplication(t)
 		mockSponsors := app.store.Sponsors.(*store.MockSponsorsStore)

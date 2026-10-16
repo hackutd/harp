@@ -115,6 +115,9 @@ const SponsorApplicantsPage = lazy(
 const SponsorProfilePage = lazy(
   () => import("@/pages/sponsor/profile/SponsorProfilePage"),
 );
+const SponsorBoothQrPage = lazy(
+  () => import("@/pages/sponsor/booth-qr/SponsorBoothQrPage"),
+);
 const SponsorGradePage = lazy(
   () => import("@/pages/sponsor/grade/SponsorGradePage"),
 );
@@ -601,6 +604,23 @@ export const router = createBrowserRouter([
             element: (
               <Suspense fallback={<PageLoader />}>
                 <DirectoryBoothPage />
+              </Suspense>
+            ),
+          },
+          // Their own person QR and the connect scanner, as hackers have
+          {
+            path: "scan",
+            element: (
+              <Suspense fallback={<PageLoader />}>
+                <HackerScanPage />
+              </Suspense>
+            ),
+          },
+          {
+            path: "booth-qr",
+            element: (
+              <Suspense fallback={<PageLoader />}>
+                <SponsorBoothQrPage />
               </Suspense>
             ),
           },

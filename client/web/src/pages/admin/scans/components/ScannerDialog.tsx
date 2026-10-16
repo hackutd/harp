@@ -110,7 +110,7 @@ export function ScannerDialog() {
             <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-black">
               <video
                 ref={videoRef}
-                className="h-full w-full object-cover"
+                className="h-full w-full -scale-x-100 object-cover"
                 playsInline
                 muted
               />

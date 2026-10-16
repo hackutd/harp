@@ -168,9 +168,10 @@ type DirectoryFilter struct {
 	Roles     []string
 	Companies []string
 	// Tab is "requests" (pending either way, incoming first), "connections"
-	// (accepted), "discover" (everyone you aren't connected with) or empty for
-	// everyone.
-	Tab string
+	// (accepted), "discover" (everyone you aren't connected with), "booth"
+	// (who shared at BoothSponsorID's booth) or empty for everyone.
+	Tab            string
+	BoothSponsorID string
 	// Seed shuffles the order per browsing session, steady across pages.
 	Seed   string
 	Limit  int
@@ -318,6 +319,8 @@ func (s *DirectoryStore) queryMembers(ctx context.Context, viewerID string, incl
 		order = "c.requester_id = $1, "
 	case "discover":
 		conds = append(conds, "c.status IS DISTINCT FROM 'accepted'")
+	case "booth":
+		conds = append(conds, "u.id IN (SELECT user_id FROM sponsor_booth_shares WHERE sponsor_id = "+param(f.BoothSponsorID)+"::uuid)")
 	default:
 		conds = append(conds, "false")
 	}

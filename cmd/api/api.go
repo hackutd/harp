@@ -345,6 +345,7 @@ func (app *application) mount() http.Handler {
 			r.Route("/sponsor", func(r chi.Router) {
 				r.Use(app.RequireSponsorMiddleware)
 				r.Get("/config", app.getSponsorConfigHandler)
+				r.Get("/team", app.listSponsorTeamHandler)
 				r.Get("/applicants", app.listSponsorApplicantsHandler)
 				r.Get("/applicants/stats", app.getSponsorApplicantStatsHandler)
 				r.Get("/applicants/export.csv", app.exportSponsorApplicantsCSVHandler)

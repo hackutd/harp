@@ -1,4 +1,4 @@
-import { IconWallet } from "@tabler/icons-react";
+import { IconDownload, IconWallet } from "@tabler/icons-react";
 import {
   type CSSProperties,
   type MouseEvent,
@@ -10,6 +10,7 @@ import Session from "supertokens-auth-react/recipe/session";
 
 import { getRequest } from "@/shared/lib/api";
 import { personCodeURL } from "@/shared/lib/connect-code";
+import { saveQrPng } from "@/shared/lib/qr-code";
 import { cn } from "@/shared/lib/utils";
 import { usePointsConfigStore, useUserStore } from "@/shared/stores";
 import type { Application } from "@/types";
@@ -36,6 +37,8 @@ interface MyCodeViewProps {
 
 export function MyCodeView({ className }: MyCodeViewProps) {
   const { user } = useUserStore();
+  // Sponsors use this view too: no application, points, group or wallet pass.
+  const sponsor = user?.role === "sponsor";
   const [walletAvailableForUser, setWalletAvailableForUser] = useState<
     string | null
   >(null);
@@ -48,6 +51,7 @@ export function MyCodeView({ className }: MyCodeViewProps) {
   const fetchPointsConfig = usePointsConfigStore((s) => s.fetchPointsConfig);
 
   useEffect(() => {
+    if (sponsor) return;
     const controller = new AbortController();
     void getRequest<Application>(
       "/applications/me",
@@ -60,10 +64,10 @@ export function MyCodeView({ className }: MyCodeViewProps) {
     });
     fetchPointsConfig(controller.signal);
     return () => controller.abort();
-  }, [fetchPointsConfig]);
+  }, [sponsor, fetchPointsConfig]);
 
   useEffect(() => {
-    if (!user?.id || !isIOS()) return;
+    if (!user?.id || sponsor || !isIOS()) return;
 
     const controller = new AbortController();
     void getAppleWalletStatus(controller.signal).then((response) => {
@@ -73,7 +77,7 @@ export function MyCodeView({ className }: MyCodeViewProps) {
     });
 
     return () => controller.abort();
-  }, [user?.id]);
+  }, [user?.id, sponsor]);
 
   // Anchor navigations bypass the SuperTokens fetch interceptor, so an
   // expired access token would return a JSON error instead of a pass.
@@ -107,7 +111,9 @@ export function MyCodeView({ className }: MyCodeViewProps) {
     >
       <h1 className="text-2xl font-light tracking-tight text-ink">QR Code</h1>
       <p className="mt-1 text-center text-sm font-light text-ink/65">
-        Show this at check-in, meals, and events
+        {sponsor
+          ? "Let hackers and teammates scan this to connect with you"
+          : "Show this at check-in, meals, and events"}
       </p>
 
       {user?.id ? (
@@ -127,31 +133,51 @@ export function MyCodeView({ className }: MyCodeViewProps) {
         <p className="mt-6 text-xs font-light text-ink/65">{user.email}</p>
       )}
 
-      {/* Held invisible, at the same height, until the values arrive. */}
+      {/* Held invisible, at the same height, until the values arrive. Sponsors
+          have no points or group, so just the download. */}
       <div
         className={cn(
           "mt-5 flex w-full max-w-xs divide-x divide-ink/10 *:flex-1",
-          !(applicationLoaded && pointsLoaded) && "invisible",
+          !sponsor && !(applicationLoaded && pointsLoaded) && "invisible",
         )}
       >
         {/* Hidden entirely when super admins turn the points system off */}
-        {pointsEnabled && (
+        {!sponsor && pointsEnabled && (
           <div className={TILE_CLASS}>
             <span className={TILE_VALUE_CLASS}>{application?.points ?? 0}</span>
             <span className={TILE_LABEL_CLASS}>{pointsName}</span>
           </div>
         )}
         {/* Assigned at check-in, so a dash until then */}
-        <div className={TILE_CLASS}>
-          <span className={TILE_VALUE_CLASS}>
-            {application?.meal_group ?? (
-              <span className="text-ink/40" aria-label="Not assigned yet">
-                –
-              </span>
+        {!sponsor && (
+          <div className={TILE_CLASS}>
+            <span className={TILE_VALUE_CLASS}>
+              {application?.meal_group ?? (
+                <span className="text-ink/40" aria-label="Not assigned yet">
+                  –
+                </span>
+              )}
+            </span>
+            <span className={TILE_LABEL_CLASS}>Group</span>
+          </div>
+        )}
+        {user?.id && (
+          <button
+            type="button"
+            onClick={() =>
+              void saveQrPng(personCodeURL(user.id), "my_qr_code.png")
+            }
+            className={cn(
+              TILE_CLASS,
+              "rounded-lg transition-colors hover:bg-ink/5",
             )}
-          </span>
-          <span className={TILE_LABEL_CLASS}>Group</span>
-        </div>
+          >
+            <span className={TILE_VALUE_CLASS}>
+              <IconDownload className="size-5" strokeWidth={1.5} />
+            </span>
+            <span className={TILE_LABEL_CLASS}>Download</span>
+          </button>
+        )}
       </div>
 
       {showWallet && (

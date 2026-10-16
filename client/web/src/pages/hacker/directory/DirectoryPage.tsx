@@ -144,6 +144,7 @@ const TABS: { value: DirectoryTab; label: string }[] = [
   { value: "all", label: "Explore" },
   { value: "requests", label: "Requests" },
   { value: "connections", label: "Connections" },
+  { value: "booth", label: "Booth visitors" },
 ];
 
 const CHIP_BASE =
@@ -338,12 +339,14 @@ export default function DirectoryPage() {
         ? "No requests yet."
         : tab === "connections"
           ? "No connections yet. Tap someone to connect."
-          : query || filterCount
-            ? "Nobody matches that yet."
-            : // Explore leaves out connections, so others listed means you know them all.
-              isMobile && othersListed > 0
-              ? "You're connected with everyone here. Check back as more people join."
-              : "You're one of the first here. Check back soon."
+          : tab === "booth"
+            ? "No booth visitors yet. Hackers who scan your booth QR and share show up here."
+            : query || filterCount
+              ? "Nobody matches that yet."
+              : // Explore leaves out connections, so others listed means you know them all.
+                isMobile && othersListed > 0
+                ? "You're connected with everyone here. Check back as more people join."
+                : "You're one of the first here. Check back soon."
       : null;
   const feedItems: FeedItem[] = [
     ...(showMe && page === 0
@@ -378,28 +381,30 @@ export default function DirectoryPage() {
       data-tour="tabs"
       className="flex shrink-0 gap-2 overflow-x-auto [scrollbar-width:none] max-md:min-w-0 max-md:flex-1 md:mt-4"
     >
-      {TABS.map((t) => (
-        <button
-          key={t.value}
-          type="button"
-          role="tab"
-          aria-selected={tab === t.value}
-          onClick={() => setParam("tab", t.value === "all" ? null : t.value)}
-          className={chipClass(tab === t.value)}
-        >
-          {t.label}
-          {t.value === "requests" && incoming > 0 && (
-            <span
-              className={cn(
-                "flex min-w-5 items-center justify-center rounded-full px-1.5 text-xs",
-                tab === t.value ? "bg-white text-tide" : "bg-tide text-white",
-              )}
-            >
-              {incoming}
-            </span>
-          )}
-        </button>
-      ))}
+      {TABS.filter((t) => t.value !== "booth" || role === "sponsor").map(
+        (t) => (
+          <button
+            key={t.value}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.value}
+            onClick={() => setParam("tab", t.value === "all" ? null : t.value)}
+            className={chipClass(tab === t.value)}
+          >
+            {t.label}
+            {t.value === "requests" && incoming > 0 && (
+              <span
+                className={cn(
+                  "flex min-w-5 items-center justify-center rounded-full px-1.5 text-xs",
+                  tab === t.value ? "bg-white text-tide" : "bg-tide text-white",
+                )}
+              >
+                {incoming}
+              </span>
+            )}
+          </button>
+        ),
+      )}
     </div>
   );
 
@@ -864,7 +869,7 @@ export default function DirectoryPage() {
       </Dialog>
 
       {/* On phones the Explore intro follows the welcome in place of the tour. */}
-      <DirectoryWelcome onShowAround={isMobile ? () => {} : startTour} />
+      <DirectoryWelcome onShowAround={startTour} />
       {/* Waits for the welcome, so the two never stack. */}
       {isMobile && <ExploreIntro ready={welcomed && !touring} />}
       {touring && (

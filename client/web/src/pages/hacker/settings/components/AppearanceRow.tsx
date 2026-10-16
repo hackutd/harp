@@ -24,7 +24,7 @@ export function AppearanceRow() {
             htmlFor="profile-dark-mode"
             className="block text-sm font-normal text-ink"
           >
-            Dark mode
+            {dark ? "Dark mode" : "Light mode"}
           </label>
           <p className="text-xs font-light text-ink/65">
             {dark
@@ -36,6 +36,8 @@ export function AppearanceRow() {
       <ThemeToggle
         id="profile-dark-mode"
         dark={dark}
+        // The title names the current mode; the switch itself is always "on = dark".
+        aria-label="Dark mode"
         onDarkChange={(next) => void updateTheme(next ? "dark" : "light")}
       />
     </div>

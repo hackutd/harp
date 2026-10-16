@@ -1,7 +1,9 @@
-import { IconMail, IconUsersGroup } from "@tabler/icons-react";
+import { IconMail, IconQrcode, IconUsersGroup } from "@tabler/icons-react";
 import { memo } from "react";
+import { Link } from "react-router";
 
 import { SponsorTierBadge } from "@/components/SponsorTierBadge";
+import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -70,9 +72,9 @@ export const SponsorStatsCard = memo(function SponsorStatsCard({
         {/* Hidden while empty: SponsorLogo renders nothing when a logo
             fails, and the badge nothing without a tier. The cell is the
             logo's square, bleeding to the card's left edge, and holds its
-            glow. */}
+            glow. Phones leave it out to keep the stats compact. */}
         {config && (
-          <div className="relative isolate -ml-6 hidden shrink-0 flex-col items-center justify-center gap-1 self-stretch overflow-hidden px-4 py-2 has-[>*]:flex sm:border-r">
+          <div className="relative isolate -ml-6 hidden shrink-0 flex-col items-center justify-center gap-1 self-stretch overflow-hidden px-4 py-2 has-[>*]:flex max-md:hidden! sm:border-r">
             <SponsorLogo
               sponsorId={config.sponsor_id}
               className="h-10 max-w-36"
@@ -117,11 +119,33 @@ export const SponsorStatsCard = memo(function SponsorStatsCard({
             </div>
           ))}
         </dl>
-        {config && hasTeam && <AccessPill config={config} />}
+        {config && hasTeam && (
+          <div className="hidden shrink-0 flex-col gap-2 py-2 sm:ml-auto sm:flex">
+            <BoothQrButton />
+            <AccessPill config={config} />
+          </div>
+        )}
       </CardHeader>
     </Card>
   );
 });
+
+/** The booth table QR: hackers who scan it can share their profile here. */
+function BoothQrButton() {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button variant="outline" className="shrink-0" asChild>
+          <Link to="/sponsor/booth-qr">
+            <IconQrcode className="size-4" />
+            Booth QR
+          </Link>
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>QR for your booth</TooltipContent>
+    </Tooltip>
+  );
+}
 
 /** Who else sees this team's stars, viewed marks and notes. */
 function AccessPill({ config }: { config: SponsorConfig }) {
@@ -130,7 +154,7 @@ function AccessPill({ config }: { config: SponsorConfig }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <div className="hidden shrink-0 cursor-default items-center gap-2 rounded-md border bg-card px-3 py-2 text-sm font-light sm:ml-auto sm:flex">
+        <div className="flex shrink-0 cursor-default items-center gap-2 rounded-md border bg-card px-3 py-2 text-sm font-light">
           <Icon className="size-4 text-muted-foreground" />
           <span className="truncate">
             {shared
