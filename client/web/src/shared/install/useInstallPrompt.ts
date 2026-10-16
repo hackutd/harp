@@ -11,6 +11,21 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
+// Chrome fires beforeinstallprompt once per page load, often before the hacker
+// layout mounts, so it is caught from main.tsx and held here for the hook.
+// preventDefault() also swaps Chrome's own mini-infobar for our install button.
+let pendingEvent: BeforeInstallPromptEvent | null = null;
+
+export function captureInstallPrompt(): void {
+  window.addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    pendingEvent = event as BeforeInstallPromptEvent;
+  });
+  window.addEventListener("appinstalled", () => {
+    pendingEvent = null;
+  });
+}
+
 export interface UseInstallPromptResult {
   shouldPrompt: boolean;
   /** "ios" needs manual instructions; "android" can call promptInstall(). */
@@ -28,7 +43,7 @@ export function useInstallPrompt(): UseInstallPromptResult {
   const platform = detectPlatform();
   const [installed, setInstalled] = useState(() => isStandalone());
   const [deferredEvent, setDeferredEvent] =
-    useState<BeforeInstallPromptEvent | null>(null);
+    useState<BeforeInstallPromptEvent | null>(() => pendingEvent);
 
   // Whether this device can install at all (platform, standalone) is declared
   // in the onboarding registry so the same rule governs whether this step
@@ -37,7 +52,6 @@ export function useInstallPrompt(): UseInstallPromptResult {
 
   useEffect(() => {
     function handleBeforeInstallPrompt(event: Event) {
-      event.preventDefault();
       setDeferredEvent(event as BeforeInstallPromptEvent);
     }
     function handleInstalled() {
@@ -77,6 +91,7 @@ export function useInstallPrompt(): UseInstallPromptResult {
     const event = deferredEvent;
     if (!event) return;
     // The event is single-use, so drop it before awaiting.
+    pendingEvent = null;
     setDeferredEvent(null);
     try {
       await event.prompt();

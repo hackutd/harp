@@ -256,6 +256,8 @@ type UserListItem struct {
 	LastName          *string   `json:"last_name"`
 	ProfilePictureURL *string   `json:"profile_picture_url,omitempty"`
 	CreatedAt         time.Time `json:"created_at"`
+	// AuthMethod is only filled by ListUsers (the super admin users table).
+	AuthMethod AuthMethod `json:"auth_method,omitempty"`
 }
 
 // UserSearchResult contains paginated user search results
@@ -736,7 +738,7 @@ func (s *UsersStore) ListUsers(ctx context.Context, filters UserListFilters, cur
 	}
 
 	query := fmt.Sprintf(`
-		SELECT u.id, u.email, u.role, a.responses->>'first_name', a.responses->>'last_name', u.profile_picture_url, u.created_at
+		SELECT u.id, u.email, u.role, a.responses->>'first_name', a.responses->>'last_name', u.profile_picture_url, u.created_at, u.auth_method
 		FROM users u
 		LEFT JOIN applications a ON a.user_id = u.id
 		%s
@@ -755,7 +757,7 @@ func (s *UsersStore) ListUsers(ctx context.Context, filters UserListFilters, cur
 	items := make([]UserListItem, 0, limit+1)
 	for rows.Next() {
 		var u UserListItem
-		if err := rows.Scan(&u.ID, &u.Email, &u.Role, &u.FirstName, &u.LastName, &u.ProfilePictureURL, &u.CreatedAt); err != nil {
+		if err := rows.Scan(&u.ID, &u.Email, &u.Role, &u.FirstName, &u.LastName, &u.ProfilePictureURL, &u.CreatedAt, &u.AuthMethod); err != nil {
 			return nil, err
 		}
 		items = append(items, u)

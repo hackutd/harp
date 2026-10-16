@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
+import { markPrompted } from "@/shared/onboarding";
+
 import { getCurrentSubscription, isPushSupported } from "./client";
 import {
   disablePushSubscription,
@@ -52,6 +54,9 @@ export function usePushSubscription(): UsePushSubscriptionResult {
 
   const enable = useCallback(async (): Promise<EnablePushResult> => {
     if (!supported) return "error";
+    // A choice made on the toggle answers the onboarding prompt too, so a
+    // later "off" is never undone by the silent re-subscribe.
+    markPrompted("push");
     setLoading(true);
     try {
       const result = await enablePushSubscription();
@@ -68,6 +73,7 @@ export function usePushSubscription(): UsePushSubscriptionResult {
 
   const disable = useCallback(async () => {
     if (!supported) return;
+    markPrompted("push");
     setLoading(true);
     try {
       await disablePushSubscription();

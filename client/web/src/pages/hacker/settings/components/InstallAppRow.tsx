@@ -1,4 +1,8 @@
-import { IconNfc } from "@tabler/icons-react";
+import {
+  IconBrandAndroid,
+  IconBrandApple,
+  IconDeviceMobile,
+} from "@tabler/icons-react";
 import { useState } from "react";
 
 import { InstallGuideDialog } from "@/components/InstallGuideDialog";
@@ -8,6 +12,12 @@ import { useInstallPrompt } from "@/shared/install";
 export function InstallAppRow() {
   const install = useInstallPrompt();
   const [guideOpen, setGuideOpen] = useState(false);
+  const Icon =
+    install.platform === "ios"
+      ? IconBrandApple
+      : install.platform === "android"
+        ? IconBrandAndroid
+        : IconDeviceMobile;
 
   if (install.installed) return null;
 
@@ -15,11 +25,15 @@ export function InstallAppRow() {
     <>
       <button
         type="button"
-        onClick={() => setGuideOpen(true)}
+        onClick={() =>
+          install.platform === "android" && install.canPromptNatively
+            ? void install.promptInstall()
+            : setGuideOpen(true)
+        }
         className="flex min-h-15 w-full items-center justify-between px-5 py-3.5 text-left transition-colors outline-none hover:bg-ink/5 focus-visible:bg-ink/5"
       >
         <div className="flex items-center gap-3">
-          <IconNfc className="size-4.5 text-ink" strokeWidth={1.5} />
+          <Icon className="size-4.5 text-ink" strokeWidth={1.5} />
           <div>
             <p className="text-sm font-normal text-ink">Install app</p>
             <p className="text-xs font-light text-ink/65">
@@ -30,7 +44,11 @@ export function InstallAppRow() {
           </div>
         </div>
       </button>
-      <InstallGuideDialog open={guideOpen} onOpenChange={setGuideOpen} />
+      <InstallGuideDialog
+        open={guideOpen}
+        onOpenChange={setGuideOpen}
+        platform={install.platform}
+      />
     </>
   );
 }

@@ -31,6 +31,18 @@ interface DragState {
 type SceneStatus = "loading" | "ready" | "unsupported";
 type ViewMode = "city" | "qr";
 
+// The last view picked on this device, so the code page reopens on it.
+// Storage can be unavailable (Safari private mode); then it starts on the city.
+const VIEW_KEY = "qr-city-view";
+
+function readView(): ViewMode {
+  try {
+    return localStorage.getItem(VIEW_KEY) === "qr" ? "qr" : "city";
+  } catch {
+    return "city";
+  }
+}
+
 interface QrCityProps {
   value: string;
   className?: string;
@@ -55,13 +67,14 @@ export function QrCity({ value, className }: QrCityProps) {
   const overlayRef = useRef<SVGSVGElement>(null);
   const skyRef = useRef<HTMLImageElement>(null);
   const sceneRef = useRef<QrCityScene | null>(null);
-  const progressRef = useRef(0);
+  const [initialMode] = useState(readView);
+  const progressRef = useRef(initialMode === "qr" ? 1 : 0);
   const cancelTweenRef = useRef<() => void>(() => {});
   const dragRef = useRef<DragState | null>(null);
   const suppressClickRef = useRef(false);
 
   const [status, setStatus] = useState<SceneStatus>("loading");
-  const [mode, setMode] = useState<ViewMode>("city");
+  const [mode, setMode] = useState<ViewMode>(initialMode);
 
   const applyProgress = (progress: number) => {
     progressRef.current = progress;
@@ -171,6 +184,11 @@ export function QrCity({ value, className }: QrCityProps) {
     if (status !== "ready") return;
     const next: ViewMode = mode === "city" ? "qr" : "city";
     setMode(next);
+    try {
+      localStorage.setItem(VIEW_KEY, next);
+    } catch {
+      // Ignored — see readView.
+    }
     cancelTweenRef.current();
     cancelTweenRef.current = startTween({
       from: progressRef.current,
@@ -218,7 +236,7 @@ export function QrCity({ value, className }: QrCityProps) {
           aria-hidden
           draggable={false}
           className="absolute inset-0 h-full w-full -scale-x-100 object-cover object-[60%_0%] mask-x-from-75% mask-t-from-85% mask-b-from-65%"
-          style={{ opacity: showStaticCode ? 0 : 1 }}
+          style={{ opacity: showStaticCode ? 0 : 1 - progressRef.current }}
         />
         <div ref={frameRef} className="absolute inset-0">
           <canvas
@@ -235,7 +253,9 @@ export function QrCity({ value, className }: QrCityProps) {
           viewBox={`0 0 ${layout.plateSize} ${layout.plateSize}`}
           shapeRendering="crispEdges"
           className="pointer-events-none absolute inset-0 h-full w-full"
-          style={{ opacity: showStaticCode ? 1 : overlayOpacity(0) }}
+          style={{
+            opacity: showStaticCode ? 1 : overlayOpacity(progressRef.current),
+          }}
         >
           <rect
             width={layout.plateSize}
