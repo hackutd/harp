@@ -261,7 +261,7 @@ export default function DirectoryProfilePage() {
           type="button"
           onClick={() => navigate(base)}
           aria-label="Close"
-          className="fixed top-[calc(1rem+env(safe-area-inset-top))] right-5 z-20 flex size-10 items-center justify-center rounded-full border border-ink/15 bg-surface/60 text-ink backdrop-blur-md transition-colors outline-none hover:bg-surface-2/70 focus-visible:ring-2 focus-visible:ring-ink/40 md:hidden"
+          className="fixed top-[calc(1rem+env(safe-area-inset-top))] right-5 z-20 flex size-10 items-center justify-center rounded-full border border-ink/15 bg-surface/30 text-ink backdrop-blur-md transition-colors outline-none hover:bg-surface-2/45 focus-visible:ring-2 focus-visible:ring-ink/40 md:hidden"
         >
           <IconX className="size-4.5" strokeWidth={1.75} />
         </button>
