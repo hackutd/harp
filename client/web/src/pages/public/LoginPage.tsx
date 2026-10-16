@@ -291,7 +291,7 @@ export default function Login() {
       {/* TODO: UI preview. The Google option is always shown for now. Before
           shipping, restore the `isGoogleAuthEnabled` gate from
           "@/shared/auth" (set by VITE_GOOGLE_AUTH_ENABLED=true in
-          client/portal/.env), or the button errors on click wherever Google
+          client/web/.env), or the button errors on click wherever Google
           sign-in is not configured. */}
       <div className="my-5 flex items-center gap-4 text-[11px] tracking-[0.12em] text-white/40 uppercase">
         <span className="h-px flex-1 bg-white/10" />

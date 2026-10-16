@@ -8,7 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 One frontend lives under `client/`:
 
-- `client/portal/` — the year-round application/review SPA (Vite + React). Built into the Go container and served from `/`.
+- `client/web/` — the year-round application/review SPA (Vite + React). Built into the Go container and served from `/`.
 
 The public marketing site lives in a **separate repository** (`hackutd/harp-marketing`). It is redesigned per hackathon, deployed independently to Vercel, and consumes `/v1/public/*` with an API key. It is not part of this repo or the Docker build.
 
@@ -41,7 +41,7 @@ Local dev ports: backend `8080`, portal `3000`. Port 3000 is pinned for the port
 
 Note: `air` runs `task gen-docs` as a pre-command on every rebuild, so `swag` CLI must be installed.
 
-### Frontend (`client/portal/`)
+### Frontend (`client/web/`)
 
 | Command                 | Description                              |
 | ----------------------- | ---------------------------------------- |
@@ -54,7 +54,7 @@ Note: `air` runs `task gen-docs` as a pre-command on every rebuild, so `swag` CL
 | `npm run test:watch`    | Run Vitest in watch mode                 |
 | `npm run test:coverage` | Run Vitest with a coverage report        |
 
-Unit tests sit beside their source as `<name>.test.ts(x)`; conventions are in `client/portal/README.md`.
+Unit tests sit beside their source as `<name>.test.ts(x)`; conventions are in `client/web/README.md`.
 
 ### Dev Tool Prerequisites
 
@@ -169,7 +169,7 @@ Vite dev server proxies `/v1/*` and most `/auth/*` to Go backend (port 8080). Fr
 
 Runs on every push/PR to `main` (`.github/workflows/audit.yaml`):
 
-- **Path filter (`changes`):** on PRs, Go jobs run only when Go/backend files change and `frontend-audit` only when `client/portal/` changes; skipped jobs count as passed. Pushes to `main` run everything. A new push to a PR cancels its previous run.
+- **Path filter (`changes`):** on PRs, Go jobs run only when Go/backend files change and `frontend-audit` only when `client/web/` changes; skipped jobs count as passed. Pushes to `main` run everything. A new push to a PR cancels its previous run.
 - **Go tests (`backend-audit`):** `go test -race ./...`
 - **Go lint (`backend-lint`):** migration naming check, gofmt check, `go mod verify`, `go vet`, `staticcheck`, `govulncheck`, Swagger docs drift check (`task gen-docs` must leave no diff)
 - **DB (`db-integration`):** throwaway Postgres 16.3 service container; migrations `up` → `down -all` → `up`, then the store integration tests with `HARP_TEST_DSN` set

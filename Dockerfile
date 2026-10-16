@@ -1,11 +1,11 @@
 # Stage 1: Build frontend
 FROM node:22.23.1-alpine AS frontend
-WORKDIR /app/client/portal
+WORKDIR /app/client/web
 
-COPY client/portal/package.json client/portal/package-lock.json ./
+COPY client/web/package.json client/web/package-lock.json ./
 RUN npm ci
 
-COPY client/portal/ ./
+COPY client/web/ ./
 # Shown in the Settings dialog; vite.config.ts reads it from the repo root.
 COPY version.txt /app/version.txt
 
@@ -45,8 +45,8 @@ WORKDIR /app
 
 COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY --from=builder /app/api ./api
-COPY --from=frontend /app/client/portal/dist ./static
-COPY --from=frontend /app/client/portal/public/pwa-192x192.png ./client/portal/public/pwa-192x192.png
+COPY --from=frontend /app/client/web/dist ./static
+COPY --from=frontend /app/client/web/public/pwa-192x192.png ./client/web/public/pwa-192x192.png
 
 EXPOSE 8080
 CMD ["./api"]

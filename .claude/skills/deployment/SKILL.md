@@ -120,8 +120,8 @@ next release. Don't assume a failing check kept bad code out.
 
 | Stage      | Base                   | Does                                                                                                                                                    |
 | ---------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `frontend` | `node:22.23.1-alpine`  | `npm ci` + `npm run build` in `client/portal`. Build arg `VITE_GOOGLE_AUTH_ENABLED` (default `true`) is **baked in at build time**.                      |
-| `builder`  | `golang:1.27.1`        | `go mod download` with HTTP/1.1 + `GOMAXPROCS=4` + 3 retries (works around proxy.golang.org stream resets from Cloud Build), then a static `CGO_ENABLED=0` build with `-X main.version=$(cat version.txt)`. |
+| `frontend` | `node:22.23.1-alpine`  | `npm ci` + `npm run build` in `client/web`. Build arg `VITE_GOOGLE_AUTH_ENABLED` (default `true`) is **baked in at build time**.                      |
+| `builder`  | `golang:1.27.2`        | `go mod download` with HTTP/1.1 + `GOMAXPROCS=4` + 3 retries (works around proxy.golang.org stream resets from Cloud Build), then a static `CGO_ENABLED=0` build with `-X main.version=$(cat version.txt)`. |
 | final      | `scratch`              | CA certs, `./api`, portal `dist` → `./static`, plus `pwa-192x192.png` (the Apple Wallet icon default path) and the zero-day title image for emails. `EXPOSE 8080`. |
 
 Consequences:
@@ -156,10 +156,10 @@ Each deploy ships a new image, so the previous build's content-hashed
 
 - **Stale chunks.** A tab or installed PWA opened before the deploy still
   references old chunk names. Lazy routes then 404.
-  `client/portal/src/shared/lib/stale-chunk-reload.ts`, installed in `main.tsx`,
+  `client/web/src/shared/lib/stale-chunk-reload.ts`, installed in `main.tsx`,
   catches `vite:preloadError` and reloads once. It waits 10 s before reloading
   again, so a real failure shows up instead of looping.
-- **Service worker** (`client/portal/src/sw.ts`, `vite.config.ts`). It uses
+- **Service worker** (`client/web/src/sw.ts`, `vite.config.ts`). It uses
   `injectManifest` with `registerType: "autoUpdate"`, and the SW calls
   `skipWaiting()` and `clients.claim()`. It **precaches** everything that matches
   `**/*.{js,css,html,png,svg,ico,webp,woff,woff2}`, which **includes

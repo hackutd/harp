@@ -1,11 +1,11 @@
 ---
 name: frontend
-description: "HARP React frontend development guide (React 19 + TypeScript + Vite + Tailwind v4). Generates pages, components, Zustand stores, API modules, form validations, route definitions, and the Vitest unit tests that accompany them, following established conventions. Use this skill whenever building new frontend pages, adding UI components, creating Zustand stores, writing API client code, adding form validation, modifying routes, writing or fixing frontend tests, or working in client/portal/. Also use when the user asks to add a new admin page, hacker-facing feature, or super admin view to the React frontend."
+description: "HARP React frontend development guide (React 19 + TypeScript + Vite + Tailwind v4). Generates pages, components, Zustand stores, API modules, form validations, route definitions, and the Vitest unit tests that accompany them, following established conventions. Use this skill whenever building new frontend pages, adding UI components, creating Zustand stores, writing API client code, adding form validation, modifying routes, writing or fixing frontend tests, or working in client/web/. Also use when the user asks to add a new admin page, hacker-facing feature, or super admin view to the React frontend."
 ---
 
 # HARP Frontend Development Guide
 
-All frontend code lives under `client/portal/`. For adding a new page end-to-end, read `references/new-page.md`. For writing tests — which every new feature needs — read `references/testing.md`.
+All frontend code lives under `client/web/`. For adding a new page end-to-end, read `references/new-page.md`. For writing tests — which every new feature needs — read `references/testing.md`.
 
 ## File Locations
 
@@ -99,7 +99,7 @@ For reusable stores, use a factory in `createStore.ts` and a configured instance
 - Props: `[Component]Props` suffix
 - Classes: `cn()` from `@/shared/lib/utils` for conditional merging
 - All UI from `@/components/ui/` (shadcn/ui) — no competing libraries
-- Need a shadcn component that isn't in `src/components/ui/`? Add it with the CLI from `client/portal/`: `npx shadcn@latest add <name>` (e.g. `drawer`, `pagination`). Don't hand-write or copy one in. Unused ones were removed on purpose, so add only what a page actually uses, and commit the new file plus any dependency it installs. `components.json` points the CLI at `@/shared/lib/utils` and `@/shared/hooks`, so the output passes lint; run `npm run lint` and `npm run build` afterwards. Only add an `export *` line to `components/ui/index.ts` if something imports the barrel (nothing does today)
+- Need a shadcn component that isn't in `src/components/ui/`? Add it with the CLI from `client/web/`: `npx shadcn@latest add <name>` (e.g. `drawer`, `pagination`). Don't hand-write or copy one in. Unused ones were removed on purpose, so add only what a page actually uses, and commit the new file plus any dependency it installs. `components.json` points the CLI at `@/shared/lib/utils` and `@/shared/hooks`, so the output passes lint; run `npm run lint` and `npm run build` afterwards. Only add an `export *` line to `components/ui/index.ts` if something imports the barrel (nothing does today)
 
 ## Forms (React Hook Form + Zod)
 
