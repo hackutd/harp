@@ -248,6 +248,9 @@ export default function DirectoryPage() {
   const meSlot =
     !isMobile && tab === "all" && !debouncedQuery && filterCount === 0;
   const [paging, setPaging] = useState({ key: filterKey, page: 0 });
+  // Bumped by "Start over" so the deck remounts even when it's already on
+  // page 0 (a single page), where the page change alone would be a no-op.
+  const [deckRound, setDeckRound] = useState(0);
   const pageCount = dir
     ? Math.max(1, Math.ceil((dir.total + (meSlot ? 1 : 0)) / pageSize))
     : 1;
@@ -757,7 +760,7 @@ export default function DirectoryPage() {
               userId={userId}
               organizer={organizer}
               connectBlock={connectBlock}
-              key={`${filterKey}:${seed}:${page}`}
+              key={`${filterKey}:${seed}:${page}:${deckRound}`}
               className="mt-3 min-h-0 flex-1"
               footer={
                 emptyText ? (
@@ -772,12 +775,13 @@ export default function DirectoryPage() {
                         : "You've seen everyone."}
                     </p>
                     <Button
-                      onClick={() =>
+                      onClick={() => {
+                        if (page >= pageCount - 1) setDeckRound((r) => r + 1);
                         setPaging({
                           key: filterKey,
                           page: page < pageCount - 1 ? page + 1 : 0,
-                        })
-                      }
+                        });
+                      }}
                       className="h-11 rounded-full bg-tide px-6 text-white hover:bg-tide-hover"
                     >
                       {page < pageCount - 1 ? "Keep going" : "Start over"}
