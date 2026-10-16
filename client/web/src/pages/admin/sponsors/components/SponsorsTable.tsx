@@ -44,7 +44,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { JsonPreviewPopover } from "@/pages/admin/_shared";
-import { downloadBoothQr } from "@/shared/lib/booth-qr";
+import { downloadBoothQr } from "@/shared/lib/qr-code";
 import { cn } from "@/shared/lib/utils";
 
 import { ALLOWED_LOGO_TYPES, MAX_LOGO_SOURCE_BYTES } from "../constants";

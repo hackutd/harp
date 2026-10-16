@@ -4,7 +4,7 @@ import { Link } from "react-router";
 
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { boothQrSvg, downloadBoothQr } from "@/shared/lib/booth-qr";
+import { boothQrSvg, downloadBoothQr } from "@/shared/lib/qr-code";
 
 import { useSponsorApplicantsStore } from "../applicants/store";
 

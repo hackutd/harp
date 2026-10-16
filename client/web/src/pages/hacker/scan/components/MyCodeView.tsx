@@ -1,4 +1,4 @@
-import { IconWallet } from "@tabler/icons-react";
+import { IconDownload, IconWallet } from "@tabler/icons-react";
 import {
   type CSSProperties,
   type MouseEvent,
@@ -10,6 +10,7 @@ import Session from "supertokens-auth-react/recipe/session";
 
 import { getRequest } from "@/shared/lib/api";
 import { personCodeURL } from "@/shared/lib/connect-code";
+import { saveQrPng } from "@/shared/lib/qr-code";
 import { cn } from "@/shared/lib/utils";
 import { usePointsConfigStore, useUserStore } from "@/shared/stores";
 import type { Application } from "@/types";
@@ -132,32 +133,51 @@ export function MyCodeView({ className }: MyCodeViewProps) {
         <p className="mt-6 text-xs font-light text-ink/65">{user.email}</p>
       )}
 
-      {/* Held invisible, at the same height, until the values arrive. */}
+      {/* Held invisible, at the same height, until the values arrive. Sponsors
+          have no points or group, so just the download. */}
       <div
         className={cn(
           "mt-5 flex w-full max-w-xs divide-x divide-ink/10 *:flex-1",
-          !(applicationLoaded && pointsLoaded) && "invisible",
-          sponsor && "hidden",
+          !sponsor && !(applicationLoaded && pointsLoaded) && "invisible",
         )}
       >
         {/* Hidden entirely when super admins turn the points system off */}
-        {pointsEnabled && (
+        {!sponsor && pointsEnabled && (
           <div className={TILE_CLASS}>
             <span className={TILE_VALUE_CLASS}>{application?.points ?? 0}</span>
             <span className={TILE_LABEL_CLASS}>{pointsName}</span>
           </div>
         )}
         {/* Assigned at check-in, so a dash until then */}
-        <div className={TILE_CLASS}>
-          <span className={TILE_VALUE_CLASS}>
-            {application?.meal_group ?? (
-              <span className="text-ink/40" aria-label="Not assigned yet">
-                –
-              </span>
+        {!sponsor && (
+          <div className={TILE_CLASS}>
+            <span className={TILE_VALUE_CLASS}>
+              {application?.meal_group ?? (
+                <span className="text-ink/40" aria-label="Not assigned yet">
+                  –
+                </span>
+              )}
+            </span>
+            <span className={TILE_LABEL_CLASS}>Group</span>
+          </div>
+        )}
+        {user?.id && (
+          <button
+            type="button"
+            onClick={() =>
+              void saveQrPng(personCodeURL(user.id), "my_qr_code.png")
+            }
+            className={cn(
+              TILE_CLASS,
+              "rounded-lg transition-colors hover:bg-ink/5",
             )}
-          </span>
-          <span className={TILE_LABEL_CLASS}>Group</span>
-        </div>
+          >
+            <span className={TILE_VALUE_CLASS}>
+              <IconDownload className="size-5" strokeWidth={1.5} />
+            </span>
+            <span className={TILE_LABEL_CLASS}>Download</span>
+          </button>
+        )}
       </div>
 
       {showWallet && (
