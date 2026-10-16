@@ -33,7 +33,7 @@ export function ConnectScanner({ className }: ConnectScannerProps) {
     [navigate],
   );
 
-  const { videoRef, error } = useQrScanner({
+  const { videoRef, error, mirrored } = useQrScanner({
     enabled: true,
     paused: unknown,
     onDetect: handleDetect,
@@ -58,7 +58,10 @@ export function ConnectScanner({ className }: ConnectScannerProps) {
         <>
           <video
             ref={videoRef}
-            className="h-full w-full -scale-x-100 object-cover"
+            className={cn(
+              "h-full w-full object-cover",
+              mirrored && "-scale-x-100",
+            )}
             playsInline
             muted
           />

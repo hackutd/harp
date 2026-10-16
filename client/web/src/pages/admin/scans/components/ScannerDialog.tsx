@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/dialog";
 import { useQrScanner } from "@/shared/hooks";
 import { scannedUserId } from "@/shared/lib/connect-code";
+import { cn } from "@/shared/lib/utils";
 import { spendsPoints } from "@/shared/scans/utils";
 import { usePointsConfigStore } from "@/shared/stores";
 
@@ -45,7 +46,7 @@ export function ScannerDialog() {
     [performScan],
   );
 
-  const { videoRef, error } = useQrScanner({
+  const { videoRef, error, mirrored } = useQrScanner({
     enabled: !!activeScanType,
     paused: !!lastScanResult || scanning,
     onDetect: handleScan,
@@ -110,7 +111,10 @@ export function ScannerDialog() {
             <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-black">
               <video
                 ref={videoRef}
-                className="h-full w-full -scale-x-100 object-cover"
+                className={cn(
+                  "h-full w-full object-cover",
+                  mirrored && "-scale-x-100",
+                )}
                 playsInline
                 muted
               />

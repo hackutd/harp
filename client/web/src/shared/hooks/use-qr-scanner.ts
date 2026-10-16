@@ -10,6 +10,8 @@ interface UseQrScannerOptions {
 interface UseQrScannerReturn {
   videoRef: React.RefObject<HTMLVideoElement | null>;
   error: string | null;
+  /** Mirror the preview: true for a laptop or front camera, false for a rear one. */
+  mirrored: boolean;
 }
 
 const DETECTION_INTERVAL_MS = 100; // ~10 FPS
@@ -24,6 +26,7 @@ export function useQrScanner({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const onDetectRef = useRef(onDetect);
   const [error, setError] = useState<string | null>(null);
+  const [mirrored, setMirrored] = useState(false);
 
   // Keep callback ref current without restarting effects
   useEffect(() => {
@@ -44,6 +47,11 @@ export function useQrScanner({
           return;
         }
         streamRef.current = stream;
+        // Desktop webcams report "user" or nothing; only a rear camera is "environment".
+        setMirrored(
+          stream.getVideoTracks()[0]?.getSettings().facingMode !==
+            "environment",
+        );
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
           videoRef.current.play().catch(() => {});
@@ -129,5 +137,5 @@ export function useQrScanner({
     };
   }, [enabled, paused]);
 
-  return { videoRef, error };
+  return { videoRef, error, mirrored };
 }
