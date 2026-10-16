@@ -102,7 +102,7 @@ export function ScannerView() {
     [performScan],
   );
 
-  const { videoRef, error } = useQrScanner({
+  const { videoRef, error, mirrored } = useQrScanner({
     enabled: !!activeScanType,
     paused: !!lastScanResult || scanning,
     onDetect: handleDetect,
@@ -160,7 +160,10 @@ export function ScannerView() {
               <>
                 <video
                   ref={videoRef}
-                  className="h-full w-full -scale-x-100 object-cover"
+                  className={cn(
+                    "h-full w-full object-cover",
+                    mirrored && "-scale-x-100",
+                  )}
                   playsInline
                   muted
                 />
