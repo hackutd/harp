@@ -1,5 +1,5 @@
 .git
 .env
 tmp
-client/portal/node_modules
-client/portal/dist
+client/web/node_modules
+client/web/dist

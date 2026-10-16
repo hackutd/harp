@@ -50,9 +50,11 @@ jobs:
               - "internal/**"
               - "docs/**"
               - "scripts/check-migrations.sh"
+              - "Dockerfile"
+              - "dev.Dockerfile"
               - ".github/workflows/audit.yaml"
             frontend:
-              - "client/portal/**"
+              - "client/web/**"
               - ".github/workflows/audit.yaml"
 
   # Kept under this name because it is a required check in the ruleset.
@@ -97,6 +99,23 @@ jobs:
 
       - name: Validate database migrations
         run: ./scripts/check-migrations.sh
+
+      # go.mod's toolchain is the one Go version: setup-go reads it directly,
+      # but a Dockerfile FROM can't, so its golang tag is checked against it.
+      - name: Check Dockerfile Go versions match go.mod
+        run: |
+          want=$(awk '$1 == "toolchain" { sub(/^go/, "", $2); print $2 }' go.mod)
+          if [ -z "$want" ]; then
+            echo "go.mod has no toolchain line to compare the Dockerfiles against."
+            exit 1
+          fi
+          awk -v want="$want" '
+            $1 == "FROM" && $2 ~ /^golang:/ {
+              v = substr($2, 8); sub(/-.*/, "", v)
+              if (v != want) { print FILENAME ": " $0 " (go.mod toolchain is go" want ")"; bad = 1 }
+            }
+            END { exit bad }
+          ' Dockerfile dev.Dockerfile
 
       - name: Check gofmt
         run: |
@@ -278,7 +297,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: client/portal
+        working-directory: client/web
     steps:
       - uses: actions/checkout@v4
 
@@ -287,7 +306,7 @@ jobs:
         with:
           node-version: "22"
           cache: "npm"
-          cache-dependency-path: client/portal/package-lock.json
+          cache-dependency-path: client/web/package-lock.json
 
       - name: Install Dependencies
         run: npm ci

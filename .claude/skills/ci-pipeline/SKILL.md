@@ -72,7 +72,7 @@ particular red job blocks the merge.
 - **`changes`** (`dorny/paths-filter`) decides what a PR needs. Go jobs run
   when any `*.go`, `go.mod`/`go.sum`, `cmd/**`, `internal/**`, `docs/**`, the
   migration check script, or `audit.yaml` changes. `frontend-audit` runs when
-  `client/portal/**` or `audit.yaml` changes. `docker-build` always runs, since
+  `client/web/**` or `audit.yaml` changes. `docker-build` always runs, since
   the image depends on everything. Pushes to `main` run every job.
 - **A skipped job reports as passed** to required checks. That is what lets a
   frontend-only PR merge without the Go jobs, but it also means a failed
@@ -97,26 +97,32 @@ here because `HARP_TEST_DSN` is unset; they run in `db-integration`.
 
 ### `backend-lint` job (Go static checks)
 
-Go version **1.27.x**. Steps, in order — each is a gate:
+The Go version lives in one place: the `toolchain` line in `go.mod`. Every
+`setup-go` step reads it with `go-version-file: go.mod`. To bump Go, change
+that line and the `golang:` tag in `Dockerfile` and `dev.Dockerfile` in the
+same PR; step 2 fails if they disagree. Steps, in order — each is a gate:
 
 1. **Validate database migrations** — `./scripts/check-migrations.sh`. Checks
    every file in `cmd/migrate/migrations/` is named
    `NNNNNN_description.{up,down}.sql`, versions start at `000001`, and every
    version has exactly one up and one down. Same check locally:
    `task migrate-check`.
-2. **Check gofmt** — `gofmt -l .`; fails if any file is unformatted. Fix with
+2. **Check Dockerfile Go versions match go.mod** — every `FROM golang:<ver>`
+   in `Dockerfile` and `dev.Dockerfile` must equal `go.mod`'s `toolchain`
+   (a `-bookworm`-style suffix is ignored).
+3. **Check gofmt** — `gofmt -l .`; fails if any file is unformatted. Fix with
    `gofmt -w .`.
-3. **Verify Dependencies** — `go mod verify`.
-4. **go vet** — `go vet ./...`. It also type-checks the main packages that
+4. **Verify Dependencies** — `go mod verify`.
+5. **go vet** — `go vet ./...`. It also type-checks the main packages that
    have no tests, which is why there's no separate `go build ./...` step.
-5. **Install tools** — `staticcheck@v0.8.1`, `govulncheck@v1.8.0`,
+6. **Install tools** — `staticcheck@v0.8.1`, `govulncheck@v1.8.0`,
    `swag@v1.16.6` (keep swag in step with `github.com/swaggo/swag` in `go.mod`).
-6. **staticcheck** — `staticcheck ./...`.
-7. **govulncheck** — `govulncheck ./...`. Fails only on vulnerabilities the
+7. **staticcheck** — `staticcheck ./...`.
+8. **govulncheck** — `govulncheck ./...`. Fails only on vulnerabilities the
    code can reach. A newly published advisory can turn it red with no code
    change. Fix it by bumping the named module to its "Fixed in" version
    (`go get mod@ver && go mod tidy`).
-8. **Swagger docs drift** — runs the same commands as `task gen-docs` and fails
+9. **Swagger docs drift** — runs the same commands as `task gen-docs` and fails
    if the working tree changed. Fix by running `task gen-docs` and committing
    `docs/`.
 
@@ -144,10 +150,10 @@ Builds the production `Dockerfile` with Buildx (GitHub Actions layer cache) and
 thing that builds the image, so a broken `COPY` path or base-image problem would
 otherwise first show up at deploy time.
 
-### `frontend-audit` job (React, in `client/portal`)
+### `frontend-audit` job (React, in `client/web`)
 
-Node **22**, npm cache keyed on `client/portal/package-lock.json`. Runs with working
-directory `client/portal`. Steps, in order:
+Node **22**, npm cache keyed on `client/web/package-lock.json`. Runs with working
+directory `client/web`. Steps, in order:
 
 1. **Install** — `npm ci` (clean install from lockfile).
 2. **Format Check** — `npm run format:check` (Prettier `--check`).
@@ -157,7 +163,7 @@ directory `client/portal`. Steps, in order:
 5. **Dependency Audit** — `npm audit --audit-level=high --omit=dev` (prod deps
    only; high+ severity fails).
 6. **Regression Tests** — `npm run test:reviews`, `npm run test:applications`, and `npm run test:auth`
-   (`node --test` over `client/portal/scripts/*.test.mjs`).
+   (`node --test` over `client/web/scripts/*.test.mjs`).
 7. **Tests** — runs `npm test` (Vitest, timezone pinned in `vitest.config.ts`)
    **only if** test files exist (a `__tests__` dir or any `*.test.*` /
    `*.spec.*` under `src`); otherwise it prints "No test files found, skipping"
@@ -171,7 +177,7 @@ pushing (or use the `/ci-audit` command). The key mirrors are
 `govulncheck ./...`, `task gen-docs && git status --porcelain`,
 `go test -race ./...` for the backend and
 `npm run format:check && npm run lint && npm run build && npm run test:reviews && npm run test:applications && npm run test:auth`
-in `client/portal` for the frontend. `db-integration` needs a scratch Postgres,
+in `client/web` for the frontend. `db-integration` needs a scratch Postgres,
 and `docker-build` needs `docker build .`.
 
 ## Migration reminder — `migration-reminder.yaml`

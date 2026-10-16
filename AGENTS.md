@@ -2,7 +2,7 @@
 
 ## Hacker-side destructive actions
 
-Apply these conventions to hacker-facing UI under `client/portal/src/pages/hacker` and to shared components when they are rendered there.
+Apply these conventions to hacker-facing UI under `client/web/src/pages/hacker` and to shared components when they are rendered there.
 
 - Use `#D14343` for final destructive confirmation actions such as reject, decline, delete, or equivalent “no” decisions. Use `#C03939` on hover and white text.
 - Destructive confirmation buttons should be pill-shaped (`rounded-full`), with `h-11 px-6 font-normal` when used in an alert dialog.

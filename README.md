@@ -119,7 +119,7 @@ This repository contains the shared backend and the authenticated portal. The ma
 | Service                    | Location                                                              | Responsibility                                                                                                           |
 | -------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | **Go backend**             | This repository: `cmd/api`, `internal`                                | Owns business logic, authorization, applications, reviews, decisions, event operations, public content, and persistence. |
-| **React portal**           | This repository: `client/portal`                                      | Provides the authenticated hacker, admin, and super-admin experience as a Vite-powered PWA.                              |
+| **React portal**           | This repository: `client/web`                                      | Provides the authenticated hacker, admin, and super-admin experience as a Vite-powered PWA.                              |
 | **Next.js marketing site** | [`hackutd/harp-marketing`](https://github.com/hackutd/harp-marketing) | Provides the public event website and renders frequently updated content from the Go public API.                         |
 
 ## Marketing site template

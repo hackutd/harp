@@ -144,7 +144,7 @@ type seedSponsor struct {
 }
 
 // Tiers must match tierOptions in
-// client/portal/src/pages/admin/sponsors/components/SponsorsTable.tsx, or the
+// client/web/src/pages/admin/sponsors/components/SponsorsTable.tsx, or the
 // tier badge falls back to unstyled.
 var sponsorTemplate = []seedSponsor{
 	{"Meridian Systems", "Title", "rose", "https://example.com/meridian", "Title sponsor. Hosting the main stage and the closing demos."},

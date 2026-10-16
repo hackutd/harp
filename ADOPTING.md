@@ -59,7 +59,7 @@ before you write a migration.
 
 ### The quick path
 
-`client/portal/branding/` holds the handful of values that are wired into more
+`client/web/branding/` holds the handful of values that are wired into more
 than one place at once, so setting them there saves you hunting through the
 codebase:
 
@@ -74,14 +74,14 @@ favicon, and the whole admin portal follow. It takes about five minutes, and it
 is a perfectly reasonable place to stop if you are short on people this year.
 
 The directory is a convenience, not a boundary — read
-[`client/portal/branding/README.md`](client/portal/branding/README.md) for what
+[`client/web/branding/README.md`](client/web/branding/README.md) for what
 it reaches and, more usefully, what it does not.
 
 ### The real path
 
 Go edit `src/`. All of it, if you want.
 
-The applicant-facing pages under `client/portal/src/pages/hacker/` and
+The applicant-facing pages under `client/web/src/pages/hacker/` and
 `src/pages/public/` are HackUTD's design, not a neutral baseline: black and
 white, heavy type, mobile-first. They were built for one specific event. There
 is no reason yours should look like them, and nothing bad happens when you
@@ -145,7 +145,7 @@ Copy the environment templates and start the local stack:
 
 ```bash
 cp .env.example .env
-cp client/portal/.env.example client/portal/.env
+cp client/web/.env.example client/web/.env
 docker compose -f docker-compose.local-st.yml up -d
 ```
 
@@ -156,7 +156,7 @@ anything and you can boot. No third-party signups are needed to develop.
 ```bash
 task migrate-up            # apply the schema
 air                        # backend on :8080
-cd client/portal && npm install && npm run dev   # portal on :3000
+cd client/web && npm install && npm run dev   # portal on :3000
 ```
 
 `.env.example` documents all 38 variables with their defaults and explains which
