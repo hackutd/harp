@@ -105,3 +105,40 @@ export async function prepareLogoForUpload(file: File): Promise<PreparedLogo> {
     byteLength: best.size,
   };
 }
+
+const LIGHT_LOGO_LUMINANCE = 0.75;
+
+/**
+ * Whether RGBA pixels show a light logo on transparency, which vanishes on a
+ * white tile. A logo with an opaque background brings its own and stays put.
+ */
+export function isLightOnTransparent(rgba: Uint8ClampedArray): boolean {
+  let transparent = false;
+  let weight = 0;
+  let light = 0;
+  for (let i = 0; i < rgba.length; i += 4) {
+    const alpha = rgba[i + 3] / 255;
+    if (alpha < 1) transparent = true;
+    const luminance =
+      (0.2126 * rgba[i] + 0.7152 * rgba[i + 1] + 0.0722 * rgba[i + 2]) / 255;
+    weight += alpha;
+    light += alpha * luminance;
+  }
+  return transparent && weight > 0 && light / weight > LIGHT_LOGO_LUMINANCE;
+}
+
+/** {@link isLightOnTransparent} for a loaded same-origin logo. */
+export function isLightLogo(img: HTMLImageElement): boolean {
+  const size = 32; // an average needs no detail
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return false;
+  try {
+    ctx.drawImage(img, 0, 0, size, size);
+    return isLightOnTransparent(ctx.getImageData(0, 0, size, size).data);
+  } catch {
+    return false; // a cross-origin image taints the canvas
+  }
+}

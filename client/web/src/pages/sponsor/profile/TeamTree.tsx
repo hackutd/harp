@@ -5,6 +5,7 @@ import { Link } from "react-router";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDirectoryStore } from "@/pages/hacker/directory/store";
+import { isLightLogo } from "@/shared/lib/logo-image";
 import { cn } from "@/shared/lib/utils";
 import { useUserStore } from "@/shared/stores";
 
@@ -33,6 +34,7 @@ export function TeamTree({ sponsorId, sponsorName, domain }: TeamTreeProps) {
   const myId = useUserStore((s) => s.user?.id);
   const directory = useDirectoryStore((s) => s.status?.access ?? false);
   const [members, setMembers] = useState<SponsorTeamMember[] | null>(null);
+  const [lightLogo, setLightLogo] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -46,10 +48,16 @@ export function TeamTree({ sponsorId, sponsorName, domain }: TeamTreeProps) {
   return (
     <div className="p-3">
       <div className="flex items-center gap-3 px-1 py-1">
-        <Avatar className="size-11 rounded-lg bg-white">
+        <Avatar
+          className={cn(
+            "size-11 rounded-lg",
+            lightLogo ? "bg-black" : "bg-white",
+          )}
+        >
           <AvatarImage
             src={`/v1/public/sponsors/${encodeURIComponent(sponsorId)}/logo`}
             alt=""
+            onLoad={(e) => setLightLogo(isLightLogo(e.currentTarget))}
             className="object-contain p-1"
           />
           <AvatarFallback className="rounded-lg bg-ink/10 text-ink">
