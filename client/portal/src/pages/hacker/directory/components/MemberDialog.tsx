@@ -432,7 +432,16 @@ export function MemberDetails({
       {compact ? (
         (member.skills.length > 0 || member.interests.length > 0) && (
           <section>
-            <p className={SECTION_LABEL}>Skills and interests</p>
+            {/* Each word wears its chips' colour, so the key is the label itself. */}
+            <p className={SECTION_LABEL}>
+              <span className="rounded-full bg-tide/25 px-1.5 py-0.5 text-ink/85">
+                Skills
+              </span>{" "}
+              and{" "}
+              <span className="rounded-full bg-ink/5 px-1.5 py-0.5 text-ink/85">
+                interests
+              </span>
+            </p>
             <div className="mt-2 flex flex-wrap gap-1.5">
               {member.skills.map((s) => (
                 <span key={s} className={cn(CHIP, "bg-tide/25")}>
@@ -499,10 +508,7 @@ export function MemberDetails({
         ) : (
           <p className="mt-2 flex items-center gap-2 text-sm font-light text-ink/65">
             <IconLock className="size-4 shrink-0" strokeWidth={1.5} />
-            {/* Sponsors lead with LinkedIn; Discord is optional for them. */}
-            {member.role === "sponsor"
-              ? "Connect to see their contacts."
-              : "Connect to see their Discord and contacts."}
+            Connect to see their contacts.
           </p>
         )}
       </section>

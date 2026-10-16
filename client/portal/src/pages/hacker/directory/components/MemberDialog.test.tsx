@@ -118,7 +118,7 @@ describe("MemberDialog", () => {
     expect(screen.getByText("Rust")).toBeInTheDocument();
     expect(screen.getByText("Looking for 2 teammates")).toBeInTheDocument();
     expect(
-      screen.getByText(/connect to see their discord/i),
+      screen.getByText(/connect to see their contacts/i),
     ).toBeInTheDocument();
   });
 
@@ -297,7 +297,12 @@ describe("MemberDialog", () => {
       }),
     );
 
-    expect(screen.getByText("Skills and interests")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        (_, el) =>
+          el?.tagName === "P" && el.textContent === "Skills and interests",
+      ),
+    ).toBeInTheDocument();
     expect(screen.queryByText("Strongest skills")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /@bo/ })).toHaveAttribute(
       "href",
