@@ -116,6 +116,9 @@ export default function SponsorLayout() {
   const hackerPage = /^\/sponsor\/(directory|schedule|scan)(\/|$)/.test(
     pathname,
   );
+  // The applicants table runs to the bottom edge under the floating tab bar,
+  // as hacker pages do; its own scroller pads past the bar instead.
+  const tablePage = /^\/sponsor(\/starred)?\/?$/.test(pathname);
 
   // Same admin chrome as AdminLayout, so the applicants table looks the same.
   useLayoutEffect(() => {
@@ -141,6 +144,7 @@ export default function SponsorLayout() {
             className={cn(
               "flex flex-1 flex-col min-h-0 *:w-full",
               hackerPage ? "md:p-4" : "p-4",
+              tablePage && "max-md:pb-0",
             )}
           >
             <Outlet />
@@ -148,10 +152,12 @@ export default function SponsorLayout() {
                 this box is held to the screen height (min-h-0, so the
                 applicants table scrolls inside it), and a taller page spills
                 past its padding, while the spacer stacks below the page. */}
-            <div
-              aria-hidden
-              className="h-[calc(5rem+env(safe-area-inset-bottom))] shrink-0 md:hidden"
-            />
+            {!tablePage && (
+              <div
+                aria-hidden
+                className="h-[calc(5rem+env(safe-area-inset-bottom))] shrink-0 md:hidden"
+              />
+            )}
           </div>
         </div>
       </SidebarInset>
