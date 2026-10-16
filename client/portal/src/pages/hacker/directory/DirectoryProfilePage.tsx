@@ -245,15 +245,26 @@ export default function DirectoryProfilePage() {
         type="button"
         onClick={() => navigate(base)}
         aria-label="Back to the directory"
-        className="-ml-3 flex size-9 shrink-0 items-center justify-center rounded-full text-ink transition-transform hover:-translate-x-1 2xl:-ml-10"
+        className="-ml-3 hidden size-9 shrink-0 items-center justify-center rounded-full text-ink transition-transform hover:-translate-x-1 md:flex 2xl:-ml-10"
       >
         <IconChevronLeft className="size-5" strokeWidth={1.75} />
       </button>
 
       <div className="min-w-0 flex-1">
-        <h1 className="text-2xl font-light tracking-tight text-ink">
-          Your directory card
-        </h1>
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="text-2xl font-light tracking-tight text-ink">
+            Your directory card
+          </h1>
+          {/* Phones close like settings and notifications; desktop keeps the chevron. */}
+          <button
+            type="button"
+            onClick={() => navigate(base)}
+            aria-label="Close"
+            className="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface text-ink transition-colors outline-none hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ink/40 md:hidden theme-light:border theme-light:border-ink/10"
+          >
+            <IconX className="size-4.5" strokeWidth={1.75} />
+          </button>
+        </div>
         {me.hidden && (
           <p className="mt-3 rounded-lg border border-ink/10 bg-surface px-4 py-3 text-sm font-light text-ink/75">
             An organizer has hidden your card from the directory. Reach out to
