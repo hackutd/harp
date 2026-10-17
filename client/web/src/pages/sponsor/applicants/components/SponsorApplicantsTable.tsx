@@ -70,7 +70,7 @@ export const SponsorApplicantsTable = memo(function SponsorApplicantsTable({
   const checkedOnPage = pageIds.filter((id) => checkedIds.has(id)).length;
 
   return (
-    <div className="relative overflow-auto h-full p-6 pt-0">
+    <div className="relative overflow-auto h-full p-6 pt-0 max-md:pb-[calc(6rem+env(safe-area-inset-bottom))]">
       {loading && (
         <div className="absolute inset-0 bg-background/50 z-10 animate-pulse" />
       )}
