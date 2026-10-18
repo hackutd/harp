@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -186,6 +187,27 @@ func TestCreateSponsor(t *testing.T) {
 		rr := executeRequest(req, http.HandlerFunc(app.createSponsorHandler))
 		checkResponseCode(t, http.StatusBadRequest, rr.Code)
 	})
+
+	for _, websiteURL := range []string{
+		"javascript:alert(document.cookie)",
+		"JavaScript:alert(1)",
+		"data:text/html,<script>alert(1)</script>",
+		"vbscript:msgbox(1)",
+		"ftp://example.com",
+		"/relative/path",
+	} {
+		t.Run("should return 400 for website_url "+websiteURL, func(t *testing.T) {
+			body, err := json.Marshal(map[string]any{"name": "Evil", "tier": "Gold", "website_url": websiteURL})
+			require.NoError(t, err)
+			req, err := http.NewRequest(http.MethodPost, "/", bytes.NewReader(body))
+			require.NoError(t, err)
+			req.Header.Set("Content-Type", "application/json")
+			req = setUserContext(req, newSuperAdminUser())
+
+			rr := executeRequest(req, http.HandlerFunc(app.createSponsorHandler))
+			checkResponseCode(t, http.StatusBadRequest, rr.Code)
+		})
+	}
 }
 
 func TestUpdateSponsor(t *testing.T) {

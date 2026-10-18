@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -127,6 +128,24 @@ func TestCreateHackerLink(t *testing.T) {
 		rr := executeRequest(req, http.HandlerFunc(app.createHackerLinkHandler))
 		checkResponseCode(t, http.StatusBadRequest, rr.Code)
 	})
+
+	for _, linkURL := range []string{
+		"javascript:alert(document.cookie)",
+		"data:text/html,<script>alert(1)</script>",
+		"/app",
+	} {
+		t.Run("should return 400 for url "+linkURL, func(t *testing.T) {
+			body, err := json.Marshal(map[string]any{"label": "Site", "url": linkURL, "icon": "globe"})
+			require.NoError(t, err)
+			req, err := http.NewRequest(http.MethodPost, "/", bytes.NewReader(body))
+			require.NoError(t, err)
+			req.Header.Set("Content-Type", "application/json")
+			req = setUserContext(req, newSuperAdminUser())
+
+			rr := executeRequest(req, http.HandlerFunc(app.createHackerLinkHandler))
+			checkResponseCode(t, http.StatusBadRequest, rr.Code)
+		})
+	}
 
 	t.Run("should return 400 for unknown icon", func(t *testing.T) {
 		body := `{"label":"Site","url":"https://example.com","icon":"unknown","display_order":0}`
