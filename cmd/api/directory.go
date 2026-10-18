@@ -736,10 +736,10 @@ func (app *application) connectDirectoryHandler(w http.ResponseWriter, r *http.R
 	switch outcome {
 	case store.ConnectCreated:
 		app.notifyDirectoryMember(r.Context(), target, "New connect request",
-			name+" wants to connect with you.", "/app/directory?tab=requests")
+			name+" wants to connect with you.", "?tab=requests")
 	case store.ConnectAccepted:
 		app.notifyDirectoryMember(r.Context(), target, "You're connected",
-			"You and "+name+" are connected. Their contact info is on their card.", "/app/directory?user="+user.ID)
+			"You and "+name+" are connected. Their contact info is on their card.", "?user="+user.ID)
 	}
 
 	app.writeDirectoryMember(w, r, user.ID, targetID)
@@ -802,7 +802,7 @@ func (app *application) acceptDirectoryConnectionHandler(w http.ResponseWriter, 
 		return
 	}
 	app.notifyDirectoryMember(r.Context(), requester, "Request accepted",
-		directoryName(me)+" accepted your connect request. Their contact info is on their card.", "/app/directory?user="+user.ID)
+		directoryName(me)+" accepted your connect request. Their contact info is on their card.", "?user="+user.ID)
 
 	app.writeDirectoryMemberResponse(w, r, requester)
 }
@@ -913,14 +913,22 @@ func (app *application) setDirectoryHiddenHandler(w http.ResponseWriter, r *http
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// notifyDirectoryMember puts a notification in a hacker's feed and pushes it
-// to their devices. Both are best effort: the connection itself already
-// happened. Organizers and sponsors only get the request count on their
-// Directory nav item.
-func (app *application) notifyDirectoryMember(ctx context.Context, recipient *store.DirectoryMember, title, body, url string) {
-	if recipient.Role != store.DirectoryRoleHacker {
-		return
+// directoryURL is the directory page in the recipient's own portal, plus a
+// query such as "?tab=requests". Sponsors have their own portal; hackers and
+// organizers use the hacker one.
+func directoryURL(recipient *store.DirectoryMember, query string) string {
+	if recipient.Role == store.DirectoryRoleSponsor {
+		return "/sponsor/directory" + query
 	}
+	return "/app/directory" + query
+}
+
+// notifyDirectoryMember puts a notification in a member's feed and pushes it
+// to their devices, whatever their role: a sponsor or organizer who sent a
+// request wants to hear it was accepted as much as a hacker does. Both are
+// best effort: the connection itself already happened.
+func (app *application) notifyDirectoryMember(ctx context.Context, recipient *store.DirectoryMember, title, body, query string) {
+	url := directoryURL(recipient, query)
 	userID := recipient.UserID
 	n := &store.UserNotification{UserID: userID, Title: title, Body: body, URL: &url}
 	if err := app.store.UserNotifications.Create(ctx, n); err != nil {
