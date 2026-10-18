@@ -28,6 +28,7 @@ func newObservedApplication(t *testing.T) (*application, *observer.ObservedLogs)
 	app.logger = zap.New(core).Sugar()
 	app.config.observability = observabilityConfig{projectID: "test-project", service: "harp", version: "test"}
 	app.config.clientIP.header = "CF-Connecting-IP"
+	app.config.clientIP.headerTrustedCIDRs = mustParseCIDRList(t, "0.0.0.0/0,::/0")
 	return app, logs
 }
 

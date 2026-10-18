@@ -5,6 +5,7 @@ import (
 	"errors"
 	"expvar"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/signal"
 	"sync"
@@ -88,11 +89,13 @@ type config struct {
 }
 
 // clientIPConfig selects the trusted source of the client address used for
-// per-IP rate limiting. header wins when set; otherwise trustedProxies > 0
-// reads X-Forwarded-For; otherwise the TCP peer address is used.
+// per-IP rate limiting. The peer is the TCP address, or the X-Forwarded-For
+// entry trustedProxies hops from the right. header replaces the peer only
+// when the peer falls inside headerTrustedCIDRs, i.e. the edge that sets it.
 type clientIPConfig struct {
-	header         string
-	trustedProxies int
+	header             string
+	headerTrustedCIDRs []netip.Prefix
+	trustedProxies     int
 }
 
 type vapidConfig struct {

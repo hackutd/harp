@@ -212,9 +212,14 @@ is same-origin. Leave it unset or equal to `APP_URL`. SuperTokens builds its
 callbacks from both.
 
 **Must match the edge.** `CLIENT_IP_HEADER=CF-Connecting-IP` (the default) is
-correct only while Cloudflare is proxying. If the service is ever exposed
-without Cloudflare, anyone can spoof that header and dodge the per-IP limiter.
-In that case, clear it and set `CLIENT_IP_TRUSTED_PROXIES` instead.
+honored only when the peer is in `CLIENT_IP_HEADER_TRUSTED_CIDRS` (default:
+Cloudflare's published ranges). On Cloud Run the peer is the rightmost
+`X-Forwarded-For` entry (`CLIENT_IP_TRUSTED_PROXIES` defaults to 1 there), so
+requests that hit the `run.app` URL directly are keyed on their own address
+and can't spoof the header. Leave `CLIENT_IP_TRUSTED_PROXIES` unset or `1` on
+Cloud Run: `0` makes the peer Google's front end, the header is never
+honored, and every anonymous client shares one bucket. If Cloudflare adds
+ranges, update the default in `cmd/api/middlewares.go` or set the env var.
 
 **Set once, don't rotate.** Rotating `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY`
 invalidates every browser push subscription. `HACKATHON_NAME` seeds the GCS

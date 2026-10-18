@@ -9,6 +9,8 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"net/netip"
+	"os"
 	"strconv"
 	"strings"
 
@@ -117,20 +119,78 @@ func isPhotoRequest(r *http.Request) bool {
 		(strings.HasPrefix(p, "/v1/directory/") || p == "/v1/users/me/photo")
 }
 
-// clientIPMiddleware picks how the client address is derived, per config:
-// a single-IP header the edge proxy overwrites on every request (Cloudflare's
-// CF-Connecting-IP), the X-Forwarded-For entry a known number of proxies deep,
-// or the TCP peer when nothing sits in front of the server. Forwarded headers
-// are never trusted implicitly, since a client can set them freely.
-func (app *application) clientIPMiddleware() func(http.Handler) http.Handler {
-	switch {
-	case app.config.clientIP.header != "":
-		return middleware.ClientIPFromHeader(app.config.clientIP.header)
-	case app.config.clientIP.trustedProxies > 0:
-		return middleware.ClientIPFromXFFTrustedProxies(app.config.clientIP.trustedProxies)
-	default:
-		return middleware.ClientIPFromRemoteAddr
+// cloudflareIPRanges is Cloudflare's published edge ranges
+// (https://www.cloudflare.com/ips/), the default CLIENT_IP_HEADER_TRUSTED_CIDRS.
+const cloudflareIPRanges = "173.245.48.0/20,103.21.244.0/22,103.22.200.0/22," +
+	"103.31.4.0/22,141.101.64.0/18,108.162.192.0/18,190.93.240.0/20," +
+	"188.114.96.0/20,197.234.240.0/22,198.41.128.0/17,162.158.0.0/15," +
+	"104.16.0.0/13,104.24.0.0/14,172.64.0.0/13,131.0.72.0/22," +
+	"2400:cb00::/32,2606:4700::/32,2803:f800::/32,2405:b500::/32," +
+	"2405:8100::/32,2a06:98c0::/29,2c0f:f248::/32"
+
+// parseCIDRList parses a comma-separated list of CIDR prefixes.
+func parseCIDRList(s string) ([]netip.Prefix, error) {
+	var prefixes []netip.Prefix
+	for _, part := range strings.Split(s, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		prefix, err := netip.ParsePrefix(part)
+		if err != nil {
+			return nil, err
+		}
+		prefixes = append(prefixes, prefix.Masked())
 	}
+	return prefixes, nil
+}
+
+// defaultTrustedProxies is 1 on Cloud Run, whose front end appends the
+// connecting address to X-Forwarded-For and hides it from RemoteAddr.
+func defaultTrustedProxies() int {
+	if os.Getenv("K_SERVICE") != "" {
+		return 1
+	}
+	return 0
+}
+
+// clientIPMiddleware picks how the client address is derived, per config.
+// First the peer: the X-Forwarded-For entry a known number of proxies deep,
+// or the TCP peer when nothing sits in front of the server. Then, if the
+// peer is a trusted edge (Cloudflare by default), the single-IP header that
+// edge overwrites on every request (CF-Connecting-IP). Forwarded headers
+// are never trusted implicitly, since a client can set them freely: a
+// request that reaches the server without passing the edge keeps its peer.
+func (app *application) clientIPMiddleware() func(http.Handler) http.Handler {
+	peer := middleware.ClientIPFromRemoteAddr
+	if app.config.clientIP.trustedProxies > 0 {
+		peer = middleware.ClientIPFromXFFTrustedProxies(app.config.clientIP.trustedProxies)
+	}
+	header := app.config.clientIP.header
+	trusted := app.config.clientIP.headerTrustedCIDRs
+	if header == "" || len(trusted) == 0 {
+		return peer
+	}
+	fromHeader := middleware.ClientIPFromHeader(header)
+	return func(next http.Handler) http.Handler {
+		withHeader := fromHeader(next)
+		return peer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if ip := middleware.GetClientIPAddr(r.Context()); ip.IsValid() && inAnyPrefix(ip, trusted) {
+				withHeader.ServeHTTP(w, r)
+				return
+			}
+			next.ServeHTTP(w, r)
+		}))
+	}
+}
+
+func inAnyPrefix(ip netip.Addr, prefixes []netip.Prefix) bool {
+	for _, p := range prefixes {
+		if p.Contains(ip) {
+			return true
+		}
+	}
+	return false
 }
 
 // clientIP prefers the address resolved by the configured ClientIPFrom*
