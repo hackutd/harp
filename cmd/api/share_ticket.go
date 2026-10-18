@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -251,6 +253,8 @@ func (app *application) getSharedTicketHandler(w http.ResponseWriter, r *http.Re
 	}
 }
 
+var jpegMagic = []byte{0xFF, 0xD8, 0xFF}
+
 // shareTicketImageHandler streams the ticket snapshot the hacker uploaded.
 func (app *application) shareTicketImageHandler(w http.ResponseWriter, r *http.Request) {
 	if app.gcsClient == nil {
@@ -283,10 +287,21 @@ func (app *application) shareTicketImageHandler(w http.ResponseWriter, r *http.R
 	}
 	defer obj.Close()
 
+	// The hacker controls these bytes (the signed PUT only fixes the declared
+	// type and size), so refuse anything that isn't a JPEG and stop browsers
+	// sniffing it into a document on our origin.
+	body := bufio.NewReader(obj)
+	if magic, err := body.Peek(len(jpegMagic)); err != nil || !bytes.Equal(magic, jpegMagic) {
+		http.NotFound(w, r)
+		return
+	}
+
 	w.Header().Set("Content-Type", "image/jpeg")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	// Short, since sharing again replaces the image under the same URL.
 	w.Header().Set("Cache-Control", "public, max-age=300")
-	if _, err := io.Copy(w, obj); err != nil {
+	if _, err := io.Copy(w, body); err != nil {
 		app.requestLogger(r).Warnw("failed to stream ticket image", "error", err)
 	}
 }
