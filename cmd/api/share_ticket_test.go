@@ -176,13 +176,26 @@ func TestShareTicketImage(t *testing.T) {
 
 	t.Run("streams the uploaded snapshot", func(t *testing.T) {
 		app, mockGCS := setup(t)
-		mockGCS.On("OpenObject", mock.Anything, path).Return(io.NopCloser(strings.NewReader("jpeg")), nil).Once()
+		jpeg := "\xFF\xD8\xFF\xE0jpeg"
+		mockGCS.On("OpenObject", mock.Anything, path).Return(io.NopCloser(strings.NewReader(jpeg)), nil).Once()
 
 		rr := executeRequest(httptest.NewRequest(http.MethodGet, "/t/"+testTicketAppID+"/ticket.jpg", nil), app.mount())
 
 		checkResponseCode(t, http.StatusOK, rr.Code)
 		assert.Equal(t, "image/jpeg", rr.Header().Get("Content-Type"))
-		assert.Equal(t, "jpeg", rr.Body.String())
+		assert.Equal(t, "nosniff", rr.Header().Get("X-Content-Type-Options"))
+		assert.Equal(t, "default-src 'none'; sandbox", rr.Header().Get("Content-Security-Policy"))
+		assert.Equal(t, jpeg, rr.Body.String())
+	})
+
+	t.Run("refuses an upload that isn't a JPEG", func(t *testing.T) {
+		app, mockGCS := setup(t)
+		mockGCS.On("OpenObject", mock.Anything, path).Return(io.NopCloser(strings.NewReader("<html><script>alert(1)</script>")), nil).Once()
+
+		rr := executeRequest(httptest.NewRequest(http.MethodGet, "/t/"+testTicketAppID+"/ticket.jpg", nil), app.mount())
+
+		checkResponseCode(t, http.StatusNotFound, rr.Code)
+		assert.NotContains(t, rr.Body.String(), "<script>")
 	})
 
 	t.Run("404s before anything was uploaded", func(t *testing.T) {
