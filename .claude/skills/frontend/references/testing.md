@@ -12,7 +12,7 @@ Every new feature ships with unit tests. This reference covers how the suite is 
 | Setup | `src/test/setup.ts` | jest-dom matchers (`toBeInTheDocument`…), DOM cleanup, `ResizeObserver` stub for Radix |
 | Timezone | `process.env.TZ = "America/Chicago"` in the config | Local-time results are deterministic — assert exact values |
 | Mock hygiene | `mockReset: true`, `unstubGlobals: true` | Every `vi.fn()` loses its implementation and every `vi.stubGlobal` is undone **before each test**. Set behavior inside the test or its `beforeEach` |
-| Aliases | `vite.aliases.ts` (shared with `vite.config.ts`) | `@/…` and `@/branding` resolve exactly like the app |
+| Aliases | `vite.aliases.ts` (shared with `vite.config.ts`) | `@/…` resolves exactly like the app |
 | Type check | `npm run build` runs `tsc -b` over `src/`, tests included | Fixtures must satisfy the full type — a missing field fails CI |
 | Lint | ESLint runs on tests | Import sorting and import boundaries apply to test files too |
 
