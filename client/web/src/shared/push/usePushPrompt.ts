@@ -4,7 +4,7 @@ import { useOnboardingStep, wasPrompted } from "@/shared/onboarding";
 import { useUserStore } from "@/shared/stores";
 
 import { isPushSupported } from "./client";
-import { enablePushSubscription } from "./subscription";
+import { enablePushSubscription, toastPushResult } from "./subscription";
 
 export interface UsePushPromptResult {
   shouldPrompt: boolean;
@@ -21,12 +21,10 @@ export function usePushPrompt(): UsePushPromptResult {
   const { isActive, settle } = useOnboardingStep("push", !!user);
 
   const accept = useCallback(async () => {
-    try {
-      await enablePushSubscription();
-    } finally {
-      // Granted, denied or errored — the user has been asked once.
-      settle();
-    }
+    const result = await enablePushSubscription();
+    // Granted, denied or errored — the user has been asked once.
+    settle();
+    toastPushResult(result);
   }, [settle]);
 
   // Permission granted outside the prompt (e.g. in Chrome's site settings)
@@ -39,9 +37,9 @@ export function usePushPrompt(): UsePushPromptResult {
       Notification.permission === "granted" &&
       !wasPrompted("push")
     ) {
-      void accept().catch(() => undefined);
+      void enablePushSubscription().then(settle);
     }
-  }, [user, accept]);
+  }, [user, settle]);
 
   return { shouldPrompt: isActive, accept, dismiss: settle };
 }
