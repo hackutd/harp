@@ -3,6 +3,8 @@ package main
 import (
 	"errors"
 	"net/http"
+	"net/url"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/hackutd/harp/internal/store"
@@ -85,9 +87,15 @@ func (app *application) createHackerLinkHandler(w http.ResponseWriter, r *http.R
 		return
 	}
 
+	linkURL, err := normalizeHackerLinkURL(payload.URL)
+	if err != nil {
+		app.badRequestResponse(w, r, err)
+		return
+	}
+
 	link := &store.HackerLink{
 		Label:        payload.Label,
-		URL:          payload.URL,
+		URL:          linkURL,
 		Icon:         payload.Icon,
 		DisplayOrder: payload.DisplayOrder,
 	}
@@ -137,10 +145,16 @@ func (app *application) updateHackerLinkHandler(w http.ResponseWriter, r *http.R
 		return
 	}
 
+	linkURL, err := normalizeHackerLinkURL(payload.URL)
+	if err != nil {
+		app.badRequestResponse(w, r, err)
+		return
+	}
+
 	link := &store.HackerLink{
 		ID:           id,
 		Label:        payload.Label,
-		URL:          payload.URL,
+		URL:          linkURL,
 		Icon:         payload.Icon,
 		DisplayOrder: payload.DisplayOrder,
 	}
@@ -189,4 +203,21 @@ func (app *application) deleteHackerLinkHandler(w http.ResponseWriter, r *http.R
 	}
 
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// normalizeHackerLinkURL trims a hacker link URL and rejects anything that is
+// not an absolute http(s) URL with a host. The URL is rendered as an anchor
+// href and, for Notion links, an iframe src on every hacker's dashboard, so
+// schemes like javascript: or data: must never be stored.
+func normalizeHackerLinkURL(raw string) (string, error) {
+	trimmed := strings.TrimSpace(raw)
+	parsed, err := url.Parse(trimmed)
+	if err != nil {
+		return "", errors.New("url must be a valid http:// or https:// URL")
+	}
+	scheme := strings.ToLower(parsed.Scheme)
+	if (scheme != "http" && scheme != "https") || parsed.Host == "" {
+		return "", errors.New("url must start with http:// or https://")
+	}
+	return trimmed, nil
 }

@@ -1,14 +1,24 @@
 import { getRequest } from "@/shared/lib/api";
 import type { ApiResponse, HackerLinkListResponse } from "@/types";
 
+const HTTP_URL_RE = /^https?:\/\//i;
+
+// Links render as anchor hrefs and Notion iframe srcs, so drop anything that
+// is not http(s) even though the API already rejects other schemes.
 export async function fetchHackerLinks(
   signal?: AbortSignal,
 ): Promise<ApiResponse<HackerLinkListResponse>> {
-  return getRequest<HackerLinkListResponse>(
+  const res = await getRequest<HackerLinkListResponse>(
     "/hacker-links",
     "hacker links",
     signal,
   );
+  if (res.data) {
+    res.data.hacker_links = res.data.hacker_links.filter((link) =>
+      HTTP_URL_RE.test(link.url.trim()),
+    );
+  }
+  return res;
 }
 
 // Hackathon identity and key dates, configured by super admins. Kickoff is the

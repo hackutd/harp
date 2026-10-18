@@ -128,6 +128,28 @@ func TestCreateHackerLink(t *testing.T) {
 		checkResponseCode(t, http.StatusBadRequest, rr.Code)
 	})
 
+	t.Run("should return 400 for non-http(s) url schemes", func(t *testing.T) {
+		for _, u := range []string{
+			"javascript:alert(1)",
+			"JavaScript:alert(document.cookie)",
+			" javascript:alert(1)",
+			"data:text/html,<script>alert(1)</script>",
+			"vbscript:msgbox(1)",
+			"ftp://example.com/file",
+			"https:example.com",
+		} {
+			payload, err := json.Marshal(map[string]any{"label": "Notion", "url": u, "icon": "notion"})
+			require.NoError(t, err)
+			req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(string(payload)))
+			require.NoError(t, err)
+			req.Header.Set("Content-Type", "application/json")
+			req = setUserContext(req, newSuperAdminUser())
+
+			rr := executeRequest(req, http.HandlerFunc(app.createHackerLinkHandler))
+			checkResponseCode(t, http.StatusBadRequest, rr.Code)
+		}
+	})
+
 	t.Run("should return 400 for unknown icon", func(t *testing.T) {
 		body := `{"label":"Site","url":"https://example.com","icon":"unknown","display_order":0}`
 		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(body))
@@ -169,6 +191,18 @@ func TestUpdateHackerLink(t *testing.T) {
 		assert.Equal(t, "Updated", respBody.Data.Label)
 
 		mockLinks.AssertExpectations(t)
+	})
+
+	t.Run("should return 400 for a javascript: url", func(t *testing.T) {
+		body := `{"label":"Notion","url":"javascript:alert(1)","icon":"notion","display_order":0}`
+		req, err := http.NewRequest(http.MethodPut, "/", strings.NewReader(body))
+		require.NoError(t, err)
+		req.Header.Set("Content-Type", "application/json")
+		req = setUserContext(req, newSuperAdminUser())
+		req = withHackerLinkRouteParam(req, "link-to-update")
+
+		rr := executeRequest(req, http.HandlerFunc(app.updateHackerLinkHandler))
+		checkResponseCode(t, http.StatusBadRequest, rr.Code)
 	})
 
 	t.Run("should return 404 if hacker link not found", func(t *testing.T) {
