@@ -51,6 +51,9 @@ func main() {
 	// with the same answer. These cannot default to "": applewallet.New rejects
 	// an empty organization name or description, which would turn
 	// APPLE_WALLET_ENABLED=true into a boot failure.
+	clientIPHeaderTrustedCIDRs, clientIPCIDRsErr := parseCIDRList(
+		env.GetString("CLIENT_IP_HEADER_TRUSTED_CIDRS", cloudflareIPRanges))
+
 	walletOrganizationName := env.GetString("APPLE_WALLET_ORGANIZATION_NAME",
 		env.GetString("HACKATHON_NAME", mailer.DefaultHackathonName))
 
@@ -99,8 +102,9 @@ func main() {
 			Enabled:               env.GetBool("RATE_LIMITER_ENABLED", true),
 		},
 		clientIP: clientIPConfig{
-			header:         env.GetString("CLIENT_IP_HEADER", "CF-Connecting-IP"),
-			trustedProxies: env.GetInt("CLIENT_IP_TRUSTED_PROXIES", 0),
+			header:             env.GetString("CLIENT_IP_HEADER", "CF-Connecting-IP"),
+			headerTrustedCIDRs: clientIPHeaderTrustedCIDRs,
+			trustedProxies:     env.GetInt("CLIENT_IP_TRUSTED_PROXIES", defaultTrustedProxies()),
 		},
 		frontendURL:      frontendURL,
 		publicCORSOrigin: env.GetString("PUBLIC_CORS_ORIGIN", ""),
@@ -147,6 +151,10 @@ func main() {
 
 	if dotenvErr != nil {
 		logger.Warnw("failed to load .env", "error", dotenvErr)
+	}
+
+	if clientIPCIDRsErr != nil {
+		logger.Fatalw("invalid CLIENT_IP_HEADER_TRUSTED_CIDRS", "error", clientIPCIDRsErr)
 	}
 
 	cfg.observability.projectID = resolveGCPProjectID(context.Background(), cfg.observability.projectID)

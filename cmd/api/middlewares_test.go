@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"testing"
 	"time"
 
@@ -405,13 +406,14 @@ func TestRateLimiterMiddleware(t *testing.T) {
 	t.Run("should key by the configured edge header when present", func(t *testing.T) {
 		app := newTestApplication(t)
 		app.config.clientIP.header = "CF-Connecting-IP"
+		app.config.clientIP.headerTrustedCIDRs = mustParseCIDRList(t, "10.0.0.0/24")
 		app.ipRateLimiter = ratelimiter.NewFixedWindowLimiter(1, 5*time.Second)
 		mux := app.mount()
 
 		get := func(clientIP string) *httptest.ResponseRecorder {
 			req, err := http.NewRequest(http.MethodGet, "/v1/health", nil)
 			require.NoError(t, err)
-			req.RemoteAddr = "10.0.0.11:1234" // the proxy; identical for every client
+			req.RemoteAddr = "10.0.0.11:1234" // the edge; identical for every client
 			req.Header.Set("CF-Connecting-IP", clientIP)
 			req.Header.Set("X-Forwarded-For", "203.0.113.99") // must be ignored
 			return executeRequest(req, mux)
@@ -420,6 +422,74 @@ func TestRateLimiterMiddleware(t *testing.T) {
 		checkResponseCode(t, http.StatusUnauthorized, get("198.51.100.1").Code)
 		checkResponseCode(t, http.StatusTooManyRequests, get("198.51.100.1").Code)
 		checkResponseCode(t, http.StatusUnauthorized, get("198.51.100.2").Code)
+	})
+
+	t.Run("should ignore the edge header from a peer outside the trusted CIDRs", func(t *testing.T) {
+		app := newTestApplication(t)
+		app.config.clientIP.header = "CF-Connecting-IP"
+		app.config.clientIP.headerTrustedCIDRs = mustParseCIDRList(t, cloudflareIPRanges)
+		app.ipRateLimiter = ratelimiter.NewFixedWindowLimiter(1, 5*time.Second)
+		mux := app.mount()
+
+		get := func(spoofed string) *httptest.ResponseRecorder {
+			req, err := http.NewRequest(http.MethodGet, "/v1/health", nil)
+			require.NoError(t, err)
+			req.RemoteAddr = "198.51.100.20:1234" // direct hit, no Cloudflare
+			req.Header.Set("CF-Connecting-IP", spoofed)
+			return executeRequest(req, mux)
+		}
+
+		// rotating the header must not mint a fresh bucket
+		checkResponseCode(t, http.StatusUnauthorized, get("203.0.113.1").Code)
+		checkResponseCode(t, http.StatusTooManyRequests, get("203.0.113.2").Code)
+		checkResponseCode(t, http.StatusTooManyRequests, get("2001:db8::1").Code)
+	})
+
+	t.Run("should trust the edge header only when the forwarded peer is the edge", func(t *testing.T) {
+		app := newTestApplication(t)
+		app.config.clientIP.header = "CF-Connecting-IP"
+		app.config.clientIP.headerTrustedCIDRs = mustParseCIDRList(t, cloudflareIPRanges)
+		app.config.clientIP.trustedProxies = 1 // Cloud Run's front end
+		app.ipRateLimiter = ratelimiter.NewFixedWindowLimiter(1, 5*time.Second)
+		mux := app.mount()
+
+		get := func(xff, cfIP string) *httptest.ResponseRecorder {
+			req, err := http.NewRequest(http.MethodGet, "/v1/health", nil)
+			require.NoError(t, err)
+			req.RemoteAddr = "169.254.1.1:1234" // identical for every request
+			req.Header.Set("X-Forwarded-For", xff)
+			req.Header.Set("CF-Connecting-IP", cfIP)
+			return executeRequest(req, mux)
+		}
+
+		// through Cloudflare: the front end appends a Cloudflare edge address
+		checkResponseCode(t, http.StatusUnauthorized, get("198.51.100.1, 162.158.1.1", "198.51.100.1").Code)
+		checkResponseCode(t, http.StatusTooManyRequests, get("198.51.100.1, 162.158.2.2", "198.51.100.1").Code)
+		checkResponseCode(t, http.StatusUnauthorized, get("198.51.100.2, 162.158.1.1", "198.51.100.2").Code)
+
+		// straight to run.app: the attacker's own address is the peer, and
+		// neither the header nor a forged Cloudflare entry on the left helps
+		checkResponseCode(t, http.StatusUnauthorized, get("203.0.113.50", "203.0.113.1").Code)
+		checkResponseCode(t, http.StatusTooManyRequests, get("203.0.113.50", "203.0.113.2").Code)
+		checkResponseCode(t, http.StatusTooManyRequests, get("162.158.1.1, 203.0.113.50", "203.0.113.3").Code)
+	})
+
+	t.Run("should ignore the edge header when no CIDRs are trusted", func(t *testing.T) {
+		app := newTestApplication(t)
+		app.config.clientIP.header = "CF-Connecting-IP"
+		app.ipRateLimiter = ratelimiter.NewFixedWindowLimiter(1, 5*time.Second)
+		mux := app.mount()
+
+		get := func(spoofed string) *httptest.ResponseRecorder {
+			req, err := http.NewRequest(http.MethodGet, "/v1/health", nil)
+			require.NoError(t, err)
+			req.RemoteAddr = "10.0.0.14:1234"
+			req.Header.Set("CF-Connecting-IP", spoofed)
+			return executeRequest(req, mux)
+		}
+
+		checkResponseCode(t, http.StatusUnauthorized, get("203.0.113.1").Code)
+		checkResponseCode(t, http.StatusTooManyRequests, get("203.0.113.2").Code)
 	})
 
 	t.Run("should key by X-Forwarded-For only past the trusted proxy count", func(t *testing.T) {
@@ -527,4 +597,24 @@ func TestApplicationsEnabledMiddleware(t *testing.T) {
 		rr := executeRequest(req, handler)
 		checkResponseCode(t, http.StatusInternalServerError, rr.Code)
 	})
+}
+
+func mustParseCIDRList(t *testing.T, s string) []netip.Prefix {
+	t.Helper()
+	prefixes, err := parseCIDRList(s)
+	require.NoError(t, err)
+	return prefixes
+}
+
+func TestParseCIDRList(t *testing.T) {
+	prefixes, err := parseCIDRList(" 10.0.0.1/8, ,2606:4700::/32 ")
+	require.NoError(t, err)
+	assert.Equal(t, []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("2606:4700::/32")}, prefixes)
+
+	cloudflare, err := parseCIDRList(cloudflareIPRanges)
+	require.NoError(t, err)
+	assert.Len(t, cloudflare, 22)
+
+	_, err = parseCIDRList("10.0.0.0/8,not-a-cidr")
+	assert.Error(t, err)
 }
