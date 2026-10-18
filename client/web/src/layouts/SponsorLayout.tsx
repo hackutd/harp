@@ -15,6 +15,7 @@ import { Outlet, useLocation } from "react-router";
 
 import { IconUsersFilled } from "@/components/IconUsersFilled";
 import { InstallPromptHost } from "@/components/InstallPromptHost";
+import { PushPromptHost } from "@/components/PushPromptHost";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { useDirectoryStore } from "@/pages/hacker/directory/store";
 import { UserSettingsDialog } from "@/pages/hacker/settings";
@@ -130,9 +131,15 @@ export default function SponsorLayout() {
     <SidebarProvider className={cn(themeClass(theme), "h-svh min-h-0!")}>
       <UserSettingsDialog />
       <SponsorWelcomeDialog />
-      {/* The add-to-home-screen guide hackers get; not for a super admin
+      {/* The add-to-home-screen guide and push offer hackers get (connect
+          requests and acceptances arrive as pushes); not for a super admin
           previewing on their own phone. */}
-      {sponsor && <InstallPromptHost />}
+      {sponsor && (
+        <>
+          <InstallPromptHost />
+          <PushPromptHost />
+        </>
+      )}
       <PortalSidebar portal="sponsor" theme={theme} sections={sections} />
       <SidebarInset className="overflow-hidden">
         {/* The scroller has no padding so sticky headers (the schedule's day

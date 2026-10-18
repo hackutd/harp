@@ -137,6 +137,7 @@ func TestCreateHackerLink(t *testing.T) {
 			"vbscript:msgbox(1)",
 			"ftp://example.com/file",
 			"https:example.com",
+			"/app",
 		} {
 			payload, err := json.Marshal(map[string]any{"label": "Notion", "url": u, "icon": "notion"})
 			require.NoError(t, err)

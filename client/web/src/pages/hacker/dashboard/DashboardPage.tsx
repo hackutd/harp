@@ -13,6 +13,7 @@ import { CelebrationEffect } from "@/components/CelebrationEffect";
 import { HackerPageLoader } from "@/components/HackerPageLoader";
 import { getRequest } from "@/shared/lib/api";
 import { parseDateOnly, startOfDay } from "@/shared/lib/datetime";
+import { safeExternalURL } from "@/shared/lib/external-url";
 import { hackerLinkIcon } from "@/shared/lib/hacker-link-icons";
 import { useUserStore } from "@/shared/stores";
 import type { Application, HackerLink, NotificationFeedItem } from "@/types";
@@ -224,7 +225,7 @@ export default function DashboardPage() {
       if (linksRes.status === 200 && linksRes.data) {
         setHackerLinks(
           [...linksRes.data.hacker_links]
-            .filter((l) => l.url.trim() !== "")
+            .filter((l) => safeExternalURL(l.url))
             .sort((a, b) => a.display_order - b.display_order),
         );
       }

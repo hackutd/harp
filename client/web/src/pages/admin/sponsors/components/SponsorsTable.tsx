@@ -44,6 +44,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { JsonPreviewPopover } from "@/pages/admin/_shared";
+import { safeExternalURL } from "@/shared/lib/external-url";
 import { downloadBoothQr } from "@/shared/lib/qr-code";
 import { cn } from "@/shared/lib/utils";
 
@@ -301,12 +302,15 @@ export function SponsorsTable({
                         {sponsor.display_order}
                       </TableCell>
                       <TableCell>
-                        {sponsor.website_url && (
+                        {safeExternalURL(sponsor.website_url) && (
                           <TooltipProvider delayDuration={200}>
                             <Tooltip>
                               <TooltipTrigger asChild>
                                 <a
-                                  href={sponsor.website_url}
+                                  href={
+                                    safeExternalURL(sponsor.website_url) ??
+                                    undefined
+                                  }
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   className="text-muted-foreground hover:text-foreground"

@@ -23,7 +23,7 @@ const maxLogoBytes = 1 * 1024 * 1024 // 1MB decoded limit
 type SponsorPayload struct {
 	Name         string `json:"name" validate:"required,min=1,max=100"`
 	Tier         string `json:"tier" validate:"required,min=1,max=50"`
-	WebsiteURL   string `json:"website_url" validate:"omitempty,url"`
+	WebsiteURL   string `json:"website_url" validate:"omitempty,http_url"`
 	Description  string `json:"description"`
 	DisplayOrder int    `json:"display_order" validate:"min=0"`
 }

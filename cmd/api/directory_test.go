@@ -402,7 +402,7 @@ func TestConnectDirectory(t *testing.T) {
 		mockNotifs.AssertExpectations(t)
 	})
 
-	t.Run("organizers and sponsors aren't notified", func(t *testing.T) {
+	t.Run("a sponsor is notified in their own portal", func(t *testing.T) {
 		app := newTestApplication(t)
 		mockDir := app.store.Directory.(*store.MockDirectoryStore)
 		mockNotifs := app.store.UserNotifications.(*store.MockUserNotificationsStore)
@@ -411,9 +411,12 @@ func TestConnectDirectory(t *testing.T) {
 		mockDir.On("GetMember", "user-1", "sponsor-1").Return(&store.DirectoryMember{UserID: "sponsor-1", Role: store.DirectoryRoleSponsor}, nil).Twice()
 		mockDir.On("Connect", "user-1", "sponsor-1", strPtr("team up?"), directoryMaxPendingRequests).
 			Return(store.ConnectCreated, nil).Once()
+		mockNotifs.On("Create", mock.MatchedBy(func(n *store.UserNotification) bool {
+			return n.UserID == "sponsor-1" && *n.URL == "/sponsor/directory?tab=requests"
+		})).Return(nil).Once()
 
 		checkResponseCode(t, http.StatusOK, connect(app, "sponsor-1"))
-		mockNotifs.AssertNotCalled(t, "Create", mock.Anything)
+		mockNotifs.AssertExpectations(t)
 	})
 
 	t.Run("a repeat request is silent", func(t *testing.T) {
@@ -456,7 +459,9 @@ func TestAcceptDirectoryConnection(t *testing.T) {
 		bo := hackerMember("user-2")
 		bo.Discord = strPtr("bo")
 		mockDir.On("GetMember", "user-1", "user-2").Return(bo, nil).Once()
-		mockNotifs.On("Create", mock.MatchedBy(func(n *store.UserNotification) bool { return n.UserID == "user-2" })).Return(nil).Once()
+		mockNotifs.On("Create", mock.MatchedBy(func(n *store.UserNotification) bool {
+			return n.UserID == "user-2" && n.Title == "Request accepted" && *n.URL == "/app/directory?user=user-1"
+		})).Return(nil).Once()
 
 		req, _ := http.NewRequest(http.MethodPost, "/connections/conn-1/accept", nil)
 		rr := executeRequest(setUserContext(req, newTestUser()), directoryRouter(app))
@@ -468,6 +473,23 @@ func TestAcceptDirectoryConnection(t *testing.T) {
 		mockDir.AssertExpectations(t)
 		mockNotifs.AssertExpectations(t)
 	})
+}
+
+func TestAcceptDirectoryConnectionNotifiesOrganizer(t *testing.T) {
+	app := newTestApplication(t)
+	mockDir := app.store.Directory.(*store.MockDirectoryStore)
+	mockNotifs := app.store.UserNotifications.(*store.MockUserNotificationsStore)
+	memberOf(mockDir, "user-1")
+	mockDir.On("RespondToConnection", "conn-1", "user-1", true).Return("org-1", nil).Once()
+	mockDir.On("GetMember", "user-1", "user-1").Return(&store.DirectoryMember{UserID: "user-1", DisplayName: strPtr("Ana")}, nil).Once()
+	mockDir.On("GetMember", "user-1", "org-1").Return(&store.DirectoryMember{UserID: "org-1", Role: store.DirectoryRoleOrganizer}, nil).Once()
+	mockNotifs.On("Create", mock.MatchedBy(func(n *store.UserNotification) bool {
+		return n.UserID == "org-1" && strings.Contains(n.Body, "Ana accepted") && *n.URL == "/app/directory?user=user-1"
+	})).Return(nil).Once()
+
+	req, _ := http.NewRequest(http.MethodPost, "/connections/conn-1/accept", nil)
+	checkResponseCode(t, http.StatusOK, executeRequest(setUserContext(req, newTestUser()), directoryRouter(app)).Code)
+	mockNotifs.AssertExpectations(t)
 }
 
 func TestSetDirectoryHidden(t *testing.T) {

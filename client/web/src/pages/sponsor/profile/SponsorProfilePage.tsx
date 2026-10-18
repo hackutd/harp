@@ -6,6 +6,7 @@ import { ProfilePhotoEditor } from "@/components/ProfilePhotoEditor";
 import {
   AppearanceRow,
   InstallAppRow,
+  PushNotificationsRow,
   SettingsGroup,
   SignOutRow,
 } from "@/pages/hacker/settings";
@@ -108,6 +109,7 @@ export default function SponsorProfilePage() {
       <div className="mt-6">
         <SettingsGroup title="Preferences" className={GROUP_CLASS}>
           <InstallAppRow />
+          <PushNotificationsRow />
           <AppearanceRow />
         </SettingsGroup>
       </div>

@@ -143,12 +143,17 @@ Vite dev server proxies `/v1/*` and most `/auth/*` to Go backend (port 8080). Fr
 
 `@/*` → `./src/*`, also `@/components/*`, `@/shared/*`, `@/layouts/*`, `@/pages/*`
 
-### Import Boundaries (enforced by `eslint-plugin-boundaries`)
+### Import Boundaries
+
+The layer rules are a convention, not lint-checked:
 
 - `shared/` can only import from `shared/`
 - `components/` can import from `shared/`, `components/`
 - `layouts/` can import from `shared/`, `components/`, `pages/` (for shared admin components in `pages/admin/_shared/`)
 - `pages/` can import from anything
+
+ESLint's `no-restricted-imports` enforces these two:
+
 - **Blocked imports:** `@/lib/*`, `@/hooks/*`, `@/stores/*`, `@/features/*` — use `@/shared/*` instead
 - Deep imports into `@/shared/auth/*/*` are blocked — use barrel export from `@/shared/auth`
 

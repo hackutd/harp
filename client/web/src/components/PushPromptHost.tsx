@@ -9,9 +9,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { usePushPrompt } from "@/shared/push/usePushPrompt";
+import { useUserStore } from "@/shared/stores";
 
 export function PushPromptHost() {
   const { shouldPrompt, accept, dismiss } = usePushPrompt();
+  const sponsor = useUserStore((s) => s.user?.role === "sponsor");
   const [enabling, setEnabling] = useState(false);
 
   const handleOpenChange = (open: boolean) => {
@@ -33,8 +35,9 @@ export function PushPromptHost() {
         <DialogHeader>
           <DialogTitle className="font-normal">Get Notified</DialogTitle>
           <DialogDescription>
-            Allow push notifications so we can let you know when reviews and
-            announcements drop.
+            {sponsor
+              ? "Allow push notifications so you hear when a hacker accepts your connect request or sends you one."
+              : "Allow push notifications so we can let you know when reviews and announcements drop."}
           </DialogDescription>
         </DialogHeader>
 
