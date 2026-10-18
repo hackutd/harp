@@ -12,7 +12,9 @@ export type { EnablePushResult } from "./subscription";
 export {
   disablePushSubscription,
   enablePushSubscription,
+  loadVapidPublicKey,
   PUSH_ENDPOINT_KEY,
+  toastPushResult,
 } from "./subscription";
 export type {
   PushPermission,

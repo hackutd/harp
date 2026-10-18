@@ -1,30 +1,30 @@
 import { IconBell } from "@tabler/icons-react";
+import { useState } from "react";
 import { toast } from "sonner";
 
 import { Switch } from "@/components/ui/switch";
 import { useInstallPrompt } from "@/shared/install";
+import { toastPushResult } from "@/shared/push/subscription";
 import { usePushSubscription } from "@/shared/push/usePushSubscription";
 
 export function PushNotificationsRow() {
   const push = usePushSubscription();
   const install = useInstallPrompt();
+  // The switch only disables while a toggle waits on the server, which can
+  // take seconds on a cold start, so the subtitle says what is happening.
+  const [turningOn, setTurningOn] = useState<boolean | null>(null);
 
   const handleToggle = async (checked: boolean) => {
-    if (checked) {
-      const result = await push.enable();
-      if (result === "granted") {
-        toast.success("Notifications enabled");
-      } else if (result === "denied") {
-        toast.error("Notifications blocked", {
-          description:
-            "Allow notifications for this site in your browser settings to receive updates.",
-        });
+    setTurningOn(checked);
+    try {
+      if (checked) {
+        toastPushResult(await push.enable());
       } else {
-        toast.error("Couldn't enable notifications. Please try again.");
+        await push.disable();
+        toast.success("Notifications disabled");
       }
-    } else {
-      await push.disable();
-      toast.success("Notifications disabled");
+    } finally {
+      setTurningOn(null);
     }
   };
 
@@ -40,11 +40,15 @@ export function PushNotificationsRow() {
             Push notifications
           </label>
           <p className="text-xs font-light text-ink/65">
-            {push.supported
-              ? "Decision & event alerts"
-              : install.platform === "ios" && !install.installed
-                ? "Add to Home Screen to enable on iPhone"
-                : "Not supported in this browser"}
+            {turningOn !== null
+              ? turningOn
+                ? "Turning on…"
+                : "Turning off…"
+              : push.supported
+                ? "Decision & event alerts"
+                : install.platform === "ios" && !install.installed
+                  ? "Add to Home Screen to enable on iPhone"
+                  : "Not supported in this browser"}
           </p>
         </div>
       </div>

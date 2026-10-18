@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -8,6 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { loadVapidPublicKey } from "@/shared/push/subscription";
 import { usePushPrompt } from "@/shared/push/usePushPrompt";
 import { useUserStore } from "@/shared/stores";
 
@@ -15,6 +16,11 @@ export function PushPromptHost() {
   const { shouldPrompt, accept, dismiss } = usePushPrompt();
   const sponsor = useUserStore((s) => s.user?.role === "sponsor");
   const [enabling, setEnabling] = useState(false);
+
+  // Wakes a scaled-to-zero server while the user reads the dialog.
+  useEffect(() => {
+    if (shouldPrompt) void loadVapidPublicKey();
+  }, [shouldPrompt]);
 
   const handleOpenChange = (open: boolean) => {
     if (!open && !enabling) dismiss();
@@ -30,7 +36,9 @@ export function PushPromptHost() {
   };
 
   return (
-    <Dialog open={shouldPrompt} onOpenChange={handleOpenChange}>
+    // Held open while enabling: closing the OS permission sheet refocuses the
+    // window, and the now-granted permission makes the step read as done.
+    <Dialog open={shouldPrompt || enabling} onOpenChange={handleOpenChange}>
       <DialogContent className="flex max-w-xs flex-col rounded-xl p-5 sm:max-w-xs">
         <DialogHeader>
           <DialogTitle className="font-normal">Get Notified</DialogTitle>
