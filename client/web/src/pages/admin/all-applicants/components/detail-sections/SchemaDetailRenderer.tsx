@@ -1,5 +1,6 @@
 import { Label } from "@/components/ui/label";
 import { useRedactApplicants } from "@/shared/hooks";
+import { safeExternalURL } from "@/shared/lib/external-url";
 import { isRedactedField } from "@/shared/lib/redaction";
 import {
   deriveSections,
@@ -72,20 +73,26 @@ export function SchemaDetailRenderer({
                     typeof value === "string" &&
                     value
                   ) {
+                    // Applicants type these, so only http(s) becomes a link.
+                    const href = safeExternalURL(value);
                     return (
                       <div key={field.id} className="col-span-full">
                         <Label className="text-muted-foreground text-xs">
                           {field.label}
                         </Label>
                         <p>
-                          <a
-                            href={value}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-blue-600 hover:underline break-all cursor-pointer"
-                          >
-                            {value}
-                          </a>
+                          {href ? (
+                            <a
+                              href={href}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-blue-600 hover:underline break-all cursor-pointer"
+                            >
+                              {value}
+                            </a>
+                          ) : (
+                            <span className="break-all">{value}</span>
+                          )}
                         </p>
                       </div>
                     );
