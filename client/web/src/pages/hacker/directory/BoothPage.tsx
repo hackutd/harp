@@ -9,6 +9,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorAlert } from "@/shared/lib/api";
+import { safeExternalURL } from "@/shared/lib/external-url";
 import { useUserStore } from "@/shared/stores";
 
 import { fetchDirectory, fetchDirectoryBooth, setBoothShared } from "./api";
@@ -28,6 +29,7 @@ export default function BoothPage() {
   const isHacker = useUserStore((s) => s.user?.role === "hacker");
 
   const [booth, setBooth] = useState<DirectoryBooth | null>(null);
+  const websiteURL = safeExternalURL(booth?.website_url);
   const [failed, setFailed] = useState(false);
   const [team, setTeam] = useState<DirectoryMember[]>([]);
   const [logoFailed, setLogoFailed] = useState(false);
@@ -116,9 +118,9 @@ export default function BoothPage() {
                 <h1 className="text-2xl font-light tracking-tight text-ink">
                   {booth.name}
                 </h1>
-                {booth.website_url && (
+                {websiteURL && (
                   <a
-                    href={booth.website_url}
+                    href={websiteURL}
                     target="_blank"
                     rel="noreferrer"
                     className="mt-1 inline-flex items-center gap-1 text-sm font-light text-ink/65 hover:text-ink"

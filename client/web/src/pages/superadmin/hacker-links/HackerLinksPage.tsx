@@ -36,6 +36,7 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import { safeExternalURL } from "@/shared/lib/external-url";
 import type { HackerLinkIconComponent } from "@/shared/lib/hacker-link-icons";
 import {
   HACKER_LINK_ICON_OPTIONS,
@@ -239,7 +240,11 @@ export default function HackerLinksPage() {
                   label={link.label}
                   icon={hackerLinkIcon(link.icon)}
                   href={
-                    link.icon === "notion" ? notionOpenURL(link.url) : link.url
+                    safeExternalURL(
+                      link.icon === "notion"
+                        ? notionOpenURL(link.url)
+                        : link.url,
+                    ) ?? undefined
                   }
                 />
               ))}

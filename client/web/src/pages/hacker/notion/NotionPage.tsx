@@ -4,6 +4,7 @@ import { useNavigate, useParams } from "react-router";
 
 import { Skeleton } from "@/components/ui/skeleton";
 import { useTheme } from "@/shared/hooks";
+import { safeExternalURL } from "@/shared/lib/external-url";
 import { notionOpenURL } from "@/shared/lib/notion-embed";
 import type { HackerLink } from "@/types";
 
@@ -18,7 +19,7 @@ export default function NotionPage() {
   const [link, setLink] = useState<HackerLink | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const url = link?.url.trim() ?? "";
+  const url = safeExternalURL(link?.url) ?? "";
 
   useEffect(() => {
     const controller = new AbortController();
