@@ -57,28 +57,6 @@ before you write a migration.
 
 ## Making it yours
 
-### The quick path
-
-`client/web/branding/` holds the handful of values that are wired into more
-than one place at once, so setting them there saves you hunting through the
-codebase:
-
-| File               | What it controls                                                            |
-| ------------------ | --------------------------------------------------------------------------- |
-| `index.ts`         | Product name, PWA manifest text, SuperTokens app name, browser theme colour |
-| `theme.css`        | The colour palette                                                          |
-| `assets/logo.webp` | Sign-in page logo and browser favicon                                       |
-
-Change those three and the tab title, install prompt, magic-link emails,
-favicon, and the whole admin portal follow. It takes about five minutes, and it
-is a perfectly reasonable place to stop if you are short on people this year.
-
-The directory is a convenience, not a boundary — read
-[`client/web/branding/README.md`](client/web/branding/README.md) for what
-it reaches and, more usefully, what it does not.
-
-### The real path
-
 Go edit `src/`. All of it, if you want.
 
 The applicant-facing pages under `client/web/src/pages/hacker/` and
@@ -95,7 +73,7 @@ Some honest notes on the terrain before you start:
   wrong-sign-in-method check, third-party redirects — so keep that part working.
 - **The hacker pages ignore the palette.** They were written with literal
   Tailwind colours (`bg-white`, `text-black`, `text-[#8A8A8A]`) rather than
-  theme tokens, so editing `theme.css` will not recolour them. Restyle them
+  theme tokens, so editing the tokens in `src/index.css` will not recolour them. Restyle them
   directly, or convert them to tokens as you go.
 - **There is no font hook.** No `--font-sans`, no `@font-face`, no webfont link
   anywhere — everything renders in Tailwind's default system stack. Add fonts in

@@ -6,34 +6,10 @@ import path from "path";
 import { defineConfig, type Plugin } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 
-import { branding } from "./branding";
 import { aliases } from "./vite.aliases";
 
 // https://vite.dev/config/
 const apiTarget = process.env.API_PROXY_TARGET || "http://localhost:8080";
-
-// index.html cannot import TypeScript, so the brand values it needs are
-// injected here from the same object that builds the PWA manifest below.
-// Keeping both on one source is what stops the tab title and the browser
-// theme colour drifting apart from the installed app's.
-function brandingHtml(): Plugin {
-  const tokens: Record<string, string> = {
-    "%HARP_TITLE%": branding.appName,
-    "%HARP_SHORT_NAME%": branding.shortName,
-    "%HARP_DESCRIPTION%": branding.description,
-    "%HARP_THEME_COLOR%": branding.themeColor,
-  };
-
-  return {
-    name: "harp-branding-html",
-    transformIndexHtml(html) {
-      return Object.entries(tokens).reduce(
-        (out, [token, value]) => out.replaceAll(token, value),
-        html,
-      );
-    },
-  };
-}
 
 // Email clients cannot use Vite's hashed asset URLs because the API renders
 // the message independently of the frontend bundle. Emit the optimized title
@@ -75,7 +51,6 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
-    brandingHtml(),
     zeroDayEmailAsset(),
     VitePWA({
       registerType: "autoUpdate",
@@ -96,11 +71,12 @@ export default defineConfig({
         type: "module",
       },
       manifest: {
-        name: branding.fullName,
-        short_name: branding.shortName,
-        description: branding.description,
-        theme_color: branding.themeColor,
-        background_color: branding.backgroundColor,
+        name: "Zero Day Harp",
+        short_name: "Zero Day Harp",
+        description:
+          "The official hacker portal for HackUTD 2026 Zero Day—applications, event access, schedules, and updates.",
+        theme_color: "#020307",
+        background_color: "#020307",
         display: "standalone",
         lang: "en-US",
         categories: ["education", "productivity", "social"],

@@ -4,7 +4,6 @@ import { precacheAndRoute } from "workbox-precaching";
 import { registerRoute } from "workbox-routing";
 import { CacheFirst } from "workbox-strategies";
 
-import { branding } from "@/branding";
 import {
   NOTIFICATION_NAVIGATE,
   NOTIFICATION_URL_REQUEST,
@@ -81,7 +80,7 @@ self.addEventListener("push", (event) => {
     }
   }
 
-  const title = data.title ?? branding.appName;
+  const title = data.title ?? "Zero Day Harp";
   const options: NotificationOptions = {
     body: data.body ?? "",
     data: { url: resolveSameOriginNotificationUrl(data.url), id: data.id },

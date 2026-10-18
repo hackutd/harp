@@ -13,9 +13,7 @@
       "@/components/*": ["./src/components/*"],
       "@/shared/*": ["./src/shared/*"],
       "@/layouts/*": ["./src/layouts/*"],
-      "@/pages/*": ["./src/pages/*"],
-      "@/branding": ["./branding/index.ts"],
-      "@/branding/*": ["./branding/*"]
+      "@/pages/*": ["./src/pages/*"]
     }
   }
 }

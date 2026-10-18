@@ -3,7 +3,6 @@ import Passwordless from "supertokens-auth-react/recipe/passwordless";
 import Session from "supertokens-auth-react/recipe/session";
 import ThirdParty, { Google } from "supertokens-auth-react/recipe/thirdparty";
 
-import { branding } from "@/branding";
 import {
   clearReferralOnceSent,
   withReferralHeader,
@@ -18,7 +17,7 @@ export const isGoogleAuthEnabled =
 export function initSuperTokens() {
   SuperTokens.init({
     appInfo: {
-      appName: branding.authAppName,
+      appName: "Zero Day Harp",
       apiDomain: window.location.origin,
       websiteDomain: window.location.origin,
       apiBasePath: "/auth",

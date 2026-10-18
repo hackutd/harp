@@ -26,11 +26,9 @@
 
     /* Shadcn init */
     "paths": {
-      "@/*": ["./src/*"],
-      "@/branding": ["./branding/index.ts"],
-      "@/branding/*": ["./branding/*"]
+      "@/*": ["./src/*"]
     }
   },
-  "include": ["src", "branding"],
+  "include": ["src"],
   "exclude": ["src/sw.ts"]
 }

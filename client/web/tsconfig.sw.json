@@ -13,9 +13,7 @@
     "strict": true,
     "types": ["vite/client"],
     "paths": {
-      "@/*": ["./src/*"],
-      "@/branding": ["./branding/index.ts"],
-      "@/branding/*": ["./branding/*"]
+      "@/*": ["./src/*"]
     }
   },
   "include": ["src/sw.ts"]
