@@ -314,7 +314,7 @@ export function MemberActions({
             <p className="text-center text-sm font-light text-ink/65">
               <Link
                 to={`${base}/me`}
-                className="text-ice underline-offset-4 hover:underline"
+                className="bg-[linear-gradient(currentColor,currentColor)] bg-[position:0_100%] bg-[length:0_1px] bg-no-repeat text-ice transition-[background-size] duration-300 ease-out hover:bg-[length:100%_1px] motion-reduce:transition-none"
               >
                 {connectBlock === "hidden"
                   ? "Show your card in the directory"

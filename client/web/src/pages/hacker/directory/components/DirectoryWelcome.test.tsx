@@ -11,7 +11,10 @@ const api = vi.hoisted(() => ({
   fetchDirectoryStatus: vi.fn(),
 }));
 vi.mock("../api", () => api);
-vi.mock("@/components/confetti", () => ({ fireAcceptedConfetti: vi.fn() }));
+vi.mock("@/components/confetti", () => ({
+  fireAcceptedConfetti: vi.fn(),
+  PARTY_COLORS: [],
+}));
 const fetchHackathonConfig = vi.hoisted(() => vi.fn());
 vi.mock("@/pages/hacker/dashboard/api", () => ({ fetchHackathonConfig }));
 const role = vi.hoisted(() => ({ current: "hacker" }));
@@ -52,6 +55,22 @@ describe("DirectoryWelcome", () => {
     expect(onShowAround).toHaveBeenCalled();
     expect(api.markDirectoryWelcomed).toHaveBeenCalled();
     expect(useDirectoryStore.getState().status?.welcomed).toBe(true);
+  });
+
+  it("reopens on replay without marking it seen again", async () => {
+    useDirectoryStore.setState({ status: { ...status, welcomed: true } });
+    const onShowAround = vi.fn();
+    const onClose = vi.fn();
+    render(
+      <DirectoryWelcome replay onShowAround={onShowAround} onClose={onClose} />,
+    );
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Show me around" }),
+    );
+    expect(onClose).toHaveBeenCalled();
+    expect(onShowAround).toHaveBeenCalled();
+    expect(api.markDirectoryWelcomed).not.toHaveBeenCalled();
   });
 
   it("marks it seen without a tour on maybe later", async () => {

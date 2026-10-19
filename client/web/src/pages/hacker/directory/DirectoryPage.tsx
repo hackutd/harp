@@ -200,6 +200,7 @@ export default function DirectoryPage() {
   const [companies, setCompanies] = useState<string[]>([]);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [touring, setTouring] = useState(false);
+  const [replayingWelcome, setReplayingWelcome] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [seed, setSeed] = useState(sessionSeed);
   const photoUrl = useUserStore((s) => s.user?.profilePictureUrl);
@@ -477,7 +478,7 @@ export default function DirectoryPage() {
               <TooltipTrigger asChild>
                 <button
                   type="button"
-                  onClick={startTour}
+                  onClick={() => setReplayingWelcome(true)}
                   aria-label="Take the tour again"
                   className="flex size-11 items-center justify-center rounded-full text-ink/65 transition-colors hover:text-ink"
                 >
@@ -869,7 +870,11 @@ export default function DirectoryPage() {
       </Dialog>
 
       {/* On phones the Explore intro follows the welcome in place of the tour. */}
-      <DirectoryWelcome onShowAround={startTour} />
+      <DirectoryWelcome
+        replay={replayingWelcome}
+        onShowAround={startTour}
+        onClose={() => setReplayingWelcome(false)}
+      />
       {/* Waits for the welcome, so the two never stack. */}
       {isMobile && <ExploreIntro ready={welcomed && !touring} />}
       {touring && (
