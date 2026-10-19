@@ -63,7 +63,10 @@ func (app *application) webpushOptions(ttl time.Duration) *webpush.Options {
 		VAPIDPrivateKey: app.config.vapid.privateKey,
 		Subscriber:      app.config.vapid.subject,
 		TTL:             int(ttl / time.Second),
-		HTTPClient:      app.pushClient,
+		// webpush pads every message to this size, and its 4096 default exceeds
+		// what Mozilla relays to Firefox on Android (413 Payload Too Large).
+		RecordSize: 2048,
+		HTTPClient: app.pushClient,
 	}
 }
 
