@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-import { fireAcceptedConfetti } from "@/components/confetti";
+import { fireAcceptedConfetti, PARTY_COLORS } from "@/components/confetti";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -15,7 +15,10 @@ import { markDirectoryWelcomed } from "../api";
 import { useDirectoryStore } from "../store";
 
 interface DirectoryWelcomeProps {
+  /** Reopens it after it's been seen, from "Take the tour again". */
+  replay?: boolean;
   onShowAround: () => void;
+  onClose?: () => void;
 }
 
 /**
@@ -23,11 +26,15 @@ interface DirectoryWelcomeProps {
  * thank-you for RSVPing first; organizers and sponsors go straight to the
  * welcome. Seen is stored on the server, so it shows once across devices.
  */
-export function DirectoryWelcome({ onShowAround }: DirectoryWelcomeProps) {
+export function DirectoryWelcome({
+  replay = false,
+  onShowAround,
+  onClose,
+}: DirectoryWelcomeProps) {
   const status = useDirectoryStore((s) => s.status);
   const markWelcomed = useDirectoryStore((s) => s.markWelcomed);
   const role = useUserStore((s) => s.user?.role);
-  const open = !!status && !status.welcomed;
+  const open = replay || (!!status && !status.welcomed);
   const hacker = role === "hacker";
   const [hackathon, setHackathon] = useState("the hackathon");
   const fired = useRef(false);
@@ -40,14 +47,18 @@ export function DirectoryWelcome({ onShowAround }: DirectoryWelcomeProps) {
     });
     if (!fired.current) {
       fired.current = true;
-      void fireAcceptedConfetti();
+      void fireAcceptedConfetti(PARTY_COLORS);
     }
     return () => controller.abort();
   }, [open, hacker]);
 
   const close = (tour: boolean) => {
-    markWelcomed();
-    void markDirectoryWelcomed();
+    if (!replay) {
+      markWelcomed();
+      void markDirectoryWelcomed();
+    }
+    fired.current = false;
+    onClose?.();
     if (tour) onShowAround();
   };
 
@@ -60,7 +71,7 @@ export function DirectoryWelcome({ onShowAround }: DirectoryWelcomeProps) {
               <p className="text-sm font-semibold text-ink">
                 You&apos;re confirmed
               </p>
-              <DialogTitle className="mt-2 text-3xl font-light tracking-tight sm:text-4xl">
+              <DialogTitle className="mt-2 text-2xl font-light tracking-tight sm:text-3xl">
                 Thank you for RSVPing
               </DialogTitle>
               <DialogDescription className="mt-4 text-lg leading-relaxed font-light text-ink/90">

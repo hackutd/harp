@@ -14,6 +14,16 @@ import { toast } from "sonner";
 
 import { FormDropdown } from "@/components/FormDropdown";
 import { ProfilePhotoEditor } from "@/components/ProfilePhotoEditor";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -120,6 +130,7 @@ export default function DirectoryProfilePage() {
   const [me, setMe] = useState<DirectoryMe | null>(null);
   const [customInterest, setCustomInterest] = useState("");
   const [togglingHidden, setTogglingHidden] = useState(false);
+  const [confirmingHide, setConfirmingHide] = useState(false);
 
   const form = useForm<DirectoryProfileValues>({
     resolver: zodResolver(directoryProfileSchema),
@@ -649,12 +660,13 @@ export default function DirectoryProfilePage() {
               )}
             </Section>
 
-            {/* On phones it rides just above the floating tab bar (4rem tall at
-              the bottom offset HackerLayout gives it), so saving is always in reach. */}
+            {/* Sticks to the bottom so saving is always in reach; on phones it
+              rides just above the floating tab bar (4rem tall at the bottom
+              offset HackerLayout gives it). */}
             <Button
               type="submit"
               loading={isSubmitting}
-              className="h-12 w-full rounded-full bg-tide text-sm font-normal text-white hover:bg-tide-hover max-md:sticky max-md:shadow-lg max-md:shadow-black/30 max-md:bottom-[calc(max(1.25rem,calc(0.5rem+env(safe-area-inset-bottom)))+4.75rem)] max-md:z-20"
+              className="sticky bottom-6 z-20 h-12 w-full rounded-full bg-tide text-sm font-normal text-white shadow-lg shadow-black/30 hover:bg-tide-hover max-md:bottom-[calc(max(1.25rem,calc(0.5rem+env(safe-area-inset-bottom)))+4.75rem)]"
             >
               Save my card
             </Button>
@@ -688,9 +700,39 @@ export default function DirectoryProfilePage() {
                 // An organizer's hide wins, so the switch can't undo it.
                 checked={!hiddenBySelf && !me.hidden}
                 disabled={togglingHidden || me.hidden}
-                onCheckedChange={(on) => void handleShowInDirectory(on)}
+                // Hiding cuts off new connections, so it asks first.
+                onCheckedChange={(on) =>
+                  on
+                    ? void handleShowInDirectory(true)
+                    : setConfirmingHide(true)
+                }
               />
             </div>
+            <AlertDialog open={confirmingHide} onOpenChange={setConfirmingHide}>
+              <AlertDialogContent className="rounded-xl border-ink/10">
+                <AlertDialogHeader>
+                  <AlertDialogTitle className="font-light tracking-tight text-ink">
+                    Hide your card?
+                  </AlertDialogTitle>
+                  <AlertDialogDescription className="font-light text-ink/65">
+                    Nobody will be able to find you or send you requests, and
+                    you won&apos;t be able to connect with new people until you
+                    show your card again.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter className="gap-3">
+                  <AlertDialogCancel className="h-11 rounded-full border-ink/10 px-6 font-normal hover:bg-ink/5">
+                    Stay visible
+                  </AlertDialogCancel>
+                  <AlertDialogAction
+                    onClick={() => void handleShowInDirectory(false)}
+                    className="h-11 rounded-full bg-tide px-6 font-normal text-white hover:bg-tide-hover"
+                  >
+                    Hide my card
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
           </aside>
         </div>
       </div>
