@@ -189,6 +189,12 @@ func main() {
 		logger.Fatalw("failed to initialize mailer", "error", err)
 	}
 
+	// Staging holds a copy of prod's users, so it only mails organizers.
+	if cfg.env == "staging" {
+		mailClient = mailer.WithRecipientGuard(mailClient, organizersOnly(store))
+		logger.Info("staging mailer only sends to admins and super admins")
+	}
+
 	// Settings configured through the SuperAdmin onboarding form win over the
 	// env defaults above, so renaming the event never needs a redeploy.
 	mailClient.SetIdentityResolver(func() mailer.Identity {
@@ -299,5 +305,22 @@ func main() {
 
 	if err := app.run(mux); err != nil {
 		logger.Fatalw("server exited with error", "error", err)
+	}
+}
+
+// organizersOnly allows mail only to existing admins and super admins.
+func organizersOnly(s store.Storage) mailer.AllowFunc {
+	return func(email string) (bool, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), store.QueryTimeoutDuration)
+		defer cancel()
+
+		user, err := s.Users.GetByEmail(ctx, email)
+		if errors.Is(err, store.ErrNotFound) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		return user.Role == store.RoleAdmin || user.Role == store.RoleSuperAdmin, nil
 	}
 }
