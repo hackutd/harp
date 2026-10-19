@@ -3,7 +3,6 @@ package mailer
 import (
 	"errors"
 	"fmt"
-	"time"
 )
 
 // ErrRecipientNotAllowed is returned by a guarded client for a recipient the
@@ -15,6 +14,8 @@ type AllowFunc func(email string) (bool, error)
 
 // guardedClient refuses every send whose recipient allow rejects. Staging holds
 // a copy of prod's users, so this keeps a real mail provider from reaching them.
+// Magic links pass through: they only go to the address someone typed to sign
+// in, and staging test accounts need them.
 type guardedClient struct {
 	Client
 	allow AllowFunc
@@ -35,13 +36,6 @@ func (g *guardedClient) check(toEmail string) error {
 		return ErrRecipientNotAllowed
 	}
 	return nil
-}
-
-func (g *guardedClient) SendMagicLinkEmail(toEmail, magicLink string, codeLifetime time.Duration) error {
-	if err := g.check(toEmail); err != nil {
-		return err
-	}
-	return g.Client.SendMagicLinkEmail(toEmail, magicLink, codeLifetime)
 }
 
 func (g *guardedClient) SendQREmail(toEmail, toName, userID string) error {

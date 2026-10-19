@@ -3,11 +3,13 @@ package mailer
 import (
 	"errors"
 	"testing"
+	"time"
 )
 
 func TestRecipientGuard(t *testing.T) {
 	inner := &MockClient{}
 	inner.On("SendDecisionEmail", "admin@acmutd.co", "Ada", DecisionWaitlisted).Return(nil)
+	inner.On("SendMagicLinkEmail", "hacker@example.com", "https://x", time.Duration(0)).Return(nil)
 
 	guarded := WithRecipientGuard(inner, func(email string) (bool, error) {
 		switch email {
@@ -25,9 +27,12 @@ func TestRecipientGuard(t *testing.T) {
 	if err := guarded.SendDecisionEmail("hacker@example.com", "Hal", DecisionWaitlisted); !errors.Is(err, ErrRecipientNotAllowed) {
 		t.Fatalf("refused recipient: got %v", err)
 	}
-	if err := guarded.SendMagicLinkEmail("broken@example.com", "https://x", 0); err == nil {
+	if err := guarded.SendWalkInAcceptedEmail("broken@example.com"); err == nil {
 		t.Fatal("lookup error must refuse the send")
 	}
+	if err := guarded.SendMagicLinkEmail("hacker@example.com", "https://x", 0); err != nil {
+		t.Fatalf("magic links are not guarded: %v", err)
+	}
 	inner.AssertNumberOfCalls(t, "SendDecisionEmail", 1)
-	inner.AssertNotCalled(t, "SendMagicLinkEmail")
+	inner.AssertNotCalled(t, "SendWalkInAcceptedEmail")
 }

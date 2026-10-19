@@ -189,10 +189,11 @@ func main() {
 		logger.Fatalw("failed to initialize mailer", "error", err)
 	}
 
-	// Staging holds a copy of prod's users, so it only mails organizers.
+	// Staging holds a copy of prod's users, so only organizers get its
+	// notification emails. Sign-in links still go out.
 	if cfg.env == "staging" {
 		mailClient = mailer.WithRecipientGuard(mailClient, organizersOnly(store))
-		logger.Info("staging mailer only sends to admins and super admins")
+		logger.Info("staging mailer only sends notifications to admins and super admins")
 	}
 
 	// Settings configured through the SuperAdmin onboarding form win over the
