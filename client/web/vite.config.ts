@@ -83,6 +83,9 @@ export default defineConfig({
         id: "/",
         scope: "/",
         start_url: "/",
+        // Open scanned /u/ and /s/ links in the installed app, reusing its window.
+        handle_links: "preferred",
+        launch_handler: { client_mode: ["navigate-existing", "auto"] },
         icons: [
           {
             src: "pwa-192x192.png",
