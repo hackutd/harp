@@ -83,27 +83,38 @@ describe("DirectoryWelcome", () => {
     expect(api.markDirectoryWelcomed).toHaveBeenCalled();
   });
 
-  it.each(["sponsor", "admin"])(
-    "skips the RSVP thank-you for a %s",
+  it.each(["admin", "super_admin"])(
+    "shows a %s the same thank-you as a hacker",
     async (r) => {
       role.current = r;
       useDirectoryStore.setState({ status });
-      const onShowAround = vi.fn();
-      render(<DirectoryWelcome onShowAround={onShowAround} />);
+      render(<DirectoryWelcome onShowAround={vi.fn()} />);
 
+      expect(
+        await screen.findByText(/HackUTD is only what it is/),
+      ).toBeInTheDocument();
       expect(
         screen.getByRole("heading", { name: "Welcome to the directory" }),
       ).toBeInTheDocument();
-      expect(
-        screen.queryByText(/Thank you for RSVPing/),
-      ).not.toBeInTheDocument();
-      expect(fetchHackathonConfig).not.toHaveBeenCalled();
-      await userEvent.click(
-        screen.getByRole("button", { name: "Show me around" }),
-      );
-      expect(onShowAround).toHaveBeenCalled();
     },
   );
+
+  it("skips the RSVP thank-you for a sponsor", async () => {
+    role.current = "sponsor";
+    useDirectoryStore.setState({ status });
+    const onShowAround = vi.fn();
+    render(<DirectoryWelcome onShowAround={onShowAround} />);
+
+    expect(
+      screen.getByRole("heading", { name: "Welcome to the directory" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Thank you for RSVPing/)).not.toBeInTheDocument();
+    expect(fetchHackathonConfig).not.toHaveBeenCalled();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Show me around" }),
+    );
+    expect(onShowAround).toHaveBeenCalled();
+  });
 
   it("stays closed once welcomed", () => {
     useDirectoryStore.setState({ status: { ...status, welcomed: true } });
