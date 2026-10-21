@@ -41,8 +41,8 @@ import {
   SectionHeader,
   SELECTED_BUTTON,
 } from "@/pages/admin/_shared/grading";
-import type { ApplicationListItem } from "@/pages/admin/all-applicants/types";
-import { getStatusColor } from "@/pages/admin/all-applicants/utils";
+import type { ApplicationListItem } from "@/pages/admin/applicants/types";
+import { getStatusColor } from "@/pages/admin/applicants/utils";
 import type { ReviewNote } from "@/pages/admin/reviews/types";
 import { cn } from "@/shared/lib/utils";
 import type { ApplicationStatus, RSVPStatus, TravelStatus } from "@/types";

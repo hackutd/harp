@@ -2,7 +2,7 @@ import { memo } from "react";
 
 import { ResumeInlinePreview } from "@/components/ResumeInlinePreview";
 import { Skeleton } from "@/components/ui/skeleton";
-import { SchemaDetailRenderer } from "@/pages/admin/all-applicants/components/detail-sections";
+import { SchemaDetailRenderer } from "@/pages/admin/applicants/components/detail-sections";
 import type { ApplicationSchemaField } from "@/types";
 
 import { fetchSponsorResumeURL } from "../../applicants/api";

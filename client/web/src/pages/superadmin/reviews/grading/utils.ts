@@ -1,4 +1,4 @@
-import type { ApplicationListItem } from "@/pages/admin/all-applicants/types";
+import type { ApplicationListItem } from "@/pages/admin/applicants/types";
 import type { Application } from "@/types";
 
 /** Blank answers are stored as absent, so "" and [] both mean "no answer". */

@@ -23,8 +23,8 @@ import {
 import type {
   ApplicationSortBy,
   ApplicationStatus,
-} from "@/pages/admin/all-applicants/types";
-import { formatName, getStatusColor } from "@/pages/admin/all-applicants/utils";
+} from "@/pages/admin/applicants/types";
+import { formatName, getStatusColor } from "@/pages/admin/applicants/utils";
 import { aiOnlyScore, formatAIScore } from "@/shared/lib/ai-assessment";
 
 import { EditApplicationDialog } from "./components/EditApplicationDialog";
@@ -176,7 +176,7 @@ export default function GradingPage() {
     disabled: grading,
     suspended: pendingStatus !== null || editOpen,
     canAct: !!currentApp?.id,
-    escapeUrl: "/admin/sa/reviews",
+    escapeUrl: "/admin/applicants",
     onNavigateNext: navigateNext,
     onNavigatePrev: navigatePrev,
     onActionJ: () => handleGrade("rejected"),
@@ -187,7 +187,7 @@ export default function GradingPage() {
   return (
     <>
       <GradingPageLayout
-        backUrl="/admin/sa/reviews"
+        backUrl="/admin/applicants"
         loading={loading}
         headerContent={
           currentApp ? (
@@ -285,7 +285,7 @@ export default function GradingPage() {
             <Button
               variant="outline"
               className="cursor-pointer"
-              onClick={() => navigate("/admin/sa/reviews")}
+              onClick={() => navigate("/admin/applicants")}
             >
               <IconArrowLeft className="h-4 w-4 mr-1.5" />
               Back to Reviews

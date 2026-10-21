@@ -153,7 +153,7 @@ function AttendanceCard({ data }: { data: FormsOverviewData }) {
       label: "Checked in",
       value: attendance.checked_in,
       note: "Everyone scanned in at the door",
-      to: "/admin/all-applicants?view=checked_in",
+      to: "/admin/applicants?view=checked_in",
     },
     {
       label: "RSVP'd and showed up",
@@ -165,7 +165,7 @@ function AttendanceCard({ data }: { data: FormsOverviewData }) {
       label: "No-shows",
       value: attendance.no_shows,
       note: "Confirmed, never checked in",
-      to: "/admin/all-applicants?view=no_show",
+      to: "/admin/applicants?view=no_show",
     },
     {
       label: "Checked in without RSVP",
@@ -240,7 +240,7 @@ export function FormsOverview({
       label: "Applications awaiting a decision",
       value: data.stats.applications.awaiting_decision,
       icon: IconFileTime,
-      to: "/admin/sa/reviews",
+      to: "/admin/applicants",
     },
     {
       label: "Accepted hackers awaiting RSVP",

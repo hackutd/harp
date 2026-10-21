@@ -3,7 +3,7 @@ import { IconFileText } from "@tabler/icons-react";
 import { ResumePreviewDialog } from "@/components/ResumePreviewDialog";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { fetchApplicationResumeURL } from "@/pages/admin/all-applicants/api";
+import { fetchApplicationResumeURL } from "@/pages/admin/applicants/api";
 import { useRedactApplicants } from "@/shared/hooks";
 import type { Application } from "@/types";
 

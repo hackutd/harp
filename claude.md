@@ -160,7 +160,7 @@ ESLint's `no-restricted-imports` enforces these two:
 ### Key Patterns
 
 - **API client:** All HTTP through `shared/lib/api.ts` (`getRequest<T>`, `postRequest<T>`, etc.) — never use `fetch` directly. Returns `ApiResponse<T>` with `{ status, data?, error? }`. All requests include `credentials: "include"`.
-- **Page structure:** Page-specific stores, api modules, types, and components are co-located within the page directory (e.g., `pages/admin/all-applicants/{store,api,types,components}/`)
+- **Page structure:** Page-specific stores, api modules, types, and components are co-located within the page directory (e.g., `pages/admin/applicants/{store,api,types,components}/`)
 - **Admin shared components:** `pages/admin/_shared/` for sidebar, nav components shared across admin pages
 - **shadcn/ui components:** Live in `components/ui/` — do not duplicate or add competing UI libraries
 

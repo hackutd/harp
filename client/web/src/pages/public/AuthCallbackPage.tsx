@@ -42,7 +42,7 @@ export default function AuthCallback() {
           } else if (user.role === "sponsor") {
             navigate("/sponsor", { replace: true });
           } else if (isAdmin && !isMobileViewport()) {
-            navigate("/admin/all-applicants", { replace: true });
+            navigate("/admin/applicants", { replace: true });
           } else {
             navigate("/app", { replace: true });
           }

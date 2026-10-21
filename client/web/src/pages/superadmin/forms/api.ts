@@ -1,5 +1,5 @@
-import { fetchApplications } from "@/pages/admin/all-applicants/api";
-import type { FetchParams } from "@/pages/admin/all-applicants/types";
+import { fetchApplications } from "@/pages/admin/applicants/api";
+import type { FetchParams } from "@/pages/admin/applicants/types";
 import { getRequest, putRequest } from "@/shared/lib/api";
 import type { ApiResponse } from "@/types";
 
