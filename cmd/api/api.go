@@ -124,8 +124,9 @@ type supertokensConfig struct {
 }
 
 type authConfig struct {
-	basic        basicConfig
-	publicAPIKey string
+	basic           basicConfig
+	publicAPIKey    string
+	ctfSharedSecret string
 }
 
 type basicConfig struct {
@@ -197,6 +198,9 @@ func (app *application) mount() http.Handler {
 	// SuperTokens middleware handles /auth/ routes automatically.
 	// Applied at root level so it intercepts /auth/* requests.
 	r.Use(supertokens.Middleware)
+
+	// Server-to-server CTF integration has its own key and response contract.
+	r.With(app.CTFAPIKeyMiddleware).Post("/api/ctf/check-in", app.ctfCheckInHandler)
 
 	r.Route("/v1", func(r chi.Router) {
 		// Ratelimiter. Scoped to the API so the SPA shell and static assets
