@@ -214,8 +214,12 @@ func main() {
 		if err != nil {
 			logger.Warnw("failed to read from name setting", "error", err)
 		}
+		contactEmail, err := store.Settings.GetContactEmail(ctx)
+		if err != nil {
+			logger.Warnw("failed to read contact email setting", "error", err)
+		}
 
-		return mailer.Identity{HackathonName: name, FromEmail: fromEmail, FromName: fromName}
+		return mailer.Identity{HackathonName: name, FromEmail: fromEmail, FromName: fromName, ReplyTo: contactEmail}
 	})
 
 	// Initialize SuperTokens after the mailer so passwordless sign-in uses the

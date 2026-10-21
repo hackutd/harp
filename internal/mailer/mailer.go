@@ -132,6 +132,9 @@ type Identity struct {
 	FromEmail     string
 	FromName      string
 	HackathonName string
+	// ReplyTo is where replies go when a template sets none; empty leaves
+	// them going to FromEmail.
+	ReplyTo string
 }
 
 // IdentityFunc resolves the identity at send time. Empty fields fall back to
@@ -172,6 +175,9 @@ func (i *identity) resolve() Identity {
 	}
 	if override.FromName != "" {
 		out.FromName = override.FromName
+	}
+	if override.ReplyTo != "" {
+		out.ReplyTo = override.ReplyTo
 	}
 
 	return out
