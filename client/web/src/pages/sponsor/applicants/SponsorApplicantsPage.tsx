@@ -506,9 +506,10 @@ export default function SponsorApplicantsPage({
       </div>
 
       <div className="flex flex-1 min-h-0">
-        <Card className="overflow-hidden flex flex-col w-full pt-3">
+        {/* Phones drop the card chrome so the table gets the whole width. */}
+        <Card className="overflow-hidden flex flex-col w-full pt-3 max-md:border-0 max-md:rounded-none max-md:bg-transparent max-md:py-0">
           {/* pb-1 plus the card's gap matches its pt-3: 12px above and below. */}
-          <CardHeader className="shrink-0 flex flex-wrap items-center gap-3 pb-1">
+          <CardHeader className="shrink-0 flex flex-wrap items-center gap-3 pb-1 max-md:px-0">
             {/* Phones skip the summary: they have no filters to describe. */}
             <CardDescription className="font-light hidden min-w-0 flex-1 flex-wrap items-center gap-1.5 md:flex">
               <span>

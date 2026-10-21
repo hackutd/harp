@@ -7,6 +7,7 @@ import {
   IconFileText,
   IconStar,
   IconStarFilled,
+  IconX,
 } from "@tabler/icons-react";
 import { memo } from "react";
 
@@ -16,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Sheet,
+  SheetClose,
   SheetContent,
   SheetDescription,
   SheetHeader,
@@ -75,8 +77,16 @@ export const SponsorApplicantDetailPanel = memo(
   }: SponsorApplicantDetailPanelProps) {
     return (
       <Sheet open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
-        <SheetContent className="w-full gap-0 p-0 sm:max-w-3xl">
-          <SheetHeader className="border-b px-6 py-4 pr-14">
+        <SheetContent
+          showCloseButton={false}
+          className="w-full gap-0 p-0 sm:max-w-3xl"
+        >
+          {/* The round close the Settings dialog and Notifications page use. */}
+          <SheetClose className="absolute top-2.5 right-3 z-10 flex size-10 items-center justify-center rounded-full bg-surface text-ink transition-colors outline-none hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ink/40 theme-light:border theme-light:border-ink/10 max-sm:top-[calc(0.625rem+env(safe-area-inset-top))]">
+            <IconX className="size-4.5" strokeWidth={1.75} />
+            <span className="sr-only">Close</span>
+          </SheetClose>
+          <SheetHeader className="border-b px-6 py-4 pr-14 max-sm:pt-[calc(1rem+env(safe-area-inset-top))]">
             <div className="flex items-start justify-between gap-4">
               <div className="min-w-0">
                 {loading ? (
