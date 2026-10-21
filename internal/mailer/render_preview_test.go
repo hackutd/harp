@@ -18,18 +18,10 @@ func TestRenderPreviews(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	decision := decisionEmailData{Name: "Ada", HackathonName: "HackUTD 2026", PortalURL: "https://portal.test", From: "HackUTD"}
-	templates := map[string]any{
-		"magic_link":          magicLinkEmailData{Email: "hacker@example.com", MagicLink: "https://portal.test/auth/verify?token=abc123", Expires: "15 minutes", HackathonName: "HackUTD 2026", From: "HackUTD"},
-		"decision_accepted":   decision,
-		"decision_waitlisted": decision,
-		"decision_rejected":   decision,
-		"decisions_released":  decision,
-		"qr_email":            qrEmailData{Name: "Ada", HackathonName: "HackUTD 2026", From: "HackUTD"},
-		"walk_in_queued":      walkInQueuedData{Email: "hacker@example.com", Position: 7, HackathonName: "HackUTD 2026", From: "HackUTD"},
-		"walk_in_accepted":    walkInAcceptedData{Email: "hacker@example.com", HackathonName: "HackUTD 2026", PortalURL: "https://portal.test", From: "HackUTD"},
-	}
-	for name, data := range templates {
+	data := SampleData("sample-user", "hacker@example.com")
+	data.HackathonName, data.PortalURL, data.From = "HackUTD 2026", "https://portal.test", "HackUTD"
+	for _, b := range Builtins {
+		name := b.Key
 		out, err := renderTemplate(name, data)
 		if err != nil {
 			t.Fatal(err)

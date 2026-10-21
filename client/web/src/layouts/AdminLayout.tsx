@@ -8,6 +8,7 @@ import {
   IconDoorEnter,
   IconHeartHandshake,
   IconLink,
+  IconMail,
   IconMessage,
   IconScan,
   IconSpeakerphone,
@@ -77,6 +78,7 @@ const SUPER_ADMIN_NAV: SidebarNavItem[] = [
     icon: IconBell,
     end: false,
   },
+  { label: "Emails", to: "/admin/sa/emails", icon: IconMail, end: false },
   {
     label: "Hacker Links",
     to: "/admin/sa/hacker-links",

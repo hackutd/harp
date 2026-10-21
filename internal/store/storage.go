@@ -278,6 +278,13 @@ type Storage struct {
 		RespondToConnection(ctx context.Context, connectionID, addresseeID string, accept bool) (string, error)
 		DeleteConnection(ctx context.Context, connectionID, userID string) error
 	}
+	EmailTemplates interface {
+		List(ctx context.Context) ([]EmailTemplate, error)
+		Get(ctx context.Context, key string) (*EmailTemplate, error)
+		Save(ctx context.Context, t *EmailTemplate, upsert bool, savedBy string) error
+		Delete(ctx context.Context, key string) error
+		ListVersions(ctx context.Context, key string, limit int) ([]EmailTemplateVersion, error)
+	}
 	UserNotifications interface {
 		Create(ctx context.Context, n *UserNotification) error
 		ListForUser(ctx context.Context, userID string, limit int) ([]UserNotification, error)
@@ -318,5 +325,6 @@ func NewStorage(db *sql.DB) Storage {
 		DecisionReleases:       &DecisionReleasesStore{db: db},
 		Directory:              &DirectoryStore{db: db},
 		UserNotifications:      &UserNotificationsStore{db: db},
+		EmailTemplates:         &EmailTemplatesStore{db: db},
 	}
 }
