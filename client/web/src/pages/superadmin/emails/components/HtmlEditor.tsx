@@ -1,5 +1,10 @@
 import { html } from "@codemirror/lang-html";
-import { IconBraces, IconPhotoUp } from "@tabler/icons-react";
+import {
+  IconBraces,
+  IconCopy,
+  IconPhotoUp,
+  IconSparkles,
+} from "@tabler/icons-react";
 import CodeMirror, {
   EditorView,
   type ReactCodeMirrorRef,
@@ -16,12 +21,36 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { useTheme } from "@/shared/hooks";
 
 import { EMAIL_IMAGE_TYPES, uploadEmailImage } from "../api";
-import { LAYOUT_SNIPPETS, type TemplateSnippet, variablesFor } from "../utils";
+import {
+  aiPromptFor,
+  LAYOUT_SNIPPETS,
+  type TemplateSnippet,
+  variablesFor,
+} from "../utils";
 
 const EXTENSIONS = [html(), EditorView.lineWrapping];
+
+async function copy(text: string, done: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast.success(done);
+  } catch {
+    toast.error("Couldn't copy to the clipboard");
+  }
+}
 
 interface HtmlEditorProps {
   templateKey: string;
@@ -57,7 +86,7 @@ export function HtmlEditor({ templateKey, value, onChange }: HtmlEditorProps) {
   };
 
   return (
-    <div className="flex min-h-0 flex-col gap-2">
+    <div className="flex min-h-0 flex-1 flex-col gap-4">
       <input
         ref={imageInput}
         type="file"
@@ -71,32 +100,92 @@ export function HtmlEditor({ templateKey, value, onChange }: HtmlEditorProps) {
       />
       <div className="flex items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">HTML</p>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="sm" loading={uploading}>
-              {!uploading && <IconBraces className="size-4" />}
-              {uploading ? "Uploading…" : "Insert"}
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-72">
-            <DropdownMenuItem onSelect={() => imageInput.current?.click()}>
-              <IconPhotoUp className="size-4" />
-              Upload image…
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <SnippetItems
-              label="Variables"
-              snippets={variablesFor(templateKey)}
-              onInsert={insert}
-            />
-            <DropdownMenuSeparator />
-            <SnippetItems
-              label="Layout blocks"
-              snippets={LAYOUT_SNIPPETS}
-              onInsert={insert}
-            />
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="outline"
+                size="icon-sm"
+                aria-label="Copy HTML"
+                onClick={() => copy(value, "HTML copied")}
+              >
+                <IconCopy className="size-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Copy HTML</TooltipContent>
+          </Tooltip>
+          <Popover>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    size="icon-sm"
+                    aria-label="AI prompt"
+                  >
+                    <IconSparkles className="size-4" />
+                  </Button>
+                </PopoverTrigger>
+              </TooltipTrigger>
+              <TooltipContent>AI prompt</TooltipContent>
+            </Tooltip>
+            <PopoverContent align="end" className="w-80 text-sm">
+              <p className="font-medium">Write this email with AI</p>
+              <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-muted-foreground">
+                <li>
+                  Copy the prompt. It holds this email's HTML and the rules for
+                  it.
+                </li>
+                <li>
+                  Paste it into ChatGPT, Claude or another AI, and finish the
+                  last line with the email you want, such as "An RSVP reminder:
+                  RSVPs close November 1."
+                </li>
+                <li>
+                  Replace the HTML here with the code it replies with, and put
+                  its first line in Subject.
+                </li>
+                <li>Check the preview, send a test to yourself, then save.</li>
+              </ol>
+              <Button
+                size="sm"
+                className="mt-3 w-full"
+                onClick={() =>
+                  copy(aiPromptFor(templateKey, value), "Prompt copied")
+                }
+              >
+                <IconCopy className="size-4" />
+                Copy prompt
+              </Button>
+            </PopoverContent>
+          </Popover>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm" loading={uploading}>
+                {!uploading && <IconBraces className="size-4" />}
+                {uploading ? "Uploading…" : "Insert"}
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-72">
+              <DropdownMenuItem onSelect={() => imageInput.current?.click()}>
+                <IconPhotoUp className="size-4" />
+                Upload image…
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <SnippetItems
+                label="Variables"
+                snippets={variablesFor(templateKey)}
+                onInsert={insert}
+              />
+              <DropdownMenuSeparator />
+              <SnippetItems
+                label="Layout blocks"
+                snippets={LAYOUT_SNIPPETS}
+                onInsert={insert}
+              />
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </div>
       <div className="min-h-0 flex-1 overflow-hidden rounded-md border">
         <CodeMirror

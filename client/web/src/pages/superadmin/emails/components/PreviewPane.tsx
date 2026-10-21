@@ -3,7 +3,7 @@ import {
   IconDeviceDesktop,
   IconDeviceMobile,
 } from "@tabler/icons-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -14,37 +14,53 @@ import type { EmailPreview } from "../types";
 
 type Width = "desktop" | "mobile";
 
+// The portal sidebar's selected-item fill (surface-2 in both themes).
+const SELECTED_BG = "data-[state=on]:bg-surface-2";
+
 interface PreviewPaneProps {
   preview: EmailPreview | null;
   error: string | null;
+  /** Controls shown before the width toggle, such as attachments. */
+  actions?: ReactNode;
 }
 
-export function PreviewPane({ preview, error }: PreviewPaneProps) {
+export function PreviewPane({ preview, error, actions }: PreviewPaneProps) {
   const [width, setWidth] = useState<Width>("desktop");
   const problem = error ?? preview?.problem;
 
   return (
-    <div className="flex min-h-0 flex-col gap-2">
-      <div className="flex items-center justify-between gap-2">
+    <div className="flex min-h-0 flex-1 flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="min-w-0 truncate text-sm" title={preview?.subject}>
           <span className="text-muted-foreground">Subject: </span>
           {preview?.subject || "—"}
         </p>
-        <ToggleGroup
-          type="single"
-          variant="outline"
-          size="sm"
-          value={width}
-          onValueChange={(v) => v && setWidth(v as Width)}
-          aria-label="Preview width"
-        >
-          <ToggleGroupItem value="desktop" aria-label="Desktop width">
-            <IconDeviceDesktop className="size-4" />
-          </ToggleGroupItem>
-          <ToggleGroupItem value="mobile" aria-label="Phone width">
-            <IconDeviceMobile className="size-4" />
-          </ToggleGroupItem>
-        </ToggleGroup>
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          {actions}
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            size="sm"
+            value={width}
+            onValueChange={(v) => v && setWidth(v as Width)}
+            aria-label="Preview width"
+          >
+            <ToggleGroupItem
+              value="desktop"
+              aria-label="Desktop width"
+              className={SELECTED_BG}
+            >
+              <IconDeviceDesktop className="size-4" />
+            </ToggleGroupItem>
+            <ToggleGroupItem
+              value="mobile"
+              aria-label="Phone width"
+              className={SELECTED_BG}
+            >
+              <IconDeviceMobile className="size-4" />
+            </ToggleGroupItem>
+          </ToggleGroup>
+        </div>
       </div>
 
       {problem && (

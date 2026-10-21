@@ -4,6 +4,11 @@ import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 
 import { uploadEmailAttachment } from "../api";
 import type { EmailAttachment } from "../types";
@@ -36,7 +41,7 @@ export function AttachmentsField({
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-2 sm:col-span-2 xl:col-span-4">
+    <div className="flex flex-wrap items-center gap-2">
       <input
         ref={input}
         type="file"
@@ -62,20 +67,27 @@ export function AttachmentsField({
           </button>
         </Badge>
       ))}
-      <Button
-        variant="outline"
-        size="sm"
-        loading={uploading}
-        disabled={attachments.length >= MAX_EMAIL_ATTACHMENTS}
-        onClick={() => input.current?.click()}
-      >
-        {!uploading && <IconPaperclip className="size-4" />}
-        {uploading ? "Uploading…" : "Attach PDF"}
-      </Button>
-      <p className="text-xs text-muted-foreground">
-        Up to {MAX_EMAIL_ATTACHMENTS} PDFs of 5 MB each, sent to every
-        recipient.
-      </p>
+      <Tooltip>
+        {/* The span keeps the hint showing once the limit disables the button. */}
+        <TooltipTrigger asChild>
+          <span className="inline-flex">
+            <Button
+              variant="outline"
+              size="icon-sm"
+              aria-label={uploading ? "Uploading PDF" : "Attach PDF"}
+              loading={uploading}
+              disabled={attachments.length >= MAX_EMAIL_ATTACHMENTS}
+              onClick={() => input.current?.click()}
+            >
+              {!uploading && <IconPaperclip className="size-4" />}
+            </Button>
+          </span>
+        </TooltipTrigger>
+        <TooltipContent>
+          Up to {MAX_EMAIL_ATTACHMENTS} PDFs of 5 MB each, sent to every
+          recipient.
+        </TooltipContent>
+      </Tooltip>
     </div>
   );
 }

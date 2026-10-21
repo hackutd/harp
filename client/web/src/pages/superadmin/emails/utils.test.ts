@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { EmailTemplate, EmailTemplateSummary } from "./types";
 import {
+  aiPromptFor,
   audienceFromForm,
   describeAudience,
   draftFrom,
@@ -173,6 +174,17 @@ describe("describeAudience", () => {
     ],
   ])("describes %j", (audience, want) => {
     expect(describeAudience(audience)).toBe(want);
+  });
+});
+
+describe("aiPromptFor", () => {
+  it("lists this template's variables and ends with the current HTML", () => {
+    const prompt = aiPromptFor("magic_link", "<p>{{.MagicLink}}</p>");
+    expect(prompt).toContain("{{.MagicLink}}");
+    expect(prompt).toContain("{{.HackathonName}}");
+    expect(prompt).not.toContain("{{.Position}}");
+    expect(prompt).toContain("```html\n<p>{{.MagicLink}}</p>\n```");
+    expect(prompt.trimEnd().endsWith("The email I want:")).toBe(true);
   });
 });
 
