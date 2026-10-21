@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { useSearchParams } from "react-router";
 
 import { ConnectScanner } from "@/components/ConnectScanner";
@@ -22,10 +23,11 @@ const TABS: { value: ScanTab; label: string; adminOnly?: boolean }[] = [
 const TAB_PAD = 0.25;
 
 // Mobile: hug the top so the whole view fits without scrolling (the QR city
-// shrinks to the room left, see --scan-chrome in MyCodeView). Desktop: centre
-// it in the viewport, never closer than 4rem to the top.
+// shrinks to the room left, see --scan-chrome in MyCodeView). Desktop: a top
+// offset that roughly centres My Code (~44rem tall), never under 4rem. Not
+// justify-center, which moved the toggle whenever the tab's height changed.
 const PAGE_CLASS =
-  "mx-auto flex w-full max-w-2xl flex-col px-5 pt-6 pb-4 md:min-h-svh md:justify-center md:px-10 md:py-16";
+  "mx-auto flex w-full max-w-2xl flex-col px-5 pt-6 pb-4 md:px-10 md:pt-[max(4rem,calc(50svh-22rem))] md:pb-16";
 
 export default function ScanPage() {
   const { user } = useUserStore();
@@ -77,13 +79,25 @@ export default function ScanPage() {
         {tab === "scanner" ? (
           <ScannerView />
         ) : tab === "connect" ? (
-          <>
-            <ConnectScanner />
-            <p className="mt-3 text-center text-sm font-light text-ink/65">
-              Scan someone&apos;s code to open their card, or a sponsor&apos;s
-              booth code
+          // Same heading, one-line caption and square as MyCodeView, so the
+          // camera opens right where the QR was instead of jumping up.
+          <div
+            className="flex flex-col items-center"
+            style={
+              {
+                "--scan-chrome":
+                  "calc(var(--scan-reserve) + env(safe-area-inset-bottom))",
+              } as CSSProperties
+            }
+          >
+            <h1 className="text-2xl font-light tracking-tight text-ink">
+              Connect
+            </h1>
+            <p className="mt-1 text-center text-sm font-light text-ink/65">
+              Scan someone&apos;s code or a sponsor&apos;s booth
             </p>
-          </>
+            <ConnectScanner className="mt-8 max-w-[min(440px,max(12rem,100svh-var(--scan-chrome)))] md:max-w-[440px]" />
+          </div>
         ) : (
           <MyCodeView />
         )}

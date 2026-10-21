@@ -724,7 +724,7 @@ export default function SchedulePage() {
                     <>
                       <div
                         data-event-card
-                        className="absolute z-40 hidden w-64 rounded-lg bg-surface-2 p-3.5 md:block"
+                        className="absolute z-40 hidden w-64 rounded-lg bg-surface-2/80 p-3.5 backdrop-blur-md md:block"
                         style={{ top: cardTop, ...horizontal }}
                       >
                         <EventDetailsCard
@@ -736,7 +736,7 @@ export default function SchedulePage() {
                           (fixed bottom-4 + ~4.5rem tall). */}
                       <div
                         data-event-card
-                        className="fixed inset-x-4 bottom-[5.5rem] z-50 rounded-lg bg-surface-2 p-3.5 md:hidden"
+                        className="fixed inset-x-4 bottom-[5.5rem] z-50 rounded-lg bg-surface-2/80 p-3.5 backdrop-blur-md md:hidden"
                       >
                         <EventDetailsCard
                           positioned={positioned}

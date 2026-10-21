@@ -70,12 +70,12 @@ export const SponsorApplicantsTable = memo(function SponsorApplicantsTable({
   const checkedOnPage = pageIds.filter((id) => checkedIds.has(id)).length;
 
   return (
-    <div className="relative overflow-auto h-full p-6 pt-0 max-md:pb-[calc(6rem+env(safe-area-inset-bottom))]">
+    <div className="relative overflow-auto h-full p-6 pt-0 max-md:px-0 max-md:pb-0">
       {loading && (
         <div className="absolute inset-0 bg-background/50 z-10 animate-pulse" />
       )}
       <Table className="border-collapse table-fixed min-w-[900px] [&_th]:border-r [&_th]:border-border [&_td]:border-r [&_td]:border-border [&_th:last-child]:border-r-0 [&_td:last-child]:border-r-0 [&_th]:overflow-hidden [&_th]:text-ellipsis [&_td]:overflow-hidden [&_td]:text-ellipsis">
-        <TableHeader className="sticky top-0 bg-card z-10">
+        <TableHeader className="sticky top-0 bg-card max-md:bg-background z-10">
           <TableRow>
             <TableHead className="w-10" data-tour="select">
               <Checkbox
