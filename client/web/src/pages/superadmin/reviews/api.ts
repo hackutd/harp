@@ -1,6 +1,4 @@
-import type { ApplicationStatus } from "@/pages/admin/all-applicants/types";
 import { getRequest, postRequest } from "@/shared/lib/api";
-import type { RSVPStatus } from "@/types";
 
 import type {
   CreateDecisionReleasePayload,
@@ -12,30 +10,6 @@ import type {
   SendDecisionEmailsPayload,
   SendDecisionEmailsResponse,
 } from "./types";
-
-interface ApplicantEmail {
-  email: string;
-  first_name: string | null;
-  last_name: string | null;
-}
-
-interface EmailListResponse {
-  applicants: ApplicantEmail[];
-  count: number;
-}
-
-/** rsvpStatus narrows the list by RSVP state; the server requires status "accepted" with it. */
-export async function fetchApplicantEmails(
-  status: ApplicationStatus,
-  rsvpStatus?: RSVPStatus,
-) {
-  const query = new URLSearchParams({ status });
-  if (rsvpStatus) query.set("rsvp_status", rsvpStatus);
-  return getRequest<EmailListResponse>(
-    `/superadmin/applications/emails?${query}`,
-    "applicant emails",
-  );
-}
 
 export async function fetchDecisionEmailStats(signal?: AbortSignal) {
   return getRequest<DecisionEmailStatsResponse>(

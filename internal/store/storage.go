@@ -70,7 +70,6 @@ type Storage struct {
 		GetFormOperationsStats(ctx context.Context) (*FormOperationsStats, error)
 		ResetRSVP(ctx context.Context, id string) (*Application, []string, error)
 		ResetTravelRSVP(ctx context.Context, id string) (*Application, []string, error)
-		GetEmailsByStatus(ctx context.Context, status ApplicationStatus, rsvpStatus *RSVPStatus) ([]UserEmailInfo, error)
 		GetDecisionEmailRecipients(ctx context.Context, statuses []ApplicationStatus, kind DecisionEmailKind, onlyUnsent bool, releaseID string) ([]DecisionEmailRecipient, error)
 		CountSubmittedByStatus(ctx context.Context, before time.Time) (map[ApplicationStatus]int, error)
 		SetDecisionEmailSent(ctx context.Context, applicationIDs []string, kind DecisionEmailKind, sent bool) error
@@ -285,6 +284,14 @@ type Storage struct {
 		Delete(ctx context.Context, key string) error
 		ListVersions(ctx context.Context, key string, limit int) ([]EmailTemplateVersion, error)
 	}
+	EmailSends interface {
+		Recipients(ctx context.Context, audience EmailAudience, templateKey string) ([]EmailRecipient, error)
+		Create(ctx context.Context, send *EmailSend, sentBy string, recipients []EmailRecipient) error
+		MarkRecipient(ctx context.Context, sendID, email string, sendErr error) error
+		Finish(ctx context.Context, sendID string) error
+		List(ctx context.Context, limit int) ([]EmailSend, error)
+		ListFailures(ctx context.Context, sendID string) ([]EmailSendFailure, error)
+	}
 	UserNotifications interface {
 		Create(ctx context.Context, n *UserNotification) error
 		ListForUser(ctx context.Context, userID string, limit int) ([]UserNotification, error)
@@ -326,5 +333,6 @@ func NewStorage(db *sql.DB) Storage {
 		Directory:              &DirectoryStore{db: db},
 		UserNotifications:      &UserNotificationsStore{db: db},
 		EmailTemplates:         &EmailTemplatesStore{db: db},
+		EmailSends:             &EmailSendsStore{db: db},
 	}
 }

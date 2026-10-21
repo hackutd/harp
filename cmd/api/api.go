@@ -52,9 +52,9 @@ type application struct {
 	// backgroundJobs tracks work handed off from a request to a goroutine
 	// (e.g. decision email sends) so shutdown can drain it before exiting.
 	backgroundJobs sync.WaitGroup
-	// decisionEmailInFlight is set while a decision email run is sending, so
-	// a concurrent request cannot start a second run over the same recipients.
-	decisionEmailInFlight atomic.Bool
+	// emailSendInFlight is set while a decision email run or an Emails page
+	// send is going, so only one send runs at a time.
+	emailSendInFlight atomic.Bool
 	// photoURLs caches signed profile photo URLs across requests.
 	photoURLs signedURLCache
 	// photoThumbs lets requests for the same missing thumbnail share one attempt.
@@ -552,7 +552,6 @@ func (app *application) mount() http.Handler {
 
 					r.Route("/applications", func(r chi.Router) {
 						r.Post("/assign", app.batchAssignReviews)
-						r.Get("/emails", app.getApplicantEmailsByStatusHandler)
 						r.Patch("/{applicationID}/status", app.setApplicationStatus)
 						r.Patch("/{applicationID}/travel-status", app.setApplicationTravelStatus)
 						// Full edit access to any hacker's application
@@ -569,6 +568,11 @@ func (app *application) mount() http.Handler {
 						r.Get("/decisions/stats", app.getDecisionEmailStatsHandler)
 						r.Post("/decisions", app.sendDecisionEmailsHandler)
 						r.Post("/preview", app.previewEmailHandler)
+						r.Post("/audience", app.emailAudienceHandler)
+						r.Get("/audience/export.csv", app.exportEmailAudienceHandler)
+						r.Get("/sends", app.listEmailSendsHandler)
+						r.Post("/sends", app.sendEmailHandler)
+						r.Get("/sends/{sendID}/failures", app.listEmailSendFailuresHandler)
 						r.Post("/test", app.sendTestEmailHandler)
 						r.Route("/templates", func(r chi.Router) {
 							r.Get("/", app.listEmailTemplatesHandler)

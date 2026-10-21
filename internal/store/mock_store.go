@@ -297,14 +297,6 @@ func (m *MockApplicationStore) GetCheckInEligibility(ctx context.Context, userID
 	return args.Get(0).(*CheckInEligibility), args.Error(1)
 }
 
-func (m *MockApplicationStore) GetEmailsByStatus(ctx context.Context, status ApplicationStatus, rsvpStatus *RSVPStatus) ([]UserEmailInfo, error) {
-	args := m.Called(status, rsvpStatus)
-	if args.Get(0) == nil {
-		return nil, args.Error(1)
-	}
-	return args.Get(0).([]UserEmailInfo), args.Error(1)
-}
-
 func (m *MockApplicationStore) GetDecisionEmailRecipients(ctx context.Context, statuses []ApplicationStatus, kind DecisionEmailKind, onlyUnsent bool, releaseID string) ([]DecisionEmailRecipient, error) {
 	args := m.Called(statuses, kind, onlyUnsent, releaseID)
 	if args.Get(0) == nil {
@@ -1317,6 +1309,7 @@ func NewMockStore() Storage {
 		Directory:              &MockDirectoryStore{},
 		UserNotifications:      &MockUserNotificationsStore{},
 		EmailTemplates:         &MockEmailTemplatesStore{},
+		EmailSends:             &MockEmailSendsStore{},
 	}
 }
 
@@ -1489,4 +1482,48 @@ func (m *MockEmailTemplatesStore) ListVersions(ctx context.Context, key string, 
 		return nil, args.Error(1)
 	}
 	return args.Get(0).([]EmailTemplateVersion), args.Error(1)
+}
+
+// MockEmailSendsStore is a mock implementation of the EmailSends interface
+type MockEmailSendsStore struct {
+	mock.Mock
+}
+
+func (m *MockEmailSendsStore) Recipients(ctx context.Context, audience EmailAudience, templateKey string) ([]EmailRecipient, error) {
+	args := m.Called(audience, templateKey)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]EmailRecipient), args.Error(1)
+}
+
+func (m *MockEmailSendsStore) Create(ctx context.Context, send *EmailSend, sentBy string, recipients []EmailRecipient) error {
+	args := m.Called(send, sentBy, recipients)
+	return args.Error(0)
+}
+
+func (m *MockEmailSendsStore) MarkRecipient(ctx context.Context, sendID, email string, sendErr error) error {
+	args := m.Called(sendID, email, sendErr)
+	return args.Error(0)
+}
+
+func (m *MockEmailSendsStore) Finish(ctx context.Context, sendID string) error {
+	args := m.Called(sendID)
+	return args.Error(0)
+}
+
+func (m *MockEmailSendsStore) List(ctx context.Context, limit int) ([]EmailSend, error) {
+	args := m.Called(limit)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]EmailSend), args.Error(1)
+}
+
+func (m *MockEmailSendsStore) ListFailures(ctx context.Context, sendID string) ([]EmailSendFailure, error) {
+	args := m.Called(sendID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]EmailSendFailure), args.Error(1)
 }

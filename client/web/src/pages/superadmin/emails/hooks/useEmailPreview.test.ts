@@ -2,7 +2,8 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { EmailDraft } from "../types";
-import { PREVIEW_DEBOUNCE_MS, useEmailPreview } from "./useEmailPreview";
+import { DEBOUNCE_MS as PREVIEW_DEBOUNCE_MS } from "./useDebouncedRequest";
+import { useEmailPreview } from "./useEmailPreview";
 
 const emailsApi = vi.hoisted(() => ({ previewEmail: vi.fn() }));
 vi.mock("../api", () => emailsApi);

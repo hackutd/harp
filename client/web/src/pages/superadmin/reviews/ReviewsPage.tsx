@@ -3,7 +3,6 @@ import {
   IconArrowsShuffle,
   IconClipboardCheck,
   IconClipboardList,
-  IconMail,
   IconMinus,
   IconPlus,
   IconToggleRight,
@@ -57,7 +56,6 @@ import type { BatchAssignmentResult } from "./api";
 import { ReleaseDecisionsButton } from "./components/ReleaseDecisionsButton";
 import { ReviewsTable } from "./components/ReviewsTable";
 import { ReviewStatusTabs } from "./components/ReviewStatusTabs";
-import { SendEmailsDialog } from "./components/SendEmailsDialog";
 import { useReviewApplicationsStore } from "./store";
 
 export default function ReviewsPage() {
@@ -103,7 +101,6 @@ export default function ReviewsPage() {
   );
   const fetchStats = useReviewApplicationsStore((s) => s.fetchStats);
 
-  const [sendEmailsOpen, setSendEmailsOpen] = useState(false);
   const [searchInput, setSearchInput] = useState(currentSearch);
   const [selectedApplicationId, setSelectedApplicationId] = useState<
     string | null
@@ -577,15 +574,6 @@ export default function ReviewsPage() {
                 </span>
               </CardDescription>
               <div className="flex items-center gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="cursor-pointer font-light"
-                  onClick={() => setSendEmailsOpen(true)}
-                >
-                  <IconMail className="size-3.5" />
-                  Emails
-                </Button>
                 <ReleaseDecisionsButton />
                 <Button
                   size="sm"
@@ -638,12 +626,6 @@ export default function ReviewsPage() {
           params.set("app", selectedApplicationId);
           navigate(`/admin/sa/reviews/grade?${params.toString()}`);
         }}
-      />
-
-      <SendEmailsDialog
-        open={sendEmailsOpen}
-        onOpenChange={setSendEmailsOpen}
-        stats={stats}
       />
 
       <AlertDialog open={countConfirmOpen} onOpenChange={setCountConfirmOpen}>

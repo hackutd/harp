@@ -173,7 +173,7 @@ func (app *application) createDecisionReleaseHandler(w http.ResponseWriter, r *h
 	// Checked up front so a release that asked for emails does not go out
 	// without them; a run starting in the instant before the send below is
 	// reported through email_error instead.
-	if sendEmails && app.decisionEmailInFlight.Load() {
+	if sendEmails && app.emailSendInFlight.Load() {
 		app.conflictResponse(w, r, errors.New("decision emails are still sending; release once they finish"))
 		return
 	}
