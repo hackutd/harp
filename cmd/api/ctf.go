@@ -35,6 +35,20 @@ func (app *application) CTFAPIKeyMiddleware(next http.Handler) http.Handler {
 
 // ctfCheckInHandler returns the CTF contract directly, without HARP's data
 // envelope. It only reads attendance; it never creates a check-in scan.
+//
+//	@Summary		Check CTF participant check-in (CTF)
+//	@Description	Reports whether an email has a recorded check-in scan. Server to server, for the hackathon CTF backend. Responses have no data envelope.
+//	@Tags			ctf
+//	@Accept			json
+//	@Produce		json
+//	@Param			X-CTF-API-Key	header		string					true	"CTF API key (HARP_SHARED_SECRET)"
+//	@Param			payload			body		object{email=string}	true	"Participant email"
+//	@Success		200				{object}	object{checked_in=bool}
+//	@Failure		400				{object}	object{error=string}
+//	@Failure		401				{object}	object{error=string}
+//	@Failure		429				{object}	object{error=string}
+//	@Failure		503				{object}	object{error=string}
+//	@Router			/ctf/check-in [post]
 func (app *application) ctfCheckInHandler(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Email string `json:"email"`

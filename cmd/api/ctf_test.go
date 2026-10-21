@@ -18,7 +18,7 @@ import (
 const ctfTestSecret = "ctf-test-secret-do-not-log"
 
 func ctfTestRequest(body, key string) *http.Request {
-	req := httptest.NewRequest(http.MethodPost, "/api/ctf/check-in", strings.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "/v1/ctf/check-in", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	if key != "" {
 		req.Header.Set("X-CTF-API-Key", key)
@@ -159,7 +159,7 @@ func TestCTFCheckInLookup(t *testing.T) {
 			access := logs.FilterMessage("request completed").All()
 			require.Len(t, access, 1)
 			fields := access[0].ContextMap()
-			assert.Equal(t, "/api/ctf/check-in", fields["route"])
+			assert.Equal(t, "/v1/ctf/check-in", fields["route"])
 			httpReq := fields["httpRequest"].(map[string]any)
 			assert.Equal(t, tc.status, httpReq["status"])
 			assert.NotEmpty(t, httpReq["latency"])

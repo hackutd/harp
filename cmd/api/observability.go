@@ -152,7 +152,7 @@ func (app *application) requestLoggingMiddleware(next http.Handler) http.Handler
 // for the SPA shell and static assets.
 func shouldLogAccess(r *http.Request, status int) bool {
 	p := r.URL.Path
-	if strings.HasPrefix(p, "/v1/") || strings.HasPrefix(p, "/auth/") || p == "/v1" || p == "/auth" || p == "/api/ctf/check-in" {
+	if strings.HasPrefix(p, "/v1/") || strings.HasPrefix(p, "/auth/") || p == "/v1" || p == "/auth" {
 		return true
 	}
 	return status >= http.StatusBadRequest
