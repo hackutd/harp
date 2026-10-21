@@ -3,7 +3,10 @@ package store
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 )
 
@@ -11,37 +14,69 @@ import (
 // email's key is fixed (decision_accepted, magic_link, ...); a custom
 // campaign's key is generated.
 type EmailTemplate struct {
-	Key       string    `json:"key"`
-	Name      string    `json:"name"`
-	Subject   string    `json:"subject"`
-	HTML      string    `json:"html"`
-	FromName  string    `json:"from_name"`
-	ReplyTo   string    `json:"reply_to"`
-	AttachQR  bool      `json:"attach_qr"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	Key      string `json:"key"`
+	Name     string `json:"name"`
+	Subject  string `json:"subject"`
+	HTML     string `json:"html"`
+	FromName string `json:"from_name"`
+	ReplyTo  string `json:"reply_to"`
+	AttachQR bool   `json:"attach_qr"`
+	// Attachments is never null in JSON.
+	Attachments EmailAttachments `json:"attachments"`
+	CreatedAt   time.Time        `json:"created_at"`
+	UpdatedAt   time.Time        `json:"updated_at"`
+}
+
+// EmailAttachment is a PDF attached to every send of a template, stored at
+// email-attachments/<ID>.pdf.
+type EmailAttachment struct {
+	ID       string `json:"id" validate:"required,hexadecimal,len=32"`
+	Filename string `json:"filename" validate:"required,max=200"`
+}
+
+// EmailAttachments is stored as a JSONB array.
+type EmailAttachments []EmailAttachment
+
+func (a EmailAttachments) Value() (driver.Value, error) {
+	if a == nil {
+		return []byte("[]"), nil
+	}
+	return json.Marshal(a)
+}
+
+func (a *EmailAttachments) Scan(src any) error {
+	b, ok := src.([]byte)
+	if !ok {
+		s, isString := src.(string)
+		if !isString {
+			return fmt.Errorf("email attachments: unexpected type %T", src)
+		}
+		b = []byte(s)
+	}
+	return json.Unmarshal(b, a)
 }
 
 // EmailTemplateVersion is one saved state of a template.
 type EmailTemplateVersion struct {
-	ID             string    `json:"id"`
-	Subject        string    `json:"subject"`
-	HTML           string    `json:"html"`
-	FromName       string    `json:"from_name"`
-	ReplyTo        string    `json:"reply_to"`
-	AttachQR       bool      `json:"attach_qr"`
-	CreatedByEmail *string   `json:"created_by_email"`
-	CreatedAt      time.Time `json:"created_at"`
+	ID             string           `json:"id"`
+	Subject        string           `json:"subject"`
+	HTML           string           `json:"html"`
+	FromName       string           `json:"from_name"`
+	ReplyTo        string           `json:"reply_to"`
+	AttachQR       bool             `json:"attach_qr"`
+	Attachments    EmailAttachments `json:"attachments"`
+	CreatedByEmail *string          `json:"created_by_email"`
+	CreatedAt      time.Time        `json:"created_at"`
 }
 
 type EmailTemplatesStore struct {
 	db *sql.DB
 }
 
-const emailTemplateColumns = `key, name, subject, html, from_name, reply_to, attach_qr, created_at, updated_at`
+const emailTemplateColumns = `key, name, subject, html, from_name, reply_to, attach_qr, attachments, created_at, updated_at`
 
 func scanEmailTemplate(row interface{ Scan(...any) error }, t *EmailTemplate) error {
-	return row.Scan(&t.Key, &t.Name, &t.Subject, &t.HTML, &t.FromName, &t.ReplyTo, &t.AttachQR, &t.CreatedAt, &t.UpdatedAt)
+	return row.Scan(&t.Key, &t.Name, &t.Subject, &t.HTML, &t.FromName, &t.ReplyTo, &t.AttachQR, &t.Attachments, &t.CreatedAt, &t.UpdatedAt)
 }
 
 func (s *EmailTemplatesStore) List(ctx context.Context) ([]EmailTemplate, error) {
@@ -97,26 +132,27 @@ func (s *EmailTemplatesStore) Save(ctx context.Context, t *EmailTemplate, upsert
 	switch {
 	case t.Key == "":
 		row = tx.QueryRowContext(ctx, `
-			INSERT INTO email_templates (name, subject, html, from_name, reply_to, attach_qr)
-			VALUES ($1, $2, $3, $4, $5, $6)
+			INSERT INTO email_templates (name, subject, html, from_name, reply_to, attach_qr, attachments)
+			VALUES ($1, $2, $3, $4, $5, $6, $7)
 			RETURNING `+emailTemplateColumns,
-			t.Name, t.Subject, t.HTML, t.FromName, t.ReplyTo, t.AttachQR)
+			t.Name, t.Subject, t.HTML, t.FromName, t.ReplyTo, t.AttachQR, t.Attachments)
 	case upsert:
 		row = tx.QueryRowContext(ctx, `
-			INSERT INTO email_templates (key, name, subject, html, from_name, reply_to, attach_qr)
-			VALUES ($1, $2, $3, $4, $5, $6, $7)
+			INSERT INTO email_templates (key, name, subject, html, from_name, reply_to, attach_qr, attachments)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 			ON CONFLICT (key) DO UPDATE SET
 				name = EXCLUDED.name, subject = EXCLUDED.subject, html = EXCLUDED.html,
-				from_name = EXCLUDED.from_name, reply_to = EXCLUDED.reply_to, attach_qr = EXCLUDED.attach_qr
+				from_name = EXCLUDED.from_name, reply_to = EXCLUDED.reply_to, attach_qr = EXCLUDED.attach_qr,
+				attachments = EXCLUDED.attachments
 			RETURNING `+emailTemplateColumns,
-			t.Key, t.Name, t.Subject, t.HTML, t.FromName, t.ReplyTo, t.AttachQR)
+			t.Key, t.Name, t.Subject, t.HTML, t.FromName, t.ReplyTo, t.AttachQR, t.Attachments)
 	default:
 		row = tx.QueryRowContext(ctx, `
 			UPDATE email_templates
-			SET name = $2, subject = $3, html = $4, from_name = $5, reply_to = $6, attach_qr = $7
+			SET name = $2, subject = $3, html = $4, from_name = $5, reply_to = $6, attach_qr = $7, attachments = $8
 			WHERE key = $1
 			RETURNING `+emailTemplateColumns,
-			t.Key, t.Name, t.Subject, t.HTML, t.FromName, t.ReplyTo, t.AttachQR)
+			t.Key, t.Name, t.Subject, t.HTML, t.FromName, t.ReplyTo, t.AttachQR, t.Attachments)
 	}
 	if err := scanEmailTemplate(row, t); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -126,9 +162,9 @@ func (s *EmailTemplatesStore) Save(ctx context.Context, t *EmailTemplate, upsert
 	}
 
 	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO email_template_versions (template_key, subject, html, from_name, reply_to, attach_qr, created_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
-	`, t.Key, t.Subject, t.HTML, t.FromName, t.ReplyTo, t.AttachQR, savedBy); err != nil {
+		INSERT INTO email_template_versions (template_key, subject, html, from_name, reply_to, attach_qr, attachments, created_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+	`, t.Key, t.Subject, t.HTML, t.FromName, t.ReplyTo, t.AttachQR, t.Attachments, savedBy); err != nil {
 		return err
 	}
 
@@ -159,7 +195,7 @@ func (s *EmailTemplatesStore) ListVersions(ctx context.Context, key string, limi
 	defer cancel()
 
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT v.id, v.subject, v.html, v.from_name, v.reply_to, v.attach_qr, u.email, v.created_at
+		SELECT v.id, v.subject, v.html, v.from_name, v.reply_to, v.attach_qr, v.attachments, u.email, v.created_at
 		FROM email_template_versions v
 		LEFT JOIN users u ON u.id = v.created_by
 		WHERE v.template_key = $1
@@ -174,7 +210,7 @@ func (s *EmailTemplatesStore) ListVersions(ctx context.Context, key string, limi
 	versions := []EmailTemplateVersion{}
 	for rows.Next() {
 		var v EmailTemplateVersion
-		if err := rows.Scan(&v.ID, &v.Subject, &v.HTML, &v.FromName, &v.ReplyTo, &v.AttachQR, &v.CreatedByEmail, &v.CreatedAt); err != nil {
+		if err := rows.Scan(&v.ID, &v.Subject, &v.HTML, &v.FromName, &v.ReplyTo, &v.AttachQR, &v.Attachments, &v.CreatedByEmail, &v.CreatedAt); err != nil {
 			return nil, err
 		}
 		versions = append(versions, v)

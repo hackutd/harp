@@ -6644,6 +6644,45 @@ const docTemplate = `{
                 }
             }
         },
+        "/public/email/assets/{assetID}": {
+            "get": {
+                "description": "An image uploaded on the Emails page. Keyless, since mail clients load it straight from an \u003cimg\u003e, and cached for good: an image is never replaced under the same ID.",
+                "produces": [
+                    "image/png",
+                    "image/jpeg",
+                    "image/gif"
+                ],
+                "tags": [
+                    "public"
+                ],
+                "summary": "Email image (Public)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Image ID with extension",
+                        "name": "assetID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/public/email/banner.jpg": {
             "get": {
                 "description": "The banner image emails show by Content-ID, served so previews can display it. Not secret: every email carries it.",
@@ -9390,6 +9429,100 @@ const docTemplate = `{
                 }
             }
         },
+        "/superadmin/emails/attachments/upload-url": {
+            "post": {
+                "security": [
+                    {
+                        "CookieAuth": []
+                    }
+                ],
+                "description": "Returns a signed URL to PUT a PDF of up to 5 MB to, and the attachment to add to a template's attachments once it is uploaded. The filename is what recipients see; .pdf is added when missing.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "superadmin/emails"
+                ],
+                "summary": "Get email attachment upload URL (Super Admin)",
+                "parameters": [
+                    {
+                        "description": "Attachment filename",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/main.EmailAttachmentUploadPayload"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/main.EmailAttachmentUploadResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/superadmin/emails/audience": {
             "post": {
                 "security": [
@@ -9691,6 +9824,100 @@ const docTemplate = `{
                     },
                     "500": {
                         "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/superadmin/emails/images/upload-url": {
+            "post": {
+                "security": [
+                    {
+                        "CookieAuth": []
+                    }
+                ],
+                "description": "Returns a signed URL to PUT a PNG, JPEG or GIF of up to 2 MB to, and the permanent public URL the image is served from once uploaded, for an email's \u003cimg\u003e. Uploaded images are never changed or deleted, so emails already sent keep showing them.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "superadmin/emails"
+                ],
+                "summary": "Get email image upload URL (Super Admin)",
+                "parameters": [
+                    {
+                        "description": "Image type",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/main.EmailImageUploadPayload"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/main.EmailImageUploadResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
                         "schema": {
                             "type": "object",
                             "properties": {
@@ -17677,6 +17904,29 @@ const docTemplate = `{
                 }
             }
         },
+        "main.EmailAttachmentUploadPayload": {
+            "type": "object",
+            "required": [
+                "filename"
+            ],
+            "properties": {
+                "filename": {
+                    "type": "string",
+                    "maxLength": 200
+                }
+            }
+        },
+        "main.EmailAttachmentUploadResponse": {
+            "type": "object",
+            "properties": {
+                "attachment": {
+                    "$ref": "#/definitions/store.EmailAttachment"
+                },
+                "upload_url": {
+                    "type": "string"
+                }
+            }
+        },
         "main.EmailAudiencePayload": {
             "type": "object",
             "required": [
@@ -17712,6 +17962,34 @@ const docTemplate = `{
                 }
             }
         },
+        "main.EmailImageUploadPayload": {
+            "type": "object",
+            "required": [
+                "content_type"
+            ],
+            "properties": {
+                "content_type": {
+                    "type": "string",
+                    "enum": [
+                        "image/png",
+                        "image/jpeg",
+                        "image/gif"
+                    ]
+                }
+            }
+        },
+        "main.EmailImageUploadResponse": {
+            "type": "object",
+            "properties": {
+                "upload_url": {
+                    "type": "string"
+                },
+                "url": {
+                    "description": "URL is where the image is served once uploaded, for the template's \u003cimg\u003e.",
+                    "type": "string"
+                }
+            }
+        },
         "main.EmailPreviewPayload": {
             "type": "object",
             "required": [
@@ -17722,6 +18000,13 @@ const docTemplate = `{
             "properties": {
                 "attach_qr": {
                     "type": "boolean"
+                },
+                "attachments": {
+                    "description": "Attachments are PDFs uploaded through the attachment upload URL.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/store.EmailAttachment"
+                    }
                 },
                 "from_name": {
                     "type": "string",
@@ -17815,6 +18100,13 @@ const docTemplate = `{
             "properties": {
                 "attach_qr": {
                     "type": "boolean"
+                },
+                "attachments": {
+                    "description": "Attachments are PDFs uploaded through the attachment upload URL.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/store.EmailAttachment"
+                    }
                 },
                 "from_name": {
                     "type": "string",
@@ -21121,6 +21413,22 @@ const docTemplate = `{
                 "PaceNoSleep"
             ]
         },
+        "store.EmailAttachment": {
+            "type": "object",
+            "required": [
+                "filename",
+                "id"
+            ],
+            "properties": {
+                "filename": {
+                    "type": "string",
+                    "maxLength": 200
+                },
+                "id": {
+                    "type": "string"
+                }
+            }
+        },
         "store.EmailAudience": {
             "type": "object",
             "required": [
@@ -21267,6 +21575,13 @@ const docTemplate = `{
                 "attach_qr": {
                     "type": "boolean"
                 },
+                "attachments": {
+                    "description": "Attachments is never null in JSON.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/store.EmailAttachment"
+                    }
+                },
                 "created_at": {
                     "type": "string"
                 },
@@ -21298,6 +21613,12 @@ const docTemplate = `{
             "properties": {
                 "attach_qr": {
                     "type": "boolean"
+                },
+                "attachments": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/store.EmailAttachment"
+                    }
                 },
                 "created_at": {
                     "type": "string"

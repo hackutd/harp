@@ -11,6 +11,12 @@ export interface EmailTemplateSummary {
   updated_at: string | null;
 }
 
+/** A PDF attached to every send of a template. */
+export interface EmailAttachment {
+  id: string;
+  filename: string;
+}
+
 export interface EmailTemplate {
   key: string;
   name: string;
@@ -19,6 +25,7 @@ export interface EmailTemplate {
   from_name: string;
   reply_to: string;
   attach_qr: boolean;
+  attachments: EmailAttachment[];
   created_at: string;
   updated_at: string;
 }
@@ -43,6 +50,7 @@ export interface EmailTemplateVersion {
   from_name: string;
   reply_to: string;
   attach_qr: boolean;
+  attachments: EmailAttachment[];
   created_by_email: string | null;
   created_at: string;
 }
@@ -59,6 +67,7 @@ export interface EmailDraft {
   from_name: string;
   reply_to: string;
   attach_qr: boolean;
+  attachments: EmailAttachment[];
 }
 
 export interface EmailPreview {

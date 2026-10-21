@@ -80,7 +80,8 @@ func (app *application) sendableTemplate(ctx context.Context, key string) (maile
 	if err != nil {
 		return mailer.Template{}, "", err
 	}
-	return mailer.Template{Subject: saved.Subject, HTML: saved.HTML, FromName: saved.FromName, ReplyTo: saved.ReplyTo, AttachQR: saved.AttachQR}, saved.Name, nil
+	t, err := app.mailerTemplate(ctx, *saved)
+	return t, saved.Name, err
 }
 
 func validateAudience(a store.EmailAudience) error {

@@ -45,8 +45,8 @@ func BrandImage() ([]byte, string) {
 	return brandImage, brandImageContentType
 }
 
-// attachment is a provider-agnostic file to attach to an outgoing email.
-type attachment struct {
+// Attachment is a provider-agnostic file to attach to an outgoing email.
+type Attachment struct {
 	Filename    string
 	ContentType string
 	Content     []byte
@@ -54,12 +54,12 @@ type attachment struct {
 
 // qrAttachment renders the hacker's check-in QR code as a PNG attachment
 // named after the configured event.
-func qrAttachment(hackathonName, userID string) (attachment, error) {
+func qrAttachment(hackathonName, userID string) (Attachment, error) {
 	png, err := qrcode.Encode(userID, qrcode.Medium, 256)
 	if err != nil {
-		return attachment{}, fmt.Errorf("generating QR code: %w", err)
+		return Attachment{}, fmt.Errorf("generating QR code: %w", err)
 	}
-	return attachment{Filename: qrAttachmentFilename(hackathonName), ContentType: "image/png", Content: png}, nil
+	return Attachment{Filename: qrAttachmentFilename(hackathonName), ContentType: "image/png", Content: png}, nil
 }
 
 // qrAttachmentFilename names the attached QR image after the configured event,

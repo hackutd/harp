@@ -23,6 +23,7 @@ export function draftFrom(
     from_name: t.from_name,
     reply_to: t.reply_to,
     attach_qr: t.attach_qr,
+    attachments: t.attachments,
   };
 }
 
@@ -33,7 +34,8 @@ export function isDirty(draft: EmailDraft, saved: EmailTemplate): boolean {
     draft.html !== saved.html ||
     draft.from_name !== saved.from_name ||
     draft.reply_to !== saved.reply_to ||
-    draft.attach_qr !== saved.attach_qr
+    draft.attach_qr !== saved.attach_qr ||
+    JSON.stringify(draft.attachments) !== JSON.stringify(saved.attachments)
   );
 }
 

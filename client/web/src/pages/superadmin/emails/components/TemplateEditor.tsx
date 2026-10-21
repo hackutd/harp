@@ -28,6 +28,7 @@ import { Switch } from "@/components/ui/switch";
 import { useEmailPreview } from "../hooks/useEmailPreview";
 import { useEmailsStore } from "../store";
 import { isDirty, isSendable } from "../utils";
+import { AttachmentsField } from "./AttachmentsField";
 import { HtmlEditor } from "./HtmlEditor";
 import { PreviewPane } from "./PreviewPane";
 import { SendDecisionsDialog } from "./SendDecisionsDialog";
@@ -197,6 +198,10 @@ export function TemplateEditor() {
           />
           <Label htmlFor="email-attach-qr">Attach check-in QR code</Label>
         </div>
+        <AttachmentsField
+          attachments={draft.attachments}
+          onChange={(attachments) => updateDraft({ attachments })}
+        />
       </div>
 
       <div className="grid gap-4 lg:h-[calc(100svh-20rem)] lg:min-h-[560px] lg:grid-cols-2">

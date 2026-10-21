@@ -27,6 +27,8 @@ type EmailTemplatePayload struct {
 	FromName string `json:"from_name" validate:"max=100"`
 	ReplyTo  string `json:"reply_to" validate:"omitempty,email,max=254"`
 	AttachQR bool   `json:"attach_qr"`
+	// Attachments are PDFs uploaded through the attachment upload URL.
+	Attachments store.EmailAttachments `json:"attachments" validate:"dive"`
 }
 
 func (p EmailTemplatePayload) template() mailer.Template {
@@ -86,7 +88,8 @@ type TestEmailResponse struct {
 
 func builtinEmailTemplate(b mailer.Builtin) store.EmailTemplate {
 	d := b.Default
-	return store.EmailTemplate{Key: b.Key, Name: b.Name, Subject: d.Subject, HTML: d.HTML, FromName: d.FromName, ReplyTo: d.ReplyTo, AttachQR: d.AttachQR}
+	return store.EmailTemplate{Key: b.Key, Name: b.Name, Subject: d.Subject, HTML: d.HTML, FromName: d.FromName, ReplyTo: d.ReplyTo, AttachQR: d.AttachQR,
+		Attachments: store.EmailAttachments{}}
 }
 
 // emailTemplateResponse describes the template under key; saved is nil when a
@@ -279,10 +282,15 @@ func (app *application) saveEmailTemplateHandler(w http.ResponseWriter, r *http.
 		app.badRequestResponse(w, r, err)
 		return
 	}
+	if err := app.checkEmailAttachments(r.Context(), payload.Attachments); err != nil {
+		app.attachmentErrorResponse(w, r, err)
+		return
+	}
 
 	t := store.EmailTemplate{
 		Key: key, Name: name, Subject: payload.Subject, HTML: payload.HTML,
 		FromName: payload.FromName, ReplyTo: payload.ReplyTo, AttachQR: payload.AttachQR,
+		Attachments: payload.Attachments,
 	}
 	// A built-in is created on its first save; a campaign must already exist.
 	if err := app.store.EmailTemplates.Save(r.Context(), &t, builtin, user.ID); err != nil {
@@ -427,6 +435,16 @@ func (app *application) sendTestEmailHandler(w http.ResponseWriter, r *http.Requ
 		app.badRequestResponse(w, r, err)
 		return
 	}
+	if err := app.checkEmailAttachments(r.Context(), payload.Attachments); err != nil {
+		app.attachmentErrorResponse(w, r, err)
+		return
+	}
+	files, err := app.emailAttachmentFiles(r.Context(), payload.Attachments)
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
+	t.Attachments = files
 	if err := app.mailer.SendTemplate(user.Email, "Alex", t, mailer.SampleData(user.ID, user.Email)); err != nil {
 		app.internalServerError(w, r, err)
 		return

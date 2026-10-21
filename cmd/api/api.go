@@ -55,6 +55,9 @@ type application struct {
 	// emailSendInFlight is set while a decision email run or an Emails page
 	// send is going, so only one send runs at a time.
 	emailSendInFlight atomic.Bool
+	// emailAttachmentCache holds email attachment PDFs by ID, read from
+	// storage once; an attachment's file never changes under its ID.
+	emailAttachmentCache sync.Map
 	// photoURLs caches signed profile photo URLs across requests.
 	photoURLs signedURLCache
 	// photoThumbs lets requests for the same missing thumbnail share one attempt.
@@ -213,6 +216,7 @@ func (app *application) mount() http.Handler {
 			r.Get("/sponsors/{sponsorID}/logo", app.getPublicSponsorLogoHandler)
 			r.Get("/tracks/{trackID}/logo", app.getPublicTrackLogoHandler)
 			r.Get("/email/banner.jpg", app.getEmailBannerHandler)
+			r.Get("/email/assets/{assetID}", app.getEmailAssetHandler)
 
 			r.Group(func(r chi.Router) {
 				r.Use(app.APIKeyMiddleware)
@@ -574,6 +578,8 @@ func (app *application) mount() http.Handler {
 						r.Post("/sends", app.sendEmailHandler)
 						r.Get("/sends/{sendID}/failures", app.listEmailSendFailuresHandler)
 						r.Post("/test", app.sendTestEmailHandler)
+						r.Post("/images/upload-url", app.emailImageUploadURLHandler)
+						r.Post("/attachments/upload-url", app.emailAttachmentUploadURLHandler)
 						r.Route("/templates", func(r chi.Router) {
 							r.Get("/", app.listEmailTemplatesHandler)
 							r.Post("/", app.createEmailTemplateHandler)

@@ -102,6 +102,16 @@ func TestQRAttachment(t *testing.T) {
 	if a := (*sent)[0].attachments; len(a) != 1 || a[0].ContentType != "image/png" {
 		t.Errorf("attachments = %+v", a)
 	}
+
+	// A template's own files go out alongside the QR code.
+	pdf := Attachment{Filename: "Travel.pdf", ContentType: "application/pdf", Content: []byte("%PDF")}
+	tmpl := Template{Subject: "s", HTML: "h", AttachQR: true, Attachments: []Attachment{pdf}}
+	if err := s.SendTemplate("ada@example.com", "Ada", tmpl, TemplateData{UserID: "user-1"}); err != nil {
+		t.Fatal(err)
+	}
+	if a := (*sent)[1].attachments; len(a) != 2 || a[0].Filename != "Travel.pdf" || a[1].ContentType != "image/png" {
+		t.Errorf("attachments = %+v", a)
+	}
 	if err := s.SendTemplate("ada@example.com", "Ada", Template{Subject: "s", HTML: "h", AttachQR: true}, TemplateData{}); err == nil {
 		t.Error("a QR code needs a user")
 	}
