@@ -117,8 +117,8 @@ export default function SponsorLayout() {
   const hackerPage = /^\/sponsor\/(directory|schedule|scan)(\/|$)/.test(
     pathname,
   );
-  // The applicants table runs to the bottom edge under the floating tab bar,
-  // as hacker pages do; its own scroller pads past the bar instead.
+  // The applicants table scrolls inside its own card, so on phones the card
+  // stops above the floating tab bar rather than running under it.
   const tablePage = /^\/sponsor(\/starred)?\/?$/.test(pathname);
 
   // Same admin chrome as AdminLayout, so the applicants table looks the same.
@@ -151,7 +151,7 @@ export default function SponsorLayout() {
             className={cn(
               "flex flex-1 flex-col min-h-0 *:w-full",
               hackerPage ? "md:p-4" : "p-4",
-              tablePage && "max-md:pb-0",
+              tablePage && "max-md:pb-[calc(6rem+env(safe-area-inset-bottom))]",
             )}
           >
             <Outlet />

@@ -107,7 +107,7 @@ export function UserSettingsDialog() {
           <IconX className="size-4.5" strokeWidth={1.75} />
           <span className="sr-only">Close</span>
         </DialogClose>
-        <DialogHeader className="shrink-0 border-b border-ink/10 px-5 py-4 text-left max-sm:pt-[calc(1rem+env(safe-area-inset-top))]">
+        <DialogHeader className="shrink-0 px-5 py-4 text-left max-sm:pt-[calc(1rem+env(safe-area-inset-top))]">
           <DialogTitle className="text-lg font-light tracking-tight text-ink">
             Settings
           </DialogTitle>
