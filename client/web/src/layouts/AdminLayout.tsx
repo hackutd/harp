@@ -11,7 +11,6 @@ import {
   IconMessage,
   IconScan,
   IconSpeakerphone,
-  IconStar,
   IconTrophy,
   IconUserCheck,
   IconUsers,
@@ -36,8 +35,8 @@ import {
 
 const APPLICANTS_NAV: SidebarNavItem[] = [
   {
-    label: "All Applicants",
-    to: "/admin/all-applicants",
+    label: "Applicants",
+    to: "/admin/applicants",
     icon: IconUsers,
     end: false,
   },
@@ -64,7 +63,6 @@ const SUPER_ADMIN_NAV: SidebarNavItem[] = [
     icon: IconClipboardList,
     end: false,
   },
-  { label: "Reviews", to: "/admin/sa/reviews", icon: IconStar, end: false },
   {
     label: "Users",
     to: "/admin/sa/user-management",

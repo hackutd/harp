@@ -36,8 +36,8 @@ import type {
   ApplicationListItem,
   ApplicationStatus,
   FetchParams,
-} from "@/pages/admin/all-applicants/types";
-import { formatName } from "@/pages/admin/all-applicants/utils";
+} from "@/pages/admin/applicants/types";
+import { formatName } from "@/pages/admin/applicants/utils";
 import { BADGE_COLORS } from "@/shared/lib/badge-colors";
 import type { RSVPStatus, TravelStatus } from "@/types";
 

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { ApplicationListItem } from "@/pages/admin/all-applicants/types";
+import type { ApplicationListItem } from "@/pages/admin/applicants/types";
 import type { Application, ApplicationSchemaField } from "@/types";
 
 import { useGradingStore } from "./store";
@@ -25,7 +25,7 @@ const hackerApi = vi.hoisted(() => ({
   uploadResumeToSignedURL: vi.fn(),
 }));
 
-vi.mock("@/pages/admin/all-applicants/api", () => ({
+vi.mock("@/pages/admin/applicants/api", () => ({
   fetchApplications: adminApi.fetchApplications,
   fetchApplicationById: adminApi.fetchApplicationById,
 }));

@@ -117,7 +117,7 @@ describe("fetchItems", () => {
 Notes:
 
 - For a store built by a factory (`createXStore(config)`), create a fresh instance per test instead of resetting a singleton.
-- Mock modules by the specifier that resolves to the same file: `"./api"` from a sibling test, `"@/pages/admin/all-applicants/api"` for a cross-page import.
+- Mock modules by the specifier that resolves to the same file: `"./api"` from a sibling test, `"@/pages/admin/applicants/api"` for a cross-page import.
 - If you mock `@/shared/lib/api` (for `errorAlert`), **every** module that still loads for real and imports from it must find its exports — otherwise you get `No "getRequest" export is defined on the mock`. Either mock those modules too (e.g. `vi.mock("./contract", …)`) or add the missing exports to the factory.
 - Modules the store pulls in that need browser APIs jsdom lacks (canvas, `createImageBitmap` — e.g. `@/shared/lib/logo-image`) must be mocked at the module boundary.
 

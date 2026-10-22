@@ -10,7 +10,7 @@ import { useUserStore } from "@/shared/stores";
  *
  * Styled to match the list rows on the Profile page. On mobile,
  * admin work is scanning, so this jumps to the mobile scanner tab on the
- * hacker Scan page; on desktop it opens the full portal at All Applicants.
+ * hacker Scan page; on desktop it opens the full portal at Applicants.
  */
 export function AdminPortalButton() {
   const { user } = useUserStore();
@@ -20,7 +20,7 @@ export function AdminPortalButton() {
     return null;
   }
 
-  const target = isMobile ? "/app/scan?tab=scanner" : "/admin/all-applicants";
+  const target = isMobile ? "/app/scan?tab=scanner" : "/admin/applicants";
 
   return (
     <section>

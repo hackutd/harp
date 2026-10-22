@@ -1,4 +1,4 @@
-import type { ApplicationStatus } from "@/pages/admin/all-applicants/types";
+import type { ApplicationStatus } from "@/pages/admin/applicants/types";
 import { getRequest, postRequest } from "@/shared/lib/api";
 import type { RSVPStatus } from "@/types";
 

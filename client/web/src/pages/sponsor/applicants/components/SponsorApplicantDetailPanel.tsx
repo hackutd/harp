@@ -25,7 +25,7 @@ import {
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PriorityBadgeFor } from "@/pages/admin/_shared";
-import { SchemaDetailRenderer } from "@/pages/admin/all-applicants/components/detail-sections/SchemaDetailRenderer";
+import { SchemaDetailRenderer } from "@/pages/admin/applicants/components/detail-sections/SchemaDetailRenderer";
 import type { ApplicationSchemaField } from "@/types";
 
 import { fetchSponsorResumeURL } from "../api";

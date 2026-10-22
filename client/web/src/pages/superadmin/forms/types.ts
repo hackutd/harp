@@ -1,4 +1,4 @@
-import type { ApplicationListItem } from "@/pages/admin/all-applicants/types";
+import type { ApplicationListItem } from "@/pages/admin/applicants/types";
 
 export type FormKey = "application" | "rsvp" | "travel";
 
