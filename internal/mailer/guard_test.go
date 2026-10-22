@@ -33,6 +33,10 @@ func TestRecipientGuard(t *testing.T) {
 	if err := guarded.SendMagicLinkEmail("hacker@example.com", "https://x", 0); err != nil {
 		t.Fatalf("magic links are not guarded: %v", err)
 	}
+	if err := guarded.SendTemplate("hacker@example.com", "Hal", Template{}, TemplateData{}); !errors.Is(err, ErrRecipientNotAllowed) {
+		t.Fatalf("template sends are guarded: got %v", err)
+	}
 	inner.AssertNumberOfCalls(t, "SendDecisionEmail", 1)
 	inner.AssertNotCalled(t, "SendWalkInAcceptedEmail")
+	inner.AssertNotCalled(t, "SendTemplate")
 }

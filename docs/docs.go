@@ -7015,6 +7015,23 @@ const docTemplate = `{
                 }
             }
         },
+        "/public/email/banner.jpg": {
+            "get": {
+                "description": "The banner image emails show by Content-ID, served so previews can display it. Not secret: every email carries it.",
+                "produces": [
+                    "image/jpeg"
+                ],
+                "tags": [
+                    "public"
+                ],
+                "summary": "Email banner (Public)",
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    }
+                }
+            }
+        },
         "/public/faq": {
             "get": {
                 "description": "Returns all frequently asked questions, ordered by display order",
@@ -9989,6 +10006,625 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/main.DecisionEmailStatsResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/superadmin/emails/preview": {
+            "post": {
+                "security": [
+                    {
+                        "CookieAuth": []
+                    }
+                ],
+                "description": "Renders the template as it would be sent, addressed to a sample hacker named Alex at the signed-in super admin's email. A template that doesn't render, or breaks a rule of its email, still returns 200 with the reason in problem, since previews run while the template is being typed.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "superadmin/emails"
+                ],
+                "summary": "Preview email (Super Admin)",
+                "parameters": [
+                    {
+                        "description": "Template to preview",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/main.EmailPreviewPayload"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/main.EmailPreviewResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/superadmin/emails/templates": {
+            "get": {
+                "security": [
+                    {
+                        "CookieAuth": []
+                    }
+                ],
+                "description": "Returns the built-in emails in a fixed order, marking those saved with edits, followed by custom campaigns in the order they were created.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "superadmin/emails"
+                ],
+                "summary": "List email templates (Super Admin)",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/main.EmailTemplateListResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "CookieAuth": []
+                    }
+                ],
+                "description": "Creates a custom campaign email from the starter template.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "superadmin/emails"
+                ],
+                "summary": "Create custom email (Super Admin)",
+                "parameters": [
+                    {
+                        "description": "Campaign name",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/main.CreateEmailTemplatePayload"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/main.EmailTemplateResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/superadmin/emails/templates/{key}": {
+            "get": {
+                "security": [
+                    {
+                        "CookieAuth": []
+                    }
+                ],
+                "description": "Returns the template sent today under key (the saved one, or the built-in when it was never edited) and, for a built-in, its bundled default.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "superadmin/emails"
+                ],
+                "summary": "Get email template (Super Admin)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Template key",
+                        "name": "key",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/main.EmailTemplateResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "CookieAuth": []
+                    }
+                ],
+                "description": "Saves the template under key and records the save in its history. A built-in email's saved template is used for every send from then on. The template is rendered with sample data first and refused when it doesn't render, or breaks a rule of its email: the sign-in email must include {{.MagicLink}}, the QR email must attach the QR code, and emails sent before the recipient has an account can't attach one.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "superadmin/emails"
+                ],
+                "summary": "Save email template (Super Admin)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Template key",
+                        "name": "key",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Template",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/main.EmailTemplatePayload"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/main.EmailTemplateResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "CookieAuth": []
+                    }
+                ],
+                "description": "Deletes a custom campaign and its history. Built-in emails can't be deleted; save their default to reset one.",
+                "tags": [
+                    "superadmin/emails"
+                ],
+                "summary": "Delete custom email (Super Admin)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Template key",
+                        "name": "key",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/superadmin/emails/templates/{key}/versions": {
+            "get": {
+                "security": [
+                    {
+                        "CookieAuth": []
+                    }
+                ],
+                "description": "Returns the most recent saves of the template under key, newest first, with who saved each. Empty for a built-in that was never edited.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "superadmin/emails"
+                ],
+                "summary": "List email template history (Super Admin)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Template key",
+                        "name": "key",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/main.EmailTemplateVersionsResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/superadmin/emails/test": {
+            "post": {
+                "security": [
+                    {
+                        "CookieAuth": []
+                    }
+                ],
+                "description": "Sends the template, filled with sample data, to the signed-in super admin's own email. Refused when the template doesn't render or breaks a rule of its email.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "superadmin/emails"
+                ],
+                "summary": "Send test email (Super Admin)",
+                "parameters": [
+                    {
+                        "description": "Template to send",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/main.EmailPreviewPayload"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/main.TestEmailResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
                         }
                     },
                     "401": {
@@ -16815,6 +17451,18 @@ const docTemplate = `{
                 }
             }
         },
+        "main.CreateEmailTemplatePayload": {
+            "type": "object",
+            "required": [
+                "name"
+            ],
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "maxLength": 100
+                }
+            }
+        },
         "main.CreateReferralPayload": {
             "type": "object",
             "required": [
@@ -17159,11 +17807,182 @@ const docTemplate = `{
                 }
             }
         },
+        "main.EmailPreviewPayload": {
+            "type": "object",
+            "required": [
+                "html",
+                "key",
+                "subject"
+            ],
+            "properties": {
+                "attach_qr": {
+                    "type": "boolean"
+                },
+                "from_name": {
+                    "type": "string",
+                    "maxLength": 100
+                },
+                "html": {
+                    "type": "string",
+                    "maxLength": 500000
+                },
+                "key": {
+                    "description": "Key is the template being edited, so its rules (a sign-in link, a QR\ncode) are checked.",
+                    "type": "string"
+                },
+                "name": {
+                    "description": "Name is only used by custom campaigns; a built-in keeps its own.",
+                    "type": "string",
+                    "maxLength": 100
+                },
+                "reply_to": {
+                    "type": "string",
+                    "maxLength": 254
+                },
+                "subject": {
+                    "type": "string",
+                    "maxLength": 300
+                }
+            }
+        },
+        "main.EmailPreviewResponse": {
+            "type": "object",
+            "properties": {
+                "html": {
+                    "type": "string"
+                },
+                "problem": {
+                    "description": "Problem says why the template can't be saved or sent as it stands. HTML\nis empty when it didn't render at all.",
+                    "type": "string"
+                },
+                "subject": {
+                    "type": "string"
+                }
+            }
+        },
         "main.EmailSettingResponse": {
             "type": "object",
             "properties": {
                 "email": {
                     "type": "string"
+                }
+            }
+        },
+        "main.EmailTemplateListResponse": {
+            "type": "object",
+            "properties": {
+                "templates": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/main.EmailTemplateSummary"
+                    }
+                }
+            }
+        },
+        "main.EmailTemplatePayload": {
+            "type": "object",
+            "required": [
+                "html",
+                "subject"
+            ],
+            "properties": {
+                "attach_qr": {
+                    "type": "boolean"
+                },
+                "from_name": {
+                    "type": "string",
+                    "maxLength": 100
+                },
+                "html": {
+                    "type": "string",
+                    "maxLength": 500000
+                },
+                "name": {
+                    "description": "Name is only used by custom campaigns; a built-in keeps its own.",
+                    "type": "string",
+                    "maxLength": 100
+                },
+                "reply_to": {
+                    "type": "string",
+                    "maxLength": 254
+                },
+                "subject": {
+                    "type": "string",
+                    "maxLength": 300
+                }
+            }
+        },
+        "main.EmailTemplateResponse": {
+            "type": "object",
+            "properties": {
+                "customized": {
+                    "type": "boolean"
+                },
+                "default": {
+                    "description": "Default is a built-in email's bundled content, for \"Reset to default\".\nNull for a custom campaign.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/store.EmailTemplate"
+                        }
+                    ]
+                },
+                "description": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "decision",
+                        "automatic",
+                        "campaign"
+                    ]
+                },
+                "template": {
+                    "description": "Template is what is sent today: the saved template, or the built-in.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/store.EmailTemplate"
+                        }
+                    ]
+                }
+            }
+        },
+        "main.EmailTemplateSummary": {
+            "type": "object",
+            "properties": {
+                "customized": {
+                    "type": "boolean"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "key": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "decision",
+                        "automatic",
+                        "campaign"
+                    ]
+                },
+                "name": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "main.EmailTemplateVersionsResponse": {
+            "type": "object",
+            "properties": {
+                "versions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/store.EmailTemplateVersion"
+                    }
                 }
             }
         },
@@ -18882,6 +19701,14 @@ const docTemplate = `{
                 }
             }
         },
+        "main.TestEmailResponse": {
+            "type": "object",
+            "properties": {
+                "sent_to": {
+                    "type": "string"
+                }
+            }
+        },
         "main.TrackEditPermissionResponse": {
             "type": "object",
             "properties": {
@@ -20388,6 +21215,67 @@ const docTemplate = `{
                 },
                 "total": {
                     "type": "integer"
+                }
+            }
+        },
+        "store.EmailTemplate": {
+            "type": "object",
+            "properties": {
+                "attach_qr": {
+                    "type": "boolean"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "from_name": {
+                    "type": "string"
+                },
+                "html": {
+                    "type": "string"
+                },
+                "key": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "reply_to": {
+                    "type": "string"
+                },
+                "subject": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "store.EmailTemplateVersion": {
+            "type": "object",
+            "properties": {
+                "attach_qr": {
+                    "type": "boolean"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "created_by_email": {
+                    "type": "string"
+                },
+                "from_name": {
+                    "type": "string"
+                },
+                "html": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "reply_to": {
+                    "type": "string"
+                },
+                "subject": {
+                    "type": "string"
                 }
             }
         },

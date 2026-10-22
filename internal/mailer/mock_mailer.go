@@ -41,3 +41,15 @@ func (m *MockClient) SendDecisionsReleasedEmail(toEmail, toName string) error {
 	args := m.Called(toEmail, toName)
 	return args.Error(0)
 }
+
+func (m *MockClient) SendTemplate(toEmail, toName string, t Template, data TemplateData) error {
+	args := m.Called(toEmail, toName, t, data)
+	return args.Error(0)
+}
+
+func (m *MockClient) Preview(t Template, data TemplateData) (string, string, error) {
+	args := m.Called(t, data)
+	return args.String(0), args.String(1), args.Error(2)
+}
+
+func (m *MockClient) SetTemplateResolver(fn TemplateFunc) {}

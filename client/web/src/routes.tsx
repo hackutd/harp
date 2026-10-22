@@ -96,6 +96,9 @@ const SuperAdminScansPage = lazy(
 const SuperAdminNotificationsPage = lazy(
   () => import("@/pages/superadmin/notifications/NotificationsPage"),
 );
+const SuperAdminEmailsPage = lazy(
+  () => import("@/pages/superadmin/emails/EmailsPage"),
+);
 const SuperAdminHackerLinksPage = lazy(
   () => import("@/pages/superadmin/hacker-links/HackerLinksPage"),
 );
@@ -486,6 +489,16 @@ export const router = createBrowserRouter([
               <RequireSuperAdmin>
                 <Suspense fallback={<PageLoader />}>
                   <SuperAdminNotificationsPage />
+                </Suspense>
+              </RequireSuperAdmin>
+            ),
+          },
+          {
+            path: "sa/emails",
+            element: (
+              <RequireSuperAdmin>
+                <Suspense fallback={<PageLoader />}>
+                  <SuperAdminEmailsPage />
                 </Suspense>
               </RequireSuperAdmin>
             ),

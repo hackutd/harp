@@ -1,7 +1,6 @@
 package mailer
 
 import (
-	"bytes"
 	"embed"
 	"fmt"
 	"html/template"
@@ -36,6 +35,15 @@ const (
 //
 //go:embed assets/zero-day-banner.jpg
 var brandImage []byte
+
+// BrandImageSrc is how a template shows the banner: by Content-ID, attached
+// inline to every email that references it.
+const BrandImageSrc = "cid:" + brandImageContentID
+
+// BrandImage returns the banner's bytes and media type.
+func BrandImage() ([]byte, string) {
+	return brandImage, brandImageContentType
+}
 
 // attachment is a provider-agnostic file to attach to an outgoing email.
 type attachment struct {
@@ -88,18 +96,17 @@ type Client interface {
 	SendWalkInAcceptedEmail(toEmail string) error
 	SendDecisionEmail(toEmail, toName string, decision Decision) error
 	SendDecisionsReleasedEmail(toEmail, toName string) error
+	// SendTemplate sends t rendered with data, for test sends and campaigns.
+	SendTemplate(toEmail, toName string, t Template, data TemplateData) error
+	// Preview renders t with data exactly as a send would.
+	Preview(t Template, data TemplateData) (subject, html string, err error)
 	// SetIdentityResolver installs a resolver consulted on every send so the
 	// hackathon name and sender identity can come from runtime settings
 	// instead of the env vars used at boot.
 	SetIdentityResolver(fn IdentityFunc)
-}
-
-type magicLinkEmailData struct {
-	Email         string
-	MagicLink     string
-	Expires       string
-	HackathonName string
-	From          string
+	// SetTemplateResolver installs the lookup for templates edited on the
+	// Emails page. Without one, every email uses its built-in template.
+	SetTemplateResolver(fn TemplateFunc)
 }
 
 func magicLinkLifetime(duration time.Duration) string {
@@ -179,30 +186,18 @@ type Config struct {
 	SMTP          SMTPConfig
 }
 
-// decisionEmailData is the template context for the decision and
-// decisions-released emails. From is the sender name (EMAIL_FROM_NAME, falling
-// back to the hackathon name) so the signature reflects who is actually
-// sending the email rather than a hardcoded label.
-type decisionEmailData struct {
-	Name          string
-	HackathonName string
-	PortalURL     string
-	From          string
-}
-
-// decisionTemplate maps a decision to its template file (without the .html
-// suffix) and subject format string. The format string takes the hackathon
-// name. An unknown decision is an error, never silently send the wrong email.
-func decisionTemplate(decision Decision) (name, subjectFormat string, err error) {
+// decisionKey maps a decision to its template key. An unknown decision is an
+// error, never silently send the wrong email.
+func decisionKey(decision Decision) (string, error) {
 	switch decision {
 	case DecisionAccepted:
-		return "decision_accepted", "Welcome to %s", nil
+		return KeyDecisionAccepted, nil
 	case DecisionWaitlisted:
-		return "decision_waitlisted", "You're on the %s waitlist", nil
+		return KeyDecisionWaitlisted, nil
 	case DecisionRejected:
-		return "decision_rejected", "Your %s application", nil
+		return KeyDecisionRejected, nil
 	}
-	return "", "", fmt.Errorf("unknown decision: %q", decision)
+	return "", fmt.Errorf("unknown decision: %q", decision)
 }
 
 // detailRow is one label/value line in an email's details table.
@@ -229,23 +224,6 @@ var templateFuncs = template.FuncMap{
 	"successRow": func(label, value string) detailRow { return detailRow{Label: label, Value: value, Success: true} },
 	"warningRow": func(label, value string) detailRow { return detailRow{Label: label, Value: value, Warning: true} },
 	"button":     func(url, label string) emailButton { return emailButton{URL: url, Label: label} },
-}
-
-// renderTemplate executes an embedded email template. Each email defines its
-// title, preheader, heading and content blocks and is rendered inside the
-// shared frame in layout.html.
-func renderTemplate(name string, data any) (string, error) {
-	tmpl, err := template.New(name).Funcs(templateFuncs).ParseFS(FS, "template/layout.html", "template/"+name+".html")
-	if err != nil {
-		return "", fmt.Errorf("parsing %s template: %w", name, err)
-	}
-
-	var body bytes.Buffer
-	if err := tmpl.ExecuteTemplate(&body, "layout", data); err != nil {
-		return "", fmt.Errorf("executing %s template: %w", name, err)
-	}
-
-	return body.String(), nil
 }
 
 type SendGridConfig struct {

@@ -1,14 +1,25 @@
 package mailer
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
 )
 
+// renderTemplate renders the built-in email under key.
+func renderTemplate(key string, data TemplateData) (string, error) {
+	b, ok := BuiltinByKey(key)
+	if !ok {
+		return "", fmt.Errorf("no built-in %q", key)
+	}
+	_, html, err := Render(b.Default, data)
+	return html, err
+}
+
 func TestMagicLinkTemplateRenders(t *testing.T) {
-	data := magicLinkEmailData{
+	data := TemplateData{
 		Email:         "hacker@example.com",
 		MagicLink:     "https://portal.test/auth/verify?token=abc123",
 		Expires:       "15 minutes",
@@ -53,9 +64,9 @@ func TestBrandImageEmbedded(t *testing.T) {
 // color-scheme declaration is what keeps inversion-aware clients from
 // repainting the white page, so it is asserted alongside the frame.
 func TestAllTemplatesShareFrame(t *testing.T) {
-	decision := decisionEmailData{Name: "Ada", HackathonName: "HackUTD 2026", PortalURL: "https://portal.test", From: "HackUTD"}
-	templates := map[string]any{
-		"magic_link": magicLinkEmailData{
+	decision := TemplateData{Name: "Ada", HackathonName: "HackUTD 2026", PortalURL: "https://portal.test", From: "HackUTD"}
+	templates := map[string]TemplateData{
+		"magic_link": TemplateData{
 			Email: "hacker@example.com", MagicLink: "https://portal.test/auth/verify?token=abc123",
 			Expires: "15 minutes", HackathonName: "HackUTD 2026", From: "HackUTD",
 		},
@@ -63,9 +74,9 @@ func TestAllTemplatesShareFrame(t *testing.T) {
 		"decision_waitlisted": decision,
 		"decision_rejected":   decision,
 		"decisions_released":  decision,
-		"qr_email":            qrEmailData{Name: "Ada", HackathonName: "HackUTD 2026", From: "HackUTD"},
-		"walk_in_queued":      walkInQueuedData{Email: "hacker@example.com", Position: 7, HackathonName: "HackUTD 2026", From: "HackUTD"},
-		"walk_in_accepted":    walkInAcceptedData{Email: "hacker@example.com", HackathonName: "HackUTD 2026", PortalURL: "https://portal.test", From: "HackUTD"},
+		"qr_email":            TemplateData{Name: "Ada", HackathonName: "HackUTD 2026", From: "HackUTD"},
+		"walk_in_queued":      TemplateData{Email: "hacker@example.com", Position: 7, HackathonName: "HackUTD 2026", From: "HackUTD"},
+		"walk_in_accepted":    TemplateData{Email: "hacker@example.com", HackathonName: "HackUTD 2026", PortalURL: "https://portal.test", From: "HackUTD"},
 	}
 
 	for name, data := range templates {
@@ -96,7 +107,7 @@ func TestAllTemplatesShareFrame(t *testing.T) {
 
 func TestEventTemplatesRender(t *testing.T) {
 	t.Run("qr_email", func(t *testing.T) {
-		out, err := renderTemplate("qr_email", qrEmailData{Name: "Ada", HackathonName: "HackUTD", From: "HackUTD"})
+		out, err := renderTemplate("qr_email", TemplateData{Name: "Ada", HackathonName: "HackUTD", From: "HackUTD"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -108,7 +119,7 @@ func TestEventTemplatesRender(t *testing.T) {
 	})
 
 	t.Run("walk_in_queued", func(t *testing.T) {
-		out, err := renderTemplate("walk_in_queued", walkInQueuedData{Email: "hacker@example.com", Position: 7, HackathonName: "HackUTD", From: "HackUTD"})
+		out, err := renderTemplate("walk_in_queued", TemplateData{Email: "hacker@example.com", Position: 7, HackathonName: "HackUTD", From: "HackUTD"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -120,7 +131,7 @@ func TestEventTemplatesRender(t *testing.T) {
 	})
 
 	t.Run("walk_in_accepted", func(t *testing.T) {
-		out, err := renderTemplate("walk_in_accepted", walkInAcceptedData{Email: "hacker@example.com", HackathonName: "HackUTD", PortalURL: "https://portal.test", From: "HackUTD"})
+		out, err := renderTemplate("walk_in_accepted", TemplateData{Email: "hacker@example.com", HackathonName: "HackUTD", PortalURL: "https://portal.test", From: "HackUTD"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -151,7 +162,7 @@ func TestMagicLinkLifetime(t *testing.T) {
 }
 
 func TestDecisionTemplatesRender(t *testing.T) {
-	data := decisionEmailData{Name: "Ada", HackathonName: "HackUTD", PortalURL: "https://portal.test", From: "HackUTD"}
+	data := TemplateData{Name: "Ada", HackathonName: "HackUTD", PortalURL: "https://portal.test", From: "HackUTD"}
 	for _, name := range []string{"decision_accepted", "decision_waitlisted", "decision_rejected", "decisions_released"} {
 		out, err := renderTemplate(name, data)
 		if err != nil {
@@ -180,7 +191,7 @@ func TestDecisionTemplatesRender(t *testing.T) {
 			t.Errorf("%s: missing portal URL", name)
 		}
 	}
-	if _, _, err := decisionTemplate(Decision("bogus")); err == nil {
+	if _, err := decisionKey(Decision("bogus")); err == nil {
 		t.Error("expected error for unknown decision")
 	}
 }

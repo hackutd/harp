@@ -213,6 +213,7 @@ func (app *application) mount() http.Handler {
 			// image optimizers, which cannot send X-API-Key.
 			r.Get("/sponsors/{sponsorID}/logo", app.getPublicSponsorLogoHandler)
 			r.Get("/tracks/{trackID}/logo", app.getPublicTrackLogoHandler)
+			r.Get("/email/banner.jpg", app.getEmailBannerHandler)
 
 			r.Group(func(r chi.Router) {
 				r.Use(app.APIKeyMiddleware)
@@ -572,10 +573,20 @@ func (app *application) mount() http.Handler {
 						r.Post("/{applicationID}/travel-rsvp/reset", app.resetApplicationTravelRSVPHandler)
 					})
 
-					// Outbound decision emails
+					// Outbound emails and their templates
 					r.Route("/emails", func(r chi.Router) {
 						r.Get("/decisions/stats", app.getDecisionEmailStatsHandler)
 						r.Post("/decisions", app.sendDecisionEmailsHandler)
+						r.Post("/preview", app.previewEmailHandler)
+						r.Post("/test", app.sendTestEmailHandler)
+						r.Route("/templates", func(r chi.Router) {
+							r.Get("/", app.listEmailTemplatesHandler)
+							r.Post("/", app.createEmailTemplateHandler)
+							r.Get("/{key}", app.getEmailTemplateHandler)
+							r.Put("/{key}", app.saveEmailTemplateHandler)
+							r.Delete("/{key}", app.deleteEmailTemplateHandler)
+							r.Get("/{key}/versions", app.listEmailTemplateVersionsHandler)
+						})
 					})
 
 					r.Route("/decisions/releases", func(r chi.Router) {

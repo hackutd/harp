@@ -1,0 +1,10 @@
+{{define "title"}}An update from {{.HackathonName}}{{end}}
+{{define "preheader"}}An update from the {{.HackathonName}} team.{{end}}
+{{define "heading"}}An update from {{.HackathonName}}{{end}}
+{{define "content"}}
+<p style="{{template "p-style"}}">Hi {{.Name}}!</p>
+<p style="{{template "p-style"}}">
+  Write your message here.
+</p>
+{{template "button" (button .PortalURL "Open the portal")}}
+{{end}}

@@ -1345,6 +1345,7 @@ func NewMockStore() Storage {
 		DecisionReleases:       &MockDecisionReleasesStore{},
 		Directory:              &MockDirectoryStore{},
 		UserNotifications:      &MockUserNotificationsStore{},
+		EmailTemplates:         &MockEmailTemplatesStore{},
 	}
 }
 
@@ -1478,4 +1479,43 @@ func (m *MockUserNotificationsStore) ListForUser(ctx context.Context, userID str
 		return nil, args.Error(1)
 	}
 	return args.Get(0).([]UserNotification), args.Error(1)
+}
+
+// MockEmailTemplatesStore is a mock implementation of the EmailTemplates interface
+type MockEmailTemplatesStore struct {
+	mock.Mock
+}
+
+func (m *MockEmailTemplatesStore) List(ctx context.Context) ([]EmailTemplate, error) {
+	args := m.Called()
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]EmailTemplate), args.Error(1)
+}
+
+func (m *MockEmailTemplatesStore) Get(ctx context.Context, key string) (*EmailTemplate, error) {
+	args := m.Called(key)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*EmailTemplate), args.Error(1)
+}
+
+func (m *MockEmailTemplatesStore) Save(ctx context.Context, t *EmailTemplate, upsert bool, savedBy string) error {
+	args := m.Called(t, upsert, savedBy)
+	return args.Error(0)
+}
+
+func (m *MockEmailTemplatesStore) Delete(ctx context.Context, key string) error {
+	args := m.Called(key)
+	return args.Error(0)
+}
+
+func (m *MockEmailTemplatesStore) ListVersions(ctx context.Context, key string, limit int) ([]EmailTemplateVersion, error) {
+	args := m.Called(key, limit)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]EmailTemplateVersion), args.Error(1)
 }
