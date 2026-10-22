@@ -6,7 +6,7 @@ log-level: warn
 template: testify
 template-data:
   unroll-variadic: false
-formatter: gofmt
+formatter: goimports
 force-file-write: true
 packages:
   github.com/hackutd/harp/internal/store:

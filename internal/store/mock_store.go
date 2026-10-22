@@ -7,8 +7,9 @@ package store
 import (
 	"context"
 	"encoding/json"
-	mock "github.com/stretchr/testify/mock"
 	"time"
+
+	mock "github.com/stretchr/testify/mock"
 )
 
 // NewMockUsersStore creates a new instance of MockUsersStore. It also registers a testing interface on the mock and a cleanup function to assert the mocks expectations.
