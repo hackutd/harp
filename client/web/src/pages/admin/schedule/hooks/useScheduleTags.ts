@@ -19,8 +19,8 @@ import type { ScheduleItem } from "../types";
 
 /**
  * Loads the schedule tags and edits them. The server carries a rename or
- * delete onto every event, so the same change is mirrored onto the loaded
- * events here instead of refetching them.
+ * delete onto every event (matching names ignoring case), so the same change
+ * is mirrored onto the loaded events here instead of refetching them.
  */
 export function useScheduleTags(
   setScheduleItems: Dispatch<SetStateAction<ScheduleItem[]>>,
@@ -63,13 +63,14 @@ export function useScheduleTags(
         current.map((t) => (t.id === updated.id ? updated : t)),
       );
       if (updated.name !== tag.name) {
+        const old = tag.name.toLowerCase();
         setScheduleItems((items) =>
           items.map((item) =>
-            item.tags.includes(tag.name)
+            item.tags.some((n) => n.toLowerCase() === old)
               ? {
                   ...item,
                   tags: item.tags.map((n) =>
-                    n === tag.name ? updated.name : n,
+                    n.toLowerCase() === old ? updated.name : n,
                   ),
                 }
               : item,
@@ -89,10 +90,14 @@ export function useScheduleTags(
         return false;
       }
       setScheduleTags((current) => current.filter((t) => t.id !== tag.id));
+      const name = tag.name.toLowerCase();
       setScheduleItems((items) =>
         items.map((item) =>
-          item.tags.includes(tag.name)
-            ? { ...item, tags: item.tags.filter((n) => n !== tag.name) }
+          item.tags.some((n) => n.toLowerCase() === name)
+            ? {
+                ...item,
+                tags: item.tags.filter((n) => n.toLowerCase() !== name),
+              }
             : item,
         ),
       );
