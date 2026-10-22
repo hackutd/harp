@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
 
 import type { EmailTemplate, EmailTemplateSummary } from "./types";
-import { draftFrom, groupTemplates, isDirty, variablesFor } from "./utils";
+import {
+  audienceFromForm,
+  describeAudience,
+  draftFrom,
+  EMPTY_AUDIENCE_FORM,
+  groupTemplates,
+  isDirty,
+  isSendable,
+  parseEmailList,
+  variablesFor,
+} from "./utils";
 
 function makeTemplate(overrides: Partial<EmailTemplate> = {}): EmailTemplate {
   return {
@@ -84,5 +94,93 @@ describe("variablesFor", () => {
     const texts = variablesFor(key).map((v) => v.text);
     expect(texts.includes(text)).toBe(included);
     expect(texts).toContain("{{.HackathonName}}");
+  });
+});
+
+describe("parseEmailList", () => {
+  it.each([
+    ["a@x.com, b@x.com", ["a@x.com", "b@x.com"]],
+    [
+      "a@x.com\nb@x.com;c@x.com  d@x.com",
+      ["a@x.com", "b@x.com", "c@x.com", "d@x.com"],
+    ],
+    ["A@x.com a@x.com", ["a@x.com"]],
+    [" , ; \n", []],
+  ])("parses %j", (text, want) => {
+    expect(parseEmailList(text)).toEqual(want);
+  });
+});
+
+describe("audienceFromForm", () => {
+  it("sends only the filters that are set", () => {
+    expect(audienceFromForm(EMPTY_AUDIENCE_FORM)).toEqual({ mode: "filter" });
+    expect(
+      audienceFromForm({
+        ...EMPTY_AUDIENCE_FORM,
+        roles: ["hacker"],
+        rsvp: ["confirmed"],
+        checked_in: "no",
+        walk_in: "yes",
+      }),
+    ).toEqual({
+      mode: "filter",
+      roles: ["hacker"],
+      rsvp: ["confirmed"],
+      checked_in: false,
+      walk_in: true,
+    });
+  });
+
+  it("ignores filters in list mode", () => {
+    expect(
+      audienceFromForm({
+        ...EMPTY_AUDIENCE_FORM,
+        mode: "list",
+        roles: ["admin"],
+        emailsText: "a@x.com",
+      }),
+    ).toEqual({ mode: "list", emails: ["a@x.com"] });
+  });
+
+  it("is null for an empty pasted list", () => {
+    expect(
+      audienceFromForm({
+        ...EMPTY_AUDIENCE_FORM,
+        mode: "list",
+        emailsText: " ",
+      }),
+    ).toBeNull();
+  });
+});
+
+describe("describeAudience", () => {
+  it.each([
+    [{ mode: "filter" as const }, "Everyone"],
+    [
+      { mode: "list" as const, emails: ["a@x.com"] },
+      "Pasted list of 1 address",
+    ],
+    [
+      {
+        mode: "filter" as const,
+        roles: ["hacker" as const],
+        statuses: ["accepted" as const, "submitted" as const],
+        checked_in: false,
+      },
+      "Hackers, Accepted or Under review, not checked in",
+    ],
+  ])("describes %j", (audience, want) => {
+    expect(describeAudience(audience)).toBe(want);
+  });
+});
+
+describe("isSendable", () => {
+  it.each([
+    ["campaign", "c1", true],
+    ["automatic", "qr_email", true],
+    ["automatic", "magic_link", false],
+    ["decision", "decision_accepted", false],
+  ] as const)("%s %s: %s", (kind, key, want) => {
+    expect(isSendable(kind, key)).toBe(want);
   });
 });

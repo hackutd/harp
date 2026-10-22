@@ -380,7 +380,7 @@ func TestCreateDecisionRelease(t *testing.T) {
 	t.Run("returns 409 and releases nothing while emails are still sending", func(t *testing.T) {
 		app := newTestApplication(t)
 		mockReleases := app.store.DecisionReleases.(*store.MockDecisionReleasesStore)
-		app.decisionEmailInFlight.Store(true)
+		app.emailSendInFlight.Store(true)
 
 		rr := executeRequest(createReleaseRequest(`{"audience":"everyone","statuses":["accepted"],"email":"decision"}`),
 			http.HandlerFunc(app.createDecisionReleaseHandler))

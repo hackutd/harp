@@ -1133,34 +1133,6 @@ func TestIntegrationAttendance(t *testing.T) {
 	}
 }
 
-func TestIntegrationGetEmailsByStatusRSVP(t *testing.T) {
-	db := integrationDB(t)
-	defer db.Close()
-	seedIntegration(t, db)
-	seedCheckIns(t, db)
-	s := &ApplicationsStore{db: db}
-	ctx := context.Background()
-
-	confirmed, pending := RSVPConfirmed, RSVPPending
-	for _, tc := range []struct {
-		name string
-		rsvp *RSVPStatus
-		want int
-	}{
-		{"all accepted", nil, 2},
-		{"rsvp confirmed", &confirmed, 2},
-		{"rsvp pending", &pending, 0},
-	} {
-		users, err := s.GetEmailsByStatus(ctx, StatusAccepted, tc.rsvp)
-		if err != nil {
-			t.Fatalf("%s: %v", tc.name, err)
-		}
-		if len(users) != tc.want {
-			t.Errorf("%s: got %d emails, want %d", tc.name, len(users), tc.want)
-		}
-	}
-}
-
 func TestIntegrationUserTheme(t *testing.T) {
 	db := integrationDB(t)
 	defer db.Close()

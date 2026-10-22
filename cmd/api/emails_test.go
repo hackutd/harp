@@ -97,7 +97,7 @@ func TestSendDecisionEmails(t *testing.T) {
 		mockApps.AssertCalled(t, "SetDecisionEmailSent", []string{"app-1"}, store.DecisionEmailKindDecision, true)
 		mockApps.AssertCalled(t, "SetDecisionEmailSent", []string{"app-2"}, store.DecisionEmailKindDecision, true)
 		mockApps.AssertNotCalled(t, "SetDecisionEmailSent", []string{"app-1", "app-2"}, store.DecisionEmailKindDecision, true)
-		assert.False(t, app.decisionEmailInFlight.Load())
+		assert.False(t, app.emailSendInFlight.Load())
 		mockApps.AssertExpectations(t)
 	})
 
@@ -270,7 +270,7 @@ func TestSendDecisionEmails(t *testing.T) {
 		assert.Equal(t, 1, body.Data.Skipped)
 
 		mockApps.AssertNotCalled(t, "SetDecisionEmailSent", mock.Anything, mock.Anything, mock.Anything)
-		assert.False(t, app.decisionEmailInFlight.Load())
+		assert.False(t, app.emailSendInFlight.Load())
 		mockApps.AssertExpectations(t)
 	})
 
@@ -313,7 +313,7 @@ func TestSendDecisionEmails(t *testing.T) {
 
 		// The second request must not have re-read recipients.
 		mockApps.AssertNumberOfCalls(t, "GetDecisionEmailRecipients", 2)
-		assert.False(t, app.decisionEmailInFlight.Load())
+		assert.False(t, app.emailSendInFlight.Load())
 		mockMailer.AssertExpectations(t)
 		mockApps.AssertExpectations(t)
 	})
@@ -363,7 +363,7 @@ func TestSendDecisionEmails(t *testing.T) {
 		rr := executeRequest(req, http.HandlerFunc(app.sendDecisionEmailsHandler))
 		checkResponseCode(t, http.StatusInternalServerError, rr.Code)
 
-		assert.False(t, app.decisionEmailInFlight.Load())
+		assert.False(t, app.emailSendInFlight.Load())
 		mockApps.AssertExpectations(t)
 	})
 }

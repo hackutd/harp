@@ -902,17 +902,6 @@ type ApplicationResponse struct {
 	Application *store.Application `json:"application"`
 }
 
-type ApplicantInfo struct {
-	Email     string  `json:"email"`
-	FirstName *string `json:"first_name"`
-	LastName  *string `json:"last_name"`
-}
-
-type EmailListResponse struct {
-	Applicants []ApplicantInfo `json:"applicants"`
-	Count      int             `json:"count"`
-}
-
 // setApplicationStatus sets the final status on an application
 //
 //	@Summary		Set application status (Super Admin)
@@ -1076,80 +1065,6 @@ func (app *application) getApplication(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := app.jsonResponse(w, http.StatusOK, response); err != nil {
-		app.internalServerError(w, r, err)
-	}
-}
-
-// getApplicantEmailsByStatusHandler returns applicant emails filtered by status
-//
-//	@Summary		Get applicant emails by status (Super Admin)
-//	@Description	Returns a list of applicant emails filtered by application status (draft, submitted, accepted, waitlisted, or rejected), optionally narrowed by RSVP status. The RSVP filter only applies to accepted applications, so it requires status=accepted.
-//	@Tags			superadmin/applications
-//	@Produce		json
-//	@Param			status		query		string	true	"Application status (draft, submitted, accepted, waitlisted, or rejected)"
-//	@Param			rsvp_status	query		string	false	"RSVP status (pending, confirmed, declined); requires status=accepted"
-//	@Success		200			{object}	EmailListResponse
-//	@Failure		400			{object}	object{error=string}
-//	@Failure		401			{object}	object{error=string}
-//	@Failure		403			{object}	object{error=string}
-//	@Failure		500			{object}	object{error=string}
-//	@Security		CookieAuth
-//	@Router			/superadmin/applications/emails [get]
-func (app *application) getApplicantEmailsByStatusHandler(w http.ResponseWriter, r *http.Request) {
-	statusStr := r.URL.Query().Get("status")
-	if statusStr == "" {
-		app.badRequestResponse(w, r, errors.New("status is required"))
-		return
-	}
-
-	status := store.ApplicationStatus(statusStr)
-	switch status {
-	case store.StatusDraft, store.StatusSubmitted, store.StatusAccepted, store.StatusWaitlisted, store.StatusRejected:
-	default:
-		app.badRequestResponse(w, r, errors.New("status must be one of draft, submitted, accepted, waitlisted, or rejected"))
-		return
-	}
-
-	// Every application row defaults to rsvp_status 'pending', so the filter is
-	// only meaningful for accepted hackers. Refuse it elsewhere rather than
-	// hand back, say, every rejected applicant as "RSVP pending".
-	var rsvpStatus *store.RSVPStatus
-	if value := r.URL.Query().Get("rsvp_status"); value != "" {
-		parsed := store.RSVPStatus(value)
-		switch parsed {
-		case store.RSVPPending, store.RSVPConfirmed, store.RSVPDeclined:
-		default:
-			app.badRequestResponse(w, r, errors.New("rsvp_status must be one of pending, confirmed, or declined"))
-			return
-		}
-		if status != store.StatusAccepted {
-			app.badRequestResponse(w, r, errors.New("rsvp_status requires status=accepted"))
-			return
-		}
-		rsvpStatus = &parsed
-	}
-
-	users, err := app.store.Application.GetEmailsByStatus(r.Context(), status, rsvpStatus)
-	if err != nil {
-		app.internalServerError(w, r, err)
-		return
-	}
-
-	applicants := make([]ApplicantInfo, len(users))
-	for i, u := range users {
-		applicants[i] = ApplicantInfo{
-			Email:     u.Email,
-			FirstName: u.FirstName,
-			LastName:  u.LastName,
-		}
-	}
-
-	response := EmailListResponse{
-		Applicants: applicants,
-		Count:      len(applicants),
-	}
-
-	if err = app.jsonResponse(w, http.StatusOK, response); err != nil {
 		app.internalServerError(w, r, err)
 	}
 }

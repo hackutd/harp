@@ -101,7 +101,7 @@ func (app *application) sendDecisionEmailsHandler(w http.ResponseWriter, r *http
 		sendPush:  payload.SendPush,
 	})
 	if err != nil {
-		if errors.Is(err, errDecisionEmailsInFlight) {
+		if errors.Is(err, errEmailSendInFlight) {
 			app.conflictResponse(w, r, err)
 			return
 		}
@@ -114,7 +114,7 @@ func (app *application) sendDecisionEmailsHandler(w http.ResponseWriter, r *http
 	}
 }
 
-var errDecisionEmailsInFlight = errors.New("decision emails are already being sent")
+var errEmailSendInFlight = errors.New("another email send is still running")
 
 // decisionEmailRun selects who a decision email run reaches.
 type decisionEmailRun struct {
@@ -131,7 +131,7 @@ type decisionEmailRun struct {
 // queueDecisionEmails starts a decision email run in the background and
 // reports how many recipients it queued. Only released decisions are emailed,
 // so a message never describes something the portal does not show yet.
-// Returns errDecisionEmailsInFlight while another run is still sending.
+// Returns errEmailSendInFlight while another run is still sending.
 func (app *application) queueDecisionEmails(r *http.Request, run decisionEmailRun) (*SendDecisionEmailsResponse, error) {
 	// The announcement reveals nothing, so it always goes to every decided
 	// applicant in scope — a per-status audience would leak the outcome by
@@ -148,13 +148,13 @@ func (app *application) queueDecisionEmails(r *http.Request, run decisionEmailRu
 	// in-flight run per process fills that role instead. It is taken before
 	// the recipient query so a second request cannot snapshot recipients the
 	// current run is still working through.
-	if !app.decisionEmailInFlight.CompareAndSwap(false, true) {
-		return nil, errDecisionEmailsInFlight
+	if !app.emailSendInFlight.CompareAndSwap(false, true) {
+		return nil, errEmailSendInFlight
 	}
 	handedOff := false
 	defer func() {
 		if !handedOff {
-			app.decisionEmailInFlight.Store(false)
+			app.emailSendInFlight.Store(false)
 		}
 	}()
 
@@ -207,7 +207,7 @@ func (app *application) queueDecisionEmails(r *http.Request, run decisionEmailRu
 	app.backgroundJobs.Add(1)
 	go func() {
 		defer app.backgroundJobs.Done()
-		defer app.decisionEmailInFlight.Store(false)
+		defer app.emailSendInFlight.Store(false)
 		app.dispatchDecisionEmails(recipients, kind)
 		// Pushed after the emails so the message is already in the inbox when
 		// the alert sends someone to look for it.
