@@ -25,6 +25,7 @@ func TestIntegrationEmailTemplates(t *testing.T) {
 		t.Fatal(err)
 	}
 	accepted.Subject, accepted.ReplyTo = "v2", "hello@example.com"
+	accepted.Attachments = EmailAttachments{{ID: "0123456789abcdef0123456789abcdef", Filename: "Travel.pdf"}}
 	if err := s.Save(ctx, accepted, true, admin); err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +34,7 @@ func TestIntegrationEmailTemplates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Subject != "v2" || got.ReplyTo != "hello@example.com" {
+	if got.Subject != "v2" || got.ReplyTo != "hello@example.com" || len(got.Attachments) != 1 || got.Attachments[0].Filename != "Travel.pdf" {
 		t.Errorf("saved = %+v", got)
 	}
 
@@ -43,6 +44,9 @@ func TestIntegrationEmailTemplates(t *testing.T) {
 	}
 	if len(versions) != 2 || versions[0].Subject != "v2" || versions[1].Subject != "v1" {
 		t.Fatalf("versions = %+v, want v2 then v1", versions)
+	}
+	if len(versions[0].Attachments) != 1 || versions[1].Attachments == nil || len(versions[1].Attachments) != 0 {
+		t.Errorf("version attachments = %+v then %+v, want one then none", versions[0].Attachments, versions[1].Attachments)
 	}
 	if versions[0].CreatedByEmail == nil || *versions[0].CreatedByEmail != "admin@example.com" {
 		t.Errorf("version author = %v", versions[0].CreatedByEmail)

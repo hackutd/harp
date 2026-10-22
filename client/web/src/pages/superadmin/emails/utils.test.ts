@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { EmailTemplate, EmailTemplateSummary } from "./types";
 import {
+  aiPromptFor,
   audienceFromForm,
   describeAudience,
   draftFrom,
@@ -22,6 +23,7 @@ function makeTemplate(overrides: Partial<EmailTemplate> = {}): EmailTemplate {
     from_name: "",
     reply_to: "",
     attach_qr: false,
+    attachments: [],
     created_at: "2026-10-01T15:00:00Z",
     updated_at: "2026-10-01T15:00:00Z",
     ...overrides,
@@ -56,6 +58,7 @@ describe("isDirty", () => {
     ["from name", { from_name: "Team" }],
     ["reply-to", { reply_to: "hi@example.com" }],
     ["QR attachment", { attach_qr: true }],
+    ["attachments", { attachments: [{ id: "a1", filename: "Travel.pdf" }] }],
   ])("is dirty after changing the %s", (_, patch) => {
     expect(isDirty({ ...draftFrom(saved, saved.name), ...patch }, saved)).toBe(
       true,
@@ -171,6 +174,17 @@ describe("describeAudience", () => {
     ],
   ])("describes %j", (audience, want) => {
     expect(describeAudience(audience)).toBe(want);
+  });
+});
+
+describe("aiPromptFor", () => {
+  it("lists this template's variables and ends with the current HTML", () => {
+    const prompt = aiPromptFor("magic_link", "<p>{{.MagicLink}}</p>");
+    expect(prompt).toContain("{{.MagicLink}}");
+    expect(prompt).toContain("{{.HackathonName}}");
+    expect(prompt).not.toContain("{{.Position}}");
+    expect(prompt).toContain("```html\n<p>{{.MagicLink}}</p>\n```");
+    expect(prompt.trimEnd().endsWith("The email I want:")).toBe(true);
   });
 });
 

@@ -23,6 +23,7 @@ export function draftFrom(
     from_name: t.from_name,
     reply_to: t.reply_to,
     attach_qr: t.attach_qr,
+    attachments: t.attachments,
   };
 }
 
@@ -33,7 +34,8 @@ export function isDirty(draft: EmailDraft, saved: EmailTemplate): boolean {
     draft.html !== saved.html ||
     draft.from_name !== saved.from_name ||
     draft.reply_to !== saved.reply_to ||
-    draft.attach_qr !== saved.attach_qr
+    draft.attach_qr !== saved.attach_qr ||
+    JSON.stringify(draft.attachments) !== JSON.stringify(saved.attachments)
   );
 }
 
@@ -125,6 +127,48 @@ export const LAYOUT_SNIPPETS: TemplateSnippet[] = [
 
 export function variablesFor(key: string): TemplateSnippet[] {
   return [...(KEY_VARIABLES[key] ?? []), ...SHARED_VARIABLES];
+}
+
+const bullets = (snippets: TemplateSnippet[]) =>
+  snippets.map((s) => `- ${s.text} — ${s.description}`).join("\n");
+
+/**
+ * Instructions for an outside AI chat to write this template. It carries the
+ * current HTML so the reply keeps the layout and can be pasted straight back.
+ */
+export function aiPromptFor(key: string, html: string): string {
+  return `You are writing an HTML email template for a hackathon portal. The portal renders it with Go's html/template package, so your reply must be a valid Go template that I can paste into the editor as-is.
+
+How the template is built:
+- The current template is at the end of this message. Start from it and return the whole file, complete.
+- If it begins with {{template "layout" .}}, keep that line, the {{define "layout"}} block and every shared block after it (p-style, caption-style, details-open, details-close, row, event-rows, button) exactly as they are. They draw the banner, signature and footer.
+- Write the email by changing only these blocks: {{define "title"}} (the page title), {{define "preheader"}} (one sentence of inbox preview text), {{define "heading"}} (the big heading) and {{define "content"}} (the body).
+
+Email HTML rules:
+- Inline every style with style="...". Many clients drop <style> tags and classes.
+- No JavaScript, forms, external stylesheets, web fonts or video. Use tables, not flexbox or grid, for anything side by side. The body is 600px wide.
+- Images need absolute https:// URLs. The banner is already in the layout; don't add another.
+- Match the layout: black text on white, with red (#d63b4f) for links and accents.
+
+Blocks you can reuse in the content:
+${bullets(LAYOUT_SNIPPETS.filter((s) => s.label !== "Banner"))}
+- Rows inside a details table: (row "Label" "Value"), or accentRow, successRow and warningRow to colour the value red, green or amber.
+
+The only variables that exist (anything else makes the save fail):
+${bullets(variablesFor(key))}
+Use {{if .Name}}Hi {{.Name}}!{{else}}Hi there!{{end}} where a name may be empty. Write {{ and }} only for template actions.
+
+Don't make up dates, places, links or deadlines I haven't given you. Put a [placeholder] in square brackets wherever a fact is missing.
+
+Reply with a subject line on its own first line (it may use the same variables), then the complete template in a single \`\`\`html code block, and nothing else.
+
+Current template:
+\`\`\`html
+${html}
+\`\`\`
+
+The email I want:
+`;
 }
 
 /** Emails can be sent from this page for custom emails and the QR code email. */
