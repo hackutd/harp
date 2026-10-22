@@ -1263,13 +1263,6 @@ func (s *ApplicationsStore) GetFormOperationsStats(ctx context.Context) (*FormOp
 	return &stats, nil
 }
 
-type UserEmailInfo struct {
-	UserID    string  `json:"user_id"`
-	Email     string  `json:"email"`
-	FirstName *string `json:"first_name"`
-	LastName  *string `json:"last_name"`
-}
-
 // CheckInEligibility is everything the scanner needs to decide whether a hacker
 // may be checked in, read in one round trip.
 type CheckInEligibility struct {
@@ -1306,44 +1299,6 @@ func (s *ApplicationsStore) GetCheckInEligibility(ctx context.Context, userID st
 		return nil, err
 	}
 	return &eligibility, nil
-}
-
-func (s *ApplicationsStore) GetEmailsByStatus(ctx context.Context, status ApplicationStatus, rsvpStatus *RSVPStatus) ([]UserEmailInfo, error) {
-	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
-	defer cancel()
-
-	args := []any{status}
-	rsvpCond := ""
-	if rsvpStatus != nil {
-		args = append(args, *rsvpStatus)
-		rsvpCond = " AND a.rsvp_status = $2::rsvp_status"
-	}
-
-	query := `
-		SELECT a.user_id, u.email,
-		       a.responses->>'first_name' AS first_name,
-		       a.responses->>'last_name' AS last_name
-		FROM applications a
-		INNER JOIN users u ON a.user_id = u.id
-		WHERE a.status = $1` + rsvpCond + `
-		ORDER BY u.email`
-
-	rows, err := s.db.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var users []UserEmailInfo
-	for rows.Next() {
-		var u UserEmailInfo
-		if err := rows.Scan(&u.UserID, &u.Email, &u.FirstName, &u.LastName); err != nil {
-			return nil, err
-		}
-		users = append(users, u)
-	}
-
-	return users, rows.Err()
 }
 
 // SetMealGroup assigns a meal group to an application only if one is not already set

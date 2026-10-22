@@ -8810,90 +8810,6 @@ const docTemplate = `{
                 }
             }
         },
-        "/superadmin/applications/emails": {
-            "get": {
-                "security": [
-                    {
-                        "CookieAuth": []
-                    }
-                ],
-                "description": "Returns a list of applicant emails filtered by application status (draft, submitted, accepted, waitlisted, or rejected), optionally narrowed by RSVP status. The RSVP filter only applies to accepted applications, so it requires status=accepted.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "superadmin/applications"
-                ],
-                "summary": "Get applicant emails by status (Super Admin)",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Application status (draft, submitted, accepted, waitlisted, or rejected)",
-                        "name": "status",
-                        "in": "query",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "RSVP status (pending, confirmed, declined); requires status=accepted",
-                        "name": "rsvp_status",
-                        "in": "query"
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/main.EmailListResponse"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "type": "object",
-                            "properties": {
-                                "error": {
-                                    "type": "string"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "description": "Unauthorized",
-                        "schema": {
-                            "type": "object",
-                            "properties": {
-                                "error": {
-                                    "type": "string"
-                                }
-                            }
-                        }
-                    },
-                    "403": {
-                        "description": "Forbidden",
-                        "schema": {
-                            "type": "object",
-                            "properties": {
-                                "error": {
-                                    "type": "string"
-                                }
-                            }
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "type": "object",
-                            "properties": {
-                                "error": {
-                                    "type": "string"
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
         "/superadmin/applications/{applicationID}": {
             "patch": {
                 "security": [
@@ -9892,6 +9808,167 @@ const docTemplate = `{
                 }
             }
         },
+        "/superadmin/emails/audience": {
+            "post": {
+                "security": [
+                    {
+                        "CookieAuth": []
+                    }
+                ],
+                "description": "Returns how many people the audience reaches, how many an earlier send of the template already reached, how many pasted addresses have no account, and the first recipients by email. In filter mode every set filter must match and application filters only match people with an application; statuses are what the hacker sees (submitted means under review, not yet released). In list mode only the pasted emails count.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "superadmin/emails"
+                ],
+                "summary": "Preview email audience (Super Admin)",
+                "parameters": [
+                    {
+                        "description": "Template and audience",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/main.EmailAudiencePayload"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/main.EmailAudienceResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/superadmin/emails/audience/export.csv": {
+            "get": {
+                "security": [
+                    {
+                        "CookieAuth": []
+                    }
+                ],
+                "description": "Downloads everyone a filter-mode audience reaches as CSV: email, first name. The audience is the same JSON the audience preview takes, passed in the audience query parameter.",
+                "produces": [
+                    "text/csv"
+                ],
+                "tags": [
+                    "superadmin/emails"
+                ],
+                "summary": "Export email audience (Super Admin)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Audience as JSON",
+                        "name": "audience",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "file"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/superadmin/emails/decisions": {
             "post": {
                 "security": [
@@ -10104,6 +10181,245 @@ const docTemplate = `{
                     },
                     "403": {
                         "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/superadmin/emails/sends": {
+            "get": {
+                "security": [
+                    {
+                        "CookieAuth": []
+                    }
+                ],
+                "description": "Returns the most recent sends from the Emails page, newest first, with how many recipients each reached and how many failed. A send with no finished_at is still going, or was cut off by a restart.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "superadmin/emails"
+                ],
+                "summary": "List email sends (Super Admin)",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/main.EmailSendListResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "CookieAuth": []
+                    }
+                ],
+                "description": "Sends the saved version of a custom email, or the QR code email, to everyone the audience reaches, optionally skipping anyone an earlier send of it already reached. Unsaved edits are never sent. Sending happens in the background and each recipient is recorded as sent or failed in the send history. With send_push, recipients who enabled notifications are also told to check their inbox. Returns 409 while another send, decision emails included, is still running.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "superadmin/emails"
+                ],
+                "summary": "Send email (Super Admin)",
+                "parameters": [
+                    {
+                        "description": "Template, audience and options",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/main.SendEmailPayload"
+                        }
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/main.SendEmailResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/superadmin/emails/sends/{sendID}/failures": {
+            "get": {
+                "security": [
+                    {
+                        "CookieAuth": []
+                    }
+                ],
+                "description": "Returns the recipients one send couldn't reach, with the mail provider's reason.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "superadmin/emails"
+                ],
+                "summary": "List failed recipients (Super Admin)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Send ID",
+                        "name": "sendID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/main.EmailSendFailuresResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
                         "schema": {
                             "type": "object",
                             "properties": {
@@ -17146,20 +17462,6 @@ const docTemplate = `{
                 }
             }
         },
-        "main.ApplicantInfo": {
-            "type": "object",
-            "properties": {
-                "email": {
-                    "type": "string"
-                },
-                "first_name": {
-                    "type": "string"
-                },
-                "last_name": {
-                    "type": "string"
-                }
-            }
-        },
         "main.ApplicationResponse": {
             "type": "object",
             "properties": {
@@ -17793,16 +18095,37 @@ const docTemplate = `{
                 }
             }
         },
-        "main.EmailListResponse": {
+        "main.EmailAudiencePayload": {
+            "type": "object",
+            "required": [
+                "template_key"
+            ],
+            "properties": {
+                "audience": {
+                    "$ref": "#/definitions/store.EmailAudience"
+                },
+                "template_key": {
+                    "type": "string"
+                }
+            }
+        },
+        "main.EmailAudienceResponse": {
             "type": "object",
             "properties": {
-                "applicants": {
+                "already_sent": {
+                    "type": "integer"
+                },
+                "sample": {
+                    "description": "Sample is the first recipients by email.",
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/main.ApplicantInfo"
+                        "$ref": "#/definitions/store.EmailRecipient"
                     }
                 },
-                "count": {
+                "total": {
+                    "type": "integer"
+                },
+                "without_account": {
                     "type": "integer"
                 }
             }
@@ -17857,6 +18180,28 @@ const docTemplate = `{
                 },
                 "subject": {
                     "type": "string"
+                }
+            }
+        },
+        "main.EmailSendFailuresResponse": {
+            "type": "object",
+            "properties": {
+                "failures": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/store.EmailSendFailure"
+                    }
+                }
+            }
+        },
+        "main.EmailSendListResponse": {
+            "type": "object",
+            "properties": {
+                "sends": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/store.EmailSend"
+                    }
                 }
             }
         },
@@ -18939,6 +19284,45 @@ const docTemplate = `{
                 },
                 "queued": {
                     "type": "integer"
+                },
+                "skipped": {
+                    "type": "integer"
+                }
+            }
+        },
+        "main.SendEmailPayload": {
+            "type": "object",
+            "required": [
+                "template_key"
+            ],
+            "properties": {
+                "audience": {
+                    "$ref": "#/definitions/store.EmailAudience"
+                },
+                "send_push": {
+                    "description": "SendPush also alerts recipients who enabled notifications to check\ntheir inbox. The alert never includes the email's content.",
+                    "type": "boolean"
+                },
+                "skip_already_sent": {
+                    "description": "SkipAlreadySent leaves out anyone an earlier send of this template reached.",
+                    "type": "boolean"
+                },
+                "template_key": {
+                    "type": "string"
+                }
+            }
+        },
+        "main.SendEmailResponse": {
+            "type": "object",
+            "properties": {
+                "push_recipients": {
+                    "type": "integer"
+                },
+                "queued": {
+                    "type": "integer"
+                },
+                "send_id": {
+                    "type": "string"
                 },
                 "skipped": {
                     "type": "integer"
@@ -21204,6 +21588,121 @@ const docTemplate = `{
                 "PaceNoSleep"
             ]
         },
+        "store.EmailAudience": {
+            "type": "object",
+            "required": [
+                "mode"
+            ],
+            "properties": {
+                "checked_in": {
+                    "type": "boolean"
+                },
+                "emails": {
+                    "type": "array",
+                    "maxItems": 5000,
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "mode": {
+                    "type": "string",
+                    "enum": [
+                        "filter",
+                        "list"
+                    ]
+                },
+                "roles": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/store.UserRole"
+                    }
+                },
+                "rsvp": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/store.RSVPStatus"
+                    }
+                },
+                "scan_types": {
+                    "description": "ScanTypes matches anyone scanned for at least one of them.",
+                    "type": "array",
+                    "maxItems": 50,
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "statuses": {
+                    "description": "Statuses are what the hacker sees: draft, submitted (under review, not\nyet released), or a released decision.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "travel_rsvp": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/store.RSVPStatus"
+                    }
+                },
+                "walk_in": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "store.EmailRecipient": {
+            "type": "object",
+            "properties": {
+                "already_sent": {
+                    "description": "AlreadySent is set when an earlier send of the same template reached them.",
+                    "type": "boolean"
+                },
+                "email": {
+                    "type": "string"
+                },
+                "first_name": {
+                    "type": "string"
+                },
+                "user_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "store.EmailSend": {
+            "type": "object",
+            "properties": {
+                "audience": {
+                    "type": "object"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "failed": {
+                    "type": "integer"
+                },
+                "finished_at": {
+                    "description": "FinishedAt is nil while the send is still going, or if the server\nstopped before it finished; its pending recipients were never emailed.",
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "sent": {
+                    "type": "integer"
+                },
+                "sent_by_email": {
+                    "type": "string"
+                },
+                "template_key": {
+                    "type": "string"
+                },
+                "template_name": {
+                    "type": "string"
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
         "store.EmailSendCounts": {
             "type": "object",
             "properties": {
@@ -21215,6 +21714,17 @@ const docTemplate = `{
                 },
                 "total": {
                     "type": "integer"
+                }
+            }
+        },
+        "store.EmailSendFailure": {
+            "type": "object",
+            "properties": {
+                "email": {
+                    "type": "string"
+                },
+                "error": {
+                    "type": "string"
                 }
             }
         },

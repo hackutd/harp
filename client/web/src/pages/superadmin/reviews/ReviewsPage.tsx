@@ -3,7 +3,6 @@ import {
   IconArrowsShuffle,
   IconClipboardCheck,
   IconClipboardList,
-  IconMail,
   IconMinus,
   IconPlus,
   IconToggleRight,
@@ -58,7 +57,6 @@ import { useUserStore } from "@/shared/stores/user";
 import type { BatchAssignmentResult } from "./api";
 import { ReleaseDecisionsButton } from "./components/ReleaseDecisionsButton";
 import { ReviewsTable } from "./components/ReviewsTable";
-import { SendEmailsDialog } from "./components/SendEmailsDialog";
 import { useReviewApplicationsStore } from "./store";
 
 // The filter row (status tabs, search, paging) is ReviewFilterControls,
@@ -98,13 +96,11 @@ export default function ReviewsPage() {
   const currentStatus = useReviewApplicationsStore((s) => s.currentStatus);
   const currentSearch = useReviewApplicationsStore((s) => s.currentSearch);
   const currentSortBy = useReviewApplicationsStore((s) => s.currentSortBy);
-  const stats = useReviewApplicationsStore((s) => s.stats);
   const fetchApplications = useReviewApplicationsStore(
     (s) => s.fetchApplications,
   );
   const fetchStats = useReviewApplicationsStore((s) => s.fetchStats);
 
-  const [sendEmailsOpen, setSendEmailsOpen] = useState(false);
   const [assignmentsOpen, setAssignmentsOpen] = useState(false);
   const [selectedApplicationId, setSelectedApplicationId] = useState<
     string | null
@@ -379,15 +375,6 @@ export default function ReviewsPage() {
                   <IconArrowsShuffle className="size-3.5" />
                   Assignments
                 </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="cursor-pointer font-light"
-                  onClick={() => setSendEmailsOpen(true)}
-                >
-                  <IconMail className="size-3.5" />
-                  Emails
-                </Button>
                 <ReleaseDecisionsButton />
                 <Button
                   size="sm"
@@ -624,12 +611,6 @@ export default function ReviewsPage() {
           )}
         </DialogContent>
       </Dialog>
-
-      <SendEmailsDialog
-        open={sendEmailsOpen}
-        onOpenChange={setSendEmailsOpen}
-        stats={stats}
-      />
 
       <AlertDialog open={countConfirmOpen} onOpenChange={setCountConfirmOpen}>
         <AlertDialogContent>

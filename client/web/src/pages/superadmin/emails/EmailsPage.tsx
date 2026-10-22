@@ -1,3 +1,4 @@
+import { IconHistory } from "@tabler/icons-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
@@ -24,6 +25,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 
+import { SendHistoryDialog } from "./components/SendHistoryDialog";
 import { TemplateEditor } from "./components/TemplateEditor";
 import { TemplateList } from "./components/TemplateList";
 import { useEmailsStore } from "./store";
@@ -43,6 +45,7 @@ export default function EmailsPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [discardOnCreate, setDiscardOnCreate] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const selectAbort = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -109,6 +112,15 @@ export default function EmailsPage() {
                 setCreateOpen(true);
               }}
             />
+            <Button
+              variant="outline"
+              size="sm"
+              className="mt-5 w-full"
+              onClick={() => setHistoryOpen(true)}
+            >
+              <IconHistory className="size-4" />
+              Send history
+            </Button>
           </CardContent>
         </Card>
         <Card className="py-4">
@@ -117,6 +129,8 @@ export default function EmailsPage() {
           </CardContent>
         </Card>
       </div>
+
+      <SendHistoryDialog open={historyOpen} onOpenChange={setHistoryOpen} />
 
       <AlertDialog
         open={pendingKey !== null}
