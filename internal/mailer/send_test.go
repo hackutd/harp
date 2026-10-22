@@ -52,12 +52,14 @@ func TestSavedTemplateReplacesBuiltin(t *testing.T) {
 		t.Error("banner attached to an email that doesn't show it")
 	}
 
-	// Unsaved emails keep their built-in, banner included.
+	// Unsaved emails keep their built-in, banner included, and reply to the
+	// hackathon's contact email.
+	s.SetIdentityResolver(func() Identity { return Identity{ReplyTo: "contact@example.com"} })
 	if err := s.SendDecisionEmail("hal@example.com", "Hal", DecisionRejected); err != nil {
 		t.Fatal(err)
 	}
-	if got := (*sent)[1]; got.subject != "Your HackUTD 2026 application" || !got.usesBrandImage() {
-		t.Errorf("built-in rejected email: subject %q, banner %v", got.subject, got.usesBrandImage())
+	if got := (*sent)[1]; got.subject != "Your HackUTD 2026 application" || !got.usesBrandImage() || got.replyTo != "contact@example.com" {
+		t.Errorf("built-in rejected email: subject %q, banner %v, reply-to %q", got.subject, got.usesBrandImage(), got.replyTo)
 	}
 }
 
@@ -100,6 +102,16 @@ func TestQRAttachment(t *testing.T) {
 		t.Fatal(err)
 	}
 	if a := (*sent)[0].attachments; len(a) != 1 || a[0].ContentType != "image/png" {
+		t.Errorf("attachments = %+v", a)
+	}
+
+	// A template's own files go out alongside the QR code.
+	pdf := Attachment{Filename: "Travel.pdf", ContentType: "application/pdf", Content: []byte("%PDF")}
+	tmpl := Template{Subject: "s", HTML: "h", AttachQR: true, Attachments: []Attachment{pdf}}
+	if err := s.SendTemplate("ada@example.com", "Ada", tmpl, TemplateData{UserID: "user-1"}); err != nil {
+		t.Fatal(err)
+	}
+	if a := (*sent)[1].attachments; len(a) != 2 || a[0].Filename != "Travel.pdf" || a[1].ContentType != "image/png" {
 		t.Errorf("attachments = %+v", a)
 	}
 	if err := s.SendTemplate("ada@example.com", "Ada", Template{Subject: "s", HTML: "h", AttachQR: true}, TemplateData{}); err == nil {

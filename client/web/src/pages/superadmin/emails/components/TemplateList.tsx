@@ -1,12 +1,30 @@
-import { IconPlus } from "@tabler/icons-react";
+import {
+  IconBolt,
+  IconGavel,
+  IconPencil,
+  IconPlus,
+  type TablerIcon,
+} from "@tabler/icons-react";
 import { memo } from "react";
 
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { cn } from "@/shared/lib/utils";
+import {
+  SidebarGroup,
+  SidebarGroupAction,
+  SidebarGroupLabel,
+  SidebarMenu,
+  SidebarMenuBadge,
+  SidebarMenuButton,
+  SidebarMenuItem,
+} from "@/components/ui/sidebar";
 
-import type { EmailTemplateSummary } from "../types";
+import type { EmailTemplateKind, EmailTemplateSummary } from "../types";
 import { groupTemplates, KIND_LABELS } from "../utils";
+
+const KIND_ICONS: Record<EmailTemplateKind, TablerIcon> = {
+  decision: IconGavel,
+  automatic: IconBolt,
+  campaign: IconPencil,
+};
 
 interface TemplateListProps {
   templates: EmailTemplateSummary[];
@@ -15,6 +33,7 @@ interface TemplateListProps {
   onCreate: () => void;
 }
 
+/** Built from the portal sidebar's parts so it matches its look in a sidebar tone class. */
 export const TemplateList = memo(function TemplateList({
   templates,
   selectedKey,
@@ -22,51 +41,49 @@ export const TemplateList = memo(function TemplateList({
   onCreate,
 }: TemplateListProps) {
   return (
-    <nav aria-label="Emails" className="flex flex-col gap-5">
-      {groupTemplates(templates).map(({ kind, templates: group }) => (
-        <section key={kind} className="flex flex-col gap-1">
-          <div className="flex items-center justify-between px-2">
-            <h2 className="text-xs font-medium text-muted-foreground">
+    <nav aria-label="Emails">
+      {groupTemplates(templates).map(({ kind, templates: group }) => {
+        const Icon = KIND_ICONS[kind];
+        return (
+          <SidebarGroup key={kind}>
+            <SidebarGroupLabel className="gap-2">
+              <Icon strokeWidth={1.5} />
               {KIND_LABELS[kind]}
-            </h2>
+            </SidebarGroupLabel>
             {kind === "campaign" && (
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-6"
-                aria-label="New email"
-                onClick={onCreate}
-              >
-                <IconPlus className="size-3.5" />
-              </Button>
+              <SidebarGroupAction aria-label="New email" onClick={onCreate}>
+                <IconPlus />
+              </SidebarGroupAction>
             )}
-          </div>
-          {group.length === 0 && kind === "campaign" && (
-            <p className="px-2 text-xs text-muted-foreground">
-              Write your own email to send to anyone.
-            </p>
-          )}
-          {group.map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              onClick={() => onSelect(t.key)}
-              aria-current={t.key === selectedKey ? "true" : undefined}
-              className={cn(
-                "flex cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted",
-                t.key === selectedKey && "bg-muted font-medium",
-              )}
-            >
-              <span className="truncate">{t.name}</span>
-              {t.customized && kind !== "campaign" && (
-                <Badge variant="secondary" className="shrink-0">
-                  Edited
-                </Badge>
-              )}
-            </button>
-          ))}
-        </section>
-      ))}
+            {group.length === 0 && kind === "campaign" && (
+              <p className="px-2 text-xs text-sidebar-foreground/70">
+                Write your own email to send to anyone.
+              </p>
+            )}
+            <SidebarMenu>
+              {group.map((t) => (
+                <SidebarMenuItem key={t.key}>
+                  <SidebarMenuButton
+                    isActive={t.key === selectedKey}
+                    className={
+                      t.customized && kind !== "campaign" ? "pr-14" : undefined
+                    }
+                    aria-current={t.key === selectedKey ? "true" : undefined}
+                    onClick={() => onSelect(t.key)}
+                  >
+                    <span>{t.name}</span>
+                  </SidebarMenuButton>
+                  {t.customized && kind !== "campaign" && (
+                    <SidebarMenuBadge className="font-light">
+                      Edited
+                    </SidebarMenuBadge>
+                  )}
+                </SidebarMenuItem>
+              ))}
+            </SidebarMenu>
+          </SidebarGroup>
+        );
+      })}
     </nav>
   );
 });

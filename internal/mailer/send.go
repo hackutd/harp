@@ -14,7 +14,7 @@ type message struct {
 	toName      string
 	subject     string
 	html        string
-	attachments []attachment
+	attachments []Attachment
 }
 
 // usesBrandImage reports whether the HTML shows the inline banner, which is
@@ -131,6 +131,9 @@ func (s *sender) compose(t Template, toEmail, toName string, data TemplateData) 
 	if t.FromName != "" {
 		id.FromName = t.FromName
 	}
+	if t.ReplyTo != "" {
+		id.ReplyTo = t.ReplyTo
+	}
 	data.HackathonName = id.HackathonName
 	data.PortalURL = s.portalURL
 	data.From = id.FromName
@@ -140,7 +143,8 @@ func (s *sender) compose(t Template, toEmail, toName string, data TemplateData) 
 		return message{}, err
 	}
 
-	msg := message{from: id, replyTo: t.ReplyTo, toEmail: toEmail, toName: toName, subject: subject, html: html}
+	msg := message{from: id, replyTo: id.ReplyTo, toEmail: toEmail, toName: toName, subject: subject, html: html,
+		attachments: append([]Attachment(nil), t.Attachments...)}
 	if t.AttachQR {
 		if data.UserID == "" {
 			return message{}, fmt.Errorf("no user to make a QR code for")

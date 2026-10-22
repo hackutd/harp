@@ -33,6 +33,8 @@ type Template struct {
 	ReplyTo  string
 	// AttachQR attaches the recipient's check-in QR code.
 	AttachQR bool
+	// Attachments go to every recipient as they are.
+	Attachments []Attachment
 }
 
 // TemplateData is what every template can reference. Fields a send has no

@@ -1,14 +1,17 @@
 import {
+  IconChevronDown,
   IconDeviceFloppy,
   IconHistory,
   IconMail,
   IconRestore,
   IconSend,
   IconTrash,
+  IconUsers,
 } from "@tabler/icons-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { underlineField } from "@/components/FormDropdown";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -20,22 +23,53 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { cn } from "@/shared/lib/utils";
 
 import { useEmailPreview } from "../hooks/useEmailPreview";
+import type { SenderDefaults } from "../hooks/useSenderDefaults";
 import { useEmailsStore } from "../store";
 import { isDirty, isSendable } from "../utils";
+import { AttachmentsField } from "./AttachmentsField";
 import { HtmlEditor } from "./HtmlEditor";
 import { PreviewPane } from "./PreviewPane";
 import { SendDecisionsDialog } from "./SendDecisionsDialog";
 import { SendEmailDialog } from "./SendEmailDialog";
 import { VersionsDialog } from "./VersionsDialog";
 
+// The hacker form's underline input, sized to its text (at least 12rem) with a
+// blue line that draws left to right on focus. Firefox lacks field-sizing and
+// keeps the full column width.
+const fieldInput = cn(
+  underlineField,
+  "h-9 w-auto min-w-48 max-w-full pt-1 pb-1 field-sizing-content",
+  "bg-[linear-gradient(var(--color-ice),var(--color-ice))] bg-size-[0%_1px] bg-bottom-left bg-no-repeat bg-origin-border",
+  "transition-[background-size] duration-300 ease-out focus:bg-size-[100%_1px] focus-visible:border-ink/10 motion-reduce:transition-none",
+);
+
 /** Mount under key={templateKey} so each template starts with a blank preview. */
-export function TemplateEditor() {
+export function TemplateEditor({
+  senderDefaults,
+  leading,
+}: {
+  senderDefaults: SenderDefaults;
+  /** Rendered at the start of the header, such as the email list toggle. */
+  leading: React.ReactNode;
+}) {
   const selectedKey = useEmailsStore((s) => s.selectedKey);
   const current = useEmailsStore((s) => s.current);
   const draft = useEmailsStore((s) => s.draft);
@@ -56,7 +90,15 @@ export function TemplateEditor() {
   const [decisionsOpen, setDecisionsOpen] = useState(false);
 
   if (!selectedKey || !current || !draft) {
-    return <Skeleton className="h-[70svh] w-full" />;
+    return (
+      <div className="flex h-full flex-col">
+        <div className="box-content flex h-14 shrink-0 items-center gap-3 border-b px-4">
+          {leading}
+          <Skeleton className="h-5 w-40" />
+        </div>
+        <Skeleton className="m-4 flex-1" />
+      </div>
+    );
   }
 
   const isCampaign = current.kind === "campaign";
@@ -66,24 +108,31 @@ export function TemplateEditor() {
     !isDirty({ ...draft, name: current.default.name }, current.default);
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-lg font-semibold">{draft.name || "Untitled"}</h1>
-          <p className="text-sm text-muted-foreground">
+    <div className="flex h-full flex-col">
+      {/* Sized like the grading header so its border meets the sidebar's. */}
+      <div className="box-content flex min-h-14 shrink-0 flex-wrap items-center gap-3 border-b px-4">
+        {leading}
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate font-semibold">{draft.name || "Untitled"}</h1>
+          <p className="truncate text-xs text-muted-foreground">
             {current.description ||
               "A custom email. Send it to anyone with Send."}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setHistoryOpen(true)}
-          >
-            <IconHistory className="size-4" />
-            History
-          </Button>
+        <div className="flex flex-wrap gap-2 py-2">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="outline"
+                size="icon-sm"
+                aria-label="History"
+                onClick={() => setHistoryOpen(true)}
+              >
+                <IconHistory className="size-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>History</TooltipContent>
+          </Tooltip>
           {current.default && (
             <Button
               variant="outline"
@@ -99,25 +148,21 @@ export function TemplateEditor() {
             </Button>
           )}
           {isCampaign && (
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={saving}
-              onClick={() => setDeleteOpen(true)}
-            >
-              <IconTrash className="size-4 text-destructive" />
-              Delete
-            </Button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="icon-sm"
+                  aria-label="Delete"
+                  disabled={saving}
+                  onClick={() => setDeleteOpen(true)}
+                >
+                  <IconTrash className="size-4 text-destructive" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Delete</TooltipContent>
+            </Tooltip>
           )}
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={sendingTest}
-            onClick={sendTest}
-          >
-            <IconSend className="size-4" />
-            {sendingTest ? "Sending…" : "Send test to me"}
-          </Button>
           {dirty && (
             <Button variant="ghost" size="sm" onClick={discardChanges}>
               Discard
@@ -127,81 +172,114 @@ export function TemplateEditor() {
             <IconDeviceFloppy className="size-4" />
             {saving ? "Saving…" : "Save"}
           </Button>
-          {isSendable(current.kind, selectedKey) && (
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => setSendOpen(true)}
-            >
-              <IconMail className="size-4" />
-              Send…
-            </Button>
-          )}
-          {current.kind === "decision" && (
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => setDecisionsOpen(true)}
-            >
-              <IconMail className="size-4" />
-              Send decisions…
-            </Button>
-          )}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="sm" variant="secondary">
+                <IconMail className="size-4" />
+                {sendingTest ? "Sending…" : "Send"}
+                <IconChevronDown className="size-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem disabled={sendingTest} onSelect={sendTest}>
+                <IconSend className="size-4" />
+                Send test to me
+              </DropdownMenuItem>
+              {isSendable(current.kind, selectedKey) && (
+                <DropdownMenuItem onSelect={() => setSendOpen(true)}>
+                  <IconUsers className="size-4" />
+                  Filter and send…
+                </DropdownMenuItem>
+              )}
+              {current.kind === "decision" && (
+                <DropdownMenuItem onSelect={() => setDecisionsOpen(true)}>
+                  <IconUsers className="size-4" />
+                  Send decisions…
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {isCampaign && (
-          <Field id="email-name" label="Name">
-            <Input
-              id="email-name"
-              value={draft.name}
-              maxLength={100}
-              onChange={(e) => updateDraft({ name: e.target.value })}
+      <div className="grid flex-1 lg:min-h-[560px] lg:grid-cols-2">
+        {/* Left: the fields over the preview. Right: the HTML, full height. */}
+        <div className="flex min-h-0 flex-col border-b lg:border-r lg:border-b-0">
+          <div className="grid shrink-0 gap-3 border-b p-4 sm:grid-cols-2">
+            {isCampaign && (
+              <Field id="email-name" label="Name">
+                <Input
+                  id="email-name"
+                  className={fieldInput}
+                  value={draft.name}
+                  maxLength={100}
+                  onChange={(e) => updateDraft({ name: e.target.value })}
+                />
+              </Field>
+            )}
+            <Field id="email-subject" label="Subject">
+              <Input
+                id="email-subject"
+                className={fieldInput}
+                value={draft.subject}
+                maxLength={300}
+                onChange={(e) => updateDraft({ subject: e.target.value })}
+              />
+            </Field>
+            <Field id="email-from-name" label="From name">
+              <DefaultedInput
+                id="email-from-name"
+                className={fieldInput}
+                value={draft.from_name}
+                fallback={senderDefaults.from_name}
+                maxLength={100}
+                placeholder="The hackathon name"
+                onChange={(from_name) => updateDraft({ from_name })}
+              />
+            </Field>
+            <Field id="email-reply-to" label="Reply-to">
+              <DefaultedInput
+                id="email-reply-to"
+                className={fieldInput}
+                type="email"
+                value={draft.reply_to}
+                fallback={senderDefaults.reply_to}
+                maxLength={254}
+                placeholder="Replies go to the sender"
+                onChange={(reply_to) => updateDraft({ reply_to })}
+              />
+            </Field>
+          </div>
+          <div className="flex min-h-0 flex-1 flex-col p-4">
+            <PreviewPane
+              preview={preview}
+              error={error}
+              actions={
+                <>
+                  <div className="flex items-center gap-2">
+                    <Switch
+                      id="email-attach-qr"
+                      // Off, it takes the portal sidebar's selected-item fill.
+                      className="data-[state=unchecked]:bg-surface-2 dark:data-[state=unchecked]:bg-surface-2"
+                      checked={draft.attach_qr}
+                      onCheckedChange={(checked) =>
+                        updateDraft({ attach_qr: checked })
+                      }
+                    />
+                    <Label htmlFor="email-attach-qr" className="font-light">
+                      Attach QR code
+                    </Label>
+                  </div>
+                  <AttachmentsField
+                    attachments={draft.attachments}
+                    onChange={(attachments) => updateDraft({ attachments })}
+                  />
+                </>
+              }
             />
-          </Field>
-        )}
-        <Field id="email-subject" label="Subject">
-          <Input
-            id="email-subject"
-            value={draft.subject}
-            maxLength={300}
-            className="font-mono text-xs"
-            onChange={(e) => updateDraft({ subject: e.target.value })}
-          />
-        </Field>
-        <Field id="email-from-name" label="From name">
-          <Input
-            id="email-from-name"
-            value={draft.from_name}
-            maxLength={100}
-            placeholder="Hackathon Settings sender"
-            onChange={(e) => updateDraft({ from_name: e.target.value })}
-          />
-        </Field>
-        <Field id="email-reply-to" label="Reply-to">
-          <Input
-            id="email-reply-to"
-            type="email"
-            value={draft.reply_to}
-            maxLength={254}
-            placeholder="Replies go to the sender"
-            onChange={(e) => updateDraft({ reply_to: e.target.value })}
-          />
-        </Field>
-        <div className="flex items-center gap-2 self-end pb-2">
-          <Switch
-            id="email-attach-qr"
-            checked={draft.attach_qr}
-            onCheckedChange={(checked) => updateDraft({ attach_qr: checked })}
-          />
-          <Label htmlFor="email-attach-qr">Attach check-in QR code</Label>
+          </div>
         </div>
-      </div>
-
-      <div className="grid gap-4 lg:h-[calc(100svh-20rem)] lg:min-h-[560px] lg:grid-cols-2">
-        <PreviewPane preview={preview} error={error} />
-        <div className="flex min-h-[480px] flex-col lg:min-h-0">
+        <div className="flex min-h-[480px] flex-col p-4 lg:min-h-0">
           <HtmlEditor
             templateKey={selectedKey}
             value={draft.html}
@@ -268,9 +346,42 @@ function Field({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-1.5">
-      <Label htmlFor={id}>{label}</Label>
+    <div className="flex flex-col gap-0.5">
+      <Label htmlFor={id} className="font-light text-ink/85">
+        {label}
+      </Label>
       {children}
     </div>
+  );
+}
+
+/**
+ * Shows the hackathon's value while the template's is blank. Clearing it, or
+ * typing the hackathon's value back, saves blank so the template keeps
+ * following the hackathon settings.
+ */
+function DefaultedInput({
+  value,
+  fallback,
+  onChange,
+  ...props
+}: Omit<React.ComponentProps<typeof Input>, "value" | "onChange"> & {
+  value: string;
+  fallback: string;
+  onChange: (value: string) => void;
+}) {
+  // Holds the raw text while focused, so clearing doesn't snap back mid-edit.
+  const [editing, setEditing] = useState<string | null>(null);
+  return (
+    <Input
+      {...props}
+      value={editing ?? (value || fallback)}
+      onFocus={() => setEditing(value || fallback)}
+      onBlur={() => setEditing(null)}
+      onChange={(e) => {
+        setEditing(e.target.value);
+        onChange(e.target.value === fallback ? "" : e.target.value);
+      }}
+    />
   );
 }
