@@ -1,4 +1,4 @@
-import { IconEdit } from "@tabler/icons-react";
+import { IconCheck, IconEdit } from "@tabler/icons-react";
 import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
@@ -35,10 +35,17 @@ export type ScheduleTagActions = {
   countEvents: (tagName: string) => number;
 };
 
+/** Clicking a tag toggles it in the filter; keys are lowercased tag names. */
+export type ScheduleTagFilter = {
+  selected: Set<string>;
+  onToggle: (key: string) => void;
+};
+
 type ScheduleTagKeyProps = {
   scheduleTags: ScheduleTag[];
   /** Omitted for a read-only key. */
   actions?: ScheduleTagActions;
+  filter?: ScheduleTagFilter;
 };
 
 type OpenMenu = {
@@ -52,7 +59,11 @@ type OpenMenu = {
  * The tag colour key. With actions, the edit icon beside "Tags" opens the
  * event card's dark tag menu just right of the sidebar, level with the heading.
  */
-export function ScheduleTagKey({ scheduleTags, actions }: ScheduleTagKeyProps) {
+export function ScheduleTagKey({
+  scheduleTags,
+  actions,
+  filter,
+}: ScheduleTagKeyProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<OpenMenu | null>(null);
 
@@ -97,18 +108,45 @@ export function ScheduleTagKey({ scheduleTags, actions }: ScheduleTagKeyProps) {
         ) : null}
       </div>
       <ul className="space-y-0.5">
-        {scheduleTags.map((tag) => (
-          <li
-            key={tag.id}
-            className={cn(
-              "flex items-center gap-2 rounded-md px-1.5 py-1 text-sm",
-              menu?.name === tag.name && "bg-sidebar-accent",
-            )}
-          >
-            <TagSquare color={paletteColor(tag.color).color} />
-            <span className="min-w-0 flex-1 truncate">{tag.name}</span>
-          </li>
-        ))}
+        {scheduleTags.map((tag) => {
+          const row = (
+            <>
+              <TagSquare color={paletteColor(tag.color).color} />
+              <span className="min-w-0 flex-1 truncate">{tag.name}</span>
+            </>
+          );
+          if (filter) {
+            const key = tag.name.toLowerCase();
+            const active = filter.selected.has(key);
+            return (
+              <li key={tag.id}>
+                <button
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => filter.onToggle(key)}
+                  className={cn(
+                    "hover:bg-sidebar-accent flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-sm transition-colors",
+                    active && "bg-sidebar-accent",
+                  )}
+                >
+                  {row}
+                  {active ? <IconCheck className="size-4 shrink-0" /> : null}
+                </button>
+              </li>
+            );
+          }
+          return (
+            <li
+              key={tag.id}
+              className={cn(
+                "flex items-center gap-2 rounded-md px-1.5 py-1 text-sm",
+                menu?.name === tag.name && "bg-sidebar-accent",
+              )}
+            >
+              {row}
+            </li>
+          );
+        })}
       </ul>
 
       {actions && menu

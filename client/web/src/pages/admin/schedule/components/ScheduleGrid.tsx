@@ -1,5 +1,6 @@
 import {
   Fragment,
+  type MouseEvent,
   type ReactNode,
   type RefObject,
   useEffect,
@@ -36,6 +37,8 @@ import { ScheduleEventBlock } from "./grid/ScheduleEventBlock";
 
 const DRAFT_ID = "__draft__";
 const TIMELINE_PX = MINUTES_PER_DAY * PX_PER_MINUTE;
+// The event card's width (w-64). A bar no wider keeps the card under its start.
+const CARD_PX = 256;
 // 12 AM sits on the day column's edge, so only 1 AM to 11 PM get labels.
 const HOURS = Array.from({ length: 23 }, (_, index) => index + 1);
 // Solid hour lines over fainter half-hour lines. Each line closes its period
@@ -79,6 +82,13 @@ type ScheduleGridProps = {
   scrollRef: RefObject<HTMLDivElement | null>;
   /** The event card's PopoverContent; it opens beside the event's bar. */
   composer?: ReactNode;
+  /** The hacker schedule: bars open a details card, not an editor. */
+  readOnly?: boolean;
+  /**
+   * The unfiltered events, which set each day's height so filtering never
+   * resizes the rows. Defaults to the events shown.
+   */
+  sizingItems?: ScheduleItem[];
 };
 
 export function ScheduleGrid({
@@ -93,8 +103,17 @@ export function ScheduleGrid({
   onCloseComposer,
   scrollRef,
   composer,
+  readOnly = false,
+  sizingItems,
 }: ScheduleGridProps) {
   const anchorRef = useRef<HTMLDivElement>(null);
+  // Where the pointer entered or clicked a bar. A bar wider than the card
+  // opens it there instead of at its start, which may be off-screen.
+  const [pointer, setPointer] = useState<{
+    itemID: string;
+    dayIndex: number;
+    x: number;
+  } | null>(null);
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
@@ -144,6 +163,40 @@ export function ScheduleGrid({
       layoutDayLanes(segments.filter((s) => s.dayIndex === dayIndex)),
     );
   }, [composerSession, scheduleDays, scheduleItems]);
+
+  const sizingLaneCounts = useMemo(() => {
+    if (!sizingItems) return null;
+    const segments = sizingItems.flatMap(toDaySegments);
+    return scheduleDays.map(
+      (_, dayIndex) =>
+        layoutDayLanes(segments.filter((s) => s.dayIndex === dayIndex))
+          .laneCount,
+    );
+  }, [scheduleDays, sizingItems]);
+
+  const pointAt = (
+    event: MouseEvent<HTMLDivElement>,
+    dayIndex: number,
+    click: boolean,
+  ) => {
+    // A keyboard click has no pointer position; the card keeps the bar's start.
+    if (click && event.detail === 0) return;
+    const itemID = (event.target as Element)
+      .closest("[data-event-id]")
+      ?.getAttribute("data-event-id");
+    if (!itemID) return;
+    if (!click) {
+      // A pinned card stays put while the pointer roams; only a click moves it.
+      if (composerSession?.pinned) return;
+      // Moving across a bar's own text keeps the spot it entered at.
+      if (itemID === pointer?.itemID && dayIndex === pointer.dayIndex) return;
+    }
+    setPointer({
+      itemID,
+      dayIndex,
+      x: event.clientX - event.currentTarget.getBoundingClientRect().left,
+    });
+  };
 
   const anchorItemID = composerSession
     ? composerSession.mode === "create"
@@ -217,10 +270,17 @@ export function ScheduleGrid({
                     width: TIMELINE_PX,
                     height:
                       ROW_PAD_PX * 2 +
-                      Math.max(laneCount, 1) * LANE_PX -
+                      Math.max(
+                        laneCount,
+                        sizingLaneCounts?.[dayIndex] ?? 0,
+                        1,
+                      ) *
+                        LANE_PX -
                       (LANE_PX - BAR_PX),
                     backgroundImage: TRACK_LINES,
                   }}
+                  onPointerOver={(event) => pointAt(event, dayIndex, false)}
+                  onClickCapture={(event) => pointAt(event, dayIndex, true)}
                   onDoubleClick={
                     onAddEvent
                       ? (event) => {
@@ -242,9 +302,13 @@ export function ScheduleGrid({
                 >
                   {placed.map(({ segment, lane }) => {
                     const style = barStyle(segment, lane);
+                    const fromPointer = pointer?.itemID === segment.item.id;
                     const isAnchor =
                       segment.item.id === anchorItemID &&
-                      segment.dayIndex === segment.item.dayIndex;
+                      segment.dayIndex ===
+                        (fromPointer
+                          ? pointer.dayIndex
+                          : segment.item.dayIndex);
                     return (
                       <Fragment key={segment.item.id}>
                         {segment.item.id === DRAFT_ID ? (
@@ -266,6 +330,7 @@ export function ScheduleGrid({
                             onSelectExistingEvent={onSelectExistingEvent}
                             onHoverStart={onEventHoverStart}
                             onHoverEnd={onEventHoverEnd}
+                            readOnly={readOnly}
                           />
                         )}
                         {isAnchor ? (
@@ -274,7 +339,11 @@ export function ScheduleGrid({
                               ref={anchorRef}
                               aria-hidden
                               className="pointer-events-none absolute"
-                              style={style}
+                              style={
+                                fromPointer && style.width > CARD_PX
+                                  ? { ...style, left: pointer.x, width: 1 }
+                                  : style
+                              }
                             />
                           </PopoverAnchor>
                         ) : null}
