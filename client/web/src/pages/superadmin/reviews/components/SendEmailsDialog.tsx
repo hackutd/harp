@@ -36,7 +36,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type {
   ApplicationStats,
   ApplicationStatus,
-} from "@/pages/admin/all-applicants/types";
+} from "@/pages/admin/applicants/types";
 import { errorAlert } from "@/shared/lib/api";
 import type { RSVPStatus } from "@/types";
 

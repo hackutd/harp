@@ -1,6 +1,6 @@
-import { createApplicationsStore } from "@/pages/admin/all-applicants/createStore";
+import { createApplicationsStore } from "@/pages/admin/applicants/createStore";
 
 export const useReviewApplicationsStore = createApplicationsStore({
-  defaultStatus: "submitted",
+  defaultStatus: null,
   defaultSortBy: "accept_votes",
 });

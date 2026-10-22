@@ -863,6 +863,34 @@ func (m *MockScheduleStore) Delete(ctx context.Context, id string) error {
 	return args.Error(0)
 }
 
+// MockScheduleTagsStore is a mock implementation of the ScheduleTags interface
+type MockScheduleTagsStore struct {
+	mock.Mock
+}
+
+func (m *MockScheduleTagsStore) List(ctx context.Context) ([]ScheduleTag, error) {
+	args := m.Called()
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]ScheduleTag), args.Error(1)
+}
+
+func (m *MockScheduleTagsStore) Create(ctx context.Context, tag *ScheduleTag) error {
+	args := m.Called(tag)
+	return args.Error(0)
+}
+
+func (m *MockScheduleTagsStore) Update(ctx context.Context, tag *ScheduleTag) error {
+	args := m.Called(tag)
+	return args.Error(0)
+}
+
+func (m *MockScheduleTagsStore) Delete(ctx context.Context, id string) error {
+	args := m.Called(id)
+	return args.Error(0)
+}
+
 // MockSponsorsStore is a mock implementation of the Sponsors interface
 type MockSponsorTeamStore struct {
 	mock.Mock
@@ -1303,6 +1331,7 @@ func NewMockStore() Storage {
 		ApplicationReviews:     &MockApplicationReviewsStore{},
 		Scans:                  &MockScansStore{},
 		Schedule:               &MockScheduleStore{},
+		ScheduleTags:           &MockScheduleTagsStore{},
 		Sponsors:               &MockSponsorsStore{},
 		SponsorAccess:          &MockSponsorAccessStore{},
 		SponsorTeam:            &MockSponsorTeamStore{},

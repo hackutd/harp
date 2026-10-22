@@ -189,6 +189,16 @@ export interface ScheduleItem {
   updated_at: string;
 }
 
+/** A schedule tag; `color` is a key of TAG_PALETTE (shared/lib/schedule-colors). */
+export interface ScheduleTag {
+  id: string;
+  name: string;
+  color: string;
+  display_order: number;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface NotificationFeedItem {
   id: string;
   title: string;

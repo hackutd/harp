@@ -344,8 +344,8 @@ func (app *application) validateSchedulePayloadAgainstConfiguredRange(ctx contex
 		return errors.New("end_time must be after start_time")
 	}
 
-	// The grid renders each event within a single day, so cap the duration
-	// instead of checking a timezone-specific calendar day.
+	// Events may run past midnight into the next day; cap the length rather
+	// than checking a timezone-specific calendar day.
 	if payload.EndTime.Sub(payload.StartTime) > 24*time.Hour {
 		return errors.New("schedule events cannot span multiple days")
 	}

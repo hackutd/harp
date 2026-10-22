@@ -4,7 +4,7 @@ import { FilterTabs } from "@/pages/admin/_shared";
 import type {
   ApplicationStats,
   ApplicationStatus,
-} from "@/pages/admin/all-applicants/types";
+} from "@/pages/admin/applicants/types";
 
 import { APPLICATION_STATUS_LABELS, APPLICATION_STATUSES } from "../types";
 

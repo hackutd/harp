@@ -4,13 +4,13 @@ import { create } from "zustand";
 import {
   fetchApplicationById,
   fetchApplications as apiFetchApplications,
-} from "@/pages/admin/all-applicants/api";
+} from "@/pages/admin/applicants/api";
 import type {
   ApplicationListItem,
   ApplicationSortBy,
   ApplicationStatus,
   FetchParams,
-} from "@/pages/admin/all-applicants/types";
+} from "@/pages/admin/applicants/types";
 import { fetchReviewNotes } from "@/pages/admin/reviews/api";
 import type { ReviewNote } from "@/pages/admin/reviews/types";
 import { uploadResumeToSignedURL } from "@/pages/hacker/apply/api";

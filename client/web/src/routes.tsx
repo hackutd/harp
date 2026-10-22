@@ -21,8 +21,8 @@ import {
 
 // Lazy-loaded pages
 const AdminLayout = lazy(() => import("@/layouts/AdminLayout"));
-const AllApplicantsPage = lazy(
-  () => import("@/pages/admin/all-applicants/AllApplicantsPage"),
+const ApplicantsPage = lazy(
+  () => import("@/pages/admin/applicants/ApplicantsPage"),
 );
 const ReviewsPage = lazy(() => import("@/pages/admin/reviews/ReviewsPage"));
 const SchedulePage = lazy(() => import("@/pages/admin/schedule/SchedulePage"));
@@ -86,9 +86,6 @@ const SuperAdminUserManagementPage = lazy(
 );
 const SuperAdminFormsPage = lazy(
   () => import("@/pages/superadmin/forms/FormsPage"),
-);
-const SuperAdminReviewsPage = lazy(
-  () => import("@/pages/superadmin/reviews/ReviewsPage"),
 );
 const SuperAdminGradingPage = lazy(
   () => import("@/pages/superadmin/reviews/grading/GradingPage"),
@@ -332,13 +329,18 @@ export const router = createBrowserRouter([
         children: [
           {
             index: true,
-            element: <Navigate to="/admin/all-applicants" replace />,
+            element: <Navigate to="/admin/applicants" replace />,
           },
           {
+            // Old path, kept for bookmarks and shared links.
             path: "all-applicants",
+            element: <Navigate to="/admin/applicants" replace />,
+          },
+          {
+            path: "applicants",
             element: (
               <Suspense fallback={<PageLoader />}>
-                <AllApplicantsPage />
+                <ApplicantsPage />
               </Suspense>
             ),
           },
@@ -457,17 +459,12 @@ export const router = createBrowserRouter([
             ),
           },
           {
+            // Old path, kept for bookmarks and shared links.
             path: "sa/reviews",
-            element: (
-              <RequireSuperAdmin>
-                <Suspense fallback={<PageLoader />}>
-                  <SuperAdminReviewsPage />
-                </Suspense>
-              </RequireSuperAdmin>
-            ),
+            element: <Navigate to="/admin/applicants" replace />,
           },
           {
-            path: "sa/reviews/grade",
+            path: "applicants/reviews/grade",
             element: (
               <RequireSuperAdmin>
                 <Suspense fallback={<PageLoader />}>

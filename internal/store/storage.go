@@ -182,6 +182,12 @@ type Storage struct {
 		Update(ctx context.Context, item *ScheduleItem) error
 		Delete(ctx context.Context, id string) error
 	}
+	ScheduleTags interface {
+		List(ctx context.Context) ([]ScheduleTag, error)
+		Create(ctx context.Context, tag *ScheduleTag) error
+		Update(ctx context.Context, tag *ScheduleTag) error
+		Delete(ctx context.Context, id string) error
+	}
 	Sponsors interface {
 		List(ctx context.Context) ([]Sponsor, error)
 		Create(ctx context.Context, sponsor *Sponsor) error
@@ -312,6 +318,7 @@ func NewStorage(db *sql.DB) Storage {
 		ApplicationReviews:     &ApplicationReviewsStore{db: db},
 		Scans:                  &ScansStore{db: db},
 		Schedule:               &ScheduleStore{db: db},
+		ScheduleTags:           &ScheduleTagsStore{db: db},
 		Sponsors:               &SponsorsStore{db: db},
 		SponsorAccess:          &SponsorAccessStore{db: db},
 		SponsorTeam:            &SponsorTeamStore{db: db},

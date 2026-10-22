@@ -142,7 +142,7 @@ Every feature ships with tests in the same change. Full recipes and pitfalls: `r
 | --------------- | ----------------------- | ------------------------- |
 | Component files | PascalCase              | `ApplicationsTable.tsx`   |
 | Hooks           | camelCase, `use` prefix | `useApplicationDetail.ts` |
-| Directories     | kebab-case              | `all-applicants/`         |
+| Directories     | kebab-case              | `applicants/`         |
 | Constants       | UPPER_SNAKE_CASE        | `STEP_FIELDS`             |
 | Booleans        | `is`/`has`/`can` prefix | `isLoading`, `hasMore`    |
 | API functions   | `fetch[Resource]`       | `fetchApplications`       |
