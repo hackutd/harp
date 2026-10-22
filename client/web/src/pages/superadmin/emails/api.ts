@@ -1,4 +1,5 @@
 import {
+  buildUrl,
   deleteRequest,
   getRequest,
   postRequest,
@@ -7,11 +8,17 @@ import {
 import type { ApiResponse } from "@/types";
 
 import type {
+  EmailAudience,
+  EmailAudienceResponse,
   EmailDraft,
   EmailPreview,
+  EmailSendFailuresResponse,
+  EmailSendListResponse,
   EmailTemplateListResponse,
   EmailTemplateResponse,
   EmailTemplateVersionsResponse,
+  SendEmailPayload,
+  SendEmailResponse,
   TestEmailResponse,
 } from "./types";
 
@@ -100,5 +107,52 @@ export async function sendTestEmail(
     `${BASE}/test`,
     { key, ...draft },
     "test email",
+  );
+}
+
+export async function previewAudience(
+  templateKey: string,
+  audience: EmailAudience,
+  signal?: AbortSignal,
+): Promise<ApiResponse<EmailAudienceResponse>> {
+  return postRequest<EmailAudienceResponse>(
+    `${BASE}/audience`,
+    { template_key: templateKey, audience },
+    "audience",
+    signal,
+  );
+}
+
+/** A download link for everyone a filtered audience reaches. */
+export function audienceExportUrl(audience: EmailAudience): string {
+  return buildUrl(
+    `${BASE}/audience/export.csv?${new URLSearchParams({ audience: JSON.stringify(audience) })}`,
+  );
+}
+
+export async function sendEmail(
+  payload: SendEmailPayload,
+): Promise<ApiResponse<SendEmailResponse>> {
+  return postRequest<SendEmailResponse>(`${BASE}/sends`, payload, "email");
+}
+
+export async function fetchEmailSends(
+  signal?: AbortSignal,
+): Promise<ApiResponse<EmailSendListResponse>> {
+  return getRequest<EmailSendListResponse>(
+    `${BASE}/sends`,
+    "send history",
+    signal,
+  );
+}
+
+export async function fetchEmailSendFailures(
+  sendID: string,
+  signal?: AbortSignal,
+): Promise<ApiResponse<EmailSendFailuresResponse>> {
+  return getRequest<EmailSendFailuresResponse>(
+    `${BASE}/sends/${sendID}/failures`,
+    "failed recipients",
+    signal,
   );
 }

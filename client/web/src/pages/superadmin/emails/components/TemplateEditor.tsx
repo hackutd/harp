@@ -1,6 +1,7 @@
 import {
   IconDeviceFloppy,
   IconHistory,
+  IconMail,
   IconRestore,
   IconSend,
   IconTrash,
@@ -26,9 +27,11 @@ import { Switch } from "@/components/ui/switch";
 
 import { useEmailPreview } from "../hooks/useEmailPreview";
 import { useEmailsStore } from "../store";
-import { isDirty } from "../utils";
+import { isDirty, isSendable } from "../utils";
 import { HtmlEditor } from "./HtmlEditor";
 import { PreviewPane } from "./PreviewPane";
+import { SendDecisionsDialog } from "./SendDecisionsDialog";
+import { SendEmailDialog } from "./SendEmailDialog";
 import { VersionsDialog } from "./VersionsDialog";
 
 /** Mount under key={templateKey} so each template starts with a blank preview. */
@@ -49,6 +52,8 @@ export function TemplateEditor() {
   const { preview, error } = useEmailPreview(selectedKey, draft);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [sendOpen, setSendOpen] = useState(false);
+  const [decisionsOpen, setDecisionsOpen] = useState(false);
 
   if (!selectedKey || !current || !draft) {
     return <Skeleton className="h-[70svh] w-full" />;
@@ -67,7 +72,7 @@ export function TemplateEditor() {
           <h1 className="text-lg font-semibold">{draft.name || "Untitled"}</h1>
           <p className="text-sm text-muted-foreground">
             {current.description ||
-              "A custom email. Sending it to a filtered list is coming next."}
+              "A custom email. Send it to anyone with Send."}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -122,6 +127,26 @@ export function TemplateEditor() {
             <IconDeviceFloppy className="size-4" />
             {saving ? "Saving…" : "Save"}
           </Button>
+          {isSendable(current.kind, selectedKey) && (
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => setSendOpen(true)}
+            >
+              <IconMail className="size-4" />
+              Send…
+            </Button>
+          )}
+          {current.kind === "decision" && (
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => setDecisionsOpen(true)}
+            >
+              <IconMail className="size-4" />
+              Send decisions…
+            </Button>
+          )}
         </div>
       </div>
 
@@ -192,6 +217,22 @@ export function TemplateEditor() {
           loadVersion(v);
           toast.info("Version loaded. Save to restore it.");
         }}
+      />
+
+      <SendEmailDialog
+        open={sendOpen}
+        onOpenChange={setSendOpen}
+        templateKey={selectedKey}
+        templateName={current.template.name}
+        hasUnsavedEdits={dirty}
+      />
+
+      <SendDecisionsDialog
+        open={decisionsOpen}
+        onOpenChange={setDecisionsOpen}
+        initialMode={
+          selectedKey === "decisions_released" ? "announcement" : "decision"
+        }
       />
 
       <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
