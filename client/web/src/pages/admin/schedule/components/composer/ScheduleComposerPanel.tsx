@@ -50,6 +50,8 @@ type ScheduleComposerPanelProps = {
   onHoverLeave: () => void;
   onSave: (values: ScheduleComposerValues) => Promise<void>;
   onDelete: () => Promise<void>;
+  /** Renders in a plain box with these classes instead of the popover. */
+  sheetClassName?: string;
 };
 
 const START_OPTIONS = Array.from({ length: 96 }, (_, index) => index * 15);
@@ -80,6 +82,7 @@ export function ScheduleComposerPanel({
   onHoverLeave,
   onSave,
   onDelete,
+  sheetClassName,
 }: ScheduleComposerPanelProps) {
   const [values, setValues] = useState<ScheduleComposerValues>(
     session.initialValues,
@@ -172,38 +175,8 @@ export function ScheduleComposerPanel({
     (tag) => tag.name.toLowerCase() === values.tag.toLowerCase(),
   );
 
-  // Rendered inside the grid's Popover, which anchors it to the event's bar.
-  return (
-    <PopoverContent
-      side="bottom"
-      align="start"
-      sideOffset={2}
-      collisionPadding={12}
-      aria-label={isEditing ? "Edit event" : "New event"}
-      // Not clipped: the dark side menus hang off the card's edge.
-      className="relative w-64 rounded-lg px-3.5 pt-2 pb-3.5 shadow-lg"
-      // Focus stays on the clicked event; a new event focuses its title.
-      onOpenAutoFocus={(event) => event.preventDefault()}
-      // The hover preview is this same card: clicking into any section edits
-      // it in place, and pins the card so leaving it no longer closes it.
-      onPointerDownCapture={onPin}
-      onFocusCapture={onPin}
-      onPointerEnter={onHoverEnter}
-      onPointerLeave={onHoverLeave}
-      onEscapeKeyDown={(event) => {
-        // Escape while confirming a delete only backs out of it.
-        if (confirmingDelete) {
-          event.preventDefault();
-          setConfirmingDelete(false);
-          return;
-        }
-        // Escape in a time field or open side menu only closes that.
-        if ((event.target as HTMLElement).closest("[data-escape-local]")) {
-          event.preventDefault();
-          setOpenMenu(null);
-        }
-      }}
-    >
+  const body = (
+    <>
       <div>
         <span className="text-muted-foreground text-xs font-medium">
           {readOnly || !pinned
@@ -276,8 +249,9 @@ export function ScheduleComposerPanel({
                 describe={(minute) => formatDuration(minute - startMinute)}
                 onCommit={(minute) => onTimingChange({ endMinute: minute })}
               />
-              {/* One line: a length that doesn't fit trails off with an ellipsis. */}
-              <span className="text-muted-foreground ml-1 min-w-0 truncate text-[13px]">
+              {/* One line: a length that doesn't fit trails off with an ellipsis.
+                  Right-aligned so it lines up with the timezone below. */}
+              <span className="text-muted-foreground ml-auto min-w-0 truncate pl-1 text-[13px]">
                 {formatDuration(endMinute - startMinute)}
               </span>
             </div>
@@ -483,6 +457,56 @@ export function ScheduleComposerPanel({
           </div>
         </div>
       )}
+    </>
+  );
+
+  // The hacker phone schedule shows the card as a bottom sheet.
+  if (sheetClassName) {
+    return (
+      <div
+        aria-label="Event details"
+        className={cn("relative rounded-lg px-3.5 pt-2 pb-3.5", sheetClassName)}
+      >
+        {body}
+      </div>
+    );
+  }
+
+  // Rendered inside the grid's Popover, which anchors it to the event's bar.
+  return (
+    <PopoverContent
+      side="bottom"
+      align="start"
+      sideOffset={2}
+      collisionPadding={12}
+      aria-label={
+        readOnly ? "Event details" : isEditing ? "Edit event" : "New event"
+      }
+      // Not clipped: the dark side menus hang off the card's edge.
+      className="relative w-64 rounded-lg px-3.5 pt-2 pb-3.5 shadow-lg"
+      // Focus stays on the clicked event; a new event focuses its title.
+      onOpenAutoFocus={(event) => event.preventDefault()}
+      // The hover preview is this same card: clicking into any section edits
+      // it in place, and pins the card so leaving it no longer closes it.
+      onPointerDownCapture={onPin}
+      onFocusCapture={onPin}
+      onPointerEnter={onHoverEnter}
+      onPointerLeave={onHoverLeave}
+      onEscapeKeyDown={(event) => {
+        // Escape while confirming a delete only backs out of it.
+        if (confirmingDelete) {
+          event.preventDefault();
+          setConfirmingDelete(false);
+          return;
+        }
+        // Escape in a time field or open side menu only closes that.
+        if ((event.target as HTMLElement).closest("[data-escape-local]")) {
+          event.preventDefault();
+          setOpenMenu(null);
+        }
+      }}
+    >
+      {body}
     </PopoverContent>
   );
 }

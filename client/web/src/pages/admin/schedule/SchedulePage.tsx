@@ -1,19 +1,5 @@
-import { IconCalendar } from "@tabler/icons-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef } from "react";
 
-import { Button } from "@/components/ui/button";
-import {
-  Popover,
-  PopoverAnchor,
-  PopoverContent,
-} from "@/components/ui/popover";
-import { useSidebar } from "@/components/ui/sidebar";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
-import { useTheme } from "@/shared/hooks";
 import { toDateKey } from "@/shared/lib/datetime";
 import { cn } from "@/shared/lib/utils";
 import { useUserStore } from "@/shared/stores";
@@ -23,23 +9,16 @@ import {
   HackathonDatesForm,
   HackathonDatesSummary,
 } from "./components/HackathonDatesForm";
+import { ScheduleCalendarToggle } from "./components/ScheduleCalendarToggle";
 import { ScheduleGrid } from "./components/ScheduleGrid";
 import { ScheduleHeader } from "./components/ScheduleHeader";
 import { ScheduleSidebar } from "./components/ScheduleSidebar";
+import { useScheduleCalendar } from "./hooks/useScheduleCalendar";
 import { useScheduleCrud } from "./hooks/useScheduleCrud";
 import { useScheduleData } from "./hooks/useScheduleData";
+import { useScheduleEventCard } from "./hooks/useScheduleEventCard";
 import { useScheduleTags } from "./hooks/useScheduleTags";
-import type {
-  ScheduleComposerSession,
-  ScheduleComposerTiming,
-  ScheduleComposerValues,
-  ScheduleItem,
-} from "./types";
-
-// Hover waits a beat before opening and gives the pointer time to cross from
-// the bar onto the card before closing.
-const HOVER_OPEN_DELAY_MS = 300;
-const HOVER_CLOSE_DELAY_MS = 150;
+import type { ScheduleComposerTiming, ScheduleComposerValues } from "./types";
 
 const EMPTY_COMPOSER_VALUES: ScheduleComposerValues = {
   title: "",
@@ -47,17 +26,6 @@ const EMPTY_COMPOSER_VALUES: ScheduleComposerValues = {
   details: "",
   tag: "",
 };
-
-function getInitialValuesFromScheduleItem(
-  item: ScheduleItem,
-): ScheduleComposerValues {
-  return {
-    title: item.title,
-    location: item.location,
-    details: item.details,
-    tag: item.tags[0] ?? "",
-  };
-}
 
 export default function SchedulePage() {
   const {
@@ -85,8 +53,17 @@ export default function SchedulePage() {
   const { scheduleTags, createTag, updateTag, deleteTag } =
     useScheduleTags(setScheduleItems);
 
-  const [composerSession, setComposerSession] =
-    useState<ScheduleComposerSession | null>(null);
+  const {
+    composerSession,
+    setComposerSession,
+    nextSessionID,
+    clearHoverTimer,
+    closeComposer,
+    selectEvent,
+    hoverStart,
+    hoverEnd,
+    pin,
+  } = useScheduleEventCard(!canEdit);
 
   // Events other than the one open in the card that carry a tag.
   const editingItemID = composerSession?.itemID;
@@ -112,20 +89,6 @@ export default function SchedulePage() {
     [scheduleItems],
   );
 
-  const sessionCounterRef = useRef(0);
-  const hoverTimerRef = useRef<number | undefined>(undefined);
-
-  const clearHoverTimer = useCallback(() => {
-    window.clearTimeout(hoverTimerRef.current);
-  }, []);
-
-  useEffect(() => clearHoverTimer, [clearHoverTimer]);
-
-  const closeComposer = useCallback(() => {
-    clearHoverTimer();
-    setComposerSession(null);
-  }, [clearHoverTimer]);
-
   const handleAddEvent = useCallback(
     (slot?: { dayIndex: number; startMinute: number }) => {
       if (!schedulingEnabled || !canEdit) return;
@@ -143,9 +106,8 @@ export default function SchedulePage() {
           ? Math.min((now.getHours() + 1) * 60, 23 * 60)
           : 9 * 60);
 
-      sessionCounterRef.current += 1;
       setComposerSession({
-        sessionID: sessionCounterRef.current,
+        sessionID: nextSessionID(),
         mode: "create",
         itemID: null,
         dayIndex: slot?.dayIndex ?? Math.max(todayIndex, 0),
@@ -156,68 +118,14 @@ export default function SchedulePage() {
         pinned: true,
       });
     },
-    [schedulingEnabled, canEdit, scheduleDays],
+    [
+      schedulingEnabled,
+      canEdit,
+      scheduleDays,
+      setComposerSession,
+      nextSessionID,
+    ],
   );
-
-  const buildEditSession = useCallback(
-    (item: ScheduleItem, pinned: boolean): ScheduleComposerSession => {
-      sessionCounterRef.current += 1;
-      return {
-        sessionID: sessionCounterRef.current,
-        mode: "edit",
-        itemID: item.id,
-        dayIndex: item.dayIndex,
-        startMinute: item.startMinute,
-        endMinute: item.endMinute,
-        initialValues: getInitialValuesFromScheduleItem(item),
-        readOnly: !canEdit,
-        pinned,
-      };
-    },
-    [canEdit],
-  );
-
-  const handleSelectScheduleItemForEdit = useCallback(
-    (item: ScheduleItem) => {
-      clearHoverTimer();
-      // Pinning the event already previewed keeps the same card mounted.
-      setComposerSession((current) =>
-        current?.mode === "edit" && current.itemID === item.id
-          ? { ...current, pinned: true }
-          : buildEditSession(item, true),
-      );
-    },
-    [buildEditSession, clearHoverTimer],
-  );
-
-  const handleEventHoverStart = useCallback(
-    (item: ScheduleItem) => {
-      if (composerSession?.pinned) return;
-      clearHoverTimer();
-      if (composerSession?.itemID === item.id) return;
-      const open = () => setComposerSession(buildEditSession(item, false));
-      // Moving between bars swaps the preview at once.
-      if (composerSession) open();
-      else hoverTimerRef.current = window.setTimeout(open, HOVER_OPEN_DELAY_MS);
-    },
-    [buildEditSession, clearHoverTimer, composerSession],
-  );
-
-  const handleHoverEnd = useCallback(() => {
-    clearHoverTimer();
-    if (!composerSession || composerSession.pinned) return;
-    hoverTimerRef.current = window.setTimeout(
-      () => setComposerSession((current) => (current?.pinned ? current : null)),
-      HOVER_CLOSE_DELAY_MS,
-    );
-  }, [clearHoverTimer, composerSession]);
-
-  const pinComposer = useCallback(() => {
-    clearHoverTimer();
-    setComposerSession((current) =>
-      current && !current.pinned ? { ...current, pinned: true } : current,
-    );
-  }, [clearHoverTimer]);
 
   const handleComposerTimingChange = useCallback(
     (timing: Partial<ScheduleComposerTiming>) => {
@@ -225,7 +133,7 @@ export default function SchedulePage() {
         current ? { ...current, ...timing } : null,
       );
     },
-    [],
+    [setComposerSession],
   );
 
   const handleComposerSave = useCallback(
@@ -261,68 +169,9 @@ export default function SchedulePage() {
   }, [closeComposer, setScheduleItems]);
 
   const gridScrollRef = useRef<HTMLDivElement>(null);
-  const theme = useTheme();
-  const [calendarOpen, setCalendarOpen] = useState(false);
-  const [peek, setPeek] = useState(false);
-  const [selectedDayIndex, setSelectedDayIndex] = useState<number | null>(null);
-  const peekTimer = useRef<number | undefined>(undefined);
-  const { open: navOpen, setOpen: setNavOpen } = useSidebar();
-  // Reopens the portal sidebar that pinning the calendar closed.
-  const restoreNav = useRef<(() => void) | null>(null);
-
-  useEffect(
-    () => () => {
-      window.clearTimeout(peekTimer.current);
-      restoreNav.current?.();
-    },
-    [],
-  );
-
-  // Hover the toggle to peek at the calendar in a card; click it to pin it.
-  const showPeek = () => {
-    window.clearTimeout(peekTimer.current);
-    if (!calendarOpen) setPeek(true);
-  };
-  const hidePeek = () => {
-    peekTimer.current = window.setTimeout(() => setPeek(false), 150);
-  };
-
-  // The portal sidebar's tone class (layouts/PortalSidebar.tsx) gives the
-  // calendar its background and text colours.
-  const sidebarTone =
-    theme === "dark" ? "hacker-zero-sidebar" : "admin-sidebar";
-
-  // Pinning the calendar makes room by closing the portal sidebar; unpinning,
-  // or leaving the page, opens it again if it was open before.
-  const toggleCalendar = () => {
-    if (calendarOpen) {
-      restoreNav.current?.();
-      restoreNav.current = null;
-    } else if (navOpen) {
-      setNavOpen(false);
-      restoreNav.current = () => setNavOpen(true);
-    }
-    setCalendarOpen(!calendarOpen);
-    setPeek(false);
-  };
-
-  // Scrolls the timeline so the day's row sits just under the sticky hours.
-  const jumpToDay = (dayIndex: number) => {
-    setSelectedDayIndex(dayIndex);
-    setPeek(false);
-    const container = gridScrollRef.current;
-    const row = container?.querySelector(`[data-day-index="${dayIndex}"]`);
-    if (!container || !row) return;
-    const hours = container.querySelector("[data-hour-header]");
-    container.scrollTo({
-      top:
-        container.scrollTop +
-        row.getBoundingClientRect().top -
-        container.getBoundingClientRect().top -
-        (hours?.getBoundingClientRect().height ?? 0),
-      behavior: "smooth",
-    });
-  };
+  const calendar = useScheduleCalendar(gridScrollRef);
+  const { calendarOpen, setPeek, selectedDayIndex, setSelectedDayIndex } =
+    calendar;
 
   // Only super admins can change the hackathon dates.
   const isSuperAdmin = useUserStore((s) => s.user?.role === "super_admin");
@@ -336,7 +185,7 @@ export default function SchedulePage() {
   const sidebarProps = {
     scheduleDays,
     selectedDayIndex,
-    onSelectDay: jumpToDay,
+    onSelectDay: calendar.jumpToDay,
     scheduleTags,
     onAddEvent:
       schedulingEnabled && canEdit
@@ -353,7 +202,7 @@ export default function SchedulePage() {
       {calendarOpen && (
         <aside
           className={cn(
-            sidebarTone,
+            calendar.sidebarTone,
             "w-64 shrink-0 overflow-auto border-r bg-sidebar",
           )}
         >
@@ -398,40 +247,10 @@ export default function SchedulePage() {
           leading={
             // Super admins get it before dates are set, to set them.
             scheduleDays.length > 0 || isSuperAdmin ? (
-              <Popover open={peek} onOpenChange={setPeek}>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <PopoverAnchor asChild>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={
-                          calendarOpen ? "Close calendar" : "Open calendar"
-                        }
-                        aria-expanded={calendarOpen}
-                        onMouseEnter={showPeek}
-                        onMouseLeave={hidePeek}
-                        onClick={toggleCalendar}
-                      >
-                        <IconCalendar className="size-4" />
-                      </Button>
-                    </PopoverAnchor>
-                  </TooltipTrigger>
-                  {/* To the right so the hover card below doesn't cover it. */}
-                  <TooltipContent side="right">
-                    {calendarOpen ? "Close calendar" : "Open calendar"}
-                  </TooltipContent>
-                </Tooltip>
-                <PopoverContent
-                  align="start"
-                  className={cn(sidebarTone, "w-64 bg-sidebar p-0")}
-                  onOpenAutoFocus={(e) => e.preventDefault()}
-                  onMouseEnter={showPeek}
-                  onMouseLeave={hidePeek}
-                >
-                  <ScheduleSidebar {...sidebarProps} />
-                </PopoverContent>
-              </Popover>
+              <ScheduleCalendarToggle
+                calendar={calendar}
+                sidebarProps={sidebarProps}
+              />
             ) : null
           }
         />
@@ -449,9 +268,9 @@ export default function SchedulePage() {
             composerSession={composerSession}
             scheduleItems={scheduleItems}
             scheduleTags={scheduleTags}
-            onSelectExistingEvent={handleSelectScheduleItemForEdit}
-            onEventHoverStart={handleEventHoverStart}
-            onEventHoverEnd={handleHoverEnd}
+            onSelectExistingEvent={selectEvent}
+            onEventHoverStart={hoverStart}
+            onEventHoverEnd={hoverEnd}
             onAddEvent={canEdit ? handleAddEvent : undefined}
             onCloseComposer={closeComposer}
             scrollRef={gridScrollRef}
@@ -470,9 +289,9 @@ export default function SchedulePage() {
                   deletingItem={deletingItem}
                   onTimingChange={handleComposerTimingChange}
                   onClose={closeComposer}
-                  onPin={pinComposer}
+                  onPin={pin}
                   onHoverEnter={clearHoverTimer}
-                  onHoverLeave={handleHoverEnd}
+                  onHoverLeave={hoverEnd}
                   onSave={handleComposerSave}
                   onDelete={handleComposerDelete}
                 />

@@ -14,6 +14,7 @@ type ScheduleEventBlockProps = {
   onSelectExistingEvent: (item: ScheduleItem) => void;
   onHoverStart: (item: ScheduleItem) => void;
   onHoverEnd: () => void;
+  readOnly: boolean;
 };
 
 // Same look as the hacker schedule: a dark accent bar beside a light fill that
@@ -26,13 +27,15 @@ export const ScheduleEventBlock = memo(function ScheduleEventBlock({
   onSelectExistingEvent,
   onHoverStart,
   onHoverEnd,
+  readOnly,
 }: ScheduleEventBlockProps) {
   const { item } = segment;
 
   return (
     <button
       type="button"
-      aria-label={`Edit ${item.title || "Untitled"}`}
+      aria-label={`${readOnly ? "View details for" : "Edit"} ${item.title || "Untitled"}`}
+      data-event-id={item.id}
       className={cn("absolute z-10 cursor-pointer", selected && "z-20")}
       style={style}
       onClick={() => onSelectExistingEvent(item)}

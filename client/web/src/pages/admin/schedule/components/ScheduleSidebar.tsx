@@ -10,7 +10,11 @@ import {
 import type { ScheduleTag } from "@/types";
 
 import { ScheduleDayCalendar } from "./ScheduleDayCalendar";
-import { type ScheduleTagActions, ScheduleTagKey } from "./ScheduleTagKey";
+import {
+  type ScheduleTagActions,
+  type ScheduleTagFilter,
+  ScheduleTagKey,
+} from "./ScheduleTagKey";
 
 const RANGE_FORMAT = new Intl.DateTimeFormat("en-US", {
   month: "short",
@@ -25,6 +29,10 @@ type ScheduleSidebarProps = {
   scheduleTags: ScheduleTag[];
   /** Lets the tags be added and edited; omitted for a read-only key. */
   tagActions?: ScheduleTagActions;
+  /** Keeps the calendar on the hackathon's month(s), for hackers. */
+  lockMonths?: boolean;
+  /** Makes the tags toggle a filter, for the hacker schedule. */
+  tagFilter?: ScheduleTagFilter;
   /** Omitted when the admin can't edit the schedule. */
   onAddEvent?: () => void;
   /** Shown under the calendar, e.g. the super admin date form. */
@@ -38,6 +46,8 @@ export function ScheduleSidebar({
   onSelectDay,
   scheduleTags,
   tagActions,
+  tagFilter,
+  lockMonths,
   onAddEvent,
   footer,
 }: ScheduleSidebarProps) {
@@ -72,8 +82,13 @@ export function ScheduleSidebar({
         scheduleDays={scheduleDays}
         selectedDayIndex={selectedDayIndex}
         onSelectDay={onSelectDay}
+        lockMonths={lockMonths}
       />
-      <ScheduleTagKey scheduleTags={scheduleTags} actions={tagActions} />
+      <ScheduleTagKey
+        scheduleTags={scheduleTags}
+        actions={tagActions}
+        filter={tagFilter}
+      />
       {footer ? <div className="border-t p-3">{footer}</div> : null}
     </div>
   );
