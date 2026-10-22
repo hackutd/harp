@@ -39,24 +39,31 @@ func TestIntegrationScheduleTagsFollowEvents(t *testing.T) {
 		EventName: "Lunch", StartTime: start, EndTime: start.Add(time.Hour),
 		Tags: StringArray{"Food", "Hacking"},
 	}
-	if err := events.Create(ctx, lunch); err != nil {
-		t.Fatal(err)
+	// The old free-text tag box let events carry a tag in another case.
+	snack := &ScheduleItem{
+		EventName: "Snack", StartTime: start.Add(2 * time.Hour), EndTime: start.Add(3 * time.Hour),
+		Tags: StringArray{"Hacking", "food"},
+	}
+	for _, item := range []*ScheduleItem{lunch, snack} {
+		if err := events.Create(ctx, item); err != nil {
+			t.Fatal(err)
+		}
 	}
 
-	tagsOf := func() []string {
+	tagsOf := func() [][]string {
 		t.Helper()
 		items, err := events.List(ctx)
-		if err != nil || len(items) != 1 {
+		if err != nil || len(items) != 2 {
 			t.Fatalf("list events: %v (%d items)", err, len(items))
 		}
-		return items[0].Tags
+		return [][]string{items[0].Tags, items[1].Tags}
 	}
 
 	food.Name, food.Color = "Meals", "yellow"
 	if err := tags.Update(ctx, food); err != nil {
 		t.Fatal(err)
 	}
-	if got := tagsOf(); !reflect.DeepEqual(got, []string{"Meals", "Hacking"}) {
+	if got := tagsOf(); !reflect.DeepEqual(got, [][]string{{"Meals", "Hacking"}, {"Hacking", "Meals"}}) {
 		t.Fatalf("rename should follow onto events: got %v", got)
 	}
 
@@ -68,7 +75,7 @@ func TestIntegrationScheduleTagsFollowEvents(t *testing.T) {
 	if err := tags.Delete(ctx, food.ID); err != nil {
 		t.Fatal(err)
 	}
-	if got := tagsOf(); !reflect.DeepEqual(got, []string{"Hacking"}) {
+	if got := tagsOf(); !reflect.DeepEqual(got, [][]string{{"Hacking"}, {"Hacking"}}) {
 		t.Fatalf("delete should strip the tag from events: got %v", got)
 	}
 	if err := tags.Delete(ctx, food.ID); !errors.Is(err, ErrNotFound) {

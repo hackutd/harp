@@ -70,7 +70,9 @@ func (s *ScheduleTagsStore) Create(ctx context.Context, tag *ScheduleTag) error 
 }
 
 // Update renames and recolors a tag. A rename is carried onto every event
-// that uses the old name in the same transaction.
+// that uses the old name in the same transaction. Events are matched ignoring
+// case, like the portal's colors and counts, since older events carry
+// free-text tags.
 func (s *ScheduleTagsStore) Update(ctx context.Context, tag *ScheduleTag) error {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
@@ -106,8 +108,11 @@ func (s *ScheduleTagsStore) Update(ctx context.Context, tag *ScheduleTag) error 
 
 	if oldName != tag.Name {
 		if _, err := tx.ExecContext(ctx, `
-			UPDATE schedule SET tags = array_replace(tags, $1, $2)
-			WHERE $1 = ANY(tags)
+			UPDATE schedule SET tags = ARRAY(
+				SELECT CASE WHEN lower(t) = lower($1) THEN $2 ELSE t END
+				FROM unnest(tags) WITH ORDINALITY AS u(t, i) ORDER BY i
+			)
+			WHERE lower($1) = ANY(SELECT lower(t) FROM unnest(tags) t)
 		`, oldName, tag.Name); err != nil {
 			return err
 		}
@@ -116,7 +121,8 @@ func (s *ScheduleTagsStore) Update(ctx context.Context, tag *ScheduleTag) error 
 	return tx.Commit()
 }
 
-// Delete removes a tag and strips it from every event that used it.
+// Delete removes a tag and strips it, in any case, from every event that
+// used it.
 func (s *ScheduleTagsStore) Delete(ctx context.Context, id string) error {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
@@ -139,8 +145,11 @@ func (s *ScheduleTagsStore) Delete(ctx context.Context, id string) error {
 	}
 
 	if _, err := tx.ExecContext(ctx, `
-		UPDATE schedule SET tags = array_remove(tags, $1)
-		WHERE $1 = ANY(tags)
+		UPDATE schedule SET tags = ARRAY(
+			SELECT t FROM unnest(tags) WITH ORDINALITY AS u(t, i)
+			WHERE lower(t) <> lower($1) ORDER BY i
+		)
+		WHERE lower($1) = ANY(SELECT lower(t) FROM unnest(tags) t)
 	`, name); err != nil {
 		return err
 	}
