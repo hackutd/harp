@@ -25,7 +25,7 @@ export const TAG_PALETTE = {
   gray: { color: "var(--portal-neutral)", ink: "#000000", label: "Gray" },
 } satisfies Record<string, TagColor>;
 
-export type TagColorKey = keyof typeof TAG_PALETTE;
+type TagColorKey = keyof typeof TAG_PALETTE;
 
 export const TAG_COLOR_KEYS = Object.keys(TAG_PALETTE) as TagColorKey[];
 

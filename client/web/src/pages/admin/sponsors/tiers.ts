@@ -14,7 +14,7 @@ export function tierOptions(tierOrder: string[], sponsors: Sponsor[]) {
 }
 
 /** Title and Platinum get on-site interviews by name (CanInterviewOnsite in Go). */
-export function hasOnsiteInterviews(tier: string) {
+function hasOnsiteInterviews(tier: string) {
   return /^(title|platinum)$/i.test(tier.trim());
 }
 

@@ -40,7 +40,7 @@ const IOS_STEPS: GuideStep[] = [
   },
 ];
 
-export interface InstallGuideDialogProps {
+interface InstallGuideDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   platform?: InstallPlatform;

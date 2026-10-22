@@ -18,7 +18,7 @@ function readDeclined(): string | null {
   }
 }
 
-export interface SponsorOfferDialogState {
+interface SponsorOfferDialogState {
   open: boolean;
   /** The access entry the hacker declined here; it is not offered again. */
   declinedId: string | null;

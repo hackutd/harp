@@ -10,7 +10,7 @@ interface PointsConfigResponse {
 
 // Points system config (display name and whether the system is used at all),
 // configured by super admins and read by hackers and admins alike.
-export interface PointsConfigState {
+interface PointsConfigState {
   pointsName: string;
   pointsEnabled: boolean;
   loading: boolean;

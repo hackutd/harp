@@ -18,7 +18,7 @@ import {
 import { MAX_LOGO_BYTES } from "./constants";
 import type { Sponsor, SponsorPayload } from "./types";
 
-export interface SponsorsState {
+interface SponsorsState {
   sponsors: Sponsor[];
   /** Order of tier sections on the public site. */
   tierOrder: string[];

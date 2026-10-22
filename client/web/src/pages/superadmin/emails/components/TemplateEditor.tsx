@@ -8,7 +8,7 @@ import {
   IconTrash,
   IconUsers,
 } from "@tabler/icons-react";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { toast } from "sonner";
 
 import { underlineField } from "@/components/FormDropdown";
@@ -45,11 +45,15 @@ import type { SenderDefaults } from "../hooks/useSenderDefaults";
 import { useEmailsStore } from "../store";
 import { isDirty, isSendable } from "../utils";
 import { AttachmentsField } from "./AttachmentsField";
-import { HtmlEditor } from "./HtmlEditor";
 import { PreviewPane } from "./PreviewPane";
 import { SendDecisionsDialog } from "./SendDecisionsDialog";
 import { SendEmailDialog } from "./SendEmailDialog";
 import { VersionsDialog } from "./VersionsDialog";
+
+// CodeMirror is most of this page's weight; fetch it after the form renders.
+const HtmlEditor = lazy(() =>
+  import("./HtmlEditor").then((m) => ({ default: m.HtmlEditor })),
+);
 
 // The hacker form's underline input, sized to its text (at least 12rem) with a
 // blue line that draws left to right on focus. Firefox lacks field-sizing and
@@ -280,11 +284,13 @@ export function TemplateEditor({
           </div>
         </div>
         <div className="flex min-h-[480px] flex-col p-4 lg:min-h-0">
-          <HtmlEditor
-            templateKey={selectedKey}
-            value={draft.html}
-            onChange={(html) => updateDraft({ html })}
-          />
+          <Suspense fallback={<Skeleton className="min-h-[440px] flex-1" />}>
+            <HtmlEditor
+              templateKey={selectedKey}
+              value={draft.html}
+              onChange={(html) => updateDraft({ html })}
+            />
+          </Suspense>
         </div>
       </div>
 

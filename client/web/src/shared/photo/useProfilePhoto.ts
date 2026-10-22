@@ -14,7 +14,7 @@ import {
   uploadPhotoToSignedURL,
 } from "./api";
 
-export interface UseProfilePhotoResult {
+interface UseProfilePhotoResult {
   /** The picture to show: the uploaded photo, else the Google one. */
   photoUrl: string | null;
   /** True when the photo was uploaded here rather than taken from Google. */

@@ -3,7 +3,7 @@ import type { ApiResponse, Application, ApplicationSchemaField } from "@/types";
 
 import type { UpdateApplicationPayload } from "./api";
 
-export function draftResponses(
+function draftResponses(
   values: Record<string, unknown>,
   schema: ApplicationSchemaField[],
 ): Record<string, unknown> {
@@ -41,13 +41,13 @@ export function reconcileDraftStep(
   return newIndex >= 0 ? newIndex : Math.min(index, nextIds.length - 1);
 }
 
-export interface DraftSnapshot {
+interface DraftSnapshot {
   values: Record<string, unknown>;
   schema: ApplicationSchemaField[];
   revision: number;
 }
 
-export interface DraftSaveResult {
+interface DraftSaveResult {
   response: ApiResponse<Application>;
   snapshot: DraftSnapshot;
   current: boolean;

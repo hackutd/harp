@@ -95,7 +95,7 @@ export async function fetchTravelReceiptURLs(
   );
 }
 
-export interface AdminUpdateApplicationPayload {
+interface AdminUpdateApplicationPayload {
   /** Merged into the stored answers; null removes an answer. */
   responses?: Record<string, unknown>;
   resume_path?: string;

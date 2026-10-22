@@ -3,11 +3,11 @@ import type { OnboardingStepId } from "./types";
 // Fired whenever any step is settled, so sibling steps mounted in the same tab
 // can advance without waiting for a reload. localStorage's own "storage" event
 // only fires in *other* tabs, hence the custom event.
-export const ONBOARDING_SETTLED_EVENT = "onboarding-step-settled";
+const ONBOARDING_SETTLED_EVENT = "onboarding-step-settled";
 
 // Kept verbatim from the original per-step constants so hackers who already
 // dismissed a prompt are not asked again.
-export const STEP_KEYS: Record<OnboardingStepId, string> = {
+const STEP_KEYS: Record<OnboardingStepId, string> = {
   install: "install-prompted-v1",
   push: "push-prompted-v1",
   "schedule-tip": "schedule-tip-prompted-v1",

@@ -16,7 +16,7 @@ import type {
   UpdateReferralPayload,
 } from "./types";
 
-export interface ReferralsState {
+interface ReferralsState {
   referrals: Referral[];
   loading: boolean;
   saving: boolean;

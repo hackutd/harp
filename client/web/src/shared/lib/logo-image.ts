@@ -9,10 +9,10 @@
  * not actually shrink the file, the original bytes are kept.
  */
 
-export const MAX_LOGO_DIMENSION = 512;
+const MAX_LOGO_DIMENSION = 512;
 const WEBP_QUALITY = 0.85;
 
-export interface PreparedLogo {
+interface PreparedLogo {
   base64: string;
   contentType: string;
   byteLength: number;

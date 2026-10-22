@@ -6,7 +6,7 @@ import { useUserStore } from "@/shared/stores";
 import { isPushSupported } from "./client";
 import { enablePushSubscription, toastPushResult } from "./subscription";
 
-export interface UsePushPromptResult {
+interface UsePushPromptResult {
   shouldPrompt: boolean;
   accept: () => Promise<void>;
   dismiss: () => void;

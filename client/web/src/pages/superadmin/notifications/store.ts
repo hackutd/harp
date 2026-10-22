@@ -22,7 +22,7 @@ interface FetchNotificationsOptions {
   silent?: boolean;
 }
 
-export interface NotificationsState {
+interface NotificationsState {
   notifications: ScheduledNotification[];
   loading: boolean;
   saving: boolean;
