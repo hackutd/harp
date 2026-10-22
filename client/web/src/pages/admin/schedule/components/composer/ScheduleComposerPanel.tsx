@@ -92,6 +92,28 @@ export function ScheduleComposerPanel({
   const setValue = (patch: Partial<ScheduleComposerValues>) =>
     setValues((current) => ({ ...current, ...patch }));
 
+  // Mounted per session (keyed by its ID), so this is the event as opened.
+  const [initialTiming] = useState({
+    dayIndex: session.dayIndex,
+    startMinute,
+    endMinute,
+  });
+  const initialValues = session.initialValues;
+  const hasEdits =
+    values.title !== initialValues.title ||
+    values.location !== initialValues.location ||
+    values.details !== initialValues.details ||
+    values.tag !== initialValues.tag ||
+    session.dayIndex !== initialTiming.dayIndex ||
+    startMinute !== initialTiming.startMinute ||
+    endMinute !== initialTiming.endMinute;
+
+  // Puts the event back as it was opened, keeping the card open.
+  const discardEdits = () => {
+    setValues(initialValues);
+    onTimingChange(initialTiming);
+  };
+
   const day = scheduleDays[session.dayIndex];
   const endsNextDay = endMinute > MINUTES_PER_DAY;
 
@@ -198,6 +220,19 @@ export function ScheduleComposerPanel({
             !pinned && "hidden",
           )}
         >
+          {isEditing && !readOnly ? (
+            <button
+              type="button"
+              onClick={() => setConfirmingDelete(true)}
+              disabled={creatingItem || deletingItem}
+              aria-label="Delete event"
+              className={cn(ICON_BUTTON, "hover:text-destructive")}
+            >
+              <IconTrash
+                className={cn("size-3.5", deletingItem && "animate-pulse")}
+              />
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={onClose}
@@ -360,7 +395,11 @@ export function ScheduleComposerPanel({
         </div>
       </fieldset>
 
-      {readOnly || !pinned ? null : confirmingDelete ? (
+      {readOnly ||
+      !pinned ||
+      (isEditing &&
+        !hasEdits &&
+        !confirmingDelete) ? null : confirmingDelete ? (
         <div className="mt-2.5 -mx-3.5 border-t px-3.5 pt-2.5">
           <p className="text-sm font-medium">Delete this event?</p>
           <p className="text-muted-foreground text-xs">
@@ -389,37 +428,59 @@ export function ScheduleComposerPanel({
           </div>
         </div>
       ) : (
-        <div className="mt-2.5 flex justify-end gap-1.5 -mx-3.5 border-t px-3.5 pt-2.5">
-          {isEditing ? (
-            <button
-              type="button"
-              onClick={() => setConfirmingDelete(true)}
-              disabled={creatingItem || deletingItem}
-              aria-label="Delete event"
-              className="text-muted-foreground hover:text-destructive mr-auto flex size-7 items-center justify-center transition-colors"
-            >
-              <IconTrash
-                className={cn("size-4", deletingItem && "animate-pulse")}
-              />
-            </button>
+        <div className="mt-2.5 -mx-3.5 border-t px-3.5 pt-2.5">
+          {/* An existing event asks before saving, like the tag menu, and
+              only once something changed. */}
+          {isEditing && hasEdits ? (
+            <p className="text-muted-foreground mb-2 text-xs">Are you sure?</p>
           ) : null}
-          <Button variant="ghost" size="sm" className="h-7" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            size="sm"
-            className="h-7"
-            onClick={() => onSave(values)}
-            disabled={!values.title.trim() || creatingItem || deletingItem}
-          >
-            {creatingItem
-              ? isEditing
-                ? "Saving..."
-                : "Creating..."
-              : isEditing
-                ? "Save"
-                : "Create"}
-          </Button>
+          <div className="flex items-center justify-end gap-1.5">
+            {isEditing ? (
+              hasEdits ? (
+                <>
+                  <button
+                    type="button"
+                    className="text-muted-foreground hover:bg-accent hover:text-foreground rounded-md px-2 py-1 text-xs transition-colors"
+                    onClick={discardEdits}
+                  >
+                    Cancel
+                  </button>
+                  {/* The tag menu's small button size, in the primary blue. */}
+                  <button
+                    type="button"
+                    className="bg-primary text-primary-foreground hover:bg-primary/90 rounded-md px-2 py-1 text-xs font-medium transition-colors disabled:opacity-50"
+                    onClick={() => onSave(values)}
+                    disabled={
+                      !values.title.trim() || creatingItem || deletingItem
+                    }
+                  >
+                    {creatingItem ? "Saving..." : "Save changes"}
+                  </button>
+                </>
+              ) : null
+            ) : (
+              <>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7"
+                  onClick={onClose}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  size="sm"
+                  className="h-7"
+                  onClick={() => onSave(values)}
+                  disabled={
+                    !values.title.trim() || creatingItem || deletingItem
+                  }
+                >
+                  {creatingItem ? "Creating..." : "Create"}
+                </Button>
+              </>
+            )}
+          </div>
         </div>
       )}
     </PopoverContent>

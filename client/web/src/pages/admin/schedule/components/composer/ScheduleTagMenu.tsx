@@ -47,16 +47,18 @@ function TagBox({ color, checked }: { color?: string; checked: boolean }) {
 
 const ROW = "gap-2.5 py-2 text-sm";
 
-/** Cancel / Save changes, with an optional line about what else it changes. */
+/** Cancel / Save changes (or another save label), with an optional line about what else it changes. */
 function ConfirmChange({
   message,
   onCancel,
   onSave,
+  saveLabel = "Save changes",
   className,
 }: {
   message?: ReactNode;
   onCancel: () => void;
   onSave: () => void;
+  saveLabel?: string;
   className?: string;
 }) {
   return (
@@ -77,7 +79,7 @@ function ConfirmChange({
           className="rounded-md bg-white px-2 py-1 text-xs font-medium text-black transition-colors hover:bg-white/90"
           onClick={onSave}
         >
-          Save changes
+          {saveLabel}
         </button>
       </div>
     </div>
@@ -133,6 +135,8 @@ export function ScheduleTagMenu({
 }: ScheduleTagMenuProps) {
   const [editingID, setEditingID] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  // The new tag's typed name; Add tag (or Enter) creates it.
+  const [newTagName, setNewTagName] = useState("");
   // A picked color waiting on Save changes, since it repaints every event.
   const [pendingColor, setPendingColor] = useState<string | null>(null);
   // A typed name waiting on Save changes, since it renames it on every event.
@@ -182,10 +186,15 @@ export function ScheduleTagMenu({
     if (updated && selected?.id === tag.id) onSelect(updated.name);
   };
 
-  const create = async (text: string) => {
+  const cancelCreate = () => {
     setCreating(false);
-    const name = text.trim();
-    if (discardRef.current || !name) return;
+    setNewTagName("");
+  };
+
+  const create = async () => {
+    const name = newTagName.trim();
+    if (!name) return;
+    cancelCreate();
     const created = await onCreate(name, nextColor);
     if (created) onSelect(created.name);
   };
@@ -258,6 +267,15 @@ export function ScheduleTagMenu({
             </p>
           ) : null}
           {/* Below the card, like the color change. */}
+          {/* Shows once a new tag's name is typed, below the card. */}
+          {creating && newTagName.trim() ? (
+            <ConfirmChange
+              className="border-t border-white/10 px-3.5 py-3"
+              saveLabel="Add tag"
+              onCancel={cancelCreate}
+              onSave={() => void create()}
+            />
+          ) : null}
           {pendingRename ? (
             <ConfirmChange
               className="border-t border-white/10 px-3.5 py-3"
@@ -366,18 +384,27 @@ export function ScheduleTagMenu({
             placeholder="Tag name"
             maxLength={50}
             className={MENU_INPUT}
-            onKeyDown={handleInputKeyDown}
-            onBlur={(event) => create(event.currentTarget.value)}
+            value={newTagName}
+            onChange={(event) => setNewTagName(event.currentTarget.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                void create();
+              } else if (event.key === "Escape") {
+                cancelCreate();
+              }
+            }}
+            // Leaving it empty closes it; a typed name waits on Add tag.
+            onBlur={() => {
+              if (!newTagName.trim()) cancelCreate();
+            }}
           />
         </div>
       ) : (
         <button
           type="button"
           className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-white/60 transition-colors hover:bg-white/10 hover:text-white"
-          onClick={() => {
-            discardRef.current = false;
-            setCreating(true);
-          }}
+          onClick={() => setCreating(true)}
         >
           <span className="flex w-4 shrink-0 justify-center">
             <IconPlus className="size-4" />
