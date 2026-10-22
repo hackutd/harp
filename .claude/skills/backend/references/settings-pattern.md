@@ -82,19 +82,7 @@ Settings interface {
 
 ## Mock (`internal/store/mock_store.go`)
 
-```go
-func (m *MockSettingsStore) GetMySettingEnabled(ctx context.Context) (bool, error) {
-    args := m.Called()
-    return args.Bool(0), args.Error(1)
-}
-
-func (m *MockSettingsStore) SetMySettingEnabled(ctx context.Context, enabled bool) error {
-    args := m.Called(enabled)
-    return args.Error(0)
-}
-```
-
-Use `args.Bool(0)` for booleans. Pass params (except ctx) to `m.Called()`.
+Run `task gen-mocks` to regenerate `MockSettingsStore`. In tests the context comes first: `mockSettings.On("GetMySettingEnabled", mock.Anything).Return(true, nil)`.
 
 ## Handlers (`cmd/api/settings.go`)
 

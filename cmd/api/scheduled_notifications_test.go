@@ -44,7 +44,7 @@ func TestListScheduledNotifications(t *testing.T) {
 			newTestNotification("n-1"),
 			newTestNotification("n-2"),
 		}
-		mockNotifs.On("List").Return(notifications, nil).Once()
+		mockNotifs.On("List", mock.Anything).Return(notifications, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -69,8 +69,8 @@ func TestCreateScheduledNotification(t *testing.T) {
 		app := newTestApplication(t)
 		mockNotifs := app.store.ScheduledNotifications.(*store.MockScheduledNotificationsStore)
 
-		mockNotifs.On("Create", mock.AnythingOfType("*store.ScheduledNotification")).Run(func(args mock.Arguments) {
-			n := args.Get(0).(*store.ScheduledNotification)
+		mockNotifs.On("Create", mock.Anything, mock.AnythingOfType("*store.ScheduledNotification")).Run(func(args mock.Arguments) {
+			n := args.Get(1).(*store.ScheduledNotification)
 			n.ID = "new-notif"
 			if assert.NotNil(t, n.CreatedBy) {
 				assert.Equal(t, "superadmin-1", *n.CreatedBy)
@@ -102,8 +102,8 @@ func TestCreateScheduledNotification(t *testing.T) {
 		app := newTestApplication(t)
 		mockNotifs := app.store.ScheduledNotifications.(*store.MockScheduledNotificationsStore)
 
-		mockNotifs.On("Create", mock.AnythingOfType("*store.ScheduledNotification")).Run(func(args mock.Arguments) {
-			n := args.Get(0).(*store.ScheduledNotification)
+		mockNotifs.On("Create", mock.Anything, mock.AnythingOfType("*store.ScheduledNotification")).Run(func(args mock.Arguments) {
+			n := args.Get(1).(*store.ScheduledNotification)
 			n.ID = "new-notif"
 			assert.Equal(t, "Trimmed title", n.Title)
 			assert.Equal(t, "Trimmed body", n.Body)
@@ -198,7 +198,7 @@ func TestUpdateScheduledNotification(t *testing.T) {
 		app := newTestApplication(t)
 		mockNotifs := app.store.ScheduledNotifications.(*store.MockScheduledNotificationsStore)
 
-		mockNotifs.On("Update", mock.AnythingOfType("*store.ScheduledNotification")).Return(nil).Once()
+		mockNotifs.On("Update", mock.Anything, mock.AnythingOfType("*store.ScheduledNotification")).Return(nil).Once()
 
 		body := `{"title":"Updated","body":"New body","scheduled_at":"2030-01-01T00:00:00Z"}`
 		req, err := http.NewRequest(http.MethodPatch, "/", strings.NewReader(body))
@@ -217,7 +217,7 @@ func TestUpdateScheduledNotification(t *testing.T) {
 		app := newTestApplication(t)
 		mockNotifs := app.store.ScheduledNotifications.(*store.MockScheduledNotificationsStore)
 
-		mockNotifs.On("Update", mock.AnythingOfType("*store.ScheduledNotification")).Return(store.ErrConflict).Once()
+		mockNotifs.On("Update", mock.Anything, mock.AnythingOfType("*store.ScheduledNotification")).Return(store.ErrConflict).Once()
 
 		body := `{"title":"Updated","body":"New body","scheduled_at":"2030-01-01T00:00:00Z"}`
 		req, err := http.NewRequest(http.MethodPatch, "/", strings.NewReader(body))
@@ -236,7 +236,7 @@ func TestUpdateScheduledNotification(t *testing.T) {
 		app := newTestApplication(t)
 		mockNotifs := app.store.ScheduledNotifications.(*store.MockScheduledNotificationsStore)
 
-		mockNotifs.On("Update", mock.AnythingOfType("*store.ScheduledNotification")).Return(store.ErrNotificationInFlight).Once()
+		mockNotifs.On("Update", mock.Anything, mock.AnythingOfType("*store.ScheduledNotification")).Return(store.ErrNotificationInFlight).Once()
 
 		body := `{"title":"Updated","body":"New body","scheduled_at":"2030-01-01T00:00:00Z"}`
 		req, err := http.NewRequest(http.MethodPatch, "/", strings.NewReader(body))
@@ -257,7 +257,7 @@ func TestUpdateScheduledNotification(t *testing.T) {
 		app := newTestApplication(t)
 		mockNotifs := app.store.ScheduledNotifications.(*store.MockScheduledNotificationsStore)
 
-		mockNotifs.On("Update", mock.AnythingOfType("*store.ScheduledNotification")).Return(store.ErrNotFound).Once()
+		mockNotifs.On("Update", mock.Anything, mock.AnythingOfType("*store.ScheduledNotification")).Return(store.ErrNotFound).Once()
 
 		body := `{"title":"Updated","body":"New body","scheduled_at":"2030-01-01T00:00:00Z"}`
 		req, err := http.NewRequest(http.MethodPatch, "/", strings.NewReader(body))
@@ -293,7 +293,7 @@ func TestDeleteScheduledNotification(t *testing.T) {
 		app := newTestApplication(t)
 		mockNotifs := app.store.ScheduledNotifications.(*store.MockScheduledNotificationsStore)
 
-		mockNotifs.On("Delete", "n-1").Return(nil).Once()
+		mockNotifs.On("Delete", mock.Anything, "n-1").Return(nil).Once()
 
 		req, err := http.NewRequest(http.MethodDelete, "/", nil)
 		require.NoError(t, err)
@@ -310,7 +310,7 @@ func TestDeleteScheduledNotification(t *testing.T) {
 		app := newTestApplication(t)
 		mockNotifs := app.store.ScheduledNotifications.(*store.MockScheduledNotificationsStore)
 
-		mockNotifs.On("Delete", "n-1").Return(nil).Once()
+		mockNotifs.On("Delete", mock.Anything, "n-1").Return(nil).Once()
 
 		req, err := http.NewRequest(http.MethodDelete, "/", nil)
 		require.NoError(t, err)
@@ -330,7 +330,7 @@ func TestGenerateScheduleNotifications(t *testing.T) {
 		mockNotifs := app.store.ScheduledNotifications.(*store.MockScheduledNotificationsStore)
 
 		result := &store.ScheduleNotificationGenerationResult{Created: 3, Skipped: 1}
-		mockNotifs.On("GenerateFromSchedule",
+		mockNotifs.On("GenerateFromSchedule", mock.Anything,
 			10*time.Minute,
 			mock.MatchedBy(func(role *store.UserRole) bool {
 				return role != nil && *role == store.RoleHacker
@@ -386,7 +386,7 @@ func TestGenerateScheduleNotifications(t *testing.T) {
 		app := newTestApplication(t)
 		mockNotifs := app.store.ScheduledNotifications.(*store.MockScheduledNotificationsStore)
 
-		mockNotifs.On("GenerateFromSchedule",
+		mockNotifs.On("GenerateFromSchedule", mock.Anything,
 			5*time.Minute,
 			mock.Anything,
 			"superadmin-1",

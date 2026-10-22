@@ -1,0 +1,18 @@
+# Generates the testify mocks for the store interfaces into
+# internal/store/mock_store.go. Run `task gen-mocks` after changing any
+# interface in internal/store/storage.go; CI fails if the file is stale.
+all: false
+log-level: warn
+template: testify
+template-data:
+  unroll-variadic: false
+formatter: gofmt
+force-file-write: true
+packages:
+  github.com/hackutd/harp/internal/store:
+    config:
+      dir: internal/store
+      filename: mock_store.go
+      pkgname: store
+      include-interface-regex: "Repository$"
+      structname: 'Mock{{ .InterfaceName | trimSuffix "Repository" }}Store'

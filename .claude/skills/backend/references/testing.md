@@ -1,6 +1,6 @@
 # Testing Patterns
 
-Shared utilities and recipes for handler tests in `cmd/api/`. All tests live in the same package as handlers (`package main`), use testify (`mock`, `assert`, `require`), and the mock store from `internal/store/mock_store.go`.
+Shared utilities and recipes for handler tests in `cmd/api/`. All tests live in the same package as handlers (`package main`), use testify (`mock`, `assert`, `require`), and the mockery-generated store mocks in `internal/store/mock_store.go`.
 
 Read this alongside the pattern reference for the endpoint you're testing — each pattern reference has a coverage checklist tailored to its shape.
 
@@ -95,18 +95,18 @@ func protectedScheduleMutationRouter(app *application) chi.Router {
 
 ## Working with the Mock Store
 
-Each store interface has a `Mock<Name>Store` (testify/mock). Assert on it through a typed cast:
+Each store interface has a generated `Mock<Name>Store` (mockery, testify template). Assert on it through a typed cast:
 
 ```go
 app := newTestApplication(t)
 mockApps := app.store.Application.(*store.MockApplicationStore)
-mockApps.On("GetByUserID", user.ID).Return(existing, nil).Once()
+mockApps.On("GetByUserID", mock.Anything, user.ID).Return(existing, nil).Once()
 ```
 
-`m.Called(args...)` receives all params **except `ctx`** — match those exactly. Use `mock.Anything` (only when the value is non-deterministic), `mock.AnythingOfType("*store.Application")` (typed wildcard), or `mock.MatchedBy(func(x T) bool { ... })` (predicate match):
+Generated mocks pass every param to `m.Called`, **`ctx` first**, so start each expectation with `mock.Anything` for the context and match the rest exactly. The same goes for `AssertCalled` / `AssertNotCalled`, and a `Run` callback reads the first real param at `args.Get(1)`. Use `mock.Anything` (only when the value is non-deterministic), `mock.AnythingOfType("*store.Application")` (typed wildcard), or `mock.MatchedBy(func(x T) bool { ... })` (predicate match):
 
 ```go
-mockSchedule.On("Create", mock.AnythingOfType("*store.ScheduleItem")).Return(nil).Once()
+mockSchedule.On("Create", mock.Anything, mock.AnythingOfType("*store.ScheduleItem")).Return(nil).Once()
 
 mockGCS.On("GenerateUploadURL", mock.Anything, mock.MatchedBy(func(p string) bool {
     return strings.HasPrefix(p, "resumes/"+user.ID+"/") && strings.HasSuffix(p, ".pdf")
@@ -118,8 +118,8 @@ Use `.Once()` on every expectation, then `mockApps.AssertExpectations(t)` at the
 To inspect/mutate args at call time (e.g., to populate generated fields like ID):
 
 ```go
-mockSponsors.On("Create", mock.AnythingOfType("*store.Sponsor")).Run(func(args mock.Arguments) {
-    sponsor := args.Get(0).(*store.Sponsor)
+mockSponsors.On("Create", mock.Anything, mock.AnythingOfType("*store.Sponsor")).Run(func(args mock.Arguments) {
+    sponsor := args.Get(1).(*store.Sponsor) // args.Get(0) is ctx
     sponsor.ID = "new-sponsor"
 }).Return(nil).Once()
 ```
@@ -252,6 +252,7 @@ status := store.StatusSubmitted
 result := &store.ApplicationListResult{Applications: []store.ApplicationListItem{}, HasMore: false}
 
 mockApps.On("List",
+    mock.Anything,
     store.ApplicationListFilters{Status: &status, SortBy: store.SortByRejectVotes},
     (*store.ApplicationCursor)(nil),
     store.DirectionForward,
@@ -281,4 +282,5 @@ t.Run("400 for invalid status", func(t *testing.T) {
 - Don't test through the real DB. Mock the store.
 - Don't forget `mock.AssertExpectations(t)` — without it, missing calls don't fail the test.
 - Don't reuse a single `app` across subtests when subtest A sets up a mock that subtest B doesn't expect — pull `app := newTestApplication(t)` inside the subtest.
-- Don't mock `ctx` in `m.Called` — the mock pattern omits it.
+- Don't hand-edit `internal/store/mock_store.go` — change the interface and run `task gen-mocks`.
+- Don't forget the leading `mock.Anything` for `ctx` on store mock expectations; without it `.On` never matches and the call panics.

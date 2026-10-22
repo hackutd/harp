@@ -8,6 +8,7 @@ import (
 
 	"github.com/hackutd/harp/internal/store"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
@@ -25,7 +26,7 @@ func TestCheckEmailAuthMethod(t *testing.T) {
 	})
 
 	t.Run("should return exists=false when email not found", func(t *testing.T) {
-		mockUsers.On("GetByEmail", "unknown@test.com").Return(nil, store.ErrNotFound).Once()
+		mockUsers.On("GetByEmail", mock.Anything, "unknown@test.com").Return(nil, store.ErrNotFound).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/v1/auth/check-email?email=unknown@test.com", nil)
 		require.NoError(t, err)
@@ -47,7 +48,7 @@ func TestCheckEmailAuthMethod(t *testing.T) {
 
 	t.Run("should return exists=true with auth method when email found", func(t *testing.T) {
 		user := newTestUser()
-		mockUsers.On("GetByEmail", "hacker@test.com").Return(user, nil).Once()
+		mockUsers.On("GetByEmail", mock.Anything, "hacker@test.com").Return(user, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/v1/auth/check-email?email=hacker@test.com", nil)
 		require.NoError(t, err)
@@ -69,7 +70,7 @@ func TestCheckEmailAuthMethod(t *testing.T) {
 	})
 
 	t.Run("should return 500 on store error", func(t *testing.T) {
-		mockUsers.On("GetByEmail", "error@test.com").Return(nil, assert.AnError).Once()
+		mockUsers.On("GetByEmail", mock.Anything, "error@test.com").Return(nil, assert.AnError).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/v1/auth/check-email?email=error@test.com", nil)
 		require.NoError(t, err)
@@ -87,7 +88,7 @@ func TestGetCurrentUser(t *testing.T) {
 
 	t.Run("should return user when in context", func(t *testing.T) {
 		user := newTestUser()
-		mockAccess.On("FindActive", user.Email).Return(nil, store.ErrNotFound).Once()
+		mockAccess.On("FindActive", mock.Anything, user.Email).Return(nil, store.ErrNotFound).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/v1/auth/me", nil)
 		require.NoError(t, err)
@@ -114,7 +115,7 @@ func TestGetCurrentUser(t *testing.T) {
 	t.Run("offers the sponsor portal to a hacker with active access", func(t *testing.T) {
 		user := newTestUser()
 		expires := time.Now().Add(24 * time.Hour).Truncate(time.Second)
-		mockAccess.On("FindActive", user.Email).Return(&store.SponsorAccess{
+		mockAccess.On("FindActive", mock.Anything, user.Email).Return(&store.SponsorAccess{
 			ID: testSponsorAccessID, SponsorName: "Acme", ExpiresAt: expires,
 		}, nil).Once()
 
@@ -153,7 +154,7 @@ func TestGetCurrentUser(t *testing.T) {
 
 	t.Run("should return 500 when the access lookup fails", func(t *testing.T) {
 		user := newTestUser()
-		mockAccess.On("FindActive", user.Email).Return(nil, assert.AnError).Once()
+		mockAccess.On("FindActive", mock.Anything, user.Email).Return(nil, assert.AnError).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/v1/auth/me", nil)
 		require.NoError(t, err)

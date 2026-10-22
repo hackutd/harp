@@ -228,8 +228,8 @@ func TestBatchAssignReviews(t *testing.T) {
     mockSettings := app.store.Settings.(*store.MockSettingsStore)
 
     result := &store.BatchAssignmentResult{ReviewsCreated: 15}
-    mockSettings.On("GetReviewsPerApplication").Return(3, nil).Once()
-    mockReviews.On("BatchAssign", 3).Return(result, nil).Once()
+    mockSettings.On("GetReviewsPerApplication", mock.Anything).Return(3, nil).Once()
+    mockReviews.On("BatchAssign", mock.Anything, 3).Return(result, nil).Once()
 
     req, _ := http.NewRequest(http.MethodPost, "/", nil)
     req = setUserContext(req, newSuperAdminUser())

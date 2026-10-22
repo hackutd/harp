@@ -53,6 +53,7 @@ jobs:
               - "Dockerfile"
               - "dev.Dockerfile"
               - ".github/workflows/audit.yaml"
+              - ".mockery.yml"
             frontend:
               - "client/web/**"
               - ".github/workflows/audit.yaml"
@@ -189,6 +190,20 @@ jobs:
           swag fmt
           if [ -n "$(git status --porcelain)" ]; then
             echo "Swagger docs are out of date. Run 'task gen-docs' and commit the result."
+            echo ""
+            git status --porcelain
+            git --no-pager diff --stat
+            exit 1
+          fi
+
+      # internal/store/mock_store.go is generated from the store interfaces.
+      # Same command as `task gen-mocks`; keep the version in step with
+      # MOCKERY_VERSION in Taskfile.yml.
+      - name: Check store mocks are up to date
+        run: |
+          go run github.com/vektra/mockery/v3@v3.8.1
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "Store mocks are out of date. Run 'task gen-mocks' and commit the result."
             echo ""
             git status --porcelain
             git --no-pager diff --stat

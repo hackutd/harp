@@ -217,18 +217,7 @@ return Storage{
 
 ## 4. Mock (`internal/store/mock_store.go`)
 
-```go
-type MockSponsorsStore struct{ mock.Mock }
-
-func (m *MockSponsorsStore) List(ctx context.Context) ([]Sponsor, error) {
-    args := m.Called()
-    if args.Get(0) == nil { return nil, args.Error(1) }
-    return args.Get(0).([]Sponsor), args.Error(1)
-}
-// ... GetByID, Create, Update, Delete ...
-```
-
-`m.Called()` receives all params **except ctx**. Nil-check `args.Get(0)` before type-asserting pointers/slices. Add to `NewMockStore()`.
+Generated, not hand-written. Name the interface `SponsorsRepository` (so the mock comes out as `MockSponsorsStore`), run `task gen-mocks`, and add `Sponsors: &MockSponsorsStore{}` to `NewMockStore()` in `internal/store/mock_storage.go`.
 
 ## 5. Handlers (`cmd/api/<resource>.go`)
 

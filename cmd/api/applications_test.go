@@ -50,9 +50,9 @@ func TestGetOrCreateApplication(t *testing.T) {
 		existing := &store.Application{ID: "app-1", UserID: user.ID, Status: store.StatusDraft}
 		schema := []store.ApplicationSchemaField{{ID: "first_name", Type: "text", Label: "First Name"}}
 
-		mockApps.On("GetByUserID", user.ID).Return(existing, nil).Once()
-		mockSettings.On("GetApplicationSchema").Return(schema, nil).Once()
-		mockScans.On("GetTotalPointsByUserID", user.ID).Return(15, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(existing, nil).Once()
+		mockSettings.On("GetApplicationSchema", mock.Anything).Return(schema, nil).Once()
+		mockScans.On("GetTotalPointsByUserID", mock.Anything, user.ID).Return(15, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -78,10 +78,10 @@ func TestGetOrCreateApplication(t *testing.T) {
 		user := newTestUser()
 		schema := []store.ApplicationSchemaField{}
 
-		mockApps.On("GetByUserID", user.ID).Return(nil, store.ErrNotFound).Once()
-		mockApps.On("Create", mock.AnythingOfType("*store.Application")).Return(nil).Once()
-		mockSettings.On("GetApplicationSchema").Return(schema, nil).Once()
-		mockScans.On("GetTotalPointsByUserID", user.ID).Return(0, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(nil, store.ErrNotFound).Once()
+		mockApps.On("Create", mock.Anything, mock.AnythingOfType("*store.Application")).Return(nil).Once()
+		mockSettings.On("GetApplicationSchema", mock.Anything).Return(schema, nil).Once()
+		mockScans.On("GetTotalPointsByUserID", mock.Anything, user.ID).Return(0, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -100,11 +100,11 @@ func TestGetOrCreateApplication(t *testing.T) {
 		existing := &store.Application{ID: "app-1", UserID: user.ID, Status: store.StatusDraft}
 		schema := []store.ApplicationSchemaField{}
 
-		mockApps.On("GetByUserID", user.ID).Return(nil, store.ErrNotFound).Once()
-		mockApps.On("Create", mock.AnythingOfType("*store.Application")).Return(store.ErrConflict).Once()
-		mockApps.On("GetByUserID", user.ID).Return(existing, nil).Once()
-		mockSettings.On("GetApplicationSchema").Return(schema, nil).Once()
-		mockScans.On("GetTotalPointsByUserID", user.ID).Return(0, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(nil, store.ErrNotFound).Once()
+		mockApps.On("Create", mock.Anything, mock.AnythingOfType("*store.Application")).Return(store.ErrConflict).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(existing, nil).Once()
+		mockSettings.On("GetApplicationSchema", mock.Anything).Return(schema, nil).Once()
+		mockScans.On("GetTotalPointsByUserID", mock.Anything, user.ID).Return(0, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -130,12 +130,12 @@ func TestGetOrCreateApplicationShowsQueuedWaitlist(t *testing.T) {
 		mockScans := app.store.Scans.(*store.MockScansStore)
 		mockWalkIns := app.store.WalkIns.(*store.MockWalkInsStore)
 
-		mockApps.On("GetByUserID", user.ID).Return(application, nil).Once()
-		mockSettings.On("GetApplicationSchema").Return([]store.ApplicationSchemaField{}, nil).Once()
-		mockScans.On("GetTotalPointsByUserID", user.ID).Return(0, nil).Once()
-		mockWalkIns.On("State", user.ID).Return(state, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(application, nil).Once()
+		mockSettings.On("GetApplicationSchema", mock.Anything).Return([]store.ApplicationSchemaField{}, nil).Once()
+		mockScans.On("GetTotalPointsByUserID", mock.Anything, user.ID).Return(0, nil).Once()
+		mockWalkIns.On("State", mock.Anything, user.ID).Return(state, nil).Once()
 		if state == store.WalkInQueued {
-			mockWalkIns.On("Position", user.ID).Return(position, length, nil).Once()
+			mockWalkIns.On("Position", mock.Anything, user.ID).Return(position, length, nil).Once()
 		}
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
@@ -257,10 +257,10 @@ func TestUpdateApplication(t *testing.T) {
 			{ID: "age", Type: "number", Label: "Age"},
 		}
 
-		mockApps.On("GetByUserID", user.ID).Return(existing, nil).Once()
-		mockSettings.On("GetApplicationSchema").Return(schema, nil).Once()
-		mockApps.On("Update", mock.AnythingOfType("*store.Application")).Return(nil).Once()
-		app.store.Scans.(*store.MockScansStore).On("GetTotalPointsByUserID", user.ID).Return(0, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(existing, nil).Once()
+		mockSettings.On("GetApplicationSchema", mock.Anything).Return(schema, nil).Once()
+		mockApps.On("Update", mock.Anything, mock.AnythingOfType("*store.Application")).Return(nil).Once()
+		app.store.Scans.(*store.MockScansStore).On("GetTotalPointsByUserID", mock.Anything, user.ID).Return(0, nil).Once()
 
 		body := `{"responses": {"first_name": "Jane", "last_name": "Doe"}}`
 		req, err := http.NewRequest(http.MethodPatch, "/", strings.NewReader(body))
@@ -291,8 +291,8 @@ func TestUpdateApplication(t *testing.T) {
 			{ID: "age", Type: "number", Label: "Age"},
 		}
 
-		mockApps.On("GetByUserID", user.ID).Return(existing, nil).Once()
-		mockSettings.On("GetApplicationSchema").Return(schema, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(existing, nil).Once()
+		mockSettings.On("GetApplicationSchema", mock.Anything).Return(schema, nil).Once()
 
 		// age is a non-numeric string; required first_name is omitted but must not error
 		body := `{"responses": {"age": "abc"}}`
@@ -312,8 +312,8 @@ func TestUpdateApplication(t *testing.T) {
 		user := newTestUser()
 		existing := &store.Application{ID: "app-1", UserID: user.ID, Status: store.StatusDraft}
 
-		mockApps.On("GetByUserID", user.ID).Return(existing, nil).Once()
-		mockSettings.On("GetApplicationSchema").Return([]store.ApplicationSchemaField{}, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(existing, nil).Once()
+		mockSettings.On("GetApplicationSchema", mock.Anything).Return([]store.ApplicationSchemaField{}, nil).Once()
 
 		body := `{"resume_path":"hackathons/hackutd-2027/resumes/another-user/0123456789abcdef0123456789abcdef.pdf"}`
 		req, err := http.NewRequest(http.MethodPatch, "/", strings.NewReader(body))
@@ -332,7 +332,7 @@ func TestUpdateApplication(t *testing.T) {
 		user := newTestUser()
 		existing := &store.Application{ID: "app-1", UserID: user.ID, Status: store.StatusSubmitted}
 
-		mockApps.On("GetByUserID", user.ID).Return(existing, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(existing, nil).Once()
 
 		body := `{"responses": {"first_name": "Jane"}}`
 		req, err := http.NewRequest(http.MethodPatch, "/", strings.NewReader(body))
@@ -349,7 +349,7 @@ func TestUpdateApplication(t *testing.T) {
 	t.Run("should return 404 when application not found", func(t *testing.T) {
 		user := newTestUser()
 
-		mockApps.On("GetByUserID", user.ID).Return(nil, store.ErrNotFound).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(nil, store.ErrNotFound).Once()
 
 		body := `{"responses": {"first_name": "Jane"}}`
 		req, err := http.NewRequest(http.MethodPatch, "/", strings.NewReader(body))
@@ -370,7 +370,7 @@ func TestSubmitApplication(t *testing.T) {
 	mockSettings := app.store.Settings.(*store.MockSettingsStore)
 	// Travel applications stay open here; closing them is covered in
 	// travel_applications_test.go.
-	mockSettings.On("GetTravelApplicationsEnabled").Return(true, nil).Maybe()
+	mockSettings.On("GetTravelApplicationsEnabled", mock.Anything).Return(true, nil).Maybe()
 
 	t.Run("should submit a complete application", func(t *testing.T) {
 		user := newTestUser()
@@ -380,10 +380,10 @@ func TestSubmitApplication(t *testing.T) {
 			{ID: "last_name", Type: "text", Label: "Last Name", Required: true},
 		}
 
-		mockApps.On("GetByUserID", user.ID).Return(application, nil).Once()
-		mockSettings.On("GetApplicationSchema").Return(schema, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(application, nil).Once()
+		mockSettings.On("GetApplicationSchema", mock.Anything).Return(schema, nil).Once()
 		// No travel opt-in checkbox in this schema, so the binding is inactive
-		mockApps.On("Submit", application, "").Return(nil).Once()
+		mockApps.On("Submit", mock.Anything, application, "").Return(nil).Once()
 
 		req, err := http.NewRequest(http.MethodPost, "/", nil)
 		require.NoError(t, err)
@@ -405,9 +405,9 @@ func TestSubmitApplication(t *testing.T) {
 			{ID: travelOptInFieldID, Type: "checkbox", Label: "Travel reimbursement"},
 		}
 
-		mockApps.On("GetByUserID", user.ID).Return(application, nil).Once()
-		mockSettings.On("GetApplicationSchema").Return(schema, nil).Once()
-		mockApps.On("Submit", application, travelOptInFieldID).Return(nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(application, nil).Once()
+		mockSettings.On("GetApplicationSchema", mock.Anything).Return(schema, nil).Once()
+		mockApps.On("Submit", mock.Anything, application, travelOptInFieldID).Return(nil).Once()
 
 		req, err := http.NewRequest(http.MethodPost, "/", nil)
 		require.NoError(t, err)
@@ -428,8 +428,8 @@ func TestSubmitApplication(t *testing.T) {
 			{ID: "first_name", Type: "text", Label: "First Name", Required: true},
 		}
 
-		mockApps.On("GetByUserID", user.ID).Return(application, nil).Once()
-		mockSettings.On("GetApplicationSchema").Return(schema, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(application, nil).Once()
+		mockSettings.On("GetApplicationSchema", mock.Anything).Return(schema, nil).Once()
 
 		req, err := http.NewRequest(http.MethodPost, "/", nil)
 		require.NoError(t, err)
@@ -459,8 +459,8 @@ func TestSubmitApplication(t *testing.T) {
 			{ID: "last_name", Type: "text", Label: "Last Name", Required: true},
 		}
 
-		mockApps.On("GetByUserID", user.ID).Return(application, nil).Once()
-		mockSettings.On("GetApplicationSchema").Return(schema, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(application, nil).Once()
+		mockSettings.On("GetApplicationSchema", mock.Anything).Return(schema, nil).Once()
 
 		req, err := http.NewRequest(http.MethodPost, "/", nil)
 		require.NoError(t, err)
@@ -490,8 +490,8 @@ func TestSubmitApplication(t *testing.T) {
 			{ID: "gender", Type: "select", Label: "Gender", Required: false, Options: []string{"Male", "Female", "Other"}},
 		}
 
-		mockApps.On("GetByUserID", user.ID).Return(application, nil).Once()
-		mockSettings.On("GetApplicationSchema").Return(schema, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(application, nil).Once()
+		mockSettings.On("GetApplicationSchema", mock.Anything).Return(schema, nil).Once()
 
 		req, err := http.NewRequest(http.MethodPost, "/", nil)
 		require.NoError(t, err)
@@ -522,8 +522,8 @@ func TestSubmitApplication(t *testing.T) {
 			{ID: "age", Type: "number", Label: "Age", Required: false, Validation: map[string]interface{}{"min": float64(1), "max": float64(150)}},
 		}
 
-		mockApps.On("GetByUserID", user.ID).Return(application, nil).Once()
-		mockSettings.On("GetApplicationSchema").Return(schema, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(application, nil).Once()
+		mockSettings.On("GetApplicationSchema", mock.Anything).Return(schema, nil).Once()
 
 		req, err := http.NewRequest(http.MethodPost, "/", nil)
 		require.NoError(t, err)
@@ -554,8 +554,8 @@ func TestSubmitApplication(t *testing.T) {
 			{ID: "dietary_restrictions", Type: "multi_select", Label: "Dietary Restrictions", Required: true, Options: []string{"Vegan", "Halal"}},
 		}
 
-		mockApps.On("GetByUserID", user.ID).Return(application, nil).Once()
-		mockSettings.On("GetApplicationSchema").Return(schema, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(application, nil).Once()
+		mockSettings.On("GetApplicationSchema", mock.Anything).Return(schema, nil).Once()
 
 		req, err := http.NewRequest(http.MethodPost, "/", nil)
 		require.NoError(t, err)
@@ -588,8 +588,8 @@ func TestSubmitApplication(t *testing.T) {
 			{ID: "last_name", Type: "text", Label: "Last Name", Required: true},
 		}
 
-		mockApps.On("GetByUserID", user.ID).Return(application, nil).Once()
-		mockSettings.On("GetApplicationSchema").Return(schema, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(application, nil).Once()
+		mockSettings.On("GetApplicationSchema", mock.Anything).Return(schema, nil).Once()
 
 		req, err := http.NewRequest(http.MethodPost, "/", nil)
 		require.NoError(t, err)
@@ -625,9 +625,9 @@ func TestSubmitApplication(t *testing.T) {
 			},
 		}
 
-		mockApps.On("GetByUserID", user.ID).Return(application, nil).Once()
-		mockSettings.On("GetApplicationSchema").Return(schema, nil).Once()
-		mockApps.On("Submit", application, travelOptInFieldID).Return(nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(application, nil).Once()
+		mockSettings.On("GetApplicationSchema", mock.Anything).Return(schema, nil).Once()
+		mockApps.On("Submit", mock.Anything, application, travelOptInFieldID).Return(nil).Once()
 
 		req, err := http.NewRequest(http.MethodPost, "/", nil)
 		require.NoError(t, err)
@@ -655,8 +655,8 @@ func TestSubmitApplication(t *testing.T) {
 			},
 		}
 
-		mockApps.On("GetByUserID", user.ID).Return(application, nil).Once()
-		mockSettings.On("GetApplicationSchema").Return(schema, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(application, nil).Once()
+		mockSettings.On("GetApplicationSchema", mock.Anything).Return(schema, nil).Once()
 
 		req, err := http.NewRequest(http.MethodPost, "/", nil)
 		require.NoError(t, err)
@@ -680,7 +680,7 @@ func TestSubmitApplication(t *testing.T) {
 		user := newTestUser()
 		application := &store.Application{ID: "app-1", UserID: user.ID, Status: store.StatusSubmitted}
 
-		mockApps.On("GetByUserID", user.ID).Return(application, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(application, nil).Once()
 
 		req, err := http.NewRequest(http.MethodPost, "/", nil)
 		require.NoError(t, err)
@@ -695,7 +695,7 @@ func TestSubmitApplication(t *testing.T) {
 	t.Run("should return 404 when no application exists", func(t *testing.T) {
 		user := newTestUser()
 
-		mockApps.On("GetByUserID", user.ID).Return(nil, store.ErrNotFound).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(nil, store.ErrNotFound).Once()
 
 		req, err := http.NewRequest(http.MethodPost, "/", nil)
 		require.NoError(t, err)
@@ -723,7 +723,7 @@ func TestGetApplicationStats(t *testing.T) {
 			AcceptanceRate:    23.5,
 		}
 
-		mockApps.On("GetStats").Return(stats, nil).Once()
+		mockApps.On("GetStats", mock.Anything).Return(stats, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -760,7 +760,7 @@ func TestGetApplicationTimeline(t *testing.T) {
 			{Date: "2026-09-01", Started: 12, Submitted: 3},
 			{Date: "2026-09-03", Started: 4, Submitted: 9},
 		}
-		mockApps.On("GetTimeline", "America/Chicago").Return(points, nil).Once()
+		mockApps.On("GetTimeline", mock.Anything, "America/Chicago").Return(points, nil).Once()
 
 		rr := getTimeline(t, "?tz=America/Chicago")
 		checkResponseCode(t, http.StatusOK, rr.Code)
@@ -776,7 +776,7 @@ func TestGetApplicationTimeline(t *testing.T) {
 	})
 
 	t.Run("should default to UTC", func(t *testing.T) {
-		mockApps.On("GetTimeline", "UTC").Return([]store.ApplicationTimelinePoint{}, nil).Once()
+		mockApps.On("GetTimeline", mock.Anything, "UTC").Return([]store.ApplicationTimelinePoint{}, nil).Once()
 
 		rr := getTimeline(t, "")
 		checkResponseCode(t, http.StatusOK, rr.Code)
@@ -791,7 +791,7 @@ func TestGetApplicationTimeline(t *testing.T) {
 	})
 
 	t.Run("should return 400 for an unknown time zone", func(t *testing.T) {
-		mockApps.On("GetTimeline", "Mars/Olympus").Return(nil, store.ErrInvalidTimezone).Once()
+		mockApps.On("GetTimeline", mock.Anything, "Mars/Olympus").Return(nil, store.ErrInvalidTimezone).Once()
 
 		rr := getTimeline(t, "?tz=Mars/Olympus")
 		checkResponseCode(t, http.StatusBadRequest, rr.Code)
@@ -800,7 +800,7 @@ func TestGetApplicationTimeline(t *testing.T) {
 	})
 
 	t.Run("should return 500 on store error", func(t *testing.T) {
-		mockApps.On("GetTimeline", "UTC").Return(nil, errors.New("db down")).Once()
+		mockApps.On("GetTimeline", mock.Anything, "UTC").Return(nil, errors.New("db down")).Once()
 
 		rr := getTimeline(t, "")
 		checkResponseCode(t, http.StatusInternalServerError, rr.Code)
@@ -828,8 +828,8 @@ func TestGetEventTimeline(t *testing.T) {
 			{Hour: "2026-11-14T12", CheckIns: 3, OtherScans: 210},
 		}
 		start, end := "2026-11-14", "2026-11-15"
-		mockApps.On("GetEventTimeline", "America/Chicago").Return(points, nil).Once()
-		mockSettings.On("GetHackathonDateRange").Return(store.HackathonDateRange{StartDate: &start, EndDate: &end}, nil).Once()
+		mockApps.On("GetEventTimeline", mock.Anything, "America/Chicago").Return(points, nil).Once()
+		mockSettings.On("GetHackathonDateRange", mock.Anything).Return(store.HackathonDateRange{StartDate: &start, EndDate: &end}, nil).Once()
 
 		rr := getTimeline(t, "?tz=America/Chicago")
 		checkResponseCode(t, http.StatusOK, rr.Code)
@@ -853,7 +853,7 @@ func TestGetEventTimeline(t *testing.T) {
 	})
 
 	t.Run("should return 400 for an unknown time zone", func(t *testing.T) {
-		mockApps.On("GetEventTimeline", "Mars/Olympus").Return(nil, store.ErrInvalidTimezone).Once()
+		mockApps.On("GetEventTimeline", mock.Anything, "Mars/Olympus").Return(nil, store.ErrInvalidTimezone).Once()
 
 		rr := getTimeline(t, "?tz=Mars/Olympus")
 		checkResponseCode(t, http.StatusBadRequest, rr.Code)
@@ -862,7 +862,7 @@ func TestGetEventTimeline(t *testing.T) {
 	})
 
 	t.Run("should return 500 on store error", func(t *testing.T) {
-		mockApps.On("GetEventTimeline", "UTC").Return(nil, errors.New("db down")).Once()
+		mockApps.On("GetEventTimeline", mock.Anything, "UTC").Return(nil, errors.New("db down")).Once()
 
 		rr := getTimeline(t, "")
 		checkResponseCode(t, http.StatusInternalServerError, rr.Code)
@@ -881,7 +881,7 @@ func TestListApplications(t *testing.T) {
 			HasMore:      false,
 		}
 
-		mockApps.On("List",
+		mockApps.On("List", mock.Anything,
 			store.ApplicationListFilters{},
 			(*store.ApplicationCursor)(nil),
 			store.DirectionForward,
@@ -941,7 +941,7 @@ func TestListApplications(t *testing.T) {
 			HasMore:      false,
 		}
 
-		mockApps.On("List",
+		mockApps.On("List", mock.Anything,
 			store.ApplicationListFilters{Search: &search},
 			(*store.ApplicationCursor)(nil),
 			store.DirectionForward,
@@ -965,7 +965,7 @@ func TestListApplications(t *testing.T) {
 			HasMore:      false,
 		}
 
-		mockApps.On("List",
+		mockApps.On("List", mock.Anything,
 			store.ApplicationListFilters{Status: &status},
 			(*store.ApplicationCursor)(nil),
 			store.DirectionForward,
@@ -993,7 +993,7 @@ func TestListApplications(t *testing.T) {
 			HasMore:      false,
 		}
 
-		mockApps.On("List",
+		mockApps.On("List", mock.Anything,
 			store.ApplicationListFilters{
 				TravelStatus:     &travelStatus,
 				RSVPStatus:       &rsvpStatus,
@@ -1029,7 +1029,7 @@ func TestListApplications(t *testing.T) {
 				HasMore:      false,
 			}
 
-			mockApps.On("List",
+			mockApps.On("List", mock.Anything,
 				store.ApplicationListFilters{
 					Status:     &status,
 					RSVPStatus: &rsvpStatus,
@@ -1087,7 +1087,7 @@ func TestListApplications(t *testing.T) {
 			HasMore:      false,
 		}
 
-		mockApps.On("List",
+		mockApps.On("List", mock.Anything,
 			store.ApplicationListFilters{SortBy: store.SortByAcceptVotes},
 			(*store.ApplicationCursor)(nil),
 			store.DirectionForward,
@@ -1111,7 +1111,7 @@ func TestListApplications(t *testing.T) {
 			HasMore:      false,
 		}
 
-		mockApps.On("List",
+		mockApps.On("List", mock.Anything,
 			store.ApplicationListFilters{Status: &status, SortBy: store.SortByRejectVotes},
 			(*store.ApplicationCursor)(nil),
 			store.DirectionForward,
@@ -1149,9 +1149,9 @@ func TestGetApplication(t *testing.T) {
 		mockScans := app.store.Scans.(*store.MockScansStore)
 
 		existing := newCompleteApplication("user-1")
-		mockApps.On("GetByID", "app-1").Return(existing, nil).Once()
-		mockSettings.On("GetApplicationSchema").Return(schema, nil).Once()
-		mockScans.On("GetTotalPointsByUserID", "user-1").Return(42, nil).Once()
+		mockApps.On("GetByID", mock.Anything, "app-1").Return(existing, nil).Once()
+		mockSettings.On("GetApplicationSchema", mock.Anything).Return(schema, nil).Once()
+		mockScans.On("GetTotalPointsByUserID", mock.Anything, "user-1").Return(42, nil).Once()
 
 		rr := executeRequest(newRequest(t, "app-1"), http.HandlerFunc(app.getApplication))
 		checkResponseCode(t, http.StatusOK, rr.Code)
@@ -1177,9 +1177,9 @@ func TestGetApplication(t *testing.T) {
 		mockScans := app.store.Scans.(*store.MockScansStore)
 
 		existing := newCompleteApplication("user-1")
-		mockApps.On("GetByID", "app-1").Return(existing, nil).Once()
-		mockSettings.On("GetApplicationSchema").Return(schema, nil).Once()
-		mockScans.On("GetTotalPointsByUserID", "user-1").
+		mockApps.On("GetByID", mock.Anything, "app-1").Return(existing, nil).Once()
+		mockSettings.On("GetApplicationSchema", mock.Anything).Return(schema, nil).Once()
+		mockScans.On("GetTotalPointsByUserID", mock.Anything, "user-1").
 			Return(0, errors.New("scans unavailable")).Once()
 
 		rr := executeRequest(newRequest(t, "app-1"), http.HandlerFunc(app.getApplication))
@@ -1200,7 +1200,7 @@ func TestGetApplication(t *testing.T) {
 		app := newTestApplication(t)
 		mockApps := app.store.Application.(*store.MockApplicationStore)
 
-		mockApps.On("GetByID", "nonexistent").Return(nil, store.ErrNotFound).Once()
+		mockApps.On("GetByID", mock.Anything, "nonexistent").Return(nil, store.ErrNotFound).Once()
 
 		rr := executeRequest(newRequest(t, "nonexistent"), http.HandlerFunc(app.getApplication))
 		checkResponseCode(t, http.StatusNotFound, rr.Code)
@@ -1215,7 +1215,7 @@ func TestSetApplicationStatus(t *testing.T) {
 
 	t.Run("should set status to accepted", func(t *testing.T) {
 		returned := &store.Application{ID: "app-1", Status: store.StatusAccepted}
-		mockApps.On("SetStatus", "app-1", store.StatusAccepted).Return(returned, nil).Once()
+		mockApps.On("SetStatus", mock.Anything, "app-1", store.StatusAccepted).Return(returned, nil).Once()
 
 		body := `{"status":"accepted"}`
 		req, err := http.NewRequest(http.MethodPatch, "/", strings.NewReader(body))
@@ -1248,7 +1248,7 @@ func TestSetApplicationStatus(t *testing.T) {
 	})
 
 	t.Run("should return 404 when application not found", func(t *testing.T) {
-		mockApps.On("SetStatus", "nonexistent", store.StatusRejected).Return(nil, store.ErrNotFound).Once()
+		mockApps.On("SetStatus", mock.Anything, "nonexistent", store.StatusRejected).Return(nil, store.ErrNotFound).Once()
 
 		body := `{"status":"rejected"}`
 		req, err := http.NewRequest(http.MethodPatch, "/", strings.NewReader(body))
@@ -1272,7 +1272,7 @@ func TestSetApplicationTravelStatus(t *testing.T) {
 
 	t.Run("should set travel status to approved", func(t *testing.T) {
 		returned := &store.Application{ID: "app-1", TravelStatus: store.TravelApproved}
-		mockApps.On("SetTravelStatus", "app-1", store.TravelApproved, mock.AnythingOfType("*int64")).Return(returned, nil).Once()
+		mockApps.On("SetTravelStatus", mock.Anything, "app-1", store.TravelApproved, mock.AnythingOfType("*int64")).Return(returned, nil).Once()
 
 		body := `{"travel_status":"approved","approved_amount_cents":32500}`
 		req, err := http.NewRequest(http.MethodPatch, "/", strings.NewReader(body))
@@ -1319,7 +1319,7 @@ func TestSetApplicationTravelStatus(t *testing.T) {
 	})
 
 	t.Run("should return 404 when application not found", func(t *testing.T) {
-		mockApps.On("SetTravelStatus", "nonexistent", store.TravelRejected, (*int64)(nil)).Return(nil, store.ErrNotFound).Once()
+		mockApps.On("SetTravelStatus", mock.Anything, "nonexistent", store.TravelRejected, (*int64)(nil)).Return(nil, store.ErrNotFound).Once()
 
 		body := `{"travel_status":"rejected"}`
 		req, err := http.NewRequest(http.MethodPatch, "/", strings.NewReader(body))
@@ -1363,7 +1363,7 @@ func TestSetApplicationTravelStatus(t *testing.T) {
 
 	for _, tc := range conflicts {
 		t.Run("should return 409 when "+tc.name, func(t *testing.T) {
-			mockApps.On("SetTravelStatus", "app-1", store.TravelApproved, mock.AnythingOfType("*int64")).Return(nil, tc.storeErr).Once()
+			mockApps.On("SetTravelStatus", mock.Anything, "app-1", store.TravelApproved, mock.AnythingOfType("*int64")).Return(nil, tc.storeErr).Once()
 
 			body := `{"travel_status":"approved","approved_amount_cents":32500}`
 			req, err := http.NewRequest(http.MethodPatch, "/", strings.NewReader(body))

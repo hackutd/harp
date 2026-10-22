@@ -274,9 +274,9 @@ Coverage checklist:
 The race recovery test uses three calls in order:
 
 ```go
-mockApps.On("GetByUserID", user.ID).Return(nil, store.ErrNotFound).Once()
-mockApps.On("Create", mock.AnythingOfType("*store.Application")).Return(store.ErrConflict).Once()
-mockApps.On("GetByUserID", user.ID).Return(existing, nil).Once()
+mockApps.On("GetByUserID", mock.Anything, user.ID).Return(nil, store.ErrNotFound).Once()
+mockApps.On("Create", mock.Anything, mock.AnythingOfType("*store.Application")).Return(store.ErrConflict).Once()
+mockApps.On("GetByUserID", mock.Anything, user.ID).Return(existing, nil).Once()
 ```
 
 See `cmd/api/applications_test.go` for the full set. Inject the user with `setUserContext(req, user)` — see `testing.md`.

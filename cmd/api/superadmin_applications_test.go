@@ -60,7 +60,7 @@ func TestSetApplicationStatusAnyStatus(t *testing.T) {
 		t.Run(string(status), func(t *testing.T) {
 			app := newTestApplication(t)
 			mockApps := app.store.Application.(*store.MockApplicationStore)
-			mockApps.On("SetStatus", "app-1", status).
+			mockApps.On("SetStatus", mock.Anything, "app-1", status).
 				Return(&store.Application{ID: "app-1", Status: status}, nil).Once()
 
 			req := newOverrideRequest(t, http.MethodPatch, "app-1", `{"status":"`+string(status)+`"}`)
@@ -81,9 +81,9 @@ func TestAdminUpdateApplication(t *testing.T) {
 
 		existing := newCompleteApplication("user-1")
 		existing.Status = store.StatusAccepted
-		mockApps.On("GetByID", "app-1").Return(existing, nil).Once()
-		mockSettings.On("GetApplicationSchema").Return(overrideSchema(), nil).Once()
-		mockApps.On("Update", mock.MatchedBy(func(a *store.Application) bool {
+		mockApps.On("GetByID", mock.Anything, "app-1").Return(existing, nil).Once()
+		mockSettings.On("GetApplicationSchema", mock.Anything).Return(overrideSchema(), nil).Once()
+		mockApps.On("Update", mock.Anything, mock.MatchedBy(func(a *store.Application) bool {
 			var got map[string]interface{}
 			if err := json.Unmarshal(a.Responses, &got); err != nil {
 				return false
@@ -91,7 +91,7 @@ func TestAdminUpdateApplication(t *testing.T) {
 			_, hasShirt := got["shirt_size"]
 			return got["first_name"] == "Jane" && got["last_name"] == "Doe" && !hasShirt
 		})).Return(nil).Once()
-		mockScans.On("GetTotalPointsByUserID", "user-1").Return(0, nil).Once()
+		mockScans.On("GetTotalPointsByUserID", mock.Anything, "user-1").Return(0, nil).Once()
 
 		req := newOverrideRequest(t, http.MethodPatch, "app-1", `{"responses":{"first_name":"Jane","shirt_size":null}}`)
 		rr := executeRequest(req, http.HandlerFunc(app.adminUpdateApplicationHandler))
@@ -110,10 +110,10 @@ func TestAdminUpdateApplication(t *testing.T) {
 		mockSettings := app.store.Settings.(*store.MockSettingsStore)
 		mockScans := app.store.Scans.(*store.MockScansStore)
 
-		mockApps.On("GetByID", "app-1").Return(newCompleteApplication("user-1"), nil).Once()
-		mockSettings.On("GetApplicationSchema").Return(overrideSchema(), nil).Once()
-		mockApps.On("Update", mock.AnythingOfType("*store.Application")).Return(nil).Once()
-		mockScans.On("GetTotalPointsByUserID", "user-1").Return(0, nil).Once()
+		mockApps.On("GetByID", mock.Anything, "app-1").Return(newCompleteApplication("user-1"), nil).Once()
+		mockSettings.On("GetApplicationSchema", mock.Anything).Return(overrideSchema(), nil).Once()
+		mockApps.On("Update", mock.Anything, mock.AnythingOfType("*store.Application")).Return(nil).Once()
+		mockScans.On("GetTotalPointsByUserID", mock.Anything, "user-1").Return(0, nil).Once()
 
 		req := newOverrideRequest(t, http.MethodPatch, "app-1", `{"responses":{"first_name":null}}`)
 		rr := executeRequest(req, http.HandlerFunc(app.adminUpdateApplicationHandler))
@@ -127,14 +127,14 @@ func TestAdminUpdateApplication(t *testing.T) {
 		mockApps := app.store.Application.(*store.MockApplicationStore)
 		mockSettings := app.store.Settings.(*store.MockSettingsStore)
 
-		mockApps.On("GetByID", "app-1").Return(newCompleteApplication("user-1"), nil).Once()
-		mockSettings.On("GetApplicationSchema").Return(overrideSchema(), nil).Once()
+		mockApps.On("GetByID", mock.Anything, "app-1").Return(newCompleteApplication("user-1"), nil).Once()
+		mockSettings.On("GetApplicationSchema", mock.Anything).Return(overrideSchema(), nil).Once()
 
 		req := newOverrideRequest(t, http.MethodPatch, "app-1", `{"responses":{"age":"twenty"}}`)
 		rr := executeRequest(req, http.HandlerFunc(app.adminUpdateApplicationHandler))
 		checkResponseCode(t, http.StatusBadRequest, rr.Code)
 
-		mockApps.AssertNotCalled(t, "Update", mock.Anything)
+		mockApps.AssertNotCalled(t, "Update", mock.Anything, mock.Anything)
 	})
 
 	t.Run("rejects responses that are not an object", func(t *testing.T) {
@@ -142,14 +142,14 @@ func TestAdminUpdateApplication(t *testing.T) {
 		mockApps := app.store.Application.(*store.MockApplicationStore)
 		mockSettings := app.store.Settings.(*store.MockSettingsStore)
 
-		mockApps.On("GetByID", "app-1").Return(newCompleteApplication("user-1"), nil).Once()
-		mockSettings.On("GetApplicationSchema").Return(overrideSchema(), nil).Once()
+		mockApps.On("GetByID", mock.Anything, "app-1").Return(newCompleteApplication("user-1"), nil).Once()
+		mockSettings.On("GetApplicationSchema", mock.Anything).Return(overrideSchema(), nil).Once()
 
 		req := newOverrideRequest(t, http.MethodPatch, "app-1", `{"responses":["nope"]}`)
 		rr := executeRequest(req, http.HandlerFunc(app.adminUpdateApplicationHandler))
 		checkResponseCode(t, http.StatusBadRequest, rr.Code)
 
-		mockApps.AssertNotCalled(t, "Update", mock.Anything)
+		mockApps.AssertNotCalled(t, "Update", mock.Anything, mock.Anything)
 	})
 
 	t.Run("replaces the resume and deletes the old file", func(t *testing.T) {
@@ -163,13 +163,13 @@ func TestAdminUpdateApplication(t *testing.T) {
 		existing.Status = store.StatusSubmitted
 		oldPath := overrideOldResume
 		existing.ResumePath = &oldPath
-		mockApps.On("GetByID", "app-1").Return(existing, nil).Once()
-		mockSettings.On("GetApplicationSchema").Return(overrideSchema(), nil).Once()
-		mockApps.On("Update", mock.MatchedBy(func(a *store.Application) bool {
+		mockApps.On("GetByID", mock.Anything, "app-1").Return(existing, nil).Once()
+		mockSettings.On("GetApplicationSchema", mock.Anything).Return(overrideSchema(), nil).Once()
+		mockApps.On("Update", mock.Anything, mock.MatchedBy(func(a *store.Application) bool {
 			return a.ResumePath != nil && *a.ResumePath == overrideNewResume
 		})).Return(nil).Once()
 		mockGCS.On("DeleteObject", mock.Anything, overrideOldResume).Return(nil).Once()
-		mockScans.On("GetTotalPointsByUserID", "user-1").Return(0, nil).Once()
+		mockScans.On("GetTotalPointsByUserID", mock.Anything, "user-1").Return(0, nil).Once()
 
 		req := newOverrideRequest(t, http.MethodPatch, "app-1", `{"resume_path":"`+overrideNewResume+`"}`)
 		rr := executeRequest(req, http.HandlerFunc(app.adminUpdateApplicationHandler))
@@ -184,20 +184,20 @@ func TestAdminUpdateApplication(t *testing.T) {
 		mockApps := app.store.Application.(*store.MockApplicationStore)
 		mockSettings := app.store.Settings.(*store.MockSettingsStore)
 
-		mockApps.On("GetByID", "app-1").Return(newCompleteApplication("user-2"), nil).Once()
-		mockSettings.On("GetApplicationSchema").Return(overrideSchema(), nil).Once()
+		mockApps.On("GetByID", mock.Anything, "app-1").Return(newCompleteApplication("user-2"), nil).Once()
+		mockSettings.On("GetApplicationSchema", mock.Anything).Return(overrideSchema(), nil).Once()
 
 		req := newOverrideRequest(t, http.MethodPatch, "app-1", `{"resume_path":"`+overrideNewResume+`"}`)
 		rr := executeRequest(req, http.HandlerFunc(app.adminUpdateApplicationHandler))
 		checkResponseCode(t, http.StatusBadRequest, rr.Code)
 
-		mockApps.AssertNotCalled(t, "Update", mock.Anything)
+		mockApps.AssertNotCalled(t, "Update", mock.Anything, mock.Anything)
 	})
 
 	t.Run("returns 404 when application not found", func(t *testing.T) {
 		app := newTestApplication(t)
 		mockApps := app.store.Application.(*store.MockApplicationStore)
-		mockApps.On("GetByID", "missing").Return(nil, store.ErrNotFound).Once()
+		mockApps.On("GetByID", mock.Anything, "missing").Return(nil, store.ErrNotFound).Once()
 
 		req := newOverrideRequest(t, http.MethodPatch, "missing", `{"responses":{}}`)
 		rr := executeRequest(req, http.HandlerFunc(app.adminUpdateApplicationHandler))
@@ -209,9 +209,9 @@ func TestAdminUpdateApplication(t *testing.T) {
 		mockApps := app.store.Application.(*store.MockApplicationStore)
 		mockSettings := app.store.Settings.(*store.MockSettingsStore)
 
-		mockApps.On("GetByID", "app-1").Return(newCompleteApplication("user-1"), nil).Once()
-		mockSettings.On("GetApplicationSchema").Return(overrideSchema(), nil).Once()
-		mockApps.On("Update", mock.Anything).Return(errors.New("db down")).Once()
+		mockApps.On("GetByID", mock.Anything, "app-1").Return(newCompleteApplication("user-1"), nil).Once()
+		mockSettings.On("GetApplicationSchema", mock.Anything).Return(overrideSchema(), nil).Once()
+		mockApps.On("Update", mock.Anything, mock.Anything).Return(errors.New("db down")).Once()
 
 		req := newOverrideRequest(t, http.MethodPatch, "app-1", `{"responses":{"first_name":"Jane"}}`)
 		rr := executeRequest(req, http.HandlerFunc(app.adminUpdateApplicationHandler))
@@ -228,8 +228,8 @@ func TestAdminResumeUploadURL(t *testing.T) {
 
 		existing := newCompleteApplication("user-1")
 		existing.Status = store.StatusAccepted
-		mockApps.On("GetByID", "app-1").Return(existing, nil).Once()
-		mockSettings.On("GetHackathonName").Return("HackUTD 2026", nil).Once()
+		mockApps.On("GetByID", mock.Anything, "app-1").Return(existing, nil).Once()
+		mockSettings.On("GetHackathonName", mock.Anything).Return("HackUTD 2026", nil).Once()
 		mockGCS.On("GenerateUploadURL", mock.Anything, mock.MatchedBy(func(path string) bool {
 			return validResumeObjectPath(path, "user-1")
 		})).Return("https://upload.example.com", nil).Once()
@@ -244,7 +244,7 @@ func TestAdminResumeUploadURL(t *testing.T) {
 	t.Run("returns 503 when gcs is not configured", func(t *testing.T) {
 		app := newTestApplication(t)
 		mockApps := app.store.Application.(*store.MockApplicationStore)
-		mockApps.On("GetByID", "app-1").Return(newCompleteApplication("user-1"), nil).Once()
+		mockApps.On("GetByID", mock.Anything, "app-1").Return(newCompleteApplication("user-1"), nil).Once()
 		app.gcsClient = nil
 
 		req := newOverrideRequest(t, http.MethodPost, "app-1", "")
@@ -255,7 +255,7 @@ func TestAdminResumeUploadURL(t *testing.T) {
 	t.Run("returns 404 when application not found", func(t *testing.T) {
 		app := newTestApplication(t)
 		mockApps := app.store.Application.(*store.MockApplicationStore)
-		mockApps.On("GetByID", "missing").Return(nil, store.ErrNotFound).Once()
+		mockApps.On("GetByID", mock.Anything, "missing").Return(nil, store.ErrNotFound).Once()
 
 		req := newOverrideRequest(t, http.MethodPost, "missing", "")
 		rr := executeRequest(req, http.HandlerFunc(app.adminResumeUploadURLHandler))
@@ -275,13 +275,13 @@ func TestAdminDeleteResume(t *testing.T) {
 		existing.Status = store.StatusAccepted
 		oldPath := overrideOldResume
 		existing.ResumePath = &oldPath
-		mockApps.On("GetByID", "app-1").Return(existing, nil).Once()
-		mockSettings.On("GetApplicationSchema").Return(overrideSchema(), nil).Once()
-		mockApps.On("Update", mock.MatchedBy(func(a *store.Application) bool {
+		mockApps.On("GetByID", mock.Anything, "app-1").Return(existing, nil).Once()
+		mockSettings.On("GetApplicationSchema", mock.Anything).Return(overrideSchema(), nil).Once()
+		mockApps.On("Update", mock.Anything, mock.MatchedBy(func(a *store.Application) bool {
 			return a.ResumePath == nil
 		})).Return(nil).Once()
 		mockGCS.On("DeleteObject", mock.Anything, overrideOldResume).Return(errors.New("gcs down")).Once()
-		mockScans.On("GetTotalPointsByUserID", "user-1").Return(0, nil).Once()
+		mockScans.On("GetTotalPointsByUserID", mock.Anything, "user-1").Return(0, nil).Once()
 
 		req := newOverrideRequest(t, http.MethodDelete, "app-1", "")
 		rr := executeRequest(req, http.HandlerFunc(app.adminDeleteResumeHandler))
@@ -295,7 +295,7 @@ func TestAdminDeleteResume(t *testing.T) {
 	t.Run("returns 404 when there is no resume", func(t *testing.T) {
 		app := newTestApplication(t)
 		mockApps := app.store.Application.(*store.MockApplicationStore)
-		mockApps.On("GetByID", "app-1").Return(newCompleteApplication("user-1"), nil).Once()
+		mockApps.On("GetByID", mock.Anything, "app-1").Return(newCompleteApplication("user-1"), nil).Once()
 
 		req := newOverrideRequest(t, http.MethodDelete, "app-1", "")
 		rr := executeRequest(req, http.HandlerFunc(app.adminDeleteResumeHandler))

@@ -109,7 +109,7 @@ func TestSaveEmailTemplateAttachments(t *testing.T) {
 		app := newTestApplication(t)
 		previewWith(app)
 		app.gcsClient.(*gcs.MockClient).On("ObjectExists", mock.Anything, "email-attachments/"+testAttachmentID+".pdf").Return(true, nil)
-		app.store.EmailTemplates.(*store.MockEmailTemplatesStore).On("Save", mock.MatchedBy(func(tmpl *store.EmailTemplate) bool {
+		app.store.EmailTemplates.(*store.MockEmailTemplatesStore).On("Save", mock.Anything, mock.MatchedBy(func(tmpl *store.EmailTemplate) bool {
 			return len(tmpl.Attachments) == 1 && tmpl.Attachments[0].Filename == "Travel.pdf"
 		}), false, "superadmin-1").Return(nil).Once()
 

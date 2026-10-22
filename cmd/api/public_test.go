@@ -9,6 +9,7 @@ import (
 
 	"github.com/hackutd/harp/internal/store"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
@@ -59,7 +60,7 @@ func TestGetPublicSchedule(t *testing.T) {
 			},
 		}
 
-		mockSchedule.On("List").Return(items, nil).Once()
+		mockSchedule.On("List", mock.Anything).Return(items, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/v1/public/schedule", nil)
 		require.NoError(t, err)
@@ -84,7 +85,7 @@ func TestGetPublicSchedule(t *testing.T) {
 		mockSchedule := app.store.Schedule.(*store.MockScheduleStore)
 		mux := app.mount()
 
-		mockSchedule.On("List").Return([]store.ScheduleItem{}, nil).Once()
+		mockSchedule.On("List", mock.Anything).Return([]store.ScheduleItem{}, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/v1/public/schedule", nil)
 		require.NoError(t, err)
@@ -108,7 +109,7 @@ func TestGetPublicSchedule(t *testing.T) {
 		mockSchedule := app.store.Schedule.(*store.MockScheduleStore)
 		mux := app.mount()
 
-		mockSchedule.On("List").Return(nil, errors.New("db error")).Once()
+		mockSchedule.On("List", mock.Anything).Return(nil, errors.New("db error")).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/v1/public/schedule", nil)
 		require.NoError(t, err)

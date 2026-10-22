@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"github.com/stretchr/testify/mock"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -62,7 +63,7 @@ func TestGetAppleWalletPassHandler(t *testing.T) {
 		appleWalletPasses: generator,
 	}
 	mockSettings := app.store.Settings.(*store.MockSettingsStore)
-	mockSettings.On("GetHackathonName").Return("HackUTD 2026", nil).Once()
+	mockSettings.On("GetHackathonName", mock.Anything).Return("HackUTD 2026", nil).Once()
 
 	response := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/wallet/apple-pass", nil)
@@ -100,7 +101,7 @@ func TestGetAppleWalletPassHandlerServesPassWhenSettingsFail(t *testing.T) {
 		appleWalletPasses: &fakeAppleWalletPassGenerator{pass: []byte("signed pass")},
 	}
 	mockSettings := app.store.Settings.(*store.MockSettingsStore)
-	mockSettings.On("GetHackathonName").Return("", errors.New("db down")).Once()
+	mockSettings.On("GetHackathonName", mock.Anything).Return("", errors.New("db down")).Once()
 
 	response := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/wallet/apple-pass", nil)

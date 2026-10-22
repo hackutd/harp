@@ -44,7 +44,7 @@ func TestListEmailTemplates(t *testing.T) {
 	app := newTestApplication(t)
 	templates := app.store.EmailTemplates.(*store.MockEmailTemplatesStore)
 	now := time.Now()
-	templates.On("List").Return([]store.EmailTemplate{
+	templates.On("List", mock.Anything).Return([]store.EmailTemplate{
 		{Key: mailer.KeyDecisionRejected, Name: "Rejected", UpdatedAt: now},
 		{Key: "campaign-1", Name: "RSVP reminder", UpdatedAt: now},
 	}, nil)
@@ -70,7 +70,7 @@ func TestGetEmailTemplate(t *testing.T) {
 	templates := app.store.EmailTemplates.(*store.MockEmailTemplatesStore)
 
 	t.Run("unedited built-in returns its default", func(t *testing.T) {
-		templates.On("Get", mailer.KeyQR).Return(nil, store.ErrNotFound).Once()
+		templates.On("Get", mock.Anything, mailer.KeyQR).Return(nil, store.ErrNotFound).Once()
 		rr := executeRequest(emailTemplateRequest(http.MethodGet, mailer.KeyQR, ""), http.HandlerFunc(app.getEmailTemplateHandler))
 		checkResponseCode(t, http.StatusOK, rr.Code)
 
@@ -85,7 +85,7 @@ func TestGetEmailTemplate(t *testing.T) {
 	})
 
 	t.Run("unknown campaign is 404", func(t *testing.T) {
-		templates.On("Get", "nope").Return(nil, store.ErrNotFound).Once()
+		templates.On("Get", mock.Anything, "nope").Return(nil, store.ErrNotFound).Once()
 		rr := executeRequest(emailTemplateRequest(http.MethodGet, "nope", ""), http.HandlerFunc(app.getEmailTemplateHandler))
 		checkResponseCode(t, http.StatusNotFound, rr.Code)
 	})
@@ -97,7 +97,7 @@ func TestSaveEmailTemplate(t *testing.T) {
 	previewWith(app)
 
 	t.Run("built-in keeps its name and is upserted", func(t *testing.T) {
-		templates.On("Save", mock.MatchedBy(func(tmpl *store.EmailTemplate) bool {
+		templates.On("Save", mock.Anything, mock.MatchedBy(func(tmpl *store.EmailTemplate) bool {
 			return tmpl.Key == mailer.KeyDecisionAccepted && tmpl.Name == "Accepted" && tmpl.ReplyTo == "hi@example.com"
 		}), true, "superadmin-1").Return(nil).Once()
 
@@ -123,7 +123,7 @@ func TestSaveEmailTemplate(t *testing.T) {
 	}
 
 	t.Run("missing campaign is 404", func(t *testing.T) {
-		templates.On("Save", mock.Anything, false, "superadmin-1").Return(store.ErrNotFound).Once()
+		templates.On("Save", mock.Anything, mock.Anything, false, "superadmin-1").Return(store.ErrNotFound).Once()
 		rr := executeRequest(emailTemplateRequest(http.MethodPut, "gone", `{"name":"n","subject":"s","html":"h"}`), http.HandlerFunc(app.saveEmailTemplateHandler))
 		checkResponseCode(t, http.StatusNotFound, rr.Code)
 	})
@@ -132,10 +132,10 @@ func TestSaveEmailTemplate(t *testing.T) {
 func TestCreateEmailTemplate(t *testing.T) {
 	app := newTestApplication(t)
 	templates := app.store.EmailTemplates.(*store.MockEmailTemplatesStore)
-	templates.On("Save", mock.MatchedBy(func(tmpl *store.EmailTemplate) bool {
+	templates.On("Save", mock.Anything, mock.MatchedBy(func(tmpl *store.EmailTemplate) bool {
 		return tmpl.Key == "" && tmpl.Name == "RSVP reminder" && tmpl.HTML == mailer.CampaignStarter.HTML
 	}), false, "superadmin-1").Return(nil).Run(func(args mock.Arguments) {
-		args.Get(0).(*store.EmailTemplate).Key = "campaign-1"
+		args.Get(1).(*store.EmailTemplate).Key = "campaign-1"
 	}).Once()
 
 	rr := executeRequest(emailTemplateRequest(http.MethodPost, "", `{"name":"  RSVP reminder "}`), http.HandlerFunc(app.createEmailTemplateHandler))
@@ -149,14 +149,14 @@ func TestCreateEmailTemplate(t *testing.T) {
 func TestDeleteEmailTemplate(t *testing.T) {
 	app := newTestApplication(t)
 	templates := app.store.EmailTemplates.(*store.MockEmailTemplatesStore)
-	templates.On("Delete", "campaign-1").Return(nil).Once()
+	templates.On("Delete", mock.Anything, "campaign-1").Return(nil).Once()
 
 	rr := executeRequest(emailTemplateRequest(http.MethodDelete, "campaign-1", ""), http.HandlerFunc(app.deleteEmailTemplateHandler))
 	checkResponseCode(t, http.StatusNoContent, rr.Code)
 
 	rr = executeRequest(emailTemplateRequest(http.MethodDelete, mailer.KeyMagicLink, ""), http.HandlerFunc(app.deleteEmailTemplateHandler))
 	checkResponseCode(t, http.StatusBadRequest, rr.Code)
-	templates.AssertNotCalled(t, "Delete", mailer.KeyMagicLink)
+	templates.AssertNotCalled(t, "Delete", mock.Anything, mailer.KeyMagicLink)
 }
 
 func TestPreviewEmail(t *testing.T) {

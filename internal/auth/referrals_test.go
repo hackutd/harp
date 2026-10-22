@@ -25,7 +25,7 @@ func TestRecordPendingReferral(t *testing.T) {
 	t.Run("records the header against the email", func(t *testing.T) {
 		appStore := store.NewMockStore()
 		referrals := appStore.Referrals.(*store.MockReferralsStore)
-		referrals.On("RecordPending", "new@example.com", "insta").Return(nil).Once()
+		referrals.On("RecordPending", mock.Anything, "new@example.com", "insta").Return(nil).Once()
 
 		recordPendingReferral(appStore, logger, newRequest(" insta "), "new@example.com")
 
@@ -35,7 +35,7 @@ func TestRecordPendingReferral(t *testing.T) {
 	t.Run("survives a store error", func(t *testing.T) {
 		appStore := store.NewMockStore()
 		referrals := appStore.Referrals.(*store.MockReferralsStore)
-		referrals.On("RecordPending", "new@example.com", "insta").Return(errors.New("db down")).Once()
+		referrals.On("RecordPending", mock.Anything, "new@example.com", "insta").Return(errors.New("db down")).Once()
 
 		recordPendingReferral(appStore, logger, newRequest("insta"), "new@example.com")
 
@@ -57,7 +57,7 @@ func TestRecordPendingReferral(t *testing.T) {
 
 			recordPendingReferral(appStore, logger, tc.req, tc.email)
 
-			referrals.AssertNotCalled(t, "RecordPending", mock.Anything, mock.Anything)
+			referrals.AssertNotCalled(t, "RecordPending", mock.Anything, mock.Anything, mock.Anything)
 		})
 	}
 }

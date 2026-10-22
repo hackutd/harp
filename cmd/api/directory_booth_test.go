@@ -7,6 +7,7 @@ import (
 
 	"github.com/hackutd/harp/internal/store"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
@@ -31,8 +32,8 @@ func TestDirectoryBooth(t *testing.T) {
 		mockDir := app.store.Directory.(*store.MockDirectoryStore)
 		mockSponsors := app.store.Sponsors.(*store.MockSponsorsStore)
 		memberOf(mockDir, "user-1")
-		mockSponsors.On("GetByID", boothSponsorID).Return(boothSponsor(), nil).Once()
-		mockSponsors.On("HasSharedBooth", boothSponsorID, "user-1").Return(true, nil).Once()
+		mockSponsors.On("GetByID", mock.Anything, boothSponsorID).Return(boothSponsor(), nil).Once()
+		mockSponsors.On("HasSharedBooth", mock.Anything, boothSponsorID, "user-1").Return(true, nil).Once()
 
 		req, _ := http.NewRequest(http.MethodGet, "/sponsors/"+boothSponsorID, nil)
 		rr := executeRequest(setUserContext(req, newTestUser()), directoryRouter(app))
@@ -60,9 +61,9 @@ func TestDirectoryBooth(t *testing.T) {
 			app := newTestApplication(t)
 			mockSponsors := app.store.Sponsors.(*store.MockSponsorsStore)
 			memberOf(app.store.Directory.(*store.MockDirectoryStore), "user-1")
-			mockSponsors.On(tc.call, boothSponsorID, "user-1").Return(nil).Once()
-			mockSponsors.On("GetByID", boothSponsorID).Return(boothSponsor(), nil).Once()
-			mockSponsors.On("HasSharedBooth", boothSponsorID, "user-1").Return(tc.method == http.MethodPut, nil).Once()
+			mockSponsors.On(tc.call, mock.Anything, boothSponsorID, "user-1").Return(nil).Once()
+			mockSponsors.On("GetByID", mock.Anything, boothSponsorID).Return(boothSponsor(), nil).Once()
+			mockSponsors.On("HasSharedBooth", mock.Anything, boothSponsorID, "user-1").Return(tc.method == http.MethodPut, nil).Once()
 
 			req, _ := http.NewRequest(tc.method, "/sponsors/"+boothSponsorID+"/share", nil)
 			rr := executeRequest(setUserContext(req, newTestUser()), directoryRouter(app))
@@ -76,7 +77,7 @@ func TestDirectoryBooth(t *testing.T) {
 		app := newTestApplication(t)
 		mockSponsors := app.store.Sponsors.(*store.MockSponsorsStore)
 		memberOf(app.store.Directory.(*store.MockDirectoryStore), "user-1")
-		mockSponsors.On("ShareBooth", boothSponsorID, "user-1").Return(store.ErrNotFound).Once()
+		mockSponsors.On("ShareBooth", mock.Anything, boothSponsorID, "user-1").Return(store.ErrNotFound).Once()
 
 		req, _ := http.NewRequest(http.MethodPut, "/sponsors/"+boothSponsorID+"/share", nil)
 		rr := executeRequest(setUserContext(req, newTestUser()), directoryRouter(app))
@@ -88,7 +89,7 @@ func TestDirectoryBooth(t *testing.T) {
 		app := newTestApplication(t)
 		mockSponsors := app.store.Sponsors.(*store.MockSponsorsStore)
 		memberOf(app.store.Directory.(*store.MockDirectoryStore), "user-1")
-		mockSponsors.On("ShareBooth", boothSponsorID, "user-1").Return(store.ErrNotCheckedIn).Once()
+		mockSponsors.On("ShareBooth", mock.Anything, boothSponsorID, "user-1").Return(store.ErrNotCheckedIn).Once()
 
 		req, _ := http.NewRequest(http.MethodPut, "/sponsors/"+boothSponsorID+"/share", nil)
 		rr := executeRequest(setUserContext(req, newTestUser()), directoryRouter(app))
@@ -99,11 +100,11 @@ func TestDirectoryBooth(t *testing.T) {
 	t.Run("403 for an organizer, who has no application to share", func(t *testing.T) {
 		app := newTestApplication(t)
 		mockSponsors := app.store.Sponsors.(*store.MockSponsorsStore)
-		app.store.Directory.(*store.MockDirectoryStore).On("GetStatus", "admin-1").Return(&store.DirectoryStatus{}, nil).Once()
+		app.store.Directory.(*store.MockDirectoryStore).On("GetStatus", mock.Anything, "admin-1").Return(&store.DirectoryStatus{}, nil).Once()
 
 		req, _ := http.NewRequest(http.MethodPut, "/sponsors/"+boothSponsorID+"/share", nil)
 		rr := executeRequest(setUserContext(req, newAdminUser()), directoryRouter(app))
 		checkResponseCode(t, http.StatusForbidden, rr.Code)
-		mockSponsors.AssertNotCalled(t, "ShareBooth", boothSponsorID, "admin-1")
+		mockSponsors.AssertNotCalled(t, "ShareBooth", mock.Anything, boothSponsorID, "admin-1")
 	})
 }

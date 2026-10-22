@@ -44,7 +44,7 @@ func TestEmailAudience(t *testing.T) {
 			recipients = append(recipients, recipient(strings.Repeat("a", i+1)+"@example.com", "u", i < 3))
 		}
 		recipients = append(recipients, recipient("guest@example.com", "", false))
-		sends.On("Recipients", mock.Anything, "campaign-1").Return(recipients, nil).Once()
+		sends.On("Recipients", mock.Anything, mock.Anything, "campaign-1").Return(recipients, nil).Once()
 
 		body := `{"template_key":"campaign-1","audience":{"mode":"filter","statuses":["accepted"],"checked_in":true}}`
 		rr := executeRequest(emailTemplateRequest(http.MethodPost, "", body), http.HandlerFunc(app.emailAudienceHandler))
@@ -89,20 +89,20 @@ func TestSendEmail(t *testing.T) {
 		ada := "Ada"
 		fresh := recipient("ada@example.com", "u1", false)
 		fresh.FirstName = &ada
-		templates.On("Get", "campaign-1").Return(campaignTemplate, nil)
-		sends.On("Recipients", mock.Anything, "campaign-1").Return([]store.EmailRecipient{
+		templates.On("Get", mock.Anything, "campaign-1").Return(campaignTemplate, nil)
+		sends.On("Recipients", mock.Anything, mock.Anything, "campaign-1").Return([]store.EmailRecipient{
 			fresh, recipient("bob@example.com", "u2", true), recipient("guest@example.com", "", false),
 		}, nil)
-		sends.On("Create", mock.AnythingOfType("*store.EmailSend"), "superadmin-1", mock.MatchedBy(func(rs []store.EmailRecipient) bool {
+		sends.On("Create", mock.Anything, mock.AnythingOfType("*store.EmailSend"), "superadmin-1", mock.MatchedBy(func(rs []store.EmailRecipient) bool {
 			return len(rs) == 2 && rs[0].Email == "ada@example.com" && rs[1].Email == "guest@example.com"
-		})).Run(func(args mock.Arguments) { args.Get(0).(*store.EmailSend).ID = "send-1" }).Return(nil)
+		})).Run(func(args mock.Arguments) { args.Get(1).(*store.EmailSend).ID = "send-1" }).Return(nil)
 		m.On("SendTemplate", "ada@example.com", "Ada", mock.Anything, mock.MatchedBy(func(d mailer.TemplateData) bool { return d.UserID == "u1" })).Return(nil)
 		// No first name: the template still greets "there", but the To line
 		// must carry no name rather than "there <guest@example.com>".
 		m.On("SendTemplate", "guest@example.com", "", mock.Anything, mock.MatchedBy(func(d mailer.TemplateData) bool { return d.Name == emailRecipientFallbackName })).Return(errors.New("bounced"))
-		sends.On("MarkRecipient", "send-1", "ada@example.com", nil).Return(nil)
-		sends.On("MarkRecipient", "send-1", "guest@example.com", mock.Anything).Return(nil)
-		sends.On("Finish", "send-1").Return(nil)
+		sends.On("MarkRecipient", mock.Anything, "send-1", "ada@example.com", nil).Return(nil)
+		sends.On("MarkRecipient", mock.Anything, "send-1", "guest@example.com", mock.Anything).Return(nil)
+		sends.On("Finish", mock.Anything, "send-1").Return(nil)
 
 		rr := executeRequest(sendRequest(campaignBody), http.HandlerFunc(app.sendEmailHandler))
 		checkResponseCode(t, http.StatusAccepted, rr.Code)
@@ -120,12 +120,12 @@ func TestSendEmail(t *testing.T) {
 
 	t.Run("refuses while another send is running", func(t *testing.T) {
 		app := newTestApplication(t)
-		app.store.EmailTemplates.(*store.MockEmailTemplatesStore).On("Get", "campaign-1").Return(campaignTemplate, nil)
+		app.store.EmailTemplates.(*store.MockEmailTemplatesStore).On("Get", mock.Anything, "campaign-1").Return(campaignTemplate, nil)
 		app.emailSendInFlight.Store(true)
 
 		rr := executeRequest(sendRequest(campaignBody), http.HandlerFunc(app.sendEmailHandler))
 		checkResponseCode(t, http.StatusConflict, rr.Code)
-		app.store.EmailSends.(*store.MockEmailSendsStore).AssertNotCalled(t, "Recipients", mock.Anything, mock.Anything)
+		app.store.EmailSends.(*store.MockEmailSendsStore).AssertNotCalled(t, "Recipients", mock.Anything, mock.Anything, mock.Anything)
 	})
 
 	t.Run("refuses decision and sign-in templates", func(t *testing.T) {
@@ -138,8 +138,8 @@ func TestSendEmail(t *testing.T) {
 
 	t.Run("refuses an audience nobody is left in, and frees the slot", func(t *testing.T) {
 		app := newTestApplication(t)
-		app.store.EmailTemplates.(*store.MockEmailTemplatesStore).On("Get", "campaign-1").Return(campaignTemplate, nil)
-		app.store.EmailSends.(*store.MockEmailSendsStore).On("Recipients", mock.Anything, "campaign-1").
+		app.store.EmailTemplates.(*store.MockEmailTemplatesStore).On("Get", mock.Anything, "campaign-1").Return(campaignTemplate, nil)
+		app.store.EmailSends.(*store.MockEmailSendsStore).On("Recipients", mock.Anything, mock.Anything, "campaign-1").
 			Return([]store.EmailRecipient{recipient("bob@example.com", "u2", true)}, nil)
 
 		rr := executeRequest(sendRequest(campaignBody), http.HandlerFunc(app.sendEmailHandler))
@@ -149,8 +149,8 @@ func TestSendEmail(t *testing.T) {
 
 	t.Run("QR codes only go to people with an account", func(t *testing.T) {
 		app := newTestApplication(t)
-		app.store.EmailTemplates.(*store.MockEmailTemplatesStore).On("Get", mailer.KeyQR).Return(nil, store.ErrNotFound)
-		app.store.EmailSends.(*store.MockEmailSendsStore).On("Recipients", mock.Anything, mailer.KeyQR).
+		app.store.EmailTemplates.(*store.MockEmailTemplatesStore).On("Get", mock.Anything, mailer.KeyQR).Return(nil, store.ErrNotFound)
+		app.store.EmailSends.(*store.MockEmailSendsStore).On("Recipients", mock.Anything, mock.Anything, mailer.KeyQR).
 			Return([]store.EmailRecipient{recipient("guest@example.com", "", false)}, nil)
 
 		rr := executeRequest(sendRequest(`{"template_key":"qr_email","audience":{"mode":"list","emails":["guest@example.com"]}}`), http.HandlerFunc(app.sendEmailHandler))
@@ -160,7 +160,7 @@ func TestSendEmail(t *testing.T) {
 
 	t.Run("missing campaign is 404", func(t *testing.T) {
 		app := newTestApplication(t)
-		app.store.EmailTemplates.(*store.MockEmailTemplatesStore).On("Get", "gone").Return(nil, store.ErrNotFound)
+		app.store.EmailTemplates.(*store.MockEmailTemplatesStore).On("Get", mock.Anything, "gone").Return(nil, store.ErrNotFound)
 
 		rr := executeRequest(sendRequest(`{"template_key":"gone","audience":{"mode":"filter"}}`), http.HandlerFunc(app.sendEmailHandler))
 		checkResponseCode(t, http.StatusNotFound, rr.Code)
@@ -173,7 +173,7 @@ func TestExportEmailAudience(t *testing.T) {
 	grace := "Grace"
 	exported := recipient("grace@example.com", "u1", false)
 	exported.FirstName = &grace
-	sends.On("Recipients", mock.Anything, "").Return([]store.EmailRecipient{exported, recipient("=cmd@example.com", "u2", false)}, nil).Once()
+	sends.On("Recipients", mock.Anything, mock.Anything, "").Return([]store.EmailRecipient{exported, recipient("=cmd@example.com", "u2", false)}, nil).Once()
 
 	exportRequest := func(audience string) *http.Request {
 		req, _ := http.NewRequest(http.MethodGet, "/?audience="+url.QueryEscape(audience), nil)
@@ -193,7 +193,7 @@ func TestExportEmailAudience(t *testing.T) {
 func TestListEmailSendFailures(t *testing.T) {
 	app := newTestApplication(t)
 	const sendID = "6f1c8f8e-4b1f-4f7a-9a43-2f6f7d2d2c11"
-	app.store.EmailSends.(*store.MockEmailSendsStore).On("ListFailures", sendID).
+	app.store.EmailSends.(*store.MockEmailSendsStore).On("ListFailures", mock.Anything, sendID).
 		Return([]store.EmailSendFailure{{Email: "a@example.com", Error: "bounced"}}, nil)
 
 	req, _ := http.NewRequest(http.MethodGet, "/", nil)

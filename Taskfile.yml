@@ -5,6 +5,8 @@ dotenv:
 
 vars:
   MIGRATIONS_PATH: "./cmd/migrate/migrations"
+  # Keep in step with the mockery version in .github/workflows/audit.yaml.
+  MOCKERY_VERSION: "v3.8.1"
 
 tasks:
   migrate-create:
@@ -55,6 +57,11 @@ tasks:
     cmds:
       - swag init -d cmd/api,internal/store -g main.go -o docs --parseDependency
       - swag fmt
+
+  gen-mocks:
+    desc: Regenerate the store mocks in internal/store/mock_store.go (config in .mockery.yml)
+    cmds:
+      - go run github.com/vektra/mockery/v3@{{.MOCKERY_VERSION}}
 
   setup-hooks:
     desc: Configure git to use project hooks (run once after cloning)

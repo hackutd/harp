@@ -23,10 +23,10 @@ func TestApplicationDraftSurvivesRemovedOption(t *testing.T) {
 	}
 	apps := app.store.Application.(*store.MockApplicationStore)
 	settings := app.store.Settings.(*store.MockSettingsStore)
-	apps.On("GetByUserID", user.ID).Return(draft, nil).Times(4)
-	settings.On("GetApplicationSchema").Return(schema, nil).Times(4)
-	apps.On("Update", mock.AnythingOfType("*store.Application")).Return(nil).Twice()
-	app.store.Scans.(*store.MockScansStore).On("GetTotalPointsByUserID", user.ID).Return(0, nil).Twice()
+	apps.On("GetByUserID", mock.Anything, user.ID).Return(draft, nil).Times(4)
+	settings.On("GetApplicationSchema", mock.Anything).Return(schema, nil).Times(4)
+	apps.On("Update", mock.Anything, mock.AnythingOfType("*store.Application")).Return(nil).Twice()
+	app.store.Scans.(*store.MockScansStore).On("GetTotalPointsByUserID", mock.Anything, user.ID).Return(0, nil).Twice()
 
 	patch := func(choice string) {
 		req, err := http.NewRequest(http.MethodPatch, "/", strings.NewReader(`{"responses":{"level_of_study":"`+choice+`","first_name":"After"}}`))
@@ -50,10 +50,10 @@ func TestApplicationDraftSurvivesRemovedOption(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &failure))
 	assert.Equal(t, []string{"level_of_study"}, failure.Fields)
-	apps.AssertNotCalled(t, "Submit", mock.Anything, mock.Anything)
+	apps.AssertNotCalled(t, "Submit", mock.Anything, mock.Anything, mock.Anything)
 
 	patch("Undergraduate")
-	apps.On("Submit", draft, "").Return(nil).Once()
+	apps.On("Submit", mock.Anything, draft, "").Return(nil).Once()
 	rr = executeRequest(setUserContext(req, user), http.HandlerFunc(app.submitApplicationHandler))
 	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
 	apps.AssertExpectations(t)

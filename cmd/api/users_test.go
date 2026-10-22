@@ -19,7 +19,7 @@ func TestDeleteMyAccount(t *testing.T) {
 		app := newTestApplication(t)
 		mockUsers := app.store.Users.(*store.MockUsersStore)
 
-		mockUsers.On("Delete", "user-1").Return(&store.DeletedUserPaths{}, nil).Once()
+		mockUsers.On("Delete", mock.Anything, "user-1").Return(&store.DeletedUserPaths{}, nil).Once()
 
 		req, err := http.NewRequest(http.MethodDelete, "/", nil)
 		require.NoError(t, err)
@@ -40,7 +40,7 @@ func TestDeleteMyAccount(t *testing.T) {
 			Resumes:        []string{"hackathons/hackutd-2026/resumes/user-1/abc.pdf"},
 			TravelReceipts: []string{"hackathons/hackutd-2026/travel-receipts/user-1/def.png"},
 		}
-		mockUsers.On("Delete", "user-1").Return(paths, nil).Once()
+		mockUsers.On("Delete", mock.Anything, "user-1").Return(paths, nil).Once()
 
 		// Cleanup is a detached goroutine, so the assertion has to be on the
 		// call happening at all, not on it having happened by the time the
@@ -67,7 +67,7 @@ func TestDeleteMyAccount(t *testing.T) {
 		app := newTestApplication(t)
 		mockUsers := app.store.Users.(*store.MockUsersStore)
 
-		mockUsers.On("Delete", "user-1").Return(nil, store.ErrNotFound).Once()
+		mockUsers.On("Delete", mock.Anything, "user-1").Return(nil, store.ErrNotFound).Once()
 
 		req, err := http.NewRequest(http.MethodDelete, "/", nil)
 		require.NoError(t, err)
@@ -83,7 +83,7 @@ func TestDeleteMyAccount(t *testing.T) {
 		app := newTestApplication(t)
 		mockUsers := app.store.Users.(*store.MockUsersStore)
 
-		mockUsers.On("Delete", "user-1").Return(nil, errors.New("db down")).Once()
+		mockUsers.On("Delete", mock.Anything, "user-1").Return(nil, errors.New("db down")).Once()
 
 		req, err := http.NewRequest(http.MethodDelete, "/", nil)
 		require.NoError(t, err)
@@ -120,7 +120,7 @@ func TestUpdateMyTheme(t *testing.T) {
 		t.Run("stores "+string(theme), func(t *testing.T) {
 			app := newTestApplication(t)
 			mockUsers := app.store.Users.(*store.MockUsersStore)
-			mockUsers.On("UpdateTheme", "user-1", theme).Return(nil).Once()
+			mockUsers.On("UpdateTheme", mock.Anything, "user-1", theme).Return(nil).Once()
 
 			rr := patchTheme(t, app, `{"theme":"`+string(theme)+`"}`)
 			checkResponseCode(t, http.StatusOK, rr.Code)
@@ -143,14 +143,14 @@ func TestUpdateMyTheme(t *testing.T) {
 
 			rr := patchTheme(t, app, body)
 			checkResponseCode(t, http.StatusBadRequest, rr.Code)
-			mockUsers.AssertNotCalled(t, "UpdateTheme", mock.Anything, mock.Anything)
+			mockUsers.AssertNotCalled(t, "UpdateTheme", mock.Anything, mock.Anything, mock.Anything)
 		})
 	}
 
 	t.Run("returns 404 when the user is gone", func(t *testing.T) {
 		app := newTestApplication(t)
 		mockUsers := app.store.Users.(*store.MockUsersStore)
-		mockUsers.On("UpdateTheme", "user-1", store.ThemeLight).Return(store.ErrNotFound).Once()
+		mockUsers.On("UpdateTheme", mock.Anything, "user-1", store.ThemeLight).Return(store.ErrNotFound).Once()
 
 		rr := patchTheme(t, app, `{"theme":"light"}`)
 		checkResponseCode(t, http.StatusNotFound, rr.Code)
@@ -160,7 +160,7 @@ func TestUpdateMyTheme(t *testing.T) {
 	t.Run("returns 500 on a store error", func(t *testing.T) {
 		app := newTestApplication(t)
 		mockUsers := app.store.Users.(*store.MockUsersStore)
-		mockUsers.On("UpdateTheme", "user-1", store.ThemeLight).Return(errors.New("db down")).Once()
+		mockUsers.On("UpdateTheme", mock.Anything, "user-1", store.ThemeLight).Return(errors.New("db down")).Once()
 
 		rr := patchTheme(t, app, `{"theme":"light"}`)
 		checkResponseCode(t, http.StatusInternalServerError, rr.Code)
@@ -194,10 +194,10 @@ func TestSwitchToSponsor(t *testing.T) {
 		user := newTestUser()
 		mockAccess := app.store.SponsorAccess.(*store.MockSponsorAccessStore)
 		mockUsers := app.store.Users.(*store.MockUsersStore)
-		mockAccess.On("FindActive", user.Email).Return(activeAccess, nil).Once()
+		mockAccess.On("FindActive", mock.Anything, user.Email).Return(activeAccess, nil).Once()
 		switched := *user
 		switched.Role = store.RoleSponsor
-		mockUsers.On("UpdateRole", user.ID, store.RoleSponsor).Return(&switched, nil).Once()
+		mockUsers.On("UpdateRole", mock.Anything, user.ID, store.RoleSponsor).Return(&switched, nil).Once()
 
 		rr := post(t, app, user)
 		checkResponseCode(t, http.StatusOK, rr.Code)
@@ -213,11 +213,11 @@ func TestSwitchToSponsor(t *testing.T) {
 		app := newTestApplication(t)
 		user := newTestUser()
 		mockAccess := app.store.SponsorAccess.(*store.MockSponsorAccessStore)
-		mockAccess.On("FindActive", user.Email).Return(nil, store.ErrNotFound).Once()
+		mockAccess.On("FindActive", mock.Anything, user.Email).Return(nil, store.ErrNotFound).Once()
 
 		rr := post(t, app, user)
 		checkResponseCode(t, http.StatusForbidden, rr.Code)
-		app.store.Users.(*store.MockUsersStore).AssertNotCalled(t, "UpdateRole", mock.Anything, mock.Anything)
+		app.store.Users.(*store.MockUsersStore).AssertNotCalled(t, "UpdateRole", mock.Anything, mock.Anything, mock.Anything)
 		mockAccess.AssertExpectations(t)
 	})
 
@@ -226,16 +226,16 @@ func TestSwitchToSponsor(t *testing.T) {
 			app := newTestApplication(t)
 			rr := post(t, app, user)
 			checkResponseCode(t, http.StatusForbidden, rr.Code)
-			app.store.SponsorAccess.(*store.MockSponsorAccessStore).AssertNotCalled(t, "FindActive", mock.Anything)
-			app.store.Users.(*store.MockUsersStore).AssertNotCalled(t, "UpdateRole", mock.Anything, mock.Anything)
+			app.store.SponsorAccess.(*store.MockSponsorAccessStore).AssertNotCalled(t, "FindActive", mock.Anything, mock.Anything)
+			app.store.Users.(*store.MockUsersStore).AssertNotCalled(t, "UpdateRole", mock.Anything, mock.Anything, mock.Anything)
 		}
 	})
 
 	t.Run("returns 404 when the user is gone", func(t *testing.T) {
 		app := newTestApplication(t)
 		user := newTestUser()
-		app.store.SponsorAccess.(*store.MockSponsorAccessStore).On("FindActive", user.Email).Return(activeAccess, nil).Once()
-		app.store.Users.(*store.MockUsersStore).On("UpdateRole", user.ID, store.RoleSponsor).Return(nil, store.ErrNotFound).Once()
+		app.store.SponsorAccess.(*store.MockSponsorAccessStore).On("FindActive", mock.Anything, user.Email).Return(activeAccess, nil).Once()
+		app.store.Users.(*store.MockUsersStore).On("UpdateRole", mock.Anything, user.ID, store.RoleSponsor).Return(nil, store.ErrNotFound).Once()
 
 		rr := post(t, app, user)
 		checkResponseCode(t, http.StatusNotFound, rr.Code)
@@ -244,7 +244,7 @@ func TestSwitchToSponsor(t *testing.T) {
 	t.Run("returns 500 when the access lookup fails", func(t *testing.T) {
 		app := newTestApplication(t)
 		user := newTestUser()
-		app.store.SponsorAccess.(*store.MockSponsorAccessStore).On("FindActive", user.Email).Return(nil, errors.New("db down")).Once()
+		app.store.SponsorAccess.(*store.MockSponsorAccessStore).On("FindActive", mock.Anything, user.Email).Return(nil, errors.New("db down")).Once()
 
 		rr := post(t, app, user)
 		checkResponseCode(t, http.StatusInternalServerError, rr.Code)

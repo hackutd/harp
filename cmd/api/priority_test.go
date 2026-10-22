@@ -19,7 +19,7 @@ func TestPriorityDeadline(t *testing.T) {
 	t.Run("admins read the deadline", func(t *testing.T) {
 		app := newTestApplication(t)
 		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockSettings.On("GetPriorityDeadline").Return(&deadline, nil).Once()
+		mockSettings.On("GetPriorityDeadline", mock.Anything).Return(&deadline, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -40,7 +40,7 @@ func TestPriorityDeadline(t *testing.T) {
 	t.Run("reads null when unset", func(t *testing.T) {
 		app := newTestApplication(t)
 		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockSettings.On("GetPriorityDeadline").Return(nil, nil).Once()
+		mockSettings.On("GetPriorityDeadline", mock.Anything).Return(nil, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -55,10 +55,10 @@ func TestPriorityDeadline(t *testing.T) {
 		app := newTestApplication(t)
 		mockSettings := app.store.Settings.(*store.MockSettingsStore)
 		mockApps := app.store.Application.(*store.MockApplicationStore)
-		mockSettings.On("SetPriorityDeadline", mock.MatchedBy(func(d *time.Time) bool {
+		mockSettings.On("SetPriorityDeadline", mock.Anything, mock.MatchedBy(func(d *time.Time) bool {
 			return d != nil && d.Equal(deadline)
 		})).Return(nil).Once()
-		mockApps.On("CountSubmittedByStatus", mock.MatchedBy(func(d time.Time) bool {
+		mockApps.On("CountSubmittedByStatus", mock.Anything, mock.MatchedBy(func(d time.Time) bool {
 			return d.Equal(deadline)
 		})).Return(map[store.ApplicationStatus]int{
 			store.StatusSubmitted: 1063,
@@ -85,7 +85,7 @@ func TestPriorityDeadline(t *testing.T) {
 		app := newTestApplication(t)
 		mockSettings := app.store.Settings.(*store.MockSettingsStore)
 		mockApps := app.store.Application.(*store.MockApplicationStore)
-		mockSettings.On("SetPriorityDeadline", (*time.Time)(nil)).Return(nil).Once()
+		mockSettings.On("SetPriorityDeadline", mock.Anything, (*time.Time)(nil)).Return(nil).Once()
 
 		req, err := http.NewRequest(http.MethodPut, "/", strings.NewReader(`{"deadline":null}`))
 		require.NoError(t, err)
@@ -95,7 +95,7 @@ func TestPriorityDeadline(t *testing.T) {
 		rr := executeRequest(req, http.HandlerFunc(app.setPriorityDeadline))
 		checkResponseCode(t, http.StatusOK, rr.Code)
 		assert.JSONEq(t, `{"data":{"deadline":null,"counts":{}}}`, rr.Body.String())
-		mockApps.AssertNotCalled(t, "CountSubmittedByStatus", mock.Anything)
+		mockApps.AssertNotCalled(t, "CountSubmittedByStatus", mock.Anything, mock.Anything)
 	})
 
 	t.Run("rejects a deadline that is not a timestamp", func(t *testing.T) {

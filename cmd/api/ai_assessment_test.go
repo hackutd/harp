@@ -32,7 +32,7 @@ func TestUpdateAIAssessment(t *testing.T) {
 		zero := 0.0
 		saved.Classes.Human = &zero
 		saved.Verdict = nil
-		reviews.On("UpdateAIAssessment", "app-1", admin.ID, mock.MatchedBy(func(p store.AIAssessmentPatch) bool {
+		reviews.On("UpdateAIAssessment", mock.Anything, "app-1", admin.ID, mock.MatchedBy(func(p store.AIAssessmentPatch) bool {
 			return !p.AIScore.Set && p.Verdict.Set && p.Verdict.Value == nil &&
 				p.Classes.Human.Set && p.Classes.Human.Value != nil && *p.Classes.Human.Value == 0 &&
 				!p.Classes.AI.Set && !p.Classes.AIEdited.Set && !p.Classes.Humanized.Set
@@ -60,7 +60,7 @@ func TestUpdateAIAssessment(t *testing.T) {
 			router.Patch("/{applicationID}", app.updateAIAssessment)
 			r := setUserContext(httptest.NewRequest(http.MethodPatch, "/app-1", strings.NewReader(payload)), newAdminUser())
 			require.Equal(t, http.StatusBadRequest, executeRequest(r, router).Code)
-			app.store.ApplicationReviews.(*store.MockApplicationReviewsStore).AssertNotCalled(t, "UpdateAIAssessment", mock.Anything, mock.Anything, mock.Anything)
+			app.store.ApplicationReviews.(*store.MockApplicationReviewsStore).AssertNotCalled(t, "UpdateAIAssessment", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 		})
 	}
 
@@ -75,7 +75,7 @@ func TestUpdateAIAssessment(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			app := newTestApplication(t)
 			admin := newAdminUser()
-			app.store.ApplicationReviews.(*store.MockApplicationReviewsStore).On("UpdateAIAssessment", "app-1", admin.ID, mock.Anything).Return(nil, tc.err).Once()
+			app.store.ApplicationReviews.(*store.MockApplicationReviewsStore).On("UpdateAIAssessment", mock.Anything, "app-1", admin.ID, mock.Anything).Return(nil, tc.err).Once()
 			router := chi.NewRouter()
 			router.Patch("/{applicationID}", app.updateAIAssessment)
 			r := setUserContext(httptest.NewRequest(http.MethodPatch, "/app-1", strings.NewReader(`{"ai_score":0}`)), admin)
@@ -107,11 +107,11 @@ func TestCalculateAIPercentPersistsAssessment(t *testing.T) {
 			app.config.aiDetectorURL = "https://detector.test/detect"
 			app.config.aiDetectorToken = "test-detector-token"
 			reviews := app.store.ApplicationReviews.(*store.MockApplicationReviewsStore)
-			reviews.On("CheckAssignment", "app-1", admin.ID).Return(nil).Once()
-			app.store.Application.(*store.MockApplicationStore).On("GetByID", "app-1").Return(&store.Application{
+			reviews.On("CheckAssignment", mock.Anything, "app-1", admin.ID).Return(nil).Once()
+			app.store.Application.(*store.MockApplicationStore).On("GetByID", mock.Anything, "app-1").Return(&store.Application{
 				ID: "app-1", Responses: json.RawMessage(`{"saq_1":"First","saq_2":"Second","saq_3":"Third","renamed_question":"Fourth","optional":null,"empty":"  ","numeric":42,"first_name":"Private"}`),
 			}, nil).Once()
-			app.store.Settings.(*store.MockSettingsStore).On("GetApplicationSchema").Return([]store.ApplicationSchemaField{
+			app.store.Settings.(*store.MockSettingsStore).On("GetApplicationSchema", mock.Anything).Return([]store.ApplicationSchemaField{
 				{ID: "renamed_question", Section: "short_answers", DisplayOrder: 4},
 				{ID: "saq_2", Section: "short_answers", DisplayOrder: 2},
 				{ID: "saq_1", Section: "short_answers", DisplayOrder: 1},
@@ -125,7 +125,7 @@ func TestCalculateAIPercentPersistsAssessment(t *testing.T) {
 			var saved store.AIAssessment
 			require.NoError(t, json.Unmarshal([]byte(detectorExample), &saved))
 			if tc.want == http.StatusOK {
-				reviews.On("UpdateAIAssessment", "app-1", admin.ID, mock.MatchedBy(func(p store.AIAssessmentPatch) bool {
+				reviews.On("UpdateAIAssessment", mock.Anything, "app-1", admin.ID, mock.MatchedBy(func(p store.AIAssessmentPatch) bool {
 					return p.AIScore.Set && p.AIScore.Value != nil && *p.AIScore.Value == *saved.AIScore &&
 						p.Verdict.Set && p.Verdict.Value != nil && *p.Verdict.Value == "ai" &&
 						p.Classes.Human.Set && p.Classes.AI.Set && p.Classes.AIEdited.Set && p.Classes.Humanized.Set
@@ -156,7 +156,7 @@ func TestCalculateAIPercentPersistsAssessment(t *testing.T) {
 				require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
 				require.Equal(t, saved, body.Data)
 			} else {
-				reviews.AssertNotCalled(t, "UpdateAIAssessment", mock.Anything, mock.Anything, mock.Anything)
+				reviews.AssertNotCalled(t, "UpdateAIAssessment", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 			}
 			reviews.AssertExpectations(t)
 		})
@@ -166,7 +166,7 @@ func TestCalculateAIPercentPersistsAssessment(t *testing.T) {
 func TestCalculateAIPercentChecksAssignmentBeforeDetector(t *testing.T) {
 	app := newTestApplication(t)
 	admin := newAdminUser()
-	app.store.ApplicationReviews.(*store.MockApplicationReviewsStore).On("CheckAssignment", "app-1", admin.ID).Return(store.ErrNotFound).Once()
+	app.store.ApplicationReviews.(*store.MockApplicationReviewsStore).On("CheckAssignment", mock.Anything, "app-1", admin.ID).Return(store.ErrNotFound).Once()
 	app.aiDetectorClient = &http.Client{Transport: aiDetectorTransport(func(*http.Request) (*http.Response, error) {
 		t.Fatal("unassigned reviewer must not call the detector")
 		return nil, nil
@@ -175,7 +175,7 @@ func TestCalculateAIPercentChecksAssignmentBeforeDetector(t *testing.T) {
 	router.Post("/{applicationID}", app.calculateAIPercent)
 	r := setUserContext(httptest.NewRequest(http.MethodPost, "/app-1", nil), admin)
 	require.Equal(t, http.StatusNotFound, executeRequest(r, router).Code)
-	app.store.Application.(*store.MockApplicationStore).AssertNotCalled(t, "GetByID", mock.Anything)
+	app.store.Application.(*store.MockApplicationStore).AssertNotCalled(t, "GetByID", mock.Anything, mock.Anything)
 }
 
 func TestCalculateAIPercentRequiresDetectorConfig(t *testing.T) {
@@ -188,7 +188,7 @@ func TestCalculateAIPercentRequiresDetectorConfig(t *testing.T) {
 			admin := newAdminUser()
 			app.config.aiDetectorURL = tc.url
 			app.config.aiDetectorToken = tc.token
-			app.store.ApplicationReviews.(*store.MockApplicationReviewsStore).On("CheckAssignment", "app-1", admin.ID).Return(nil).Once()
+			app.store.ApplicationReviews.(*store.MockApplicationReviewsStore).On("CheckAssignment", mock.Anything, "app-1", admin.ID).Return(nil).Once()
 			app.aiDetectorClient = &http.Client{Transport: aiDetectorTransport(func(*http.Request) (*http.Response, error) {
 				t.Fatal("unconfigured detector must not be called")
 				return nil, nil
@@ -197,7 +197,7 @@ func TestCalculateAIPercentRequiresDetectorConfig(t *testing.T) {
 			router.Post("/{applicationID}", app.calculateAIPercent)
 			r := setUserContext(httptest.NewRequest(http.MethodPost, "/app-1", nil), admin)
 			require.Equal(t, http.StatusServiceUnavailable, executeRequest(r, router).Code)
-			app.store.Application.(*store.MockApplicationStore).AssertNotCalled(t, "GetByID", mock.Anything)
+			app.store.Application.(*store.MockApplicationStore).AssertNotCalled(t, "GetByID", mock.Anything, mock.Anything)
 		})
 	}
 }

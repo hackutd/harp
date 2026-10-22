@@ -125,6 +125,9 @@ same PR; step 2 fails if they disagree. Steps, in order — each is a gate:
 9. **Swagger docs drift** — runs the same commands as `task gen-docs` and fails
    if the working tree changed. Fix by running `task gen-docs` and committing
    `docs/`.
+10. **Store mocks drift** — runs mockery (`v3.8.1`, same as `task gen-mocks`)
+    and fails if `internal/store/mock_store.go` changed. Fix by running
+    `task gen-mocks` and committing the result.
 
 ### `db-integration` job (Postgres)
 
@@ -174,7 +177,7 @@ directory `client/web`. Steps, in order:
 The fastest way to predict a green/red CI run is to run the same commands before
 pushing (or use the `/ci-audit` command). The key mirrors are
 `task migrate-check`, `gofmt -l .`, `go vet ./...`, `staticcheck ./...`,
-`govulncheck ./...`, `task gen-docs && git status --porcelain`,
+`govulncheck ./...`, `task gen-docs && task gen-mocks && git status --porcelain`,
 `go test -race ./...` for the backend and
 `npm run format:check && npm run lint && npm run build && npm run test:reviews && npm run test:applications && npm run test:auth`
 in `client/web` for the frontend. `db-integration` needs a scratch Postgres,

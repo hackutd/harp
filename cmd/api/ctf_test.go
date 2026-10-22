@@ -12,6 +12,7 @@ import (
 
 	"github.com/hackutd/harp/internal/store"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
@@ -140,11 +141,11 @@ func TestCTFCheckInLookup(t *testing.T) {
 			users := app.store.Users.(*store.MockUsersStore)
 			settings := app.store.Settings.(*store.MockSettingsStore)
 			scans := app.store.Scans.(*store.MockScansStore)
-			users.On("GetByEmail", "alice@example.com").Return(&store.User{ID: "user-1"}, tc.userErr).Once()
+			users.On("GetByEmail", mock.Anything, "alice@example.com").Return(&store.User{ID: "user-1"}, tc.userErr).Once()
 			if tc.userErr == nil {
-				settings.On("GetScanTypes").Return(tc.types, tc.settingsErr).Once()
+				settings.On("GetScanTypes", mock.Anything).Return(tc.types, tc.settingsErr).Once()
 				if tc.settingsErr == nil && len(tc.checkInTypes) > 0 {
-					scans.On("HasCheckIn", "user-1", tc.checkInTypes).Return(tc.checkedIn, tc.scanErr).Once()
+					scans.On("HasCheckIn", mock.Anything, "user-1", tc.checkInTypes).Return(tc.checkedIn, tc.scanErr).Once()
 				}
 			}
 			// No cookies or bearer token: the shared key is sufficient. Both
@@ -175,8 +176,8 @@ func TestCTFCheckInLookup(t *testing.T) {
 	}
 }
 
-// The shared mocks omit contexts, so these wrappers check that all three
-// storage operations receive the same bounded request context.
+// These wrappers capture the context each storage call receives, so the test
+// can check all three share the same bounded request context.
 type ctfContextUsers struct {
 	store.MockUsersStore
 	get func(context.Context, string) (*store.User, error)

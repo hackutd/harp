@@ -35,7 +35,7 @@ func TestResetHackathon(t *testing.T) {
 
 		// Mock successful reset
 		app.store.Hackathon.(*store.MockHackathonStore).
-			On("Reset", store.ResetOptions{
+			On("Reset", mock.Anything, store.ResetOptions{
 				Applications: true, Scans: true, ScanTypes: true, Schedule: true,
 				Notifications: true, Settings: true, Sponsors: true, FAQs: true,
 				Tracks: true, Referrals: true, Config: true,
@@ -101,7 +101,7 @@ func TestResetHackathon(t *testing.T) {
 		app.gcsClient = nil
 
 		app.store.Hackathon.(*store.MockHackathonStore).
-			On("Reset", store.ResetOptions{Applications: true}).
+			On("Reset", mock.Anything, store.ResetOptions{Applications: true}).
 			Return(&store.ResetPaths{Resumes: []string{"resume1.pdf", "resume2.pdf"}}, nil)
 
 		reqBody, _ := json.Marshal(ResetHackathonPayload{ResetApplications: true})
@@ -128,7 +128,7 @@ func TestResetHackathon(t *testing.T) {
 		orphanPath := "hackathons/hackutd-2026/resumes/user-1/orphan.pdf"
 
 		app.store.Hackathon.(*store.MockHackathonStore).
-			On("Reset", store.ResetOptions{Applications: true}).
+			On("Reset", mock.Anything, store.ResetOptions{Applications: true}).
 			Return(&store.ResetPaths{}, nil).
 			Once()
 		mockGCS.On("ListObjects", mock.Anything, hackathonStorageRootPrefix).
@@ -167,7 +167,7 @@ func TestResetHackathon(t *testing.T) {
 		}
 
 		app.store.Hackathon.(*store.MockHackathonStore).
-			On("Reset", store.ResetOptions{ScanTypes: true, Sponsors: true, FAQs: true}).
+			On("Reset", mock.Anything, store.ResetOptions{ScanTypes: true, Sponsors: true, FAQs: true}).
 			Return(&store.ResetPaths{}, nil)
 
 		reqBody, _ := json.Marshal(payload)
@@ -196,7 +196,7 @@ func TestResetHackathon(t *testing.T) {
 		app := newTestApplication(t)
 
 		app.store.Hackathon.(*store.MockHackathonStore).
-			On("Reset", store.ResetOptions{Config: true}).
+			On("Reset", mock.Anything, store.ResetOptions{Config: true}).
 			Return(&store.ResetPaths{}, nil)
 
 		reqBody, _ := json.Marshal(ResetHackathonPayload{ResetConfig: true})
@@ -228,7 +228,7 @@ func TestResetHackathon(t *testing.T) {
 
 		// Simulate partial failure/rollback by returning error from store
 		app.store.Hackathon.(*store.MockHackathonStore).
-			On("Reset", store.ResetOptions{Applications: true}).
+			On("Reset", mock.Anything, store.ResetOptions{Applications: true}).
 			Return(nil, errors.New("db transaction failed"))
 
 		reqBody, _ := json.Marshal(payload)

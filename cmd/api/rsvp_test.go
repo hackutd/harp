@@ -47,9 +47,9 @@ func TestGetMyRSVP(t *testing.T) {
 		user := newTestUser()
 		accepted := newAcceptedApplication(user.ID)
 
-		mockApps.On("GetByUserID", user.ID).Return(accepted, nil).Once()
-		mockSettings.On("GetRSVPSchema").Return(newRSVPSchema(), nil).Once()
-		mockSettings.On("GetRSVPEnabled").Return(true, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(accepted, nil).Once()
+		mockSettings.On("GetRSVPSchema", mock.Anything).Return(newRSVPSchema(), nil).Once()
+		mockSettings.On("GetRSVPEnabled", mock.Anything).Return(true, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -74,7 +74,7 @@ func TestGetMyRSVP(t *testing.T) {
 		user := newTestUser()
 		submitted := &store.Application{ID: "app-1", UserID: user.ID, Status: store.StatusSubmitted}
 
-		mockApps.On("GetByUserID", user.ID).Return(submitted, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(submitted, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -89,7 +89,7 @@ func TestGetMyRSVP(t *testing.T) {
 	t.Run("should return 404 when application does not exist", func(t *testing.T) {
 		user := newTestUser()
 
-		mockApps.On("GetByUserID", user.ID).Return(nil, store.ErrNotFound).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(nil, store.ErrNotFound).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -118,12 +118,12 @@ func TestSubmitMyRSVP(t *testing.T) {
 		user := newTestUser()
 		accepted := newAcceptedApplication(user.ID)
 
-		mockApps.On("GetByUserID", user.ID).Return(accepted, nil).Once()
-		mockSettings.On("GetRSVPSchema").Return(newRSVPSchema(), nil).Once()
-		mockApps.On("SubmitRSVP", mock.MatchedBy(func(a *store.Application) bool {
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(accepted, nil).Once()
+		mockSettings.On("GetRSVPSchema", mock.Anything).Return(newRSVPSchema(), nil).Once()
+		mockApps.On("SubmitRSVP", mock.Anything, mock.MatchedBy(func(a *store.Application) bool {
 			return a.RSVPStatus == store.RSVPConfirmed
 		})).Return(nil).Once()
-		mockSettings.On("GetRSVPEnabled").Return(true, nil).Once()
+		mockSettings.On("GetRSVPEnabled", mock.Anything).Return(true, nil).Once()
 
 		rr := executeRequest(
 			newRequest(t, `{"status":"confirmed","responses":{"shirt_size":"M"}}`, user),
@@ -145,12 +145,12 @@ func TestSubmitMyRSVP(t *testing.T) {
 		user := newTestUser()
 		accepted := newAcceptedApplication(user.ID)
 
-		mockApps.On("GetByUserID", user.ID).Return(accepted, nil).Once()
-		mockSettings.On("GetRSVPSchema").Return(newRSVPSchema(), nil).Once()
-		mockApps.On("SubmitRSVP", mock.MatchedBy(func(a *store.Application) bool {
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(accepted, nil).Once()
+		mockSettings.On("GetRSVPSchema", mock.Anything).Return(newRSVPSchema(), nil).Once()
+		mockApps.On("SubmitRSVP", mock.Anything, mock.MatchedBy(func(a *store.Application) bool {
 			return a.RSVPStatus == store.RSVPDeclined && string(a.RSVPResponses) == `{}`
 		})).Return(nil).Once()
-		mockSettings.On("GetRSVPEnabled").Return(true, nil).Once()
+		mockSettings.On("GetRSVPEnabled", mock.Anything).Return(true, nil).Once()
 
 		rr := executeRequest(
 			newRequest(t, `{"status":"declined"}`, user),
@@ -166,8 +166,8 @@ func TestSubmitMyRSVP(t *testing.T) {
 		user := newTestUser()
 		accepted := newAcceptedApplication(user.ID)
 
-		mockApps.On("GetByUserID", user.ID).Return(accepted, nil).Once()
-		mockSettings.On("GetRSVPSchema").Return(newRSVPSchema(), nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(accepted, nil).Once()
+		mockSettings.On("GetRSVPSchema", mock.Anything).Return(newRSVPSchema(), nil).Once()
 
 		rr := executeRequest(
 			newRequest(t, `{"status":"confirmed","responses":{}}`, user),
@@ -189,7 +189,7 @@ func TestSubmitMyRSVP(t *testing.T) {
 		user := newTestUser()
 		accepted := newAcceptedApplication(user.ID)
 
-		mockApps.On("GetByUserID", user.ID).Return(accepted, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(accepted, nil).Once()
 
 		rr := executeRequest(
 			newRequest(t, `{"status":"maybe"}`, user),
@@ -204,7 +204,7 @@ func TestSubmitMyRSVP(t *testing.T) {
 		user := newTestUser()
 		waitlisted := &store.Application{ID: "app-1", UserID: user.ID, Status: store.StatusWaitlisted}
 
-		mockApps.On("GetByUserID", user.ID).Return(waitlisted, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(waitlisted, nil).Once()
 
 		rr := executeRequest(
 			newRequest(t, `{"status":"confirmed"}`, user),
@@ -218,7 +218,7 @@ func TestSubmitMyRSVP(t *testing.T) {
 	t.Run("should return 404 when application does not exist", func(t *testing.T) {
 		user := newTestUser()
 
-		mockApps.On("GetByUserID", user.ID).Return(nil, store.ErrNotFound).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(nil, store.ErrNotFound).Once()
 
 		rr := executeRequest(
 			newRequest(t, `{"status":"confirmed"}`, user),
@@ -234,7 +234,7 @@ func TestSubmitMyRSVP(t *testing.T) {
 		alreadyConfirmed := newAcceptedApplication(user.ID)
 		alreadyConfirmed.RSVPStatus = store.RSVPConfirmed
 
-		mockApps.On("GetByUserID", user.ID).Return(alreadyConfirmed, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(alreadyConfirmed, nil).Once()
 
 		rr := executeRequest(
 			newRequest(t, `{"status":"declined"}`, user),
@@ -249,9 +249,9 @@ func TestSubmitMyRSVP(t *testing.T) {
 		user := newTestUser()
 		accepted := newAcceptedApplication(user.ID)
 
-		mockApps.On("GetByUserID", user.ID).Return(accepted, nil).Once()
-		mockSettings.On("GetRSVPSchema").Return([]store.ApplicationSchemaField{}, nil).Once()
-		mockApps.On("SubmitRSVP", mock.AnythingOfType("*store.Application")).Return(store.ErrConflict).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(accepted, nil).Once()
+		mockSettings.On("GetRSVPSchema", mock.Anything).Return([]store.ApplicationSchemaField{}, nil).Once()
+		mockApps.On("SubmitRSVP", mock.Anything, mock.AnythingOfType("*store.Application")).Return(store.ErrConflict).Once()
 
 		rr := executeRequest(
 			newRequest(t, `{"status":"confirmed"}`, user),
@@ -282,7 +282,7 @@ func TestRSVPEnabledMiddleware(t *testing.T) {
 
 	t.Run("should return 403 when rsvps are disabled", func(t *testing.T) {
 		app := newTestApplication(t)
-		app.store.Settings.(*store.MockSettingsStore).On("GetRSVPEnabled").Return(false, nil).Once()
+		app.store.Settings.(*store.MockSettingsStore).On("GetRSVPEnabled", mock.Anything).Return(false, nil).Once()
 
 		handler := app.RSVPEnabledMiddleware(ok)
 		req, err := http.NewRequest(http.MethodPost, "/", nil)
@@ -295,7 +295,7 @@ func TestRSVPEnabledMiddleware(t *testing.T) {
 
 	t.Run("should allow access when rsvps are enabled", func(t *testing.T) {
 		app := newTestApplication(t)
-		app.store.Settings.(*store.MockSettingsStore).On("GetRSVPEnabled").Return(true, nil).Once()
+		app.store.Settings.(*store.MockSettingsStore).On("GetRSVPEnabled", mock.Anything).Return(true, nil).Once()
 
 		handler := app.RSVPEnabledMiddleware(ok)
 		req, err := http.NewRequest(http.MethodPost, "/", nil)
@@ -320,7 +320,7 @@ func TestRSVPEnabledMiddleware(t *testing.T) {
 
 	t.Run("should return 500 on settings store error", func(t *testing.T) {
 		app := newTestApplication(t)
-		app.store.Settings.(*store.MockSettingsStore).On("GetRSVPEnabled").Return(false, assert.AnError).Once()
+		app.store.Settings.(*store.MockSettingsStore).On("GetRSVPEnabled", mock.Anything).Return(false, assert.AnError).Once()
 
 		handler := app.RSVPEnabledMiddleware(ok)
 		req, err := http.NewRequest(http.MethodPost, "/", nil)
@@ -336,7 +336,7 @@ func TestRSVPSchemaSettings(t *testing.T) {
 	t.Run("should return rsvp schema", func(t *testing.T) {
 		app := newTestApplication(t)
 		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockSettings.On("GetRSVPSchema").Return(newRSVPSchema(), nil).Once()
+		mockSettings.On("GetRSVPSchema", mock.Anything).Return(newRSVPSchema(), nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -357,7 +357,7 @@ func TestRSVPSchemaSettings(t *testing.T) {
 	t.Run("should update rsvp schema", func(t *testing.T) {
 		app := newTestApplication(t)
 		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockSettings.On("UpdateRSVPSchema", mock.AnythingOfType("[]store.ApplicationSchemaField")).Return(nil).Once()
+		mockSettings.On("UpdateRSVPSchema", mock.Anything, mock.AnythingOfType("[]store.ApplicationSchemaField")).Return(nil).Once()
 
 		body := `{"fields":[{"id":"shirt_size","type":"select","label":"Shirt Size","required":true,"options":["S","M"],"display_order":0,"section_order":0}]}`
 		req, err := http.NewRequest(http.MethodPut, "/", strings.NewReader(body))
@@ -390,7 +390,7 @@ func TestRSVPSchemaSettings(t *testing.T) {
 	t.Run("should set rsvp enabled", func(t *testing.T) {
 		app := newTestApplication(t)
 		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockSettings.On("SetRSVPEnabled", false).Return(nil).Once()
+		mockSettings.On("SetRSVPEnabled", mock.Anything, false).Return(nil).Once()
 
 		req, err := http.NewRequest(http.MethodPut, "/", strings.NewReader(`{"enabled":false}`))
 		require.NoError(t, err)
@@ -415,7 +415,7 @@ func TestResetApplicationRSVP(t *testing.T) {
 		receiptPath := validTestReceiptPath("user-1")
 		reset := newAcceptedApplication("user-1")
 
-		mockApps.On("ResetRSVP", "app-1").Return(reset, []string{receiptPath}, nil).Once()
+		mockApps.On("ResetRSVP", mock.Anything, "app-1").Return(reset, []string{receiptPath}, nil).Once()
 		mockGCS.On("DeleteObject", mock.Anything, receiptPath).Return(nil).Once()
 
 		req, err := http.NewRequest(http.MethodPost, "/", nil)
@@ -440,7 +440,7 @@ func TestResetApplicationRSVP(t *testing.T) {
 
 	t.Run("should still succeed when there are no receipts to delete", func(t *testing.T) {
 		reset := newAcceptedApplication("user-1")
-		mockApps.On("ResetRSVP", "app-1").Return(reset, nil, nil).Once()
+		mockApps.On("ResetRSVP", mock.Anything, "app-1").Return(reset, nil, nil).Once()
 
 		req, err := http.NewRequest(http.MethodPost, "/", nil)
 		require.NoError(t, err)
@@ -457,7 +457,7 @@ func TestResetApplicationRSVP(t *testing.T) {
 	})
 
 	t.Run("should return 404 when application not found", func(t *testing.T) {
-		mockApps.On("ResetRSVP", "nonexistent").Return(nil, nil, store.ErrNotFound).Once()
+		mockApps.On("ResetRSVP", mock.Anything, "nonexistent").Return(nil, nil, store.ErrNotFound).Once()
 
 		req, err := http.NewRequest(http.MethodPost, "/", nil)
 		require.NoError(t, err)

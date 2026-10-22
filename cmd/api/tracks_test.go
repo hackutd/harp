@@ -55,7 +55,7 @@ func TestListTracks(t *testing.T) {
 		mockTracks := app.store.Tracks.(*store.MockTracksStore)
 
 		tracks := []store.Track{newTestTrack("track-1"), newTestTrack("track-2")}
-		mockTracks.On("List").Return(tracks, nil).Once()
+		mockTracks.On("List", mock.Anything).Return(tracks, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -81,7 +81,7 @@ func TestListTracks(t *testing.T) {
 		app := newTestApplication(t)
 		mockTracks := app.store.Tracks.(*store.MockTracksStore)
 
-		mockTracks.On("List").Return([]store.Track{}, nil).Once()
+		mockTracks.On("List", mock.Anything).Return([]store.Track{}, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -104,7 +104,7 @@ func TestGetTrackEditPermission(t *testing.T) {
 	t.Run("should return enabled for an admin when the setting is on", func(t *testing.T) {
 		app := newTestApplication(t)
 		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockSettings.On("GetAdminTrackEditEnabled").Return(true, nil).Once()
+		mockSettings.On("GetAdminTrackEditEnabled", mock.Anything).Return(true, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -125,7 +125,7 @@ func TestGetTrackEditPermission(t *testing.T) {
 	t.Run("should return disabled for an admin when the setting is off", func(t *testing.T) {
 		app := newTestApplication(t)
 		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockSettings.On("GetAdminTrackEditEnabled").Return(false, nil).Once()
+		mockSettings.On("GetAdminTrackEditEnabled", mock.Anything).Return(false, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -171,7 +171,7 @@ func TestGetPublicTracks(t *testing.T) {
 		mockTracks := app.store.Tracks.(*store.MockTracksStore)
 		mux := app.mount()
 
-		mockTracks.On("List").Return([]store.Track{newTestTrack("track-1")}, nil).Once()
+		mockTracks.On("List", mock.Anything).Return([]store.Track{newTestTrack("track-1")}, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/v1/public/tracks", nil)
 		require.NoError(t, err)
@@ -218,8 +218,8 @@ func TestCreateTrack(t *testing.T) {
 		app := newTestApplication(t)
 		mockTracks := app.store.Tracks.(*store.MockTracksStore)
 
-		mockTracks.On("Create", mock.AnythingOfType("*store.Track")).Run(func(args mock.Arguments) {
-			track := args.Get(0).(*store.Track)
+		mockTracks.On("Create", mock.Anything, mock.AnythingOfType("*store.Track")).Run(func(args mock.Arguments) {
+			track := args.Get(1).(*store.Track)
 			track.ID = "new-track"
 		}).Return(nil).Once()
 
@@ -248,7 +248,7 @@ func TestCreateTrack(t *testing.T) {
 		app := newTestApplication(t)
 		mockTracks := app.store.Tracks.(*store.MockTracksStore)
 
-		mockTracks.On("Create", mock.MatchedBy(func(track *store.Track) bool {
+		mockTracks.On("Create", mock.Anything, mock.MatchedBy(func(track *store.Track) bool {
 			return track.Prizes != nil && len(track.Prizes) == 0
 		})).Return(nil).Once()
 
@@ -296,7 +296,7 @@ func TestUpdateTrack(t *testing.T) {
 		app := newTestApplication(t)
 		mockTracks := app.store.Tracks.(*store.MockTracksStore)
 
-		mockTracks.On("Update", mock.AnythingOfType("*store.Track")).Return(nil).Once()
+		mockTracks.On("Update", mock.Anything, mock.AnythingOfType("*store.Track")).Return(nil).Once()
 
 		body := `{"title":"Updated Track","sponsor_name":"Toyota","description":"Find your dream car.","prizes":[{"place":"1st","prize":"$500 Amazon gift card"}],"display_order":3}`
 		req, err := http.NewRequest(http.MethodPut, "/", strings.NewReader(body))
@@ -322,7 +322,7 @@ func TestUpdateTrack(t *testing.T) {
 		app := newTestApplication(t)
 		mockTracks := app.store.Tracks.(*store.MockTracksStore)
 
-		mockTracks.On("Update", mock.AnythingOfType("*store.Track")).Return(store.ErrNotFound).Once()
+		mockTracks.On("Update", mock.Anything, mock.AnythingOfType("*store.Track")).Return(store.ErrNotFound).Once()
 
 		body := `{"title":"Missing","sponsor_name":"","description":"","prizes":[],"display_order":0}`
 		req, err := http.NewRequest(http.MethodPut, "/", strings.NewReader(body))
@@ -343,7 +343,7 @@ func TestDeleteTrack(t *testing.T) {
 		app := newTestApplication(t)
 		mockTracks := app.store.Tracks.(*store.MockTracksStore)
 
-		mockTracks.On("Delete", "track-1").Return(nil).Once()
+		mockTracks.On("Delete", mock.Anything, "track-1").Return(nil).Once()
 
 		req, err := http.NewRequest(http.MethodDelete, "/", nil)
 		require.NoError(t, err)
@@ -360,7 +360,7 @@ func TestDeleteTrack(t *testing.T) {
 		app := newTestApplication(t)
 		mockTracks := app.store.Tracks.(*store.MockTracksStore)
 
-		mockTracks.On("Delete", "missing").Return(store.ErrNotFound).Once()
+		mockTracks.On("Delete", mock.Anything, "missing").Return(store.ErrNotFound).Once()
 
 		req, err := http.NewRequest(http.MethodDelete, "/", nil)
 		require.NoError(t, err)
@@ -388,9 +388,9 @@ func TestUploadTrackLogo(t *testing.T) {
 		updated.HasLogo = true
 
 		// Once for the existence check, once to return the refreshed row.
-		mockTracks.On("GetByID", "track-1").Return(&existing, nil).Once()
-		mockTracks.On("UpdateLogo", "track-1", logoData, "image/png").Return(nil).Once()
-		mockTracks.On("GetByID", "track-1").Return(&updated, nil).Once()
+		mockTracks.On("GetByID", mock.Anything, "track-1").Return(&existing, nil).Once()
+		mockTracks.On("UpdateLogo", mock.Anything, "track-1", logoData, "image/png").Return(nil).Once()
+		mockTracks.On("GetByID", mock.Anything, "track-1").Return(&updated, nil).Once()
 
 		body := fmt.Sprintf(`{"logo_data":%q,"content_type":"image/png"}`, logoData)
 		req, err := http.NewRequest(http.MethodPut, "/", strings.NewReader(body))
@@ -415,7 +415,7 @@ func TestUploadTrackLogo(t *testing.T) {
 		app := newTestApplication(t)
 		mockTracks := app.store.Tracks.(*store.MockTracksStore)
 
-		mockTracks.On("GetByID", "missing").Return(nil, store.ErrNotFound).Once()
+		mockTracks.On("GetByID", mock.Anything, "missing").Return(nil, store.ErrNotFound).Once()
 
 		body := fmt.Sprintf(`{"logo_data":%q,"content_type":"image/png"}`, logoData)
 		req, err := http.NewRequest(http.MethodPut, "/", strings.NewReader(body))
@@ -435,7 +435,7 @@ func TestUploadTrackLogo(t *testing.T) {
 		mockTracks := app.store.Tracks.(*store.MockTracksStore)
 
 		existing := newTestTrack("track-1")
-		mockTracks.On("GetByID", "track-1").Return(&existing, nil).Once()
+		mockTracks.On("GetByID", mock.Anything, "track-1").Return(&existing, nil).Once()
 
 		body := fmt.Sprintf(`{"logo_data":%q,"content_type":"application/pdf"}`, logoData)
 		req, err := http.NewRequest(http.MethodPut, "/", strings.NewReader(body))
@@ -455,7 +455,7 @@ func TestUploadTrackLogo(t *testing.T) {
 		mockTracks := app.store.Tracks.(*store.MockTracksStore)
 
 		existing := newTestTrack("track-1")
-		mockTracks.On("GetByID", "track-1").Return(&existing, nil).Once()
+		mockTracks.On("GetByID", mock.Anything, "track-1").Return(&existing, nil).Once()
 
 		body := `{"logo_data":"not-valid-base64!!!","content_type":"image/png"}`
 		req, err := http.NewRequest(http.MethodPut, "/", strings.NewReader(body))
@@ -475,7 +475,7 @@ func TestUploadTrackLogo(t *testing.T) {
 		mockTracks := app.store.Tracks.(*store.MockTracksStore)
 
 		existing := newTestTrack("track-1")
-		mockTracks.On("GetByID", "track-1").Return(&existing, nil).Once()
+		mockTracks.On("GetByID", mock.Anything, "track-1").Return(&existing, nil).Once()
 
 		oversized := base64.StdEncoding.EncodeToString(make([]byte, maxTrackLogoBytes+1))
 		body := fmt.Sprintf(`{"logo_data":%q,"content_type":"image/png"}`, oversized)
@@ -498,7 +498,7 @@ func TestTrackMutationPermission(t *testing.T) {
 	t.Run("should return 403 for an admin creating when editing is disabled", func(t *testing.T) {
 		app := newTestApplication(t)
 		app.store.Settings.(*store.MockSettingsStore).
-			On("GetAdminTrackEditEnabled").Return(false, nil).Once()
+			On("GetAdminTrackEditEnabled", mock.Anything).Return(false, nil).Once()
 
 		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(validBody))
 		require.NoError(t, err)
@@ -512,7 +512,7 @@ func TestTrackMutationPermission(t *testing.T) {
 	t.Run("should return 403 for an admin updating when editing is disabled", func(t *testing.T) {
 		app := newTestApplication(t)
 		app.store.Settings.(*store.MockSettingsStore).
-			On("GetAdminTrackEditEnabled").Return(false, nil).Once()
+			On("GetAdminTrackEditEnabled", mock.Anything).Return(false, nil).Once()
 
 		req, err := http.NewRequest(http.MethodPut, "/track-1", strings.NewReader(validBody))
 		require.NoError(t, err)
@@ -526,7 +526,7 @@ func TestTrackMutationPermission(t *testing.T) {
 	t.Run("should return 403 for an admin deleting when editing is disabled", func(t *testing.T) {
 		app := newTestApplication(t)
 		app.store.Settings.(*store.MockSettingsStore).
-			On("GetAdminTrackEditEnabled").Return(false, nil).Once()
+			On("GetAdminTrackEditEnabled", mock.Anything).Return(false, nil).Once()
 
 		req, err := http.NewRequest(http.MethodDelete, "/track-1", nil)
 		require.NoError(t, err)
@@ -539,9 +539,9 @@ func TestTrackMutationPermission(t *testing.T) {
 	t.Run("should allow an admin to create when editing is enabled", func(t *testing.T) {
 		app := newTestApplication(t)
 		app.store.Settings.(*store.MockSettingsStore).
-			On("GetAdminTrackEditEnabled").Return(true, nil).Once()
+			On("GetAdminTrackEditEnabled", mock.Anything).Return(true, nil).Once()
 		mockTracks := app.store.Tracks.(*store.MockTracksStore)
-		mockTracks.On("Create", mock.AnythingOfType("*store.Track")).Return(nil).Once()
+		mockTracks.On("Create", mock.Anything, mock.AnythingOfType("*store.Track")).Return(nil).Once()
 
 		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(validBody))
 		require.NoError(t, err)
@@ -558,7 +558,7 @@ func TestTrackMutationPermission(t *testing.T) {
 		app := newTestApplication(t)
 		mockSettings := app.store.Settings.(*store.MockSettingsStore)
 		mockTracks := app.store.Tracks.(*store.MockTracksStore)
-		mockTracks.On("Create", mock.AnythingOfType("*store.Track")).Return(nil).Once()
+		mockTracks.On("Create", mock.Anything, mock.AnythingOfType("*store.Track")).Return(nil).Once()
 
 		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(validBody))
 		require.NoError(t, err)

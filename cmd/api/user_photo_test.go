@@ -114,7 +114,7 @@ func TestSetMyPhoto(t *testing.T) {
 		})
 		rr := executeRequest(req, http.HandlerFunc(app.setMyPhotoHandler))
 		checkResponseCode(t, http.StatusBadRequest, rr.Code)
-		users.AssertNotCalled(t, "SetPhoto", mock.Anything, mock.Anything)
+		users.AssertNotCalled(t, "SetPhoto", mock.Anything, mock.Anything, mock.Anything)
 	})
 
 	t.Run("saves the photo and deletes the one it replaced", func(t *testing.T) {
@@ -123,7 +123,7 @@ func TestSetMyPhoto(t *testing.T) {
 		mockGCS := app.gcsClient.(*gcs.MockClient)
 		previous := "profile-photos/user-1/fedcba9876543210fedcba9876543210.png"
 
-		users.On("SetPhoto", "user-1", mock.MatchedBy(func(p *string) bool {
+		users.On("SetPhoto", mock.Anything, "user-1", mock.MatchedBy(func(p *string) bool {
 			return p != nil && *p == testPhotoPath
 		})).Return(&previous, nil).Once()
 		mockGCS.On("DeleteObject", mock.Anything, previous).Return(nil).Once()
@@ -146,7 +146,7 @@ func TestDeleteMyPhoto(t *testing.T) {
 	users := app.store.Users.(*store.MockUsersStore)
 	mockGCS := app.gcsClient.(*gcs.MockClient)
 
-	users.On("SetPhoto", "user-1", (*string)(nil)).Return(strPtr(testPhotoPath), nil).Once()
+	users.On("SetPhoto", mock.Anything, "user-1", (*string)(nil)).Return(strPtr(testPhotoPath), nil).Once()
 	mockGCS.On("DeleteObject", mock.Anything, testPhotoPath).Return(nil).Once()
 	mockGCS.On("DeleteObject", mock.Anything, photoThumbPath(testPhotoPath)).Return(nil).Once()
 

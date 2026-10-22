@@ -42,7 +42,7 @@ func withAccessParam(req *http.Request, id string) *http.Request {
 // email or domain yet.
 func noExistingUsers(app *application) *store.MockUsersStore {
 	mockUsers := app.store.Users.(*store.MockUsersStore)
-	mockUsers.On("ListByEmailOrDomain", mock.Anything, mock.Anything, existingUsersLimit).
+	mockUsers.On("ListByEmailOrDomain", mock.Anything, mock.Anything, mock.Anything, existingUsersLimit).
 		Return(&store.UserSearchResult{Users: []store.UserListItem{}}, nil).Maybe()
 	return mockUsers
 }
@@ -62,11 +62,11 @@ func TestCreateSponsorAccess(t *testing.T) {
 	t.Run("grants a domain, normalized", func(t *testing.T) {
 		app := newTestApplication(t)
 		mockAccess := app.store.SponsorAccess.(*store.MockSponsorAccessStore)
-		mockAccess.On("Create", mock.MatchedBy(func(a *store.SponsorAccess) bool {
+		mockAccess.On("Create", mock.Anything, mock.MatchedBy(func(a *store.SponsorAccess) bool {
 			return a.Domain != nil && *a.Domain == "acme.com" && a.Email == nil && a.SponsorID == testSponsorID && a.OnsiteInterviews
 		})).Return(nil).Once()
 		mockUsers := app.store.Users.(*store.MockUsersStore)
-		mockUsers.On("ListByEmailOrDomain", "", "acme.com", existingUsersLimit).
+		mockUsers.On("ListByEmailOrDomain", mock.Anything, "", "acme.com", existingUsersLimit).
 			Return(&store.UserSearchResult{Users: []store.UserListItem{}}, nil).Once()
 
 		req := jsonRequest(t, http.MethodPost, map[string]any{
@@ -85,13 +85,13 @@ func TestCreateSponsorAccess(t *testing.T) {
 
 	t.Run("lists the accounts an email grant already matches", func(t *testing.T) {
 		app := newTestApplication(t)
-		app.store.SponsorAccess.(*store.MockSponsorAccessStore).On("Create", mock.Anything).Return(nil).Once()
+		app.store.SponsorAccess.(*store.MockSponsorAccessStore).On("Create", mock.Anything, mock.Anything).Return(nil).Once()
 		existing := &store.UserSearchResult{
 			Users:      []store.UserListItem{{ID: "user-1", Email: "a@acme.com", Role: store.RoleHacker}},
 			TotalCount: 1,
 		}
 		mockUsers := app.store.Users.(*store.MockUsersStore)
-		mockUsers.On("ListByEmailOrDomain", "a@acme.com", "", existingUsersLimit).Return(existing, nil).Once()
+		mockUsers.On("ListByEmailOrDomain", mock.Anything, "a@acme.com", "", existingUsersLimit).Return(existing, nil).Once()
 
 		req := jsonRequest(t, http.MethodPost, map[string]any{"sponsor_id": testSponsorID, "email": "A@acme.com", "expires_at": future})
 		rr := executeRequest(req, http.HandlerFunc(app.createSponsorAccessHandler))
@@ -108,13 +108,13 @@ func TestCreateSponsorAccess(t *testing.T) {
 	t.Run("does not grant when the account lookup fails", func(t *testing.T) {
 		app := newTestApplication(t)
 		mockAccess := app.store.SponsorAccess.(*store.MockSponsorAccessStore)
-		app.store.Users.(*store.MockUsersStore).On("ListByEmailOrDomain", "a@acme.com", "", existingUsersLimit).
+		app.store.Users.(*store.MockUsersStore).On("ListByEmailOrDomain", mock.Anything, "a@acme.com", "", existingUsersLimit).
 			Return(nil, errors.New("db down")).Once()
 
 		req := jsonRequest(t, http.MethodPost, map[string]any{"sponsor_id": testSponsorID, "email": "a@acme.com", "expires_at": future})
 		rr := executeRequest(req, http.HandlerFunc(app.createSponsorAccessHandler))
 		checkResponseCode(t, http.StatusInternalServerError, rr.Code)
-		mockAccess.AssertNotCalled(t, "Create", mock.Anything)
+		mockAccess.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
 	})
 
 	rejected := map[string]map[string]any{
@@ -136,7 +136,7 @@ func TestCreateSponsorAccess(t *testing.T) {
 	t.Run("unknown sponsor is a 404", func(t *testing.T) {
 		app := newTestApplication(t)
 		noExistingUsers(app)
-		app.store.SponsorAccess.(*store.MockSponsorAccessStore).On("Create", mock.Anything).Return(store.ErrNotFound)
+		app.store.SponsorAccess.(*store.MockSponsorAccessStore).On("Create", mock.Anything, mock.Anything).Return(store.ErrNotFound)
 		req := jsonRequest(t, http.MethodPost, map[string]any{"sponsor_id": testSponsorID, "email": "a@acme.com", "expires_at": future})
 		rr := executeRequest(req, http.HandlerFunc(app.createSponsorAccessHandler))
 		checkResponseCode(t, http.StatusNotFound, rr.Code)
@@ -145,7 +145,7 @@ func TestCreateSponsorAccess(t *testing.T) {
 	t.Run("duplicate is a 409", func(t *testing.T) {
 		app := newTestApplication(t)
 		noExistingUsers(app)
-		app.store.SponsorAccess.(*store.MockSponsorAccessStore).On("Create", mock.Anything).Return(store.ErrConflict)
+		app.store.SponsorAccess.(*store.MockSponsorAccessStore).On("Create", mock.Anything, mock.Anything).Return(store.ErrConflict)
 		req := jsonRequest(t, http.MethodPost, map[string]any{"sponsor_id": testSponsorID, "email": "a@acme.com", "expires_at": future})
 		rr := executeRequest(req, http.HandlerFunc(app.createSponsorAccessHandler))
 		checkResponseCode(t, http.StatusConflict, rr.Code)
@@ -158,7 +158,7 @@ func TestUpdateAndDeleteSponsorAccess(t *testing.T) {
 	t.Run("update returns the entry with the accounts it now matches", func(t *testing.T) {
 		app := newTestApplication(t)
 		app.store.SponsorAccess.(*store.MockSponsorAccessStore).
-			On("Update", mock.MatchedBy(func(a *store.SponsorAccess) bool { return a.ID == testSponsorAccessID })).
+			On("Update", mock.Anything, mock.MatchedBy(func(a *store.SponsorAccess) bool { return a.ID == testSponsorAccessID })).
 			Return(nil).Once()
 		existing := &store.UserSearchResult{
 			Users: []store.UserListItem{
@@ -167,7 +167,7 @@ func TestUpdateAndDeleteSponsorAccess(t *testing.T) {
 			},
 			TotalCount: 2,
 		}
-		app.store.Users.(*store.MockUsersStore).On("ListByEmailOrDomain", "", "acme.com", existingUsersLimit).Return(existing, nil).Once()
+		app.store.Users.(*store.MockUsersStore).On("ListByEmailOrDomain", mock.Anything, "", "acme.com", existingUsersLimit).Return(existing, nil).Once()
 
 		req := withAccessParam(jsonRequest(t, http.MethodPut, map[string]any{
 			"sponsor_id": testSponsorID, "domain": "acme.com", "expires_at": future,
@@ -185,7 +185,7 @@ func TestUpdateAndDeleteSponsorAccess(t *testing.T) {
 		app := newTestApplication(t)
 		noExistingUsers(app)
 		app.store.SponsorAccess.(*store.MockSponsorAccessStore).
-			On("Update", mock.MatchedBy(func(a *store.SponsorAccess) bool { return a.ID == testSponsorAccessID })).
+			On("Update", mock.Anything, mock.MatchedBy(func(a *store.SponsorAccess) bool { return a.ID == testSponsorAccessID })).
 			Return(store.ErrNotFound)
 		req := withAccessParam(jsonRequest(t, http.MethodPut, map[string]any{
 			"sponsor_id": testSponsorID, "email": "a@acme.com", "expires_at": future,
@@ -196,7 +196,7 @@ func TestUpdateAndDeleteSponsorAccess(t *testing.T) {
 
 	t.Run("delete returns 204", func(t *testing.T) {
 		app := newTestApplication(t)
-		app.store.SponsorAccess.(*store.MockSponsorAccessStore).On("Delete", testSponsorAccessID).Return(nil)
+		app.store.SponsorAccess.(*store.MockSponsorAccessStore).On("Delete", mock.Anything, testSponsorAccessID).Return(nil)
 		req := withAccessParam(jsonRequest(t, http.MethodDelete, nil), testSponsorAccessID)
 		rr := executeRequest(req, http.HandlerFunc(app.deleteSponsorAccessHandler))
 		checkResponseCode(t, http.StatusNoContent, rr.Code)
@@ -204,7 +204,7 @@ func TestUpdateAndDeleteSponsorAccess(t *testing.T) {
 
 	t.Run("delete of a missing entry is a 404", func(t *testing.T) {
 		app := newTestApplication(t)
-		app.store.SponsorAccess.(*store.MockSponsorAccessStore).On("Delete", testSponsorAccessID).Return(store.ErrNotFound)
+		app.store.SponsorAccess.(*store.MockSponsorAccessStore).On("Delete", mock.Anything, testSponsorAccessID).Return(store.ErrNotFound)
 		req := withAccessParam(jsonRequest(t, http.MethodDelete, nil), testSponsorAccessID)
 		rr := executeRequest(req, http.HandlerFunc(app.deleteSponsorAccessHandler))
 		checkResponseCode(t, http.StatusNotFound, rr.Code)
@@ -215,9 +215,9 @@ func TestSetSponsorPortalSettings(t *testing.T) {
 	t.Run("saves a checkbox consent field and known fields", func(t *testing.T) {
 		app := newTestApplication(t)
 		settings := app.store.Settings.(*store.MockSettingsStore)
-		settings.On("GetApplicationSchema").Return(testSponsorSchema, nil)
+		settings.On("GetApplicationSchema", mock.Anything).Return(testSponsorSchema, nil)
 		want := store.SponsorPortalSettings{ConsentField: "opt_in_sponsors", VisibleFields: []string{"major"}}
-		settings.On("SetSponsorPortal", want).Return(nil).Once()
+		settings.On("SetSponsorPortal", mock.Anything, want).Return(nil).Once()
 
 		rr := executeRequest(jsonRequest(t, http.MethodPut, map[string]any{
 			"consent_field": "opt_in_sponsors", "visible_fields": []string{"major"},
@@ -229,9 +229,9 @@ func TestSetSponsorPortalSettings(t *testing.T) {
 	t.Run("saves a select interest answer", func(t *testing.T) {
 		app := newTestApplication(t)
 		settings := app.store.Settings.(*store.MockSettingsStore)
-		settings.On("GetApplicationSchema").Return(testSponsorSchema, nil)
+		settings.On("GetApplicationSchema", mock.Anything).Return(testSponsorSchema, nil)
 		want := store.SponsorPortalSettings{VisibleFields: []string{}, InterestField: "level_of_study", InterestOption: "Senior"}
-		settings.On("SetSponsorPortal", want).Return(nil).Once()
+		settings.On("SetSponsorPortal", mock.Anything, want).Return(nil).Once()
 
 		rr := executeRequest(jsonRequest(t, http.MethodPut, map[string]any{
 			"visible_fields": []string{}, "interest_field": "level_of_study", "interest_option": "Senior",
@@ -251,7 +251,7 @@ func TestSetSponsorPortalSettings(t *testing.T) {
 	for name, body := range rejected {
 		t.Run("rejects "+name, func(t *testing.T) {
 			app := newTestApplication(t)
-			app.store.Settings.(*store.MockSettingsStore).On("GetApplicationSchema").Return(testSponsorSchema, nil)
+			app.store.Settings.(*store.MockSettingsStore).On("GetApplicationSchema", mock.Anything).Return(testSponsorSchema, nil)
 			rr := executeRequest(jsonRequest(t, http.MethodPut, body), http.HandlerFunc(app.setSponsorPortalSettingsHandler))
 			checkResponseCode(t, http.StatusBadRequest, rr.Code)
 		})

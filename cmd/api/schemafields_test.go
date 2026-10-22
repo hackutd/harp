@@ -38,7 +38,7 @@ func TestApplicationSchemaContract(t *testing.T) {
 	t.Run("should save a schema that keeps the travel opt-in checkbox", func(t *testing.T) {
 		app := newTestApplication(t)
 		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockSettings.On("UpdateApplicationSchema", mock.AnythingOfType("[]store.ApplicationSchemaField")).Return(nil).Once()
+		mockSettings.On("UpdateApplicationSchema", mock.Anything, mock.AnythingOfType("[]store.ApplicationSchemaField")).Return(nil).Once()
 
 		body := `{"fields":[{"id":"` + travelOptInFieldID + `","type":"checkbox","label":"Travel","display_order":0,"section_order":0}]}`
 		req, err := http.NewRequest(http.MethodPut, "/", strings.NewReader(body))
@@ -61,7 +61,7 @@ func TestApplicationSchemaContract(t *testing.T) {
 	t.Run("should warn when the travel opt-in checkbox is removed", func(t *testing.T) {
 		app := newTestApplication(t)
 		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockSettings.On("UpdateApplicationSchema", mock.AnythingOfType("[]store.ApplicationSchemaField")).Return(nil).Once()
+		mockSettings.On("UpdateApplicationSchema", mock.Anything, mock.AnythingOfType("[]store.ApplicationSchemaField")).Return(nil).Once()
 
 		body := `{"fields":[{"id":"first_name","type":"text","label":"First Name","display_order":0,"section_order":0}]}`
 		req, err := http.NewRequest(http.MethodPut, "/", strings.NewReader(body))
@@ -106,7 +106,7 @@ func TestTravelRSVPSchemaContract(t *testing.T) {
 	t.Run("should warn when the travel mode field is removed", func(t *testing.T) {
 		app := newTestApplication(t)
 		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockSettings.On("UpdateTravelRSVPSchema", mock.AnythingOfType("[]store.ApplicationSchemaField")).Return(nil).Once()
+		mockSettings.On("UpdateTravelRSVPSchema", mock.Anything, mock.AnythingOfType("[]store.ApplicationSchemaField")).Return(nil).Once()
 
 		body := `{"fields":[{"id":"travel_notes","type":"textarea","label":"Notes","display_order":0,"section_order":0}]}`
 		req, err := http.NewRequest(http.MethodPut, "/", strings.NewReader(body))
