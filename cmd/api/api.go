@@ -269,6 +269,7 @@ func (app *application) mount() http.Handler {
 			// Hacker Routes
 			r.Get("/schedule", app.getHackerScheduleHandler)
 			r.Get("/schedule/date-range", app.getHackerScheduleDateRange)
+			r.Get("/schedule/tags", app.listScheduleTagsHandler)
 			r.Get("/faq", app.getHackerFAQHandler)
 			r.Get("/hacker-links", app.getHackerLinksHandler)
 			r.Get("/points-config", app.getPointsConfigHandler)
@@ -418,6 +419,9 @@ func (app *application) mount() http.Handler {
 							r.Post("/", app.createScheduleHandler)
 							r.Put("/{scheduleID}", app.updateScheduleHandler)
 							r.Delete("/{scheduleID}", app.deleteScheduleHandler)
+							r.Post("/tags", app.createScheduleTagHandler)
+							r.Put("/tags/{tagID}", app.updateScheduleTagHandler)
+							r.Delete("/tags/{tagID}", app.deleteScheduleTagHandler)
 						})
 					})
 

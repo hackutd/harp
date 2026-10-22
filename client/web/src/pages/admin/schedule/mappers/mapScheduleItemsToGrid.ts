@@ -1,8 +1,13 @@
 import { getLocalParts, toDateKey } from "@/shared/lib/datetime";
 
 import type { ScheduleResponseItem } from "../api";
-import { QUARTER_HOUR_SLOTS } from "../constants";
-import type { ScheduleItem } from "../types";
+import { MS_PER_DAY } from "../constants";
+import type { ScheduleDaySegment, ScheduleItem } from "../types";
+import { MINUTES_PER_DAY } from "../utils";
+
+function localMidnight(date: Date) {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
 
 export function mapScheduleItemsToGrid(
   items: ScheduleResponseItem[],
@@ -23,26 +28,22 @@ export function mapScheduleItemsToGrid(
     const startParts = getLocalParts(startTime);
     const endParts = getLocalParts(endTime);
 
-    if (startParts.dateKey !== endParts.dateKey) {
-      return [];
-    }
-
     const dayIndex = dayIndexByDateKey.get(startParts.dateKey);
     if (dayIndex === undefined) {
       return [];
     }
 
-    const startQuarter =
-      startParts.hour * 4 + Math.floor(startParts.minute / 15);
-    const endQuarterRaw =
-      endParts.hour * 4 +
-      (endParts.minute === 0 ? 0 : Math.ceil(endParts.minute / 15));
-    const endQuarter = Math.min(
-      QUARTER_HOUR_SLOTS,
-      Math.max(endQuarterRaw, startQuarter + 1),
+    // Count whole calendar days (rounded, so a DST shift doesn't skew it) so an
+    // overnight event's end lands past MINUTES_PER_DAY on its start day's clock.
+    const dayOffset = Math.round(
+      (localMidnight(endTime).getTime() - localMidnight(startTime).getTime()) /
+        MS_PER_DAY,
     );
+    const startMinute = startParts.hour * 60 + startParts.minute;
+    const endMinute =
+      dayOffset * MINUTES_PER_DAY + endParts.hour * 60 + endParts.minute;
 
-    if (startQuarter >= QUARTER_HOUR_SLOTS) {
+    if (endMinute <= startMinute) {
       return [];
     }
 
@@ -50,8 +51,8 @@ export function mapScheduleItemsToGrid(
       {
         id: item.id,
         dayIndex,
-        startQuarter,
-        endQuarter,
+        startMinute,
+        endMinute,
         title: item.event_name,
         location: item.location,
         details: item.description,
@@ -59,4 +60,37 @@ export function mapScheduleItemsToGrid(
       },
     ];
   });
+}
+
+/** Splits an event into one piece per day column it covers. */
+export function toDaySegments(item: ScheduleItem): ScheduleDaySegment[] {
+  const segments: ScheduleDaySegment[] = [];
+  for (let offset = 0; offset * MINUTES_PER_DAY < item.endMinute; offset++) {
+    const dayStart = offset * MINUTES_PER_DAY;
+    segments.push({
+      item,
+      dayIndex: item.dayIndex + offset,
+      startMinute: Math.max(item.startMinute - dayStart, 0),
+      endMinute: Math.min(item.endMinute - dayStart, MINUTES_PER_DAY),
+    });
+  }
+  return segments;
+}
+
+/**
+ * Puts one day's segments into lanes so overlapping events never cover each
+ * other: each segment takes the first lane that is free by its start.
+ */
+export function layoutDayLanes(segments: ScheduleDaySegment[]) {
+  const sorted = [...segments].sort(
+    (a, b) => a.startMinute - b.startMinute || b.endMinute - a.endMinute,
+  );
+  const laneEnds: number[] = [];
+  const placed = sorted.map((segment) => {
+    let lane = laneEnds.findIndex((end) => end <= segment.startMinute);
+    if (lane === -1) lane = laneEnds.length;
+    laneEnds[lane] = segment.endMinute;
+    return { segment, lane };
+  });
+  return { placed, laneCount: laneEnds.length };
 }
