@@ -35,6 +35,7 @@ function makeTemplate(overrides: Partial<EmailTemplate> = {}): EmailTemplate {
     from_name: "",
     reply_to: "",
     attach_qr: false,
+    attachments: [],
     created_at: "2026-10-01T15:00:00Z",
     updated_at: "2026-10-01T15:00:00Z",
     ...overrides,
@@ -78,6 +79,7 @@ function makeVersion(subject: string): EmailTemplateVersion {
     from_name: "Team",
     reply_to: "",
     attach_qr: false,
+    attachments: [],
     created_by_email: "admin@example.com",
     created_at: "2026-10-02T15:00:00Z",
   };
@@ -95,6 +97,7 @@ function selectLoaded(resp: EmailTemplateResponse) {
       from_name: resp.template.from_name,
       reply_to: resp.template.reply_to,
       attach_qr: resp.template.attach_qr,
+      attachments: resp.template.attachments,
     },
   });
 }

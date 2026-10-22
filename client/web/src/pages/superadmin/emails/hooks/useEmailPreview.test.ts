@@ -16,6 +16,7 @@ function makeDraft(html: string): EmailDraft {
     from_name: "",
     reply_to: "",
     attach_qr: false,
+    attachments: [],
   };
 }
 

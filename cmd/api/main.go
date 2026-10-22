@@ -215,12 +215,13 @@ func main() {
 		if err != nil {
 			logger.Warnw("failed to read from name setting", "error", err)
 		}
+		contactEmail, err := store.Settings.GetContactEmail(ctx)
+		if err != nil {
+			logger.Warnw("failed to read contact email setting", "error", err)
+		}
 
-		return mailer.Identity{HackathonName: name, FromEmail: fromEmail, FromName: fromName}
+		return mailer.Identity{HackathonName: name, FromEmail: fromEmail, FromName: fromName, ReplyTo: contactEmail}
 	})
-
-	// Emails edited on the super admin Emails page replace the built-ins.
-	mailClient.SetTemplateResolver(savedEmailTemplates(store))
 
 	// Initialize SuperTokens after the mailer so passwordless sign-in uses the
 	// themed application email rather than SuperTokens' stock delivery service.
@@ -292,6 +293,9 @@ func main() {
 		dbPinger:          db,
 	}
 
+	// Emails edited on the super admin Emails page replace the built-ins.
+	mailClient.SetTemplateResolver(app.savedEmailTemplate)
+
 	// Metrics collected
 	expvar.NewString("version").Set(version)
 	expvar.Publish("database", expvar.Func(func() any {
@@ -314,21 +318,6 @@ func main() {
 }
 
 // organizersOnly allows mail only to existing admins and super admins.
-// savedEmailTemplates looks up the template saved for an email, or nil when
-// it still uses the built-in.
-func savedEmailTemplates(s store.Storage) mailer.TemplateFunc {
-	return func(key string) (*mailer.Template, error) {
-		t, err := s.EmailTemplates.Get(context.Background(), key)
-		if errors.Is(err, store.ErrNotFound) {
-			return nil, nil
-		}
-		if err != nil {
-			return nil, err
-		}
-		return &mailer.Template{Subject: t.Subject, HTML: t.HTML, FromName: t.FromName, ReplyTo: t.ReplyTo, AttachQR: t.AttachQR}, nil
-	}
-}
-
 func organizersOnly(s store.Storage) mailer.AllowFunc {
 	return func(email string) (bool, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), store.QueryTimeoutDuration)

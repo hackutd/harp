@@ -1,4 +1,4 @@
-import { IconHistory } from "@tabler/icons-react";
+import { IconHistory, IconInbox } from "@tabler/icons-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
@@ -12,7 +12,6 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -23,11 +22,26 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Popover,
+  PopoverAnchor,
+  PopoverContent,
+} from "@/components/ui/popover";
+import {
+  SidebarGroup,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  useSidebar,
+} from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useTheme } from "@/shared/hooks";
+import { cn } from "@/shared/lib/utils";
 
 import { SendHistoryDialog } from "./components/SendHistoryDialog";
 import { TemplateEditor } from "./components/TemplateEditor";
 import { TemplateList } from "./components/TemplateList";
+import { useSenderDefaults } from "./hooks/useSenderDefaults";
 import { useEmailsStore } from "./store";
 import { isDirty } from "./utils";
 
@@ -46,7 +60,17 @@ export default function EmailsPage() {
   const [newName, setNewName] = useState("");
   const [discardOnCreate, setDiscardOnCreate] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const senderDefaults = useSenderDefaults();
+  const theme = useTheme();
+  const [listOpen, setListOpen] = useState(false);
+  const [peek, setPeek] = useState(false);
+  const peekTimer = useRef<number | undefined>(undefined);
+  const { open: navOpen, setOpen: setNavOpen } = useSidebar();
+  // Reopens the portal sidebar that pinning the list closed.
+  const restoreNav = useRef<(() => void) | null>(null);
   const selectAbort = useRef<AbortController | null>(null);
+
+  useEffect(() => () => restoreNav.current?.(), []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -94,40 +118,120 @@ export default function EmailsPage() {
     }
   };
 
+  // Hover the toggle to peek at the list in a card; click it to pin the list.
+  const showPeek = () => {
+    window.clearTimeout(peekTimer.current);
+    if (!listOpen) setPeek(true);
+  };
+  const hidePeek = () => {
+    peekTimer.current = window.setTimeout(() => setPeek(false), 150);
+  };
+
+  // The portal sidebar's tone class (layouts/PortalSidebar.tsx) gives the list
+  // its background, hover and selected colours.
+  const sidebarTone =
+    theme === "dark" ? "hacker-zero-sidebar" : "admin-sidebar";
+
+  // Pinning the list makes room by closing the portal sidebar; unpinning, or
+  // leaving the page, opens it again if it was open before.
+  const toggleList = () => {
+    if (listOpen) {
+      restoreNav.current?.();
+      restoreNav.current = null;
+    } else if (navOpen) {
+      setNavOpen(false);
+      restoreNav.current = () => setNavOpen(true);
+    }
+    setListOpen(!listOpen);
+    setPeek(false);
+  };
+
+  const list = (
+    <>
+      <TemplateList
+        templates={templates}
+        selectedKey={selectedKey}
+        onSelect={(key) => {
+          setPeek(false);
+          handleSelect(key);
+        }}
+        onCreate={() => {
+          setPeek(false);
+          setDiscardOnCreate(hasUnsavedEdits());
+          setCreateOpen(true);
+        }}
+      />
+      <SidebarGroup>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              onClick={() => {
+                setPeek(false);
+                setHistoryOpen(true);
+              }}
+            >
+              <IconHistory strokeWidth={1.5} />
+              <span>Send history</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarGroup>
+    </>
+  );
+
   if (loadingList && templates.length === 0) {
     return <Skeleton className="h-[70svh] w-full" />;
   }
 
   return (
     <>
-      <div className="grid gap-4 md:grid-cols-[13rem_minmax(0,1fr)]">
-        <Card className="h-fit py-4">
-          <CardContent className="px-2">
-            <TemplateList
-              templates={templates}
-              selectedKey={selectedKey}
-              onSelect={handleSelect}
-              onCreate={() => {
-                setDiscardOnCreate(hasUnsavedEdits());
-                setCreateOpen(true);
-              }}
-            />
-            <Button
-              variant="outline"
-              size="sm"
-              className="mt-5 w-full"
-              onClick={() => setHistoryOpen(true)}
-            >
-              <IconHistory className="size-4" />
-              Send history
-            </Button>
-          </CardContent>
-        </Card>
-        <Card className="py-4">
-          <CardContent className="px-4">
-            <TemplateEditor key={selectedKey ?? ""} />
-          </CardContent>
-        </Card>
+      {/* Full bleed like the grading page: sections split by borders. */}
+      <div className="-m-4 flex h-[calc(100%+2rem)] min-h-0">
+        {listOpen && (
+          <aside
+            className={cn(
+              sidebarTone,
+              "w-56 shrink-0 overflow-auto border-r bg-sidebar",
+            )}
+          >
+            {list}
+          </aside>
+        )}
+        <div className="min-w-0 flex-1 overflow-auto">
+          <TemplateEditor
+            key={selectedKey ?? ""}
+            senderDefaults={senderDefaults}
+            leading={
+              <Popover open={peek} onOpenChange={setPeek}>
+                <PopoverAnchor asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={listOpen ? "Hide emails" : "Show emails"}
+                    aria-expanded={listOpen}
+                    onMouseEnter={showPeek}
+                    onMouseLeave={hidePeek}
+                    onClick={toggleList}
+                  >
+                    <IconInbox className="size-4" />
+                  </Button>
+                </PopoverAnchor>
+                <PopoverContent
+                  align="start"
+                  className={cn(
+                    sidebarTone,
+                    "max-h-[70svh] w-56 overflow-auto bg-sidebar p-0",
+                  )}
+                  onOpenAutoFocus={(e) => e.preventDefault()}
+                  onMouseEnter={showPeek}
+                  onMouseLeave={hidePeek}
+                >
+                  {list}
+                </PopoverContent>
+              </Popover>
+            }
+          />
+        </div>
       </div>
 
       <SendHistoryDialog open={historyOpen} onOpenChange={setHistoryOpen} />
