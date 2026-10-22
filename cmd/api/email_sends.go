@@ -360,7 +360,7 @@ func (app *application) dispatchEmailSend(sendID string, t mailer.Template, reci
 				data.UserID = *rec.UserID
 			}
 
-			sendErr := app.mailer.SendTemplate(rec.Email, data.Name, t, data)
+			sendErr := app.mailer.SendTemplate(rec.Email, deref(rec.FirstName), t, data)
 			if sendErr != nil {
 				app.logger.Errorw("failed to send email", "error", sendErr, "send_id", sendID, "user_id", data.UserID)
 				mu.Lock()
