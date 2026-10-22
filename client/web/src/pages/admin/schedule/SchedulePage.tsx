@@ -1,56 +1,31 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useRef } from "react";
 
+import { toDateKey } from "@/shared/lib/datetime";
+import { cn } from "@/shared/lib/utils";
+import { useUserStore } from "@/shared/stores";
+
+import { ScheduleComposerPanel } from "./components/composer/ScheduleComposerPanel";
+import {
+  HackathonDatesForm,
+  HackathonDatesSummary,
+} from "./components/HackathonDatesForm";
+import { ScheduleCalendarToggle } from "./components/ScheduleCalendarToggle";
 import { ScheduleGrid } from "./components/ScheduleGrid";
-import { ScheduleHeaderCard } from "./components/ScheduleHeaderCard";
-import { DEFAULT_SCHEDULE_TAGS, QUARTER_HOUR_SLOTS } from "./constants";
+import { ScheduleHeader } from "./components/ScheduleHeader";
+import { ScheduleSidebar } from "./components/ScheduleSidebar";
+import { useScheduleCalendar } from "./hooks/useScheduleCalendar";
 import { useScheduleCrud } from "./hooks/useScheduleCrud";
 import { useScheduleData } from "./hooks/useScheduleData";
-import { useScheduleEventIndex } from "./hooks/useScheduleEventIndex";
-import { useScheduleSelection } from "./hooks/useScheduleSelection";
-import type {
-  ScheduleComposerSession,
-  ScheduleComposerValues,
-  ScheduleItem,
-} from "./types";
-import { formatDayHeader, formatQuarterTime } from "./utils";
+import { useScheduleEventCard } from "./hooks/useScheduleEventCard";
+import { useScheduleTags } from "./hooks/useScheduleTags";
+import type { ScheduleComposerTiming, ScheduleComposerValues } from "./types";
 
 const EMPTY_COMPOSER_VALUES: ScheduleComposerValues = {
   title: "",
   location: "",
   details: "",
   tag: "",
-  isOtherTagSelected: false,
-  otherTagValue: "",
 };
-
-function getInitialValuesFromScheduleItem(
-  item: ScheduleItem,
-): ScheduleComposerValues {
-  const tag = item.tags[0] ?? "";
-  const isPresetTag = DEFAULT_SCHEDULE_TAGS.includes(
-    tag as (typeof DEFAULT_SCHEDULE_TAGS)[number],
-  );
-
-  if (!tag || isPresetTag) {
-    return {
-      title: item.title,
-      location: item.location,
-      details: item.details,
-      tag,
-      isOtherTagSelected: false,
-      otherTagValue: "",
-    };
-  }
-
-  return {
-    title: item.title,
-    location: item.location,
-    details: item.details,
-    tag,
-    isOtherTagSelected: true,
-    otherTagValue: tag,
-  };
-}
 
 export default function SchedulePage() {
   const {
@@ -62,9 +37,8 @@ export default function SchedulePage() {
     scheduleDays,
     scheduleItems,
     setScheduleItems,
+    reload,
   } = useScheduleData();
-
-  const { getStartsAt } = useScheduleEventIndex(scheduleItems);
 
   const {
     creatingItem,
@@ -76,114 +50,91 @@ export default function SchedulePage() {
     setScheduleItems,
   });
 
-  const [composerSession, setComposerSession] =
-    useState<ScheduleComposerSession | null>(null);
-
-  const hasAutoScrolledRef = useRef(false);
-  const eightAmRowRef = useRef<HTMLSpanElement | null>(null);
-  const sessionCounterRef = useRef(0);
-
-  const closeComposer = useCallback(() => {
-    setComposerSession(null);
-  }, []);
-
-  const openComposerForRange = useCallback(
-    (dayIndex: number, startQuarter: number, endQuarter: number) => {
-      if (!schedulingEnabled || !canEdit) return;
-
-      const boundedStart = Math.max(
-        0,
-        Math.min(startQuarter, QUARTER_HOUR_SLOTS - 1),
-      );
-      const boundedEnd = Math.max(
-        boundedStart + 1,
-        Math.min(endQuarter, QUARTER_HOUR_SLOTS),
-      );
-
-      sessionCounterRef.current += 1;
-      setComposerSession({
-        sessionID: sessionCounterRef.current,
-        mode: "create",
-        itemID: null,
-        dayIndex,
-        startQuarter: boundedStart,
-        endQuarter: boundedEnd,
-        initialValues: EMPTY_COMPOSER_VALUES,
-        readOnly: false,
-      });
-    },
-    [schedulingEnabled, canEdit],
-  );
+  const { scheduleTags, createTag, updateTag, deleteTag } =
+    useScheduleTags(setScheduleItems);
 
   const {
-    activeSelection,
-    clearSelection,
-    onCellMouseDown,
-    onCellMouseEnter,
-    onCellDoubleClick,
-  } = useScheduleSelection({
-    enabled: schedulingEnabled && canEdit,
-    onCommitRange: openComposerForRange,
-  });
+    composerSession,
+    setComposerSession,
+    nextSessionID,
+    clearHoverTimer,
+    closeComposer,
+    selectEvent,
+    hoverStart,
+    hoverEnd,
+    pin,
+  } = useScheduleEventCard(!canEdit);
 
-  const handleSelectScheduleItemForEdit = useCallback(
-    (item: ScheduleItem) => {
-      clearSelection();
-
-      sessionCounterRef.current += 1;
-      setComposerSession({
-        sessionID: sessionCounterRef.current,
-        mode: "edit",
-        itemID: item.id,
-        dayIndex: item.dayIndex,
-        startQuarter: item.startQuarter,
-        endQuarter: item.endQuarter,
-        initialValues: getInitialValuesFromScheduleItem(item),
-        readOnly: !canEdit,
-      });
+  // Events other than the one open in the card that carry a tag.
+  const editingItemID = composerSession?.itemID;
+  const countOtherTagEvents = useCallback(
+    (tagName: string) => {
+      const name = tagName.toLowerCase();
+      return scheduleItems.filter(
+        (item) =>
+          item.id !== editingItemID &&
+          item.tags.some((tag) => tag.toLowerCase() === name),
+      ).length;
     },
-    [clearSelection, canEdit],
+    [editingItemID, scheduleItems],
   );
 
-  const handleComposerStartQuarterChange = useCallback((value: string) => {
-    const nextStart = Number(value);
-    if (Number.isNaN(nextStart)) return;
+  const countTagEvents = useCallback(
+    (tagName: string) => {
+      const name = tagName.toLowerCase();
+      return scheduleItems.filter((item) =>
+        item.tags.some((tag) => tag.toLowerCase() === name),
+      ).length;
+    },
+    [scheduleItems],
+  );
 
-    setComposerSession((current) => {
-      if (!current) return null;
+  const handleAddEvent = useCallback(
+    (slot?: { dayIndex: number; startMinute: number }) => {
+      if (!schedulingEnabled || !canEdit) return;
 
-      const boundedStart = Math.max(
-        0,
-        Math.min(nextStart, QUARTER_HOUR_SLOTS - 1),
+      // Start at the double-clicked slot. From the + button, default to today
+      // at the next full hour while the event is running, otherwise the first
+      // day at 9 AM.
+      const now = new Date();
+      const todayIndex = scheduleDays.findIndex(
+        (day) => toDateKey(day) === toDateKey(now),
       );
-      const nextEnd = Math.max(current.endQuarter, boundedStart + 1);
+      const startMinute =
+        slot?.startMinute ??
+        (todayIndex >= 0
+          ? Math.min((now.getHours() + 1) * 60, 23 * 60)
+          : 9 * 60);
 
-      return {
-        ...current,
-        startQuarter: boundedStart,
-        endQuarter: Math.min(nextEnd, QUARTER_HOUR_SLOTS),
-      };
-    });
-  }, []);
+      setComposerSession({
+        sessionID: nextSessionID(),
+        mode: "create",
+        itemID: null,
+        dayIndex: slot?.dayIndex ?? Math.max(todayIndex, 0),
+        startMinute,
+        endMinute: startMinute + 60,
+        initialValues: EMPTY_COMPOSER_VALUES,
+        readOnly: false,
+        pinned: true,
+      });
+    },
+    [
+      schedulingEnabled,
+      canEdit,
+      scheduleDays,
+      setComposerSession,
+      nextSessionID,
+    ],
+  );
 
-  const handleComposerEndQuarterChange = useCallback((value: string) => {
-    const nextEnd = Number(value);
-    if (Number.isNaN(nextEnd)) return;
-
-    setComposerSession((current) => {
-      if (!current) return null;
-
-      const boundedEnd = Math.max(
-        current.startQuarter + 1,
-        Math.min(nextEnd, QUARTER_HOUR_SLOTS),
+  const handleComposerTimingChange = useCallback(
+    (timing: Partial<ScheduleComposerTiming>) => {
+      setComposerSession((current) =>
+        current ? { ...current, ...timing } : null,
       );
-
-      return {
-        ...current,
-        endQuarter: boundedEnd,
-      };
-    });
-  }, []);
+    },
+    [setComposerSession],
+  );
 
   const handleComposerSave = useCallback(
     async (values: ScheduleComposerValues) => {
@@ -194,15 +145,8 @@ export default function SchedulePage() {
       if (!didSave) return;
 
       closeComposer();
-      clearSelection();
     },
-    [
-      clearSelection,
-      closeComposer,
-      composerSession,
-      saveScheduleItem,
-      schedulingEnabled,
-    ],
+    [closeComposer, composerSession, saveScheduleItem, schedulingEnabled],
   );
 
   const handleComposerDelete = useCallback(async () => {
@@ -217,99 +161,145 @@ export default function SchedulePage() {
     if (!didDelete) return;
 
     closeComposer();
-    clearSelection();
-  }, [clearSelection, closeComposer, composerSession, deleteScheduleItemByID]);
-
-  const handleComposerOpenChange = useCallback(
-    (open: boolean) => {
-      if (open) return;
-      closeComposer();
-      clearSelection();
-    },
-    [clearSelection, closeComposer],
-  );
+  }, [closeComposer, composerSession, deleteScheduleItemByID]);
 
   const handleScheduleCleared = useCallback(() => {
     setScheduleItems([]);
     closeComposer();
-    clearSelection();
-  }, [clearSelection, closeComposer, setScheduleItems]);
+  }, [closeComposer, setScheduleItems]);
 
-  const composerRangeText = useMemo(() => {
-    if (!composerSession) return "";
-    return `${formatQuarterTime(composerSession.startQuarter)} - ${formatQuarterTime(
-      composerSession.endQuarter,
-    )}`;
-  }, [composerSession]);
+  const gridScrollRef = useRef<HTMLDivElement>(null);
+  const calendar = useScheduleCalendar(gridScrollRef);
+  const { calendarOpen, setPeek, selectedDayIndex, setSelectedDayIndex } =
+    calendar;
 
-  const composerDayText = useMemo(() => {
-    if (!composerSession) return "";
-    const day = scheduleDays[composerSession.dayIndex];
-    return day ? formatDayHeader(day) : "";
-  }, [composerSession, scheduleDays]);
+  // Only super admins can change the hackathon dates.
+  const isSuperAdmin = useUserStore((s) => s.user?.role === "super_admin");
 
-  useEffect(() => {
-    if (!schedulingEnabled) {
-      hasAutoScrolledRef.current = false;
-      return;
-    }
+  const handleDatesSaved = () => {
+    closeComposer();
+    setSelectedDayIndex(null);
+    reload();
+  };
 
-    if (hasAutoScrolledRef.current) return;
-
-    const animationFrame = window.requestAnimationFrame(() => {
-      eightAmRowRef.current?.scrollIntoView({
-        behavior: "smooth",
-        block: "start",
-        inline: "nearest",
-      });
-      hasAutoScrolledRef.current = true;
-    });
-
-    return () => {
-      window.cancelAnimationFrame(animationFrame);
-    };
-  }, [schedulingEnabled, scheduleDays.length]);
+  const sidebarProps = {
+    scheduleDays,
+    selectedDayIndex,
+    onSelectDay: calendar.jumpToDay,
+    scheduleTags,
+    onAddEvent:
+      schedulingEnabled && canEdit
+        ? () => {
+            setPeek(false);
+            handleAddEvent();
+          }
+        : undefined,
+  };
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-4 overflow-hidden">
-      <ScheduleHeaderCard
-        loading={loading}
-        schedulingEnabled={schedulingEnabled}
-        configuredStartDate={configuredStartDate}
-        configuredEndDate={configuredEndDate}
-        scheduleDaysLength={scheduleDays.length}
-        onScheduleCleared={handleScheduleCleared}
-      />
-
-      {schedulingEnabled && !loading && !canEdit ? (
-        <div className="shrink-0 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-          A super admin has disabled schedule editing for admins. You can view
-          the schedule but can&apos;t add, edit, or delete events.
-        </div>
-      ) : null}
-
-      {schedulingEnabled ? (
-        <ScheduleGrid
-          scheduleDays={scheduleDays}
-          activeSelection={activeSelection}
-          composerSession={composerSession}
-          composerDayText={composerDayText}
-          composerRangeText={composerRangeText}
-          creatingItem={creatingItem}
-          deletingItem={deletingItem}
-          getStartsAt={getStartsAt}
-          onSelectExistingEvent={handleSelectScheduleItemForEdit}
-          onCellMouseDown={onCellMouseDown}
-          onCellMouseEnter={onCellMouseEnter}
-          onCellDoubleClick={onCellDoubleClick}
-          onComposerOpenChange={handleComposerOpenChange}
-          onComposerStartQuarterChange={handleComposerStartQuarterChange}
-          onComposerEndQuarterChange={handleComposerEndQuarterChange}
-          onComposerSave={handleComposerSave}
-          onComposerDelete={handleComposerDelete}
-          eightAmRowRef={eightAmRowRef}
+    // Full bleed like the Emails page: sections split by borders.
+    <div className="-m-4 flex h-[calc(100%+2rem)] min-h-0">
+      {calendarOpen && (
+        <aside
+          className={cn(
+            calendar.sidebarTone,
+            "w-64 shrink-0 overflow-auto border-r bg-sidebar",
+          )}
+        >
+          <ScheduleSidebar
+            {...sidebarProps}
+            tagActions={
+              canEdit
+                ? {
+                    onCreate: createTag,
+                    onUpdate: updateTag,
+                    onDelete: deleteTag,
+                    countEvents: countTagEvents,
+                  }
+                : undefined
+            }
+            footer={
+              isSuperAdmin ? (
+                <HackathonDatesForm
+                  // Resets the fields once saved dates load back in.
+                  key={`${configuredStartDate}:${configuredEndDate}`}
+                  startDate={configuredStartDate}
+                  endDate={configuredEndDate}
+                  onSaved={handleDatesSaved}
+                />
+              ) : (
+                <HackathonDatesSummary
+                  startDate={configuredStartDate}
+                  endDate={configuredEndDate}
+                />
+              )
+            }
+          />
+        </aside>
+      )}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <ScheduleHeader
+          loading={loading}
+          schedulingEnabled={schedulingEnabled}
+          configuredStartDate={configuredStartDate}
+          configuredEndDate={configuredEndDate}
+          onScheduleCleared={handleScheduleCleared}
+          leading={
+            // Super admins get it before dates are set, to set them.
+            scheduleDays.length > 0 || isSuperAdmin ? (
+              <ScheduleCalendarToggle
+                calendar={calendar}
+                sidebarProps={sidebarProps}
+              />
+            ) : null
+          }
         />
-      ) : null}
+
+        {schedulingEnabled && !loading && !canEdit ? (
+          <div className="m-4 shrink-0 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            A super admin has disabled schedule editing for admins. You can view
+            the schedule but can&apos;t add, edit, or delete events.
+          </div>
+        ) : null}
+
+        {schedulingEnabled ? (
+          <ScheduleGrid
+            scheduleDays={scheduleDays}
+            composerSession={composerSession}
+            scheduleItems={scheduleItems}
+            scheduleTags={scheduleTags}
+            onSelectExistingEvent={selectEvent}
+            onEventHoverStart={hoverStart}
+            onEventHoverEnd={hoverEnd}
+            onAddEvent={canEdit ? handleAddEvent : undefined}
+            onCloseComposer={closeComposer}
+            scrollRef={gridScrollRef}
+            composer={
+              composerSession ? (
+                <ScheduleComposerPanel
+                  key={composerSession.sessionID}
+                  session={composerSession}
+                  scheduleDays={scheduleDays}
+                  scheduleTags={scheduleTags}
+                  onCreateTag={createTag}
+                  onUpdateTag={updateTag}
+                  onDeleteTag={deleteTag}
+                  countOtherTagEvents={countOtherTagEvents}
+                  creatingItem={creatingItem}
+                  deletingItem={deletingItem}
+                  onTimingChange={handleComposerTimingChange}
+                  onClose={closeComposer}
+                  onPin={pin}
+                  onHoverEnter={clearHoverTimer}
+                  onHoverLeave={hoverEnd}
+                  onSave={handleComposerSave}
+                  onDelete={handleComposerDelete}
+                />
+              ) : null
+            }
+          />
+        ) : null}
+      </div>
     </div>
   );
 }

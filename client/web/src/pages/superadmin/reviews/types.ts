@@ -1,4 +1,4 @@
-import type { ApplicationStatus } from "@/pages/admin/all-applicants/types";
+import type { ApplicationStatus } from "@/pages/admin/applicants/types";
 
 /** Statuses a decision email can be sent to. Draft and submitted have no decision. */
 export type DecidedStatus = Extract<

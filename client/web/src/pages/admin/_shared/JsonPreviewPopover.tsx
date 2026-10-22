@@ -7,6 +7,11 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { getRequest } from "@/shared/lib/api";
 
 interface JsonPreviewPopoverProps<T> {
@@ -55,12 +60,21 @@ export function JsonPreviewPopover<T>({
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
-      <PopoverTrigger asChild>
-        <Button size="sm" variant="outline" className="cursor-pointer">
-          <IconCode className="mr-1 size-4" />
-          Preview API
-        </Button>
-      </PopoverTrigger>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <PopoverTrigger asChild>
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              className="cursor-pointer"
+              aria-label="Preview API"
+            >
+              <IconCode className="size-4" />
+            </Button>
+          </PopoverTrigger>
+        </TooltipTrigger>
+        <TooltipContent>Preview API</TooltipContent>
+      </Tooltip>
       <PopoverContent align="end" className="w-[min(90vw,640px)] p-3">
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
@@ -76,7 +90,7 @@ export function JsonPreviewPopover<T>({
           ) : error ? (
             <p className="text-sm text-destructive">{error}</p>
           ) : (
-            <pre className="max-h-80 overflow-auto rounded-md bg-muted p-3 text-xs">
+            <pre className="bg-admin-panel max-h-80 overflow-auto rounded-md p-3 text-xs">
               {json}
             </pre>
           )}

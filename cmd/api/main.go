@@ -90,7 +90,8 @@ func main() {
 				user: env.GetRequiredString("AUTH_BASIC_USER"),
 				pass: env.GetRequiredString("AUTH_BASIC_PASS"),
 			},
-			publicAPIKey: env.GetString("PUBLIC_API_KEY", ""),
+			publicAPIKey:    env.GetString("PUBLIC_API_KEY", ""),
+			ctfSharedSecret: env.GetString("HARP_SHARED_SECRET", ""),
 		},
 		rateLimiter: ratelimiter.Config{
 			// Limit 20 requests every 5 seconds per signed-in user. Requests

@@ -6,7 +6,7 @@ import {
   LinksSection,
   SchemaDetailRenderer,
   TimelineSection,
-} from "@/pages/admin/all-applicants/components/detail-sections";
+} from "@/pages/admin/applicants/components/detail-sections";
 import type { Application } from "@/types";
 
 interface GradingDetailsPanelProps {

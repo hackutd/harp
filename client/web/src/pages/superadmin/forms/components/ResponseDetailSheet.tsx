@@ -40,8 +40,8 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { ApplicationListItem } from "@/pages/admin/all-applicants/types";
-import { formatName, getStatusColor } from "@/pages/admin/all-applicants/utils";
+import type { ApplicationListItem } from "@/pages/admin/applicants/types";
+import { formatName, getStatusColor } from "@/pages/admin/applicants/utils";
 import {
   fetchTravelReceiptURLs,
   setApplicationTravelStatus,

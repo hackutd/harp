@@ -23,7 +23,7 @@ vi.mock("../api", () => ({
   submitReviewVote: reviewApi.submitReviewVote,
 }));
 
-vi.mock("@/pages/admin/all-applicants/api", () => ({
+vi.mock("@/pages/admin/applicants/api", () => ({
   fetchApplicationById: adminApi.fetchApplicationById,
   fetchApplications: vi.fn(),
 }));

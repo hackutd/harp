@@ -11,7 +11,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 
-import { PaginationControls } from "@/components/PaginationControls";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -31,19 +30,22 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
-import { SearchBar } from "@/pages/admin/_shared";
-import { ApplicationDetailPanel } from "@/pages/admin/all-applicants/components/ApplicationDetailPanel";
-import { useApplicationDetail } from "@/pages/admin/all-applicants/hooks/useApplicationDetail";
-import type {
-  ApplicationSortBy,
-  ApplicationStatus,
-} from "@/pages/admin/all-applicants/types";
-import { getStatusColor } from "@/pages/admin/all-applicants/utils";
+import { ApplicationDetailPanel } from "@/pages/admin/applicants/components/ApplicationDetailPanel";
+import { useApplicationDetail } from "@/pages/admin/applicants/hooks/useApplicationDetail";
+import type { ApplicationSortBy } from "@/pages/admin/applicants/types";
+import { getStatusColor } from "@/pages/admin/applicants/utils";
 import type { AssignedState } from "@/pages/admin/reviews/hooks/updateReviewPage";
 import { refreshAssignedPage } from "@/pages/admin/reviews/hooks/updateReviewPage";
-import { useAdjacentSelection, useDebouncedChange } from "@/shared/hooks";
+import { useAdjacentSelection } from "@/shared/hooks";
 import {
   errorAlert,
   getRequest,
@@ -55,9 +57,10 @@ import { useUserStore } from "@/shared/stores/user";
 import type { BatchAssignmentResult } from "./api";
 import { ReleaseDecisionsButton } from "./components/ReleaseDecisionsButton";
 import { ReviewsTable } from "./components/ReviewsTable";
-import { ReviewStatusTabs } from "./components/ReviewStatusTabs";
 import { useReviewApplicationsStore } from "./store";
 
+// The filter row (status tabs, search, paging) is ReviewFilterControls,
+// rendered by the Applicants page beside its mode toggle.
 export default function ReviewsPage() {
   const navigate = useNavigate();
   const currentUser = useUserStore((s) => s.user);
@@ -90,18 +93,15 @@ export default function ReviewsPage() {
   const tableLoading = useReviewApplicationsStore((s) => s.loading);
   const tableError = useReviewApplicationsStore((s) => s.error);
   const statsError = useReviewApplicationsStore((s) => s.statsError);
-  const nextCursor = useReviewApplicationsStore((s) => s.nextCursor);
-  const prevCursor = useReviewApplicationsStore((s) => s.prevCursor);
   const currentStatus = useReviewApplicationsStore((s) => s.currentStatus);
   const currentSearch = useReviewApplicationsStore((s) => s.currentSearch);
   const currentSortBy = useReviewApplicationsStore((s) => s.currentSortBy);
-  const stats = useReviewApplicationsStore((s) => s.stats);
   const fetchApplications = useReviewApplicationsStore(
     (s) => s.fetchApplications,
   );
   const fetchStats = useReviewApplicationsStore((s) => s.fetchStats);
 
-  const [searchInput, setSearchInput] = useState(currentSearch);
+  const [assignmentsOpen, setAssignmentsOpen] = useState(false);
   const [selectedApplicationId, setSelectedApplicationId] = useState<
     string | null
   >(null);
@@ -166,10 +166,6 @@ export default function ReviewsPage() {
     return () => controller.abort();
   }, [fetchApplications, fetchStats]);
 
-  useDebouncedChange(searchInput, 500, (search) =>
-    fetchApplications({ search: search.length >= 2 ? search : "" }),
-  );
-
   const handleClosePanel = useCallback(() => {
     setSelectedApplicationId(null);
     clearDetail();
@@ -181,31 +177,25 @@ export default function ReviewsPage() {
     setSelectedApplicationId,
   );
 
+  // Grades the current filters in order, starting at appId when given.
+  const startGrading = useCallback(
+    (appId?: string) => {
+      const params = new URLSearchParams();
+      params.set("status", currentStatus ?? "all");
+      if (currentSortBy) params.set("sort_by", currentSortBy);
+      if (currentSearch) params.set("search", currentSearch);
+      if (appId) params.set("app", appId);
+      navigate(`/admin/applicants/reviews/grade?${params.toString()}`);
+    },
+    [currentStatus, currentSortBy, currentSearch, navigate],
+  );
+
   const handleSortChange = useCallback(
     (newSortBy: ApplicationSortBy) => {
       fetchApplications({ sort_by: newSortBy });
     },
     [fetchApplications],
   );
-
-  const handleStatusFilter = useCallback(
-    (status: ApplicationStatus | null) => {
-      fetchApplications({ status });
-    },
-    [fetchApplications],
-  );
-
-  const handleNextPage = useCallback(() => {
-    if (nextCursor) {
-      fetchApplications({ cursor: nextCursor });
-    }
-  }, [nextCursor, fetchApplications]);
-
-  const handlePrevPage = useCallback(() => {
-    if (prevCursor) {
-      fetchApplications({ cursor: prevCursor, direction: "backward" });
-    }
-  }, [prevCursor, fetchApplications]);
 
   const targetUnavailable =
     settingsLoading || !!settingsError || reviewsPerApp === null;
@@ -330,184 +320,8 @@ export default function ReviewsPage() {
     setTogglingAssignment(false);
   }
 
-  if (loading) {
-    return (
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        {[...Array(3)].map((_, i) => (
-          <Card key={i} className="animate-pulse">
-            <CardHeader>
-              <div className="h-4 w-24 rounded bg-muted" />
-              <div className="mt-2 h-8 w-16 rounded bg-muted" />
-            </CardHeader>
-          </Card>
-        ))}
-      </div>
-    );
-  }
-
   return (
     <div className="flex flex-col gap-3 h-full min-h-0">
-      <div className="shrink-0 grid grid-cols-1 gap-4 md:grid-cols-3">
-        {/* Reviews Per Application */}
-        <Card className="@container/card">
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <CardDescription>Reviews Per Application</CardDescription>
-              <IconClipboardList className="size-5 text-muted-foreground" />
-            </div>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="icon"
-                aria-label="Decrease review target"
-                onClick={() =>
-                  reviewsPerApp !== null &&
-                  requestReviewsPerAppChange(reviewsPerApp - 1)
-                }
-                disabled={
-                  reviewsPerApp === null ||
-                  reviewsPerApp <= 1 ||
-                  assignmentBlocked ||
-                  confirmOpen ||
-                  countConfirmOpen
-                }
-                className="size-7 cursor-pointer"
-              >
-                <IconMinus className="size-3" />
-              </Button>
-              <CardTitle className="w-8 text-center text-xl font-semibold tabular-nums">
-                {reviewsPerApp ?? "—"}
-              </CardTitle>
-              <Button
-                variant="outline"
-                size="icon"
-                aria-label="Increase review target"
-                onClick={() =>
-                  reviewsPerApp !== null &&
-                  requestReviewsPerAppChange(reviewsPerApp + 1)
-                }
-                disabled={
-                  reviewsPerApp === null ||
-                  reviewsPerApp >= 10 ||
-                  assignmentBlocked ||
-                  confirmOpen ||
-                  countConfirmOpen
-                }
-                className="size-7 cursor-pointer"
-              >
-                <IconPlus className="size-3" />
-              </Button>
-              {savingCount && <Skeleton className="ml-1 size-4 rounded-full" />}
-            </div>
-            <p className="text-sm text-muted-foreground">
-              Assignment target per application. Run Assign Reviews after
-              changing it.
-            </p>
-          </CardHeader>
-        </Card>
-
-        {/* Review Assignment Toggle */}
-        <Card className="@container/card">
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <CardDescription>Assignment Toggle</CardDescription>
-              <IconToggleRight className="size-5 text-muted-foreground" />
-            </div>
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-xl font-semibold">
-                {reviewAssignmentEnabled ? "On" : "Off"}
-              </CardTitle>
-              <Switch
-                checked={reviewAssignmentEnabled}
-                onCheckedChange={handleToggleAssignmentEnabled}
-                disabled={
-                  togglingAssignment ||
-                  savingCount ||
-                  assigning ||
-                  confirmOpen ||
-                  countConfirmOpen
-                }
-                className="cursor-pointer"
-              />
-            </div>
-            <p className="text-sm text-muted-foreground">
-              {reviewAssignmentEnabled
-                ? "You are receiving assignments"
-                : "You are skipped during assignment"}
-            </p>
-          </CardHeader>
-        </Card>
-
-        {/* Auto Assign Reviews */}
-        <Card className="@container/card">
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <CardDescription>Auto Assign</CardDescription>
-              <IconArrowsShuffle className="size-5 text-muted-foreground" />
-            </div>
-            <CardTitle className="text-xl font-semibold">Assign</CardTitle>
-            <Button
-              onClick={() => {
-                if (
-                  !operationInFlight.current &&
-                  !assignmentBlocked &&
-                  !countConfirmOpen
-                )
-                  setConfirmOpen(true);
-              }}
-              disabled={assignmentBlocked || countConfirmOpen}
-              loading={assigning}
-              className="w-full cursor-pointer"
-              size="sm"
-            >
-              {assigning ? (
-                <>Assigning...</>
-              ) : (
-                <>
-                  Assign Reviews
-                  <IconArrowsShuffle className="ml-1 size-3" />
-                </>
-              )}
-            </Button>
-          </CardHeader>
-        </Card>
-      </div>
-
-      {settingsError && (
-        <div
-          className="shrink-0 flex items-center gap-3 rounded-md border p-3"
-          role="alert"
-        >
-          <p className="text-sm">{settingsError}</p>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={settingsLoading}
-            onClick={() => void fetchReviewTarget()}
-          >
-            Retry settings
-          </Button>
-        </div>
-      )}
-      {lastBatch && (
-        <div className="shrink-0 rounded-md border p-3 text-sm" role="status">
-          <p>
-            Last assignment run (target {lastBatch.reviews_per_application}):{" "}
-            {lastBatch.reviews_created} created; {lastBatch.reviews_removed}{" "}
-            assignments released from unavailable reviewers.
-          </p>
-          {lastBatch.applications_below_target > 0 && (
-            <p className="mt-1 text-amber-800">
-              {lastBatch.applications_below_target} submitted application
-              {lastBatch.applications_below_target === 1 ? "" : "s"} still{" "}
-              {lastBatch.applications_below_target === 1 ? "needs" : "need"}{" "}
-              {lastBatch.reviews_unfilled} assignment
-              {lastBatch.reviews_unfilled === 1 ? "" : "s"} because no
-              additional distinct eligible reviewers are available.
-            </p>
-          )}
-        </div>
-      )}
       {(tableError || statsError) && (
         <div
           className="shrink-0 flex items-center gap-3 rounded-md border p-3"
@@ -525,37 +339,12 @@ export default function ReviewsPage() {
         </div>
       )}
 
-      {/* Applications Table Section */}
-      {/* @container: the filter tabs fold into a dropdown when this row
-          is narrow (see FilterTabs). */}
-      <div className="@container shrink-0 flex flex-wrap items-center gap-3">
-        <div>
-          <ReviewStatusTabs
-            stats={stats}
-            currentStatus={currentStatus}
-            onStatusChange={handleStatusFilter}
-          />
-        </div>
-        <div className="flex items-center gap-3">
-          <div className="h-5 w-px bg-border shrink-0" />
-          <SearchBar value={searchInput} onChange={setSearchInput} />
-        </div>
-        <div className="ml-auto flex">
-          <PaginationControls
-            prevCursor={prevCursor}
-            nextCursor={nextCursor}
-            loading={tableLoading}
-            onPrevPage={handlePrevPage}
-            onNextPage={handleNextPage}
-          />
-        </div>
-      </div>
-
       <div className="flex flex-1 min-h-0">
-        <Card className="overflow-hidden flex flex-col w-full">
+        {/* @container/table: the summary line only fits a wide card. */}
+        <Card className="@container/table overflow-hidden flex flex-col w-full">
           <CardHeader className="shrink-0">
             <div className="flex items-center justify-between">
-              <CardDescription className="font-light flex items-center gap-1.5">
+              <CardDescription className="font-light hidden items-center gap-1.5 @5xl/table:flex">
                 <span>{applications.length} application(s) on this page</span>
                 <span>filtered by</span>
                 <Badge className={getStatusColor(currentStatus ?? "all")}>
@@ -573,18 +362,24 @@ export default function ReviewsPage() {
                         : "date created"}
                 </span>
               </CardDescription>
-              <div className="flex items-center gap-2">
+              {/* -my-1.5 keeps the buttons from making this header taller
+                  than the plain applicants one beside it in the toggle;
+                  -mr-3.5 matches the gap on their right to the one above. */}
+              <div className="-my-1.5 -mr-3.5 ml-auto flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="cursor-pointer font-light"
+                  onClick={() => setAssignmentsOpen(true)}
+                >
+                  <IconArrowsShuffle className="size-3.5" />
+                  Assignments
+                </Button>
                 <ReleaseDecisionsButton />
                 <Button
                   size="sm"
                   className="cursor-pointer font-light"
-                  onClick={() => {
-                    const params = new URLSearchParams();
-                    params.set("status", currentStatus ?? "all");
-                    if (currentSortBy) params.set("sort_by", currentSortBy);
-                    if (currentSearch) params.set("search", currentSearch);
-                    navigate(`/admin/sa/reviews/grade?${params.toString()}`);
-                  }}
+                  onClick={() => startGrading()}
                 >
                   <IconClipboardCheck className="size-3.5" />
                   Start Grading
@@ -601,6 +396,7 @@ export default function ReviewsPage() {
                 loading={tableLoading}
                 selectedId={selectedApplicationId}
                 onSelectApplication={setSelectedApplicationId}
+                onGrade={startGrading}
                 sortBy={currentSortBy ?? "accept_votes"}
                 onSortChange={handleSortChange}
               />
@@ -618,15 +414,203 @@ export default function ReviewsPage() {
         onClose={handleClosePanel}
         {...adjacent}
         onGrade={() => {
-          if (!selectedApplicationId) return;
-          const params = new URLSearchParams();
-          params.set("status", currentStatus ?? "all");
-          if (currentSortBy) params.set("sort_by", currentSortBy);
-          if (currentSearch) params.set("search", currentSearch);
-          params.set("app", selectedApplicationId);
-          navigate(`/admin/sa/reviews/grade?${params.toString()}`);
+          if (selectedApplicationId) startGrading(selectedApplicationId);
         }}
       />
+
+      <Dialog open={assignmentsOpen} onOpenChange={setAssignmentsOpen}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Review assignments</DialogTitle>
+            <DialogDescription>
+              Set the review target, opt yourself in or out, and assign reviews.
+            </DialogDescription>
+          </DialogHeader>
+          {loading ? (
+            <div className="grid grid-cols-1 gap-4">
+              {[...Array(3)].map((_, i) => (
+                <Skeleton key={i} className="h-28 w-full rounded-xl" />
+              ))}
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-1 gap-4">
+                {/* Reviews Per Application */}
+                <Card className="@container/card">
+                  <CardHeader>
+                    <div className="flex items-center justify-between">
+                      <CardDescription>Reviews Per Application</CardDescription>
+                      <IconClipboardList className="size-5 text-muted-foreground" />
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        aria-label="Decrease review target"
+                        onClick={() =>
+                          reviewsPerApp !== null &&
+                          requestReviewsPerAppChange(reviewsPerApp - 1)
+                        }
+                        disabled={
+                          reviewsPerApp === null ||
+                          reviewsPerApp <= 1 ||
+                          assignmentBlocked ||
+                          confirmOpen ||
+                          countConfirmOpen
+                        }
+                        className="size-7 cursor-pointer"
+                      >
+                        <IconMinus className="size-3" />
+                      </Button>
+                      <CardTitle className="w-8 text-center text-xl font-semibold tabular-nums">
+                        {reviewsPerApp ?? "—"}
+                      </CardTitle>
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        aria-label="Increase review target"
+                        onClick={() =>
+                          reviewsPerApp !== null &&
+                          requestReviewsPerAppChange(reviewsPerApp + 1)
+                        }
+                        disabled={
+                          reviewsPerApp === null ||
+                          reviewsPerApp >= 10 ||
+                          assignmentBlocked ||
+                          confirmOpen ||
+                          countConfirmOpen
+                        }
+                        className="size-7 cursor-pointer"
+                      >
+                        <IconPlus className="size-3" />
+                      </Button>
+                      {savingCount && (
+                        <Skeleton className="ml-1 size-4 rounded-full" />
+                      )}
+                    </div>
+                    <p className="text-sm text-muted-foreground">
+                      Assignment target per application. Run Assign Reviews
+                      after changing it.
+                    </p>
+                  </CardHeader>
+                </Card>
+
+                {/* Review Assignment Toggle */}
+                <Card className="@container/card">
+                  <CardHeader>
+                    <div className="flex items-center justify-between">
+                      <CardDescription>Assignment Toggle</CardDescription>
+                      <IconToggleRight className="size-5 text-muted-foreground" />
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <CardTitle className="text-xl font-semibold">
+                        {reviewAssignmentEnabled ? "On" : "Off"}
+                      </CardTitle>
+                      <Switch
+                        checked={reviewAssignmentEnabled}
+                        onCheckedChange={handleToggleAssignmentEnabled}
+                        disabled={
+                          togglingAssignment ||
+                          savingCount ||
+                          assigning ||
+                          confirmOpen ||
+                          countConfirmOpen
+                        }
+                        className="cursor-pointer"
+                      />
+                    </div>
+                    <p className="text-sm text-muted-foreground">
+                      {reviewAssignmentEnabled
+                        ? "You are receiving assignments"
+                        : "You are skipped during assignment"}
+                    </p>
+                  </CardHeader>
+                </Card>
+
+                {/* Auto Assign Reviews */}
+                <Card className="@container/card">
+                  <CardHeader>
+                    <div className="flex items-center justify-between">
+                      <CardDescription>Auto Assign</CardDescription>
+                      <IconArrowsShuffle className="size-5 text-muted-foreground" />
+                    </div>
+                    <CardTitle className="text-xl font-semibold">
+                      Assign
+                    </CardTitle>
+                    <Button
+                      onClick={() => {
+                        if (
+                          !operationInFlight.current &&
+                          !assignmentBlocked &&
+                          !countConfirmOpen
+                        )
+                          setConfirmOpen(true);
+                      }}
+                      disabled={assignmentBlocked || countConfirmOpen}
+                      loading={assigning}
+                      className="w-full cursor-pointer"
+                      size="sm"
+                    >
+                      {assigning ? (
+                        <>Assigning...</>
+                      ) : (
+                        <>
+                          Assign Reviews
+                          <IconArrowsShuffle className="ml-1 size-3" />
+                        </>
+                      )}
+                    </Button>
+                  </CardHeader>
+                </Card>
+              </div>
+
+              {settingsError && (
+                <div
+                  className="flex items-center gap-3 rounded-md border p-3"
+                  role="alert"
+                >
+                  <p className="text-sm">{settingsError}</p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={settingsLoading}
+                    onClick={() => void fetchReviewTarget()}
+                  >
+                    Retry settings
+                  </Button>
+                </div>
+              )}
+              {lastBatch && (
+                <div className="rounded-md border p-3 text-sm" role="status">
+                  <p>
+                    Last assignment run (target{" "}
+                    {lastBatch.reviews_per_application}):{" "}
+                    {lastBatch.reviews_created} created;{" "}
+                    {lastBatch.reviews_removed} assignments released from
+                    unavailable reviewers.
+                  </p>
+                  {lastBatch.applications_below_target > 0 && (
+                    <p className="mt-1 text-amber-800">
+                      {lastBatch.applications_below_target} submitted
+                      application
+                      {lastBatch.applications_below_target === 1
+                        ? ""
+                        : "s"}{" "}
+                      still{" "}
+                      {lastBatch.applications_below_target === 1
+                        ? "needs"
+                        : "need"}{" "}
+                      {lastBatch.reviews_unfilled} assignment
+                      {lastBatch.reviews_unfilled === 1 ? "" : "s"} because no
+                      additional distinct eligible reviewers are available.
+                    </p>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
 
       <AlertDialog open={countConfirmOpen} onOpenChange={setCountConfirmOpen}>
         <AlertDialogContent>

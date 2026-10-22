@@ -1,6 +1,6 @@
 # Adding a New Page End-to-End
 
-This guide walks through creating a complete new page feature in the HARP frontend. Use the admin "all-applicants" page as the canonical reference implementation.
+This guide walks through creating a complete new page feature in the HARP frontend. Use the admin "applicants" page as the canonical reference implementation.
 
 ## Step 1: Create the Page Directory
 

@@ -1,6 +1,6 @@
 import {
   IconArrowDown,
-  IconArrowsMaximize,
+  IconClipboardText,
   IconSelector,
 } from "@tabler/icons-react";
 import { memo } from "react";
@@ -15,12 +15,17 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { PriorityBadge, UnreleasedBadge } from "@/pages/admin/_shared";
 import type {
   ApplicationListItem,
   ApplicationSortBy,
-} from "@/pages/admin/all-applicants/types";
-import { formatName, getStatusColor } from "@/pages/admin/all-applicants/utils";
+} from "@/pages/admin/applicants/types";
+import { formatName, getStatusColor } from "@/pages/admin/applicants/utils";
 import { aiOnlyScore, formatAIScore } from "@/shared/lib/ai-assessment";
 
 interface ReviewsTableProps {
@@ -28,7 +33,10 @@ interface ReviewsTableProps {
   applications: ApplicationListItem[];
   loading: boolean;
   selectedId: string | null;
+  /** Opens the application's side panel. */
   onSelectApplication: (id: string) => void;
+  /** Opens the grading page at this application. */
+  onGrade: (id: string) => void;
   sortBy: ApplicationSortBy;
   onSortChange: (sortBy: ApplicationSortBy) => void;
 }
@@ -48,6 +56,7 @@ export const ReviewsTable = memo(function ReviewsTable({
   loading,
   selectedId,
   onSelectApplication,
+  onGrade,
   sortBy,
   onSortChange,
 }: ReviewsTableProps) {
@@ -111,7 +120,7 @@ export const ReviewsTable = memo(function ReviewsTable({
                 className="group cursor-pointer hover:bg-muted [&>td]:py-3"
                 onClick={() => onSelectApplication(app.id)}
               >
-                <TableCell className="relative">
+                <TableCell>
                   <div className="flex items-center gap-1.5">
                     <Badge className={getStatusColor(app.status)}>
                       {app.status}
@@ -122,12 +131,28 @@ export const ReviewsTable = memo(function ReviewsTable({
                       releasedStatus={app.released_status}
                     />
                   </div>
-                  <span className="absolute left-2 top-1/2 z-10 -translate-y-1/2 rounded-md p-1 opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100">
-                    <IconArrowsMaximize className="h-4 w-4 text-muted-foreground" />
-                  </span>
                 </TableCell>
-                <TableCell className="whitespace-nowrap">
+                <TableCell className="relative whitespace-nowrap">
                   {formatName(app.first_name, app.last_name, app.email)}
+                  {/* The row opens the side panel; this shortcut, shown on
+                      hover at the right of the name, jumps straight to
+                      grading them (as in the sponsor applicants table). */}
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label={`Grade ${formatName(app.first_name, app.last_name, app.email)}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onGrade(app.id);
+                        }}
+                        className="absolute right-2 top-1/2 z-10 -translate-y-1/2 rounded-md border border-border/60 bg-background/70 p-1.5 text-foreground opacity-0 shadow-sm backdrop-blur-md backdrop-saturate-150 transition-[opacity,color,background-color] hover:bg-background/90 hover:text-primary focus-visible:opacity-100 group-hover:opacity-100"
+                      >
+                        <IconClipboardText className="h-4 w-4" />
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent>Grade</TooltipContent>
+                  </Tooltip>
                 </TableCell>
                 <TableCell>{app.email}</TableCell>
                 <TableCell className="text-center">

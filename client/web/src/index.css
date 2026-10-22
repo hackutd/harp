@@ -1084,6 +1084,9 @@ body.admin-portal.theme-light {
   --hacker-tide: var(--hacker-blue);
   --hacker-ice: color-mix(in srgb, var(--hacker-blue) 80%, black);
   --hacker-tide-hover: color-mix(in srgb, var(--hacker-blue) 90%, black);
+  /* Neutral hairlines matching the sidebar edge, not shadcn's bluish slate. */
+  --border: rgb(0 0 0 / 8%);
+  --input: rgb(0 0 0 / 12%);
   --color-canvas: var(--hacker-canvas);
   --color-surface: var(--hacker-surface);
   --color-surface-2: var(--hacker-surface-2);

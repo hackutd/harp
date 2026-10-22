@@ -1,5 +1,5 @@
 import { getRequest } from "@/shared/lib/api";
-import type { ApiResponse, ScheduleItem } from "@/types";
+import type { ApiResponse, ScheduleItem, ScheduleTag } from "@/types";
 
 export interface ScheduleListResponse {
   schedule: ScheduleItem[];
@@ -23,6 +23,16 @@ export async function getScheduleDateRange(
   return getRequest<ScheduleDateRangeResponse>(
     "/schedule/date-range",
     "schedule dates",
+    signal,
+  );
+}
+
+export async function getScheduleTags(
+  signal?: AbortSignal,
+): Promise<ApiResponse<{ tags: ScheduleTag[] }>> {
+  return getRequest<{ tags: ScheduleTag[] }>(
+    "/schedule/tags",
+    "schedule tags",
     signal,
   );
 }

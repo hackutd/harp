@@ -4,7 +4,7 @@ import {
   postRequest,
   putRequest,
 } from "@/shared/lib/api";
-import type { ApiResponse } from "@/types";
+import type { ApiResponse, ScheduleTag } from "@/types";
 
 export interface CreateSchedulePayload {
   event_name: string;
@@ -105,4 +105,47 @@ export async function fetchScheduleDateRange(
     "schedule date range",
     signal,
   );
+}
+
+export interface ScheduleTagPayload {
+  name: string;
+  color: string;
+}
+
+// Shared with the hacker page: any signed-in role can read the tags.
+export async function fetchScheduleTags(
+  signal?: AbortSignal,
+): Promise<ApiResponse<{ tags: ScheduleTag[] }>> {
+  return getRequest<{ tags: ScheduleTag[] }>(
+    "/schedule/tags",
+    "schedule tags",
+    signal,
+  );
+}
+
+export async function createScheduleTag(
+  payload: ScheduleTagPayload,
+): Promise<ApiResponse<{ tag: ScheduleTag }>> {
+  return postRequest<{ tag: ScheduleTag }>(
+    "/admin/schedule/tags",
+    payload,
+    "schedule tag",
+  );
+}
+
+export async function updateScheduleTag(
+  id: string,
+  payload: ScheduleTagPayload,
+): Promise<ApiResponse<{ tag: ScheduleTag }>> {
+  return putRequest<{ tag: ScheduleTag }>(
+    `/admin/schedule/tags/${id}`,
+    payload,
+    "schedule tag",
+  );
+}
+
+export async function deleteScheduleTag(
+  id: string,
+): Promise<ApiResponse<unknown>> {
+  return deleteRequest<unknown>(`/admin/schedule/tags/${id}`, "schedule tag");
 }
