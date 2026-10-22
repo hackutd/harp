@@ -144,6 +144,8 @@ export function ScheduleTagMenu({
     tag: ScheduleTag;
     name: string;
   } | null>(null);
+  // A tag waiting on Delete tag, since it drops the tag from every event.
+  const [pendingDelete, setPendingDelete] = useState<ScheduleTag | null>(null);
   // Escape closes the whole menu; the input's blur on the way out must not save.
   const discardRef = useRef(false);
 
@@ -199,8 +201,19 @@ export function ScheduleTagMenu({
     if (created) onSelect(created.name);
   };
 
-  const remove = async (tag: ScheduleTag) => {
+  // Closes the name field and asks first; a typed rename is dropped since the
+  // tag is going away.
+  const stageDelete = (tag: ScheduleTag) => {
+    discardRef.current = true;
     setEditingID(null);
+    setPendingRename(null);
+    setPendingDelete(tag);
+  };
+
+  const remove = async () => {
+    if (!pendingDelete) return;
+    const tag = pendingDelete;
+    setPendingDelete(null);
     if ((await onDelete(tag)) && selected?.id === tag.id) onSelect("");
   };
 
@@ -288,6 +301,19 @@ export function ScheduleTagMenu({
               onSave={() => void saveRename()}
             />
           ) : null}
+          {pendingDelete ? (
+            <ConfirmChange
+              className="border-t border-white/10 px-3.5 py-3"
+              saveLabel="Delete tag"
+              message={
+                countOtherEvents(pendingDelete.name) > 0
+                  ? `Are you sure? Removes it from ${otherEvents(countOtherEvents(pendingDelete.name))}.`
+                  : "Are you sure?"
+              }
+              onCancel={() => setPendingDelete(null)}
+              onSave={() => void remove()}
+            />
+          ) : null}
         </>
       }
       activeKey={selected?.id ?? null}
@@ -334,7 +360,7 @@ export function ScheduleTagMenu({
                 className="flex size-6 shrink-0 items-center justify-center text-white/50 transition-colors hover:text-red-400"
                 // Keep the input focused so its blur doesn't save first.
                 onMouseDown={(event) => event.preventDefault()}
-                onClick={() => remove(tag)}
+                onClick={() => stageDelete(tag)}
               >
                 <IconTrash className="size-3.5" />
               </button>
@@ -365,6 +391,7 @@ export function ScheduleTagMenu({
                 onClick={() => {
                   discardRef.current = false;
                   setPendingRename(null);
+                  setPendingDelete(null);
                   setEditingID(tag.id);
                 }}
               >
