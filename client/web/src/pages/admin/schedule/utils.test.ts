@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { QUARTER_HOUR_SLOTS } from "./constants";
 import {
-  buildSelectionBounds,
-  dateForQuarter,
+  dateForMinute,
   formatDayHeader,
-  formatQuarterTime,
+  formatDuration,
+  formatMinuteTime,
   getDateRange,
+  MINUTES_PER_DAY,
+  parseTimeCandidates,
 } from "./utils";
 
 // Tests run under TZ=America/Chicago (pinned in vitest.config.ts), so local-time
@@ -47,89 +48,77 @@ describe("formatDayHeader", () => {
   });
 });
 
-describe("formatQuarterTime", () => {
+describe("formatMinuteTime", () => {
   it.each([
     [0, "12:00 AM"],
-    [1, "12:15 AM"],
-    [2, "12:30 AM"],
-    [3, "12:45 AM"],
-    [4, "1:00 AM"],
-    [19, "4:45 AM"],
-    [20, "5:00 AM"],
-    [44, "11:00 AM"],
-    [47, "11:45 AM"],
-    [48, "12:00 PM"],
-    [49, "12:15 PM"],
-    [72, "6:00 PM"],
-    [95, "11:45 PM"],
-  ])(
-    "quarter %i renders as %s at the intended local time",
-    (quarter, expected) => {
-      expect(formatQuarterTime(quarter)).toBe(expected);
-    },
-  );
-
-  it("labels the end-of-day boundary as midnight", () => {
-    // Quarter 96 (24:00) is offered as an end time in the composer.
-    expect(formatQuarterTime(QUARTER_HOUR_SLOTS)).toBe("12:00 AM");
+    [12, "12:12 AM"],
+    [60, "1:00 AM"],
+    [285, "4:45 AM"],
+    [719, "11:59 AM"],
+    [720, "12:00 PM"],
+    [732, "12:12 PM"],
+    [1080, "6:00 PM"],
+    [1439, "11:59 PM"],
+  ])("minute %i renders as %s", (minute, expected) => {
+    expect(formatMinuteTime(minute)).toBe(expected);
   });
 
-  it("clamps out-of-range quarters defensively", () => {
-    expect(formatQuarterTime(-5)).toBe("12:00 AM");
-    expect(formatQuarterTime(QUARTER_HOUR_SLOTS + 10)).toBe("12:00 AM");
+  it("wraps overnight minutes onto the next day's clock", () => {
+    expect(formatMinuteTime(MINUTES_PER_DAY)).toBe("12:00 AM");
+    expect(formatMinuteTime(MINUTES_PER_DAY + 30)).toBe("12:30 AM");
+    expect(formatMinuteTime(-5)).toBe("11:55 PM");
   });
 });
 
-describe("buildSelectionBounds", () => {
+describe("formatDuration", () => {
   it.each([
-    ["top-down drag", 8, 11, { startQuarter: 8, endQuarter: 12 }],
-    ["bottom-up drag", 11, 8, { startQuarter: 8, endQuarter: 12 }],
-    ["same-quarter click", 20, 20, { startQuarter: 20, endQuarter: 21 }],
-  ])(
-    "%s yields the same inclusive range",
-    (_label, start, current, expected) => {
-      expect(
-        buildSelectionBounds({
-          dayIndex: 0,
-          startQuarter: start,
-          currentQuarter: current,
-        }),
-      ).toEqual(expected);
-    },
-  );
-
-  it("is direction-independent for multi-slot drags", () => {
-    const forward = buildSelectionBounds({
-      dayIndex: 0,
-      startQuarter: 4,
-      currentQuarter: 9,
-    });
-    const backward = buildSelectionBounds({
-      dayIndex: 0,
-      startQuarter: 9,
-      currentQuarter: 4,
-    });
-    expect(forward).toEqual(backward);
+    [30, "30 min"],
+    [60, "1 hr"],
+    [90, "1 hr 30 min"],
+  ])("%i minutes reads as %s", (minutes, expected) => {
+    expect(formatDuration(minutes)).toBe(expected);
   });
 });
 
-describe("dateForQuarter", () => {
-  it("builds a local-time Date from a day column and quarter slot", () => {
-    const day = new Date(2026, 2, 14);
-    expect(dateForQuarter(day, 40)).toEqual(new Date(2026, 2, 14, 10, 0, 0, 0));
-    expect(dateForQuarter(day, 41)).toEqual(
-      new Date(2026, 2, 14, 10, 15, 0, 0),
-    );
-    expect(dateForQuarter(day, 0)).toEqual(new Date(2026, 2, 14, 0, 0, 0, 0));
-    expect(dateForQuarter(day, 95)).toEqual(
-      new Date(2026, 2, 14, 23, 45, 0, 0),
-    );
+describe("parseTimeCandidates", () => {
+  it.each([
+    ["9", [540, 1260]],
+    ["12", [0, 720]],
+    ["12:12", [12, 732]],
+    ["930", [570, 1290]],
+    ["9pm", [1260]],
+    ["9:30 a.m.", [570]],
+    ["12am", [0]],
+    ["12 PM", [720]],
+    ["21:15", [1275]],
+    ["0:05", [5]],
+  ])("reads %s", (text, expected) => {
+    expect(parseTimeCandidates(text)).toEqual(expected);
   });
 
-  it("keeps midnight boundaries on the same calendar day", () => {
+  it.each(["", "abc", "25", "9:75", "13pm", "0am", "9:3"])(
+    "rejects %s",
+    (text) => {
+      expect(parseTimeCandidates(text)).toEqual([]);
+    },
+  );
+});
+
+describe("dateForMinute", () => {
+  it("builds a local-time Date from a day column and minute of day", () => {
     const day = new Date(2026, 2, 14);
-    const built = dateForQuarter(day, 96 - 1);
-    expect(built.getDate()).toBe(14);
-    expect(built.getHours()).toBe(23);
+    expect(dateForMinute(day, 600)).toEqual(new Date(2026, 2, 14, 10, 0));
+    expect(dateForMinute(day, 612)).toEqual(new Date(2026, 2, 14, 10, 12));
+    expect(dateForMinute(day, 1439)).toEqual(new Date(2026, 2, 14, 23, 59));
+  });
+
+  it("rolls minutes past the end of the day onto the next day", () => {
+    const day = new Date(2026, 2, 14);
+    expect(dateForMinute(day, MINUTES_PER_DAY)).toEqual(
+      new Date(2026, 2, 15, 0, 0),
+    );
+    expect(dateForMinute(day, MINUTES_PER_DAY + 30)).toEqual(
+      new Date(2026, 2, 15, 0, 30),
+    );
   });
 });

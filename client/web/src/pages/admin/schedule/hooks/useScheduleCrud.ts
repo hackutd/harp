@@ -19,19 +19,12 @@ import type {
   ScheduleComposerValues,
   ScheduleItem,
 } from "../types";
-import { dateForQuarter } from "../utils";
+import { dateForMinute } from "../utils";
 
 type UseScheduleCrudProps = {
   scheduleDays: Date[];
   setScheduleItems: Dispatch<SetStateAction<ScheduleItem[]>>;
 };
-
-function getTagValue(values: ScheduleComposerValues) {
-  if (!values.isOtherTagSelected) {
-    return values.tag.trim();
-  }
-  return values.otherTagValue.trim();
-}
 
 export function useScheduleCrud({
   scheduleDays,
@@ -50,12 +43,12 @@ export function useScheduleCrud({
         return false;
       }
 
-      const tagValue = getTagValue(values);
+      const tagValue = values.tag.trim();
       const payload = {
         event_name: values.title.trim(),
         description: values.details.trim(),
-        start_time: dateForQuarter(day, session.startQuarter).toISOString(),
-        end_time: dateForQuarter(day, session.endQuarter).toISOString(),
+        start_time: dateForMinute(day, session.startMinute).toISOString(),
+        end_time: dateForMinute(day, session.endMinute).toISOString(),
         location: values.location.trim(),
         tags: tagValue ? [tagValue] : [],
       };

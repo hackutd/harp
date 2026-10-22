@@ -20,14 +20,16 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { getLocalParts, getLocalTimeZoneLabel } from "@/shared/lib/datetime";
 import {
   FALLBACK_TAG_COLOR,
-  TAG_COLORS,
+  findScheduleTag,
+  paletteColor,
+  TAG_PALETTE,
   tagColor,
   withAlpha,
 } from "@/shared/lib/schedule-colors";
 import { cn } from "@/shared/lib/utils";
-import type { ScheduleItem } from "@/types";
+import type { ScheduleItem, ScheduleTag } from "@/types";
 
-import { getSchedule, getScheduleDateRange } from "./api";
+import { getSchedule, getScheduleDateRange, getScheduleTags } from "./api";
 import { ScheduleTipHost } from "./components/ScheduleTipHost";
 import {
   type DayEvent,
@@ -53,16 +55,14 @@ const MIN_EVENT_PX = 24;
 const GRID_LINE_COLOR = "color-mix(in srgb, var(--hacker-ink) 8%, transparent)";
 const HOUR_LINES = `repeating-linear-gradient(to bottom, transparent 0, transparent ${HOUR_PX - 1}px, ${GRID_LINE_COLOR} ${HOUR_PX - 1}px, ${GRID_LINE_COLOR} ${HOUR_PX}px)`;
 
-const FILTER_OPTIONS = [
-  ...Object.entries(TAG_COLORS).map(([key, color]) => ({ key, ...color })),
-  { key: "other", ...FALLBACK_TAG_COLOR },
-];
-
-function eventFilterKey(item: ScheduleItem): string {
-  for (const tag of item.tags ?? []) {
-    if (TAG_COLORS[tag.toLowerCase()]) return tag.toLowerCase();
-  }
-  return "other";
+function eventFilterKey(
+  item: ScheduleItem,
+  scheduleTags: ScheduleTag[],
+): string {
+  return (
+    findScheduleTag(item.tags ?? [], scheduleTags)?.name.toLowerCase() ??
+    "other"
+  );
 }
 
 /** Estimated card height used to keep the details card inside the grid. */
@@ -104,14 +104,24 @@ function formatDuration(minutes: number): string {
 /** Notion-style details card body, shared by the desktop and mobile shells. */
 function EventDetailsCard({
   positioned,
+  scheduleTags,
   onClose,
 }: {
   positioned: PositionedEvent;
+  scheduleTags: ScheduleTag[];
   onClose: () => void;
 }) {
-  const { item, startMin, endMin } = positioned;
-  const color = tagColor(item.tags ?? []);
+  const { item, startMin } = positioned;
+  const tag = findScheduleTag(item.tags ?? [], scheduleTags);
+  const color = paletteColor(tag?.color);
   const start = new Date(item.start_time);
+  // The grid cuts an overnight event at midnight; the card shows its real end.
+  const endMin =
+    startMin +
+    Math.max(
+      Math.round((new Date(item.end_time).getTime() - start.getTime()) / 60000),
+      positioned.endMin - startMin,
+    );
   const dateLabel = Number.isNaN(start.getTime())
     ? ""
     : CARD_DATE_FORMATTER.format(start);
@@ -177,7 +187,7 @@ function EventDetailsCard({
               className="size-2.5 rounded-[3px]"
               style={{ backgroundColor: color.color }}
             />
-            {color.label}
+            {tag?.name ?? FALLBACK_TAG_COLOR.label}
           </p>
         </div>
       </div>
@@ -210,6 +220,7 @@ export default function SchedulePage() {
     linkedEventId,
   );
   const [filterOpen, setFilterOpen] = useState(false);
+  const [scheduleTags, setScheduleTags] = useState<ScheduleTag[]>([]);
 
   // The filter disc rides the day strip, but at the top of the page it lifts
   // up to sit level with the month title; once the strip pins, it snaps back
@@ -225,9 +236,10 @@ export default function SchedulePage() {
   useEffect(() => {
     const controller = new AbortController();
     const load = async () => {
-      const [rangeRes, scheduleRes] = await Promise.all([
+      const [rangeRes, scheduleRes, tagsRes] = await Promise.all([
         getScheduleDateRange(controller.signal),
         getSchedule(controller.signal),
+        getScheduleTags(controller.signal),
       ]);
       if (controller.signal.aborted) return;
 
@@ -237,6 +249,9 @@ export default function SchedulePage() {
       }
       if (scheduleRes.status === 200 && scheduleRes.data) {
         setItems(scheduleRes.data.schedule ?? []);
+      }
+      if (tagsRes.status === 200 && tagsRes.data) {
+        setScheduleTags(tagsRes.data.tags);
       }
       setLoading(false);
     };
@@ -261,7 +276,10 @@ export default function SchedulePage() {
     const raw = new Map<string, DayEvent[]>();
 
     for (const item of items) {
-      if (selectedTags.size > 0 && !selectedTags.has(eventFilterKey(item))) {
+      if (
+        selectedTags.size > 0 &&
+        !selectedTags.has(eventFilterKey(item, scheduleTags))
+      ) {
         continue;
       }
       const placed = toDayEvent(item);
@@ -275,7 +293,19 @@ export default function SchedulePage() {
       buckets.set(dateKey, layoutDayEvents(list));
     }
     return buckets;
-  }, [items, selectedTags]);
+  }, [items, scheduleTags, selectedTags]);
+
+  const filterOptions = useMemo(
+    () => [
+      ...scheduleTags.map((tag) => ({
+        key: tag.name.toLowerCase(),
+        label: tag.name,
+        color: paletteColor(tag.color).color,
+      })),
+      { key: "other", ...FALLBACK_TAG_COLOR },
+    ],
+    [scheduleTags],
+  );
 
   // Resolve the selected event to its positioned block + day column. Falls out
   // automatically (card closes) if a filter change hides the selected event.
@@ -446,7 +476,7 @@ export default function SchedulePage() {
                             )}
                             style={
                               isToday
-                                ? { backgroundColor: TAG_COLORS.required.color }
+                                ? { backgroundColor: TAG_PALETTE.red.color }
                                 : undefined
                             }
                           >
@@ -490,7 +520,7 @@ export default function SchedulePage() {
                         align="end"
                         className="w-56 rounded-2xl border border-ink/15 !bg-surface-2 p-1.5 text-ink"
                       >
-                        {FILTER_OPTIONS.map(({ key, label, color }) => (
+                        {filterOptions.map(({ key, label, color }) => (
                           <label
                             key={key}
                             className="flex cursor-pointer items-center justify-between gap-3 rounded-xl px-3 py-2.5 transition-colors hover:bg-ink/5"
@@ -597,7 +627,7 @@ export default function SchedulePage() {
                         MIN_EVENT_PX,
                         ((endMin - startMin) / 60) * HOUR_PX,
                       );
-                      const color = tagColor(item.tags ?? []);
+                      const color = tagColor(item.tags ?? [], scheduleTags);
                       const isSelected = item.id === selectedEventId;
                       return (
                         <div
@@ -729,6 +759,7 @@ export default function SchedulePage() {
                       >
                         <EventDetailsCard
                           positioned={positioned}
+                          scheduleTags={scheduleTags}
                           onClose={() => setSelectedEventId(null)}
                         />
                       </div>
@@ -740,6 +771,7 @@ export default function SchedulePage() {
                       >
                         <EventDetailsCard
                           positioned={positioned}
+                          scheduleTags={scheduleTags}
                           onClose={() => setSelectedEventId(null)}
                         />
                       </div>
