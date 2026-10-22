@@ -78,10 +78,18 @@ with `--no-cache` (every deploy re-downloads every Go module and npm package),
 push it to `us-central1-docker.pkg.dev/harp-489116/cloud-run-source-deploy/`,
 and run `gcloud run services update <_SERVICE_NAME> --image=…`.
 
-| Trigger                                                         | Fires on                            | `_SERVICE_NAME` |
-| --------------------------------------------------------------- | ----------------------------------- | --------------- |
-| `rmgpgab-harp-us-central1-hackutd-harp--mavwd-prod`             | push new tag `^v\d+\.\d+\.\d+$` | `harp`          |
-| `rmgpgab-harp-staging-us-central1-hackutd-harp--masow-staging`  | push to branch `^main$`             | `harp-staging`  |
+| Trigger                    | Fires on                            | `_SERVICE_NAME` |
+| -------------------------- | ----------------------------------- | --------------- |
+| `harp-prod-us-central1`    | push new tag `^v\d+\.\d+\.\d+$` | `harp`          |
+| `harp-staging-us-central1` | push to branch `^main$`             | `harp-staging`  |
+
+Builds for the same trigger run **concurrently** and nothing serialises the
+deploy step, so two merges a few minutes apart can leave staging on the
+*older* commit if its build finishes last (this happened on 2026-10-22 with
+#312/#313). Check `gcloud run services describe harp-staging
+--region=us-central1 --format='value(spec.template.spec.containers[0].image)'`
+against `main` HEAD, and redeploy with
+`gcloud builds triggers run harp-staging-us-central1 --region=global --branch=main`.
 
 Keep each trigger's build configuration **inline**. Switching it to
 "Autodetected" or "Repository" makes it look for a `cloudbuild.yaml` that
@@ -107,7 +115,7 @@ the last release ships together.
 - **Urgent fix:** merge the fix, then merge the release PR straight away.
 - **Redeploy an existing release** without cutting a new one: run the prod
   trigger by hand on that tag (Cloud Build → Triggers → Run, or
-  `gcloud builds triggers run <prod trigger> --region=global --tag=vX.Y.Z`).
+  `gcloud builds triggers run harp-prod-us-central1 --region=global --tag=vX.Y.Z`).
 
 CI and Cloud Build are independent. Cloud Build never looks at CI, and it
 starts in parallel with the post-merge CI run on `main`. The only gate is the
