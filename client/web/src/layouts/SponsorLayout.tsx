@@ -150,7 +150,7 @@ export default function SponsorLayout() {
           <div
             className={cn(
               "flex flex-1 flex-col min-h-0 *:w-full",
-              hackerPage ? "md:p-4" : "p-4",
+              !hackerPage && "p-4",
               tablePage && "max-md:pb-[calc(6rem+env(safe-area-inset-bottom))]",
             )}
           >
