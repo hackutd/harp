@@ -1,5 +1,6 @@
-import { MS_PER_DAY, QUARTER_HOUR_SLOTS } from "./constants";
-import type { DragSelection } from "./types";
+import { MS_PER_DAY } from "./constants";
+
+export const MINUTES_PER_DAY = 24 * 60;
 
 export function getDateRange(start: Date, end: Date) {
   const days: Date[] = [];
@@ -18,37 +19,55 @@ export function formatDayHeader(date: Date) {
   }).format(date);
 }
 
-export function formatQuarterTime(quarter: number) {
-  const safeQuarter = Math.max(0, Math.min(quarter, QUARTER_HOUR_SLOTS));
-  // Quarter 96 is the end-of-day boundary (24:00), which reads as midnight.
-  const hour24 = Math.floor(safeQuarter / 4) % 24;
-  const minute = (safeQuarter % 4) * 15;
+export function formatMinuteTime(minute: number) {
+  // Overnight ends run past 1440, so wrap onto the next day's clock.
+  const safeMinute =
+    ((minute % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY;
+  const hour24 = Math.floor(safeMinute / 60);
   const suffix = hour24 >= 12 ? "PM" : "AM";
   const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
-  return `${hour12}:${String(minute).padStart(2, "0")} ${suffix}`;
+  return `${hour12}:${String(safeMinute % 60).padStart(2, "0")} ${suffix}`;
 }
 
-export function buildSelectionBounds(selection: DragSelection) {
-  const startQuarter = Math.min(
-    selection.startQuarter,
-    selection.currentQuarter,
+export function formatDuration(minutes: number) {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (!hours) return `${rest} min`;
+  return rest ? `${hours} hr ${rest} min` : `${hours} hr`;
+}
+
+// Reads a typed clock time ("9", "930p", "9:30 pm", "21:15") as minutes past
+// midnight. A bare 1-12 hour is ambiguous, so it yields both AM and PM.
+export function parseTimeCandidates(text: string): number[] {
+  const match = /^(\d{1,2})(?::?(\d{2}))?\s*(?:([ap])\.?m?\.?)?$/.exec(
+    text.trim().toLowerCase(),
   );
-  const endQuarter =
-    Math.max(selection.startQuarter, selection.currentQuarter) + 1;
-  return { startQuarter, endQuarter };
+  if (!match) return [];
+
+  const hour = Number(match[1]);
+  const minute = Number(match[2] ?? 0);
+  const meridiem = match[3];
+  if (minute > 59) return [];
+
+  if (meridiem) {
+    if (hour < 1 || hour > 12) return [];
+    return [(hour % 12) * 60 + minute + (meridiem === "p" ? 720 : 0)];
+  }
+  if (hour > 23) return [];
+  if (hour === 0 || hour > 12) return [hour * 60 + minute];
+  const am = (hour % 12) * 60 + minute;
+  return [am, am + 720];
 }
 
-// Builds the event instant from a day column + quarter slot in the admin's
+// Builds the event instant from a day column + minute of day in the admin's
 // LOCAL timezone (then serialized with toISOString for the API). This must stay
 // local so it round-trips with getLocalParts() when the schedule is read back.
-export function dateForQuarter(day: Date, quarter: number) {
-  const hour = Math.floor(quarter / 4);
-  const minute = (quarter % 4) * 15;
+export function dateForMinute(day: Date, minute: number) {
   return new Date(
     day.getFullYear(),
     day.getMonth(),
     day.getDate(),
-    hour,
+    0,
     minute,
     0,
     0,

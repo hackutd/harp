@@ -30,10 +30,10 @@ import {
 } from "@/components/ui/tooltip";
 import { PriorityBadge, SearchBar } from "@/pages/admin/_shared";
 import { ReviewerNotesList } from "@/pages/admin/_shared/grading";
-import { fetchApplicationById } from "@/pages/admin/all-applicants/api";
-import { ApplicationDetailPanel } from "@/pages/admin/all-applicants/components/ApplicationDetailPanel";
-import { useApplicationDetail } from "@/pages/admin/all-applicants/hooks/useApplicationDetail";
-import { formatName } from "@/pages/admin/all-applicants/utils";
+import { fetchApplicationById } from "@/pages/admin/applicants/api";
+import { ApplicationDetailPanel } from "@/pages/admin/applicants/components/ApplicationDetailPanel";
+import { useApplicationDetail } from "@/pages/admin/applicants/hooks/useApplicationDetail";
+import { formatName } from "@/pages/admin/applicants/utils";
 import { useRedactApplicants } from "@/shared/hooks";
 import { errorAlert } from "@/shared/lib/api";
 import { formatApplicantLabel, maskEmail } from "@/shared/lib/redaction";

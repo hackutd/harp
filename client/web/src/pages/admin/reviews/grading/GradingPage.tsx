@@ -9,7 +9,7 @@ import {
   GradingPageLayout,
   useGradingKeyboardShortcuts,
 } from "@/pages/admin/_shared/grading";
-import { formatName } from "@/pages/admin/all-applicants/utils";
+import { formatName } from "@/pages/admin/applicants/utils";
 import { useRedactApplicants } from "@/shared/hooks";
 import { formatApplicantLabel } from "@/shared/lib/redaction";
 import type { AIAssessment } from "@/types";

@@ -11,10 +11,10 @@ interface UseEventTimelineResult {
 }
 
 /**
- * Loads the hourly scan series the first time `enabled` turns on (the
- * applicants page's event mode), then keeps it for the rest of the mount.
+ * Loads the hourly scan series on mount, before event mode is picked, so
+ * switching to it does not drop the chart to a skeleton.
  */
-export function useEventTimeline(enabled: boolean): UseEventTimelineResult {
+export function useEventTimeline(): UseEventTimelineResult {
   const [timeZone] = useState(browserTimeZone);
   const [data, setData] = useState<EventTimeline | null>(null);
   const [loading, setLoading] = useState(true);
@@ -22,7 +22,7 @@ export function useEventTimeline(enabled: boolean): UseEventTimelineResult {
   const loaded = data !== null || error !== null;
 
   useEffect(() => {
-    if (!enabled || loaded) return;
+    if (loaded) return;
     const controller = new AbortController();
 
     (async () => {
@@ -39,7 +39,7 @@ export function useEventTimeline(enabled: boolean): UseEventTimelineResult {
     })();
 
     return () => controller.abort();
-  }, [enabled, loaded, timeZone]);
+  }, [loaded, timeZone]);
 
   // Stable while unchanged, so the memoized overview skips re-renders.
   return useMemo(() => ({ data, loading, error }), [data, loading, error]);

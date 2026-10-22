@@ -127,8 +127,9 @@ type supertokensConfig struct {
 }
 
 type authConfig struct {
-	basic        basicConfig
-	publicAPIKey string
+	basic           basicConfig
+	publicAPIKey    string
+	ctfSharedSecret string
 }
 
 type basicConfig struct {
@@ -227,6 +228,10 @@ func (app *application) mount() http.Handler {
 			})
 		})
 
+		// CTF check-in lookup (ctf.go): server to server, with its own key and
+		// response contract. Hackathon specific; remove after Nov 15, 2026.
+		r.With(app.CTFAPIKeyMiddleware).Post("/ctf/check-in", app.ctfCheckInHandler)
+
 		// Legal document links. Unauthenticated on purpose: the login page
 		// tells hackers they agree to these before they have a session.
 		r.Get("/legal", app.getLegalConfigHandler)
@@ -269,6 +274,7 @@ func (app *application) mount() http.Handler {
 			// Hacker Routes
 			r.Get("/schedule", app.getHackerScheduleHandler)
 			r.Get("/schedule/date-range", app.getHackerScheduleDateRange)
+			r.Get("/schedule/tags", app.listScheduleTagsHandler)
 			r.Get("/faq", app.getHackerFAQHandler)
 			r.Get("/hacker-links", app.getHackerLinksHandler)
 			r.Get("/points-config", app.getPointsConfigHandler)
@@ -418,6 +424,9 @@ func (app *application) mount() http.Handler {
 							r.Post("/", app.createScheduleHandler)
 							r.Put("/{scheduleID}", app.updateScheduleHandler)
 							r.Delete("/{scheduleID}", app.deleteScheduleHandler)
+							r.Post("/tags", app.createScheduleTagHandler)
+							r.Put("/tags/{tagID}", app.updateScheduleTagHandler)
+							r.Delete("/tags/{tagID}", app.deleteScheduleTagHandler)
 						})
 					})
 

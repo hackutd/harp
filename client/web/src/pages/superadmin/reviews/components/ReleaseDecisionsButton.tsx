@@ -2,6 +2,11 @@ import { IconHistory, IconSend } from "@tabler/icons-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 
 import { ReleaseDecisionsDialog } from "./ReleaseDecisionsDialog";
 import { ReleaseHistoryDialog } from "./ReleaseHistoryDialog";
@@ -13,16 +18,20 @@ export function ReleaseDecisionsButton() {
 
   return (
     <>
-      <Button
-        variant="outline"
-        size="sm"
-        className="cursor-pointer font-light"
-        aria-label="Release history"
-        title="Release history"
-        onClick={() => setHistoryOpen(true)}
-      >
-        <IconHistory className="size-3.5" />
-      </Button>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            variant="outline"
+            size="sm"
+            className="cursor-pointer font-light"
+            aria-label="Release history"
+            onClick={() => setHistoryOpen(true)}
+          >
+            <IconHistory className="size-3.5" />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>Release history</TooltipContent>
+      </Tooltip>
       <Button
         size="sm"
         className="cursor-pointer font-light"

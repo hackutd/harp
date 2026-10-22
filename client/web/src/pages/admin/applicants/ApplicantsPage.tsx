@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 
+import { PageLoader } from "@/components/PageLoader";
 import { PaginationControls } from "@/components/PaginationControls";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -11,12 +12,13 @@ import {
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SearchBar } from "@/pages/admin/_shared";
+import { ReviewFilterControls } from "@/pages/superadmin/reviews/components/ReviewFilterControls";
 import {
   useAdjacentSelection,
   useDebouncedChange,
   useRedactApplicants,
 } from "@/shared/hooks";
-import { usePointsConfigStore } from "@/shared/stores";
+import { usePointsConfigStore, useUserStore } from "@/shared/stores";
 
 import { ApplicationDetailPanel } from "./components/ApplicationDetailPanel";
 import { ApplicationsOverview } from "./components/ApplicationsOverview";
@@ -37,7 +39,12 @@ import {
   isAttendanceView,
 } from "./utils";
 
-export default function AllApplicantsPage() {
+// Super admin only, so other admins never download it.
+const ReviewsPanel = lazy(
+  () => import("@/pages/superadmin/reviews/ReviewsPage"),
+);
+
+export default function ApplicantsPage() {
   const applications = useApplicationsStore((s) => s.applications);
   const loading = useApplicationsStore((s) => s.loading);
   const nextCursor = useApplicationsStore((s) => s.nextCursor);
@@ -62,6 +69,7 @@ export default function AllApplicantsPage() {
 
   // ?view=no_show (linked from the Forms overview) seeds the first fetch only.
   const [searchParams, setSearchParams] = useSearchParams();
+  const isSuperAdmin = useUserStore((s) => s.user?.role === "super_admin");
   const [linkedView] = useState(() => {
     const view = searchParams.get("view");
     return isAttendanceView(view) ? view : null;
@@ -71,7 +79,9 @@ export default function AllApplicantsPage() {
   const [filterMode, setFilterMode] = useState<FilterMode>(() =>
     linkedView || currentView ? "event" : "status",
   );
-  const eventTimeline = useEventTimeline(filterMode === "event");
+  const eventTimeline = useEventTimeline();
+  // Super admins get the review tools in place of the status table.
+  const reviewing = isSuperAdmin && filterMode === "status";
 
   const [searchInput, setSearchInput] = useState(currentSearch);
   const [selectedApplicationId, setSelectedApplicationId] = useState<
@@ -182,86 +192,106 @@ export default function AllApplicantsPage() {
       </div>
 
       {/* @container: the filter tabs fold into a dropdown when this row
-          is narrow (see FilterTabs). */}
+          is narrow (see FilterTabs). The toggle sits outside the swapped
+          controls, so it stays mounted and its pill slides between modes. */}
       <div className="@container shrink-0 flex flex-wrap items-center gap-3">
         <div className="flex items-center gap-3">
           {/* Filters stay live while the table reloads: only the table
               shows loading, and the store drops superseded responses. */}
           <FilterModeToggle mode={filterMode} onModeChange={handleModeChange} />
           <div className="h-5 w-px bg-border shrink-0" />
-          {isInitialLoad ? (
-            <div className="flex gap-2">
-              {[...Array(4)].map((_, i) => (
-                <Skeleton key={i} className="h-8 w-20 rounded-md" />
-              ))}
+        </div>
+        {reviewing ? (
+          <ReviewFilterControls />
+        ) : (
+          <>
+            {isInitialLoad ? (
+              <div className="flex gap-2">
+                {[...Array(4)].map((_, i) => (
+                  <Skeleton key={i} className="h-8 w-20 rounded-md" />
+                ))}
+              </div>
+            ) : filterMode === "status" ? (
+              <StatusFilterTabs
+                stats={stats}
+                currentStatus={currentStatus}
+                onStatusChange={handleStatusFilter}
+              />
+            ) : (
+              <AttendanceFilterTabs
+                stats={stats}
+                currentView={currentView}
+                onViewChange={handleViewChange}
+              />
+            )}
+            {!redact && (
+              <div className="flex items-center gap-3">
+                <div className="h-5 w-px bg-border shrink-0" />
+                <SearchBar value={searchInput} onChange={setSearchInput} />
+              </div>
+            )}
+            <div className="ml-auto flex">
+              <PaginationControls
+                prevCursor={prevCursor}
+                nextCursor={nextCursor}
+                loading={loading}
+                onPrevPage={handlePrevPage}
+                onNextPage={handleNextPage}
+              />
             </div>
-          ) : filterMode === "status" ? (
-            <StatusFilterTabs
-              stats={stats}
-              currentStatus={currentStatus}
-              onStatusChange={handleStatusFilter}
-            />
-          ) : (
-            <AttendanceFilterTabs
-              stats={stats}
-              currentView={currentView}
-              onViewChange={handleViewChange}
-            />
-          )}
-        </div>
-        {!redact && (
-          <div className="flex items-center gap-3">
-            <div className="h-5 w-px bg-border shrink-0" />
-            <SearchBar value={searchInput} onChange={setSearchInput} />
-          </div>
+          </>
         )}
-        <div className="ml-auto flex">
-          <PaginationControls
-            prevCursor={prevCursor}
-            nextCursor={nextCursor}
-            loading={loading}
-            onPrevPage={handlePrevPage}
-            onNextPage={handleNextPage}
-          />
-        </div>
       </div>
 
-      <div className="flex flex-1 min-h-0">
-        <Card className="overflow-hidden flex flex-col w-full">
-          <CardHeader className="shrink-0">
-            <CardDescription className="font-light flex items-center gap-1.5">
-              <span>{applications.length} application(s) on this page</span>
-              {/* An attendance view implies its status, so it stands alone. */}
-              {currentView ? (
-                <>
-                  <span>filtered by</span>
-                  <Badge variant="secondary">
-                    {ATTENDANCE_VIEW_LABELS[currentView]}
-                  </Badge>
-                </>
-              ) : (
-                currentStatus && (
+      {/* Keyed by mode so the incoming table fades in. */}
+      <div
+        key={reviewing ? "reviews" : "applicants"}
+        className="flex flex-1 min-h-0 animate-in fade-in duration-300 motion-reduce:animate-none"
+      >
+        {reviewing ? (
+          <Suspense fallback={<PageLoader />}>
+            <div className="w-full">
+              <ReviewsPanel />
+            </div>
+          </Suspense>
+        ) : (
+          <Card className="@container/table overflow-hidden flex flex-col w-full">
+            {/* @container/table: the summary line only fits a wide card. */}
+            <CardHeader className="shrink-0 hidden @3xl/table:grid">
+              <CardDescription className="font-light flex items-center gap-1.5">
+                <span>{applications.length} application(s) on this page</span>
+                {/* An attendance view implies its status, so it stands alone. */}
+                {currentView ? (
                   <>
                     <span>filtered by</span>
-                    <Badge className={getStatusColor(currentStatus)}>
-                      {currentStatus}
+                    <Badge variant="secondary">
+                      {ATTENDANCE_VIEW_LABELS[currentView]}
                     </Badge>
                   </>
-                )
-              )}
-              {currentSearch && <span>matching "{currentSearch}"</span>}
-            </CardDescription>
-          </CardHeader>
-          <hr className="border-border -mb-2" />
-          <CardContent className="p-0 flex-1 overflow-auto">
-            <ApplicationsTable
-              applications={applications}
-              loading={loading}
-              selectedId={selectedApplicationId}
-              onSelectApplication={setSelectedApplicationId}
-            />
-          </CardContent>
-        </Card>
+                ) : (
+                  currentStatus && (
+                    <>
+                      <span>filtered by</span>
+                      <Badge className={getStatusColor(currentStatus)}>
+                        {currentStatus}
+                      </Badge>
+                    </>
+                  )
+                )}
+                {currentSearch && <span>matching "{currentSearch}"</span>}
+              </CardDescription>
+            </CardHeader>
+            <hr className="border-border -mb-2 hidden @3xl/table:block" />
+            <CardContent className="p-0 flex-1 overflow-auto">
+              <ApplicationsTable
+                applications={applications}
+                loading={loading}
+                selectedId={selectedApplicationId}
+                onSelectApplication={setSelectedApplicationId}
+              />
+            </CardContent>
+          </Card>
+        )}
       </div>
 
       <ApplicationDetailPanel

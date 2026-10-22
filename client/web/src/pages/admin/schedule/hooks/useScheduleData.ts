@@ -1,6 +1,7 @@
 import {
   type Dispatch,
   type SetStateAction,
+  useCallback,
   useEffect,
   useMemo,
   useState,
@@ -28,6 +29,8 @@ type UseScheduleDataResult = {
   scheduleDays: Date[];
   scheduleItems: ScheduleItem[];
   setScheduleItems: Dispatch<SetStateAction<ScheduleItem[]>>;
+  /** Fetches the date range and events again, e.g. after the dates change. */
+  reload: () => void;
 };
 
 export function useScheduleData(): UseScheduleDataResult {
@@ -42,6 +45,7 @@ export function useScheduleData(): UseScheduleDataResult {
   const [scheduleDays, setScheduleDays] = useState<Date[]>([]);
   const [scheduleItems, setScheduleItems] = useState<ScheduleItem[]>([]);
   const [canEdit, setCanEdit] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -114,7 +118,7 @@ export function useScheduleData(): UseScheduleDataResult {
     return () => {
       controller.abort();
     };
-  }, []);
+  }, [reloadKey]);
 
   const schedulingEnabled = useMemo(
     () => rangeConfigured && scheduleDays.length > 0,
@@ -130,5 +134,6 @@ export function useScheduleData(): UseScheduleDataResult {
     scheduleDays,
     scheduleItems,
     setScheduleItems,
+    reload: useCallback(() => setReloadKey((key) => key + 1), []),
   };
 }

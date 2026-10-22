@@ -1,7 +1,7 @@
 import { toast } from "sonner";
 import { create } from "zustand";
 
-import { fetchApplicationById } from "@/pages/admin/all-applicants/api";
+import { fetchApplicationById } from "@/pages/admin/applicants/api";
 import type { Application } from "@/types";
 
 import {

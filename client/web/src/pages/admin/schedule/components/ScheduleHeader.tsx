@@ -1,5 +1,5 @@
 import { IconTrash } from "@tabler/icons-react";
-import { useCallback, useState } from "react";
+import { type ReactNode, useCallback, useState } from "react";
 import { toast } from "sonner";
 
 import {
@@ -13,37 +13,39 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { JsonPreviewPopover } from "@/pages/admin/_shared";
 import { resetHackathon } from "@/pages/superadmin/settings/api";
-import { getLocalTimeZoneLabel } from "@/shared/lib/datetime";
 import { useUserStore } from "@/shared/stores";
 
 import type { ScheduleListResponse } from "../api";
 
-type ScheduleHeaderCardProps = {
+// "2026", or "2026–2027" for an event spanning New Year.
+function formatYears(start: string | null, end: string | null) {
+  const startYear = start?.slice(0, 4);
+  const endYear = end?.slice(0, 4);
+  return startYear && endYear && startYear !== endYear
+    ? `${startYear}–${endYear}`
+    : (startYear ?? endYear);
+}
+
+type ScheduleHeaderProps = {
   loading: boolean;
   schedulingEnabled: boolean;
   configuredStartDate: string | null;
   configuredEndDate: string | null;
-  scheduleDaysLength: number;
   onScheduleCleared: () => void;
+  /** Shown before the year, e.g. the calendar sidebar toggle. */
+  leading?: ReactNode;
 };
 
-export function ScheduleHeaderCard({
+export function ScheduleHeader({
   loading,
   schedulingEnabled,
   configuredStartDate,
   configuredEndDate,
-  scheduleDaysLength,
   onScheduleCleared,
-}: ScheduleHeaderCardProps) {
+  leading,
+}: ScheduleHeaderProps) {
   const [eventCount, setEventCount] = useState(0);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [clearing, setClearing] = useState(false);
@@ -68,77 +70,64 @@ export function ScheduleHeaderCard({
     setClearing(false);
   }, [onScheduleCleared]);
 
-  const timeZoneLabel = getLocalTimeZoneLabel().label;
-
   return (
-    <Card>
-      <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="space-y-1">
-          <CardTitle className="font-medium text-md">
-            Public Schedule API
-          </CardTitle>
-          <CardDescription>
-            Route: <code>GET /v1/public/schedule</code>
-          </CardDescription>
-        </div>
-        <JsonPreviewPopover<ScheduleListResponse>
-          path="schedule"
-          onLoad={(data) => setEventCount(data.schedule.length)}
-          actions={(close) => (
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-muted-foreground">
-                {eventCount} event{eventCount === 1 ? "" : "s"}
-              </span>
-              {isSuperAdmin ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  type="button"
-                  // The confirm dialog is portaled outside the popover, so opening
-                  // it counts as an outside interaction — close the popover first.
-                  onClick={() => {
-                    close();
-                    setConfirmOpen(true);
-                  }}
-                  disabled={eventCount === 0}
-                  className="h-7 px-2 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                >
-                  <IconTrash className="mr-1 size-3.5" />
-                  Clear All
-                </Button>
-              ) : null}
-            </div>
-          )}
-          footer={
-            isSuperAdmin ? (
-              <p className="text-xs text-muted-foreground">
-                Events created under a previous date range still show up here.
-                Clearing removes every event, including those outside the
-                current range.
-              </p>
-            ) : null
-          }
-        />
-      </CardHeader>
-      <CardContent>
+    // Mirrors the sidebar header (py-3 around a 32px row, border-b) so both
+    // bottom lines sit at the same height.
+    <div className="flex shrink-0 items-center justify-between gap-3 border-b px-4 py-3">
+      <div className="flex min-h-8 items-center gap-2 text-sm">
+        {leading}
         {loading ? (
-          <p className="text-sm text-muted-foreground">
-            Loading schedule data...
-          </p>
+          <p className="text-muted-foreground">Loading schedule data...</p>
         ) : schedulingEnabled ? (
-          <p className="text-sm text-muted-foreground">
-            Showing {scheduleDaysLength} day
-            {scheduleDaysLength === 1 ? "" : "s"} for {configuredStartDate} to{" "}
-            {configuredEndDate}. Times shown in{" "}
-            <span className="font-semibold">{timeZoneLabel}</span>.
+          <p className="text-foreground text-lg font-bold">
+            {formatYears(configuredStartDate, configuredEndDate)}
           </p>
         ) : (
-          <p className="text-sm text-destructive">
+          <p className="text-destructive">
             Hackathon date range is not configured. Ask a Super Admin to set
             start and end dates in Settings.
           </p>
         )}
-      </CardContent>
+      </div>
+
+      <JsonPreviewPopover<ScheduleListResponse>
+        path="schedule"
+        onLoad={(data) => setEventCount(data.schedule.length)}
+        actions={(close) => (
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-muted-foreground">
+              {eventCount} event{eventCount === 1 ? "" : "s"}
+            </span>
+            {isSuperAdmin ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                type="button"
+                // The confirm dialog is portaled outside the popover, so opening
+                // it counts as an outside interaction — close the popover first.
+                onClick={() => {
+                  close();
+                  setConfirmOpen(true);
+                }}
+                disabled={eventCount === 0}
+                className="h-7 px-2 text-destructive hover:bg-destructive/10 hover:text-destructive"
+              >
+                <IconTrash className="mr-1 size-3.5" />
+                Clear All
+              </Button>
+            ) : null}
+          </div>
+        )}
+        footer={
+          isSuperAdmin ? (
+            <p className="text-xs text-muted-foreground">
+              Events created under a previous date range still show up here.
+              Clearing removes every event, including those outside the current
+              range.
+            </p>
+          ) : null
+        }
+      />
 
       <AlertDialog
         open={confirmOpen}
@@ -172,6 +161,6 @@ export function ScheduleHeaderCard({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </Card>
+    </div>
   );
 }

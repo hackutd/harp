@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { ApplicationListItem } from "@/pages/admin/all-applicants/types";
+import type { ApplicationListItem } from "@/pages/admin/applicants/types";
 import type { Application } from "@/types";
 
 import { buildResponsesPatch, syncListItem } from "./utils";
