@@ -3,7 +3,7 @@ import type { ApiResponse, Application, ApplicationSchemaField } from "@/types";
 
 import type { UpdateApplicationPayload } from "./api";
 
-function draftResponses(
+export function draftResponses(
   values: Record<string, unknown>,
   schema: ApplicationSchemaField[],
 ): Record<string, unknown> {
