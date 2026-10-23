@@ -223,7 +223,15 @@ type sendResult struct {
 // errDeliveryPermanent, abandoned) — it must never be reported as a successful send.
 // Partial delivery is success: re-sending would duplicate for endpoints that worked.
 func (app *application) deliverNotification(ctx context.Context, n store.ScheduledNotification, options *webpush.Options) (int, error) {
-	subs, err := app.store.PushSubscriptions.ListByRole(ctx, n.TargetRole)
+	var (
+		subs []store.PushSubscription
+		err  error
+	)
+	if n.TargetMealGroup != nil {
+		subs, err = app.store.PushSubscriptions.ListByMealGroup(ctx, *n.TargetMealGroup)
+	} else {
+		subs, err = app.store.PushSubscriptions.ListByRole(ctx, n.TargetRole)
+	}
 	if err != nil {
 		return 0, fmt.Errorf("list subscriptions: %w", err)
 	}

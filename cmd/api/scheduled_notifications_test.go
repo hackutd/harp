@@ -124,6 +124,70 @@ func TestCreateScheduledNotification(t *testing.T) {
 		mockNotifs.AssertExpectations(t)
 	})
 
+	t.Run("targets a meal group and forces the hacker role", func(t *testing.T) {
+		app := newTestApplication(t)
+		mockNotifs := app.store.ScheduledNotifications.(*store.MockScheduledNotificationsStore)
+		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+
+		mockSettings.On("GetMealGroups").Return([]string{"A", "B"}, nil).Once()
+		mockNotifs.On("Create", mock.AnythingOfType("*store.ScheduledNotification")).Run(func(args mock.Arguments) {
+			n := args.Get(0).(*store.ScheduledNotification)
+			if assert.NotNil(t, n.TargetMealGroup) {
+				assert.Equal(t, "A", *n.TargetMealGroup)
+			}
+			if assert.NotNil(t, n.TargetRole) {
+				assert.Equal(t, store.RoleHacker, *n.TargetRole)
+			}
+		}).Return(nil).Once()
+
+		body := `{"title":"Lunch","body":"Group A, lunch is ready","scheduled_at":"2030-01-01T00:00:00Z","target_meal_group":"  A  "}`
+		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+		require.NoError(t, err)
+		req.Header.Set("Content-Type", "application/json")
+		req = setUserContext(req, newSuperAdminUser())
+
+		rr := executeRequest(req, http.HandlerFunc(app.createScheduledNotificationHandler))
+		checkResponseCode(t, http.StatusCreated, rr.Code)
+
+		mockSettings.AssertExpectations(t)
+		mockNotifs.AssertExpectations(t)
+	})
+
+	t.Run("rejects an unknown meal group", func(t *testing.T) {
+		app := newTestApplication(t)
+		mockNotifs := app.store.ScheduledNotifications.(*store.MockScheduledNotificationsStore)
+		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+
+		mockSettings.On("GetMealGroups").Return([]string{"A", "B"}, nil).Once()
+
+		body := `{"title":"Lunch","body":"Hello","scheduled_at":"2030-01-01T00:00:00Z","target_meal_group":"Z"}`
+		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+		require.NoError(t, err)
+		req.Header.Set("Content-Type", "application/json")
+		req = setUserContext(req, newSuperAdminUser())
+
+		rr := executeRequest(req, http.HandlerFunc(app.createScheduledNotificationHandler))
+		checkResponseCode(t, http.StatusBadRequest, rr.Code)
+
+		mockNotifs.AssertNotCalled(t, "Create", mock.Anything)
+	})
+
+	t.Run("rejects a meal group with a staff role", func(t *testing.T) {
+		app := newTestApplication(t)
+		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+
+		body := `{"title":"Lunch","body":"Hello","scheduled_at":"2030-01-01T00:00:00Z","target_meal_group":"A","target_role":"admin"}`
+		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+		require.NoError(t, err)
+		req.Header.Set("Content-Type", "application/json")
+		req = setUserContext(req, newSuperAdminUser())
+
+		rr := executeRequest(req, http.HandlerFunc(app.createScheduledNotificationHandler))
+		checkResponseCode(t, http.StatusBadRequest, rr.Code)
+
+		mockSettings.AssertNotCalled(t, "GetMealGroups")
+	})
+
 	t.Run("rejects invalid target_role", func(t *testing.T) {
 		app := newTestApplication(t)
 
@@ -201,6 +265,30 @@ func TestUpdateScheduledNotification(t *testing.T) {
 		mockNotifs.On("Update", mock.AnythingOfType("*store.ScheduledNotification")).Return(nil).Once()
 
 		body := `{"title":"Updated","body":"New body","scheduled_at":"2030-01-01T00:00:00Z"}`
+		req, err := http.NewRequest(http.MethodPatch, "/", strings.NewReader(body))
+		require.NoError(t, err)
+		req.Header.Set("Content-Type", "application/json")
+		req = setUserContext(req, newSuperAdminUser())
+		req = withNotificationRouteParam(req, "n-1")
+
+		rr := executeRequest(req, http.HandlerFunc(app.updateScheduledNotificationHandler))
+		checkResponseCode(t, http.StatusOK, rr.Code)
+
+		mockNotifs.AssertExpectations(t)
+	})
+
+	t.Run("updates the meal group target", func(t *testing.T) {
+		app := newTestApplication(t)
+		mockNotifs := app.store.ScheduledNotifications.(*store.MockScheduledNotificationsStore)
+		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+
+		mockSettings.On("GetMealGroups").Return([]string{"A", "B"}, nil).Once()
+		mockNotifs.On("Update", mock.MatchedBy(func(n *store.ScheduledNotification) bool {
+			return n.ID == "n-1" && n.TargetMealGroup != nil && *n.TargetMealGroup == "B" &&
+				n.TargetRole != nil && *n.TargetRole == store.RoleHacker
+		})).Return(nil).Once()
+
+		body := `{"title":"Dinner","body":"Group B","scheduled_at":"2030-01-01T00:00:00Z","target_meal_group":"B","target_role":"hacker"}`
 		req, err := http.NewRequest(http.MethodPatch, "/", strings.NewReader(body))
 		require.NoError(t, err)
 		req.Header.Set("Content-Type", "application/json")

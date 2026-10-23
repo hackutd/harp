@@ -6,16 +6,19 @@ import { errorAlert } from "@/shared/lib/api";
 import {
   createScheduledNotification,
   deleteScheduledNotification,
+  fetchMealGroups,
+  fetchMealGroupStats,
   fetchScheduledNotifications,
   generateNotificationsFromSchedule,
   updateScheduledNotification,
 } from "./api";
 import type {
   GenerateScheduleNotificationsPayload,
+  MealGroupOption,
   ScheduledNotification,
   ScheduledNotificationPayload,
 } from "./types";
-import { sortScheduledNotifications } from "./utils";
+import { buildMealGroupOptions, sortScheduledNotifications } from "./utils";
 
 interface FetchNotificationsOptions {
   signal?: AbortSignal;
@@ -24,10 +27,12 @@ interface FetchNotificationsOptions {
 
 export interface NotificationsState {
   notifications: ScheduledNotification[];
+  mealGroups: MealGroupOption[];
   loading: boolean;
   saving: boolean;
 
   fetch: (options?: FetchNotificationsOptions) => Promise<void>;
+  fetchMealGroups: (signal?: AbortSignal) => Promise<void>;
   create: (payload: ScheduledNotificationPayload) => Promise<boolean>;
   update: (
     id: string,
@@ -43,8 +48,28 @@ let fetchSeq = 0;
 
 export const useNotificationsStore = create<NotificationsState>((set, get) => ({
   notifications: [],
+  mealGroups: [],
   loading: false,
   saving: false,
+
+  fetchMealGroups: async (signal) => {
+    const [groupsRes, statsRes] = await Promise.all([
+      fetchMealGroups(signal),
+      fetchMealGroupStats(signal),
+    ]);
+    if (signal?.aborted) return;
+
+    if (groupsRes.status !== 200 || !groupsRes.data) {
+      if (groupsRes.status !== 0) {
+        errorAlert(groupsRes, "Failed to load meal groups");
+      }
+      return;
+    }
+    // Counts are a nicety: without them the groups are still targetable.
+    const stats =
+      statsRes.status === 200 && statsRes.data ? statsRes.data.stats : {};
+    set({ mealGroups: buildMealGroupOptions(groupsRes.data.groups, stats) });
+  },
 
   fetch: async (options = {}) => {
     const { signal, silent = false } = options;

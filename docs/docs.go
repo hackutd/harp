@@ -6696,7 +6696,7 @@ const docTemplate = `{
                         "CookieAuth": []
                     }
                 ],
-                "description": "Returns sent notifications targeted at the current user's role (or all roles), newest first",
+                "description": "Returns sent notifications targeted at the current user's role (or all roles), newest first. Notifications for a meal group are only included for hackers in that group.",
                 "produces": [
                     "application/json"
                 ],
@@ -11636,7 +11636,7 @@ const docTemplate = `{
                         "CookieAuth": []
                     }
                 ],
-                "description": "Schedules a push notification for delivery at the specified time",
+                "description": "Schedules a push notification for delivery at the specified time. With target_meal_group it goes only to hackers in that meal group; the group must exist and target_role must be empty or hacker.",
                 "consumes": [
                     "application/json"
                 ],
@@ -14306,7 +14306,7 @@ const docTemplate = `{
                         "CookieAuth": []
                     }
                 ],
-                "description": "Replaces the available meal group names with the provided array",
+                "description": "Replaces the available meal group names with the provided array. Returns 409 if a group targeted by a pending notification would be renamed or removed.",
                 "consumes": [
                     "application/json"
                 ],
@@ -14359,6 +14359,17 @@ const docTemplate = `{
                     },
                     "403": {
                         "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
                         "schema": {
                             "type": "object",
                             "properties": {
@@ -19469,6 +19480,11 @@ const docTemplate = `{
                 "scheduled_at": {
                     "type": "string"
                 },
+                "target_meal_group": {
+                    "description": "TargetMealGroup sends only to hackers in this meal group. It must name a\nconfigured group, and target_role must then be empty or hacker.",
+                    "type": "string",
+                    "maxLength": 50
+                },
                 "target_role": {
                     "type": "string",
                     "enum": [
@@ -22555,6 +22571,10 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "sent_at": {
+                    "type": "string"
+                },
+                "target_meal_group": {
+                    "description": "TargetMealGroup narrows a hacker notification to one meal group. When set,\nTargetRole is always hacker.",
                     "type": "string"
                 },
                 "target_role": {
