@@ -7,15 +7,17 @@ import {
   ChartTooltipContent,
 } from "@/components/ui/chart";
 
+import type { ApplicationTimelinePoint, EventTimelinePoint } from "../types";
+
 interface TimelineAreaChartProps {
   config: ChartConfig;
-  series: object[];
+  series: (ApplicationTimelinePoint | EventTimelinePoint)[];
   xKey: string;
   formatX: (key: string) => string;
   className?: string;
 }
 
-export default function TimelineAreaChart({
+export function TimelineAreaChart({
   config,
   series,
   xKey,

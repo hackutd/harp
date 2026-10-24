@@ -49,7 +49,9 @@ const RANGE_OPTIONS: { value: TimelineRange; label: string }[] = [
 ];
 
 // recharts is heavy; load it after the stats so the page paints first.
-const TimelineAreaChart = lazy(() => import("./TimelineAreaChart"));
+const TimelineAreaChart = lazy(() =>
+  import("./TimelineAreaChart").then((m) => ({ default: m.TimelineAreaChart })),
+);
 
 const CHART_HEIGHT = "h-[170px]";
 
