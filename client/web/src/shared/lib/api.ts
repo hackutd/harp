@@ -160,7 +160,7 @@ export function errorAlert(res: ApiResponse, customMessage?: string): void {
 /**
  * Response type for email auth method check
  */
-export interface CheckEmailResponse {
+interface CheckEmailResponse {
   exists: boolean;
   auth_method?: "passwordless" | "google";
 }

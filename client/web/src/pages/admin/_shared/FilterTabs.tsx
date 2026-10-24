@@ -10,7 +10,7 @@ import {
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/shared/lib/utils";
 
-export interface FilterTabOption {
+interface FilterTabOption {
   value: string;
   label: string;
   /** Shown as a badge beside the label; omit to show none. */

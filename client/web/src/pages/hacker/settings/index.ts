@@ -1,4 +1,4 @@
-export { DeleteAccountRow, SignOutRow } from "./components/AccountActionRows";
+export { SignOutRow } from "./components/AccountActionRows";
 export { AppearanceRow } from "./components/AppearanceRow";
 export { InstallAppRow } from "./components/InstallAppRow";
 export { PushNotificationsRow } from "./components/PushNotificationsRow";

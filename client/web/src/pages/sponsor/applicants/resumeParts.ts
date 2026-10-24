@@ -1,5 +1,5 @@
 /** One zip's worth of resumes: `first` to `last`, counted from 1. */
-export interface ResumePart {
+interface ResumePart {
   number: number;
   first: number;
   last: number;

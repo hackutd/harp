@@ -5,13 +5,7 @@
 // schedule's lighter sky blue, and green comes from --badge-green (index.css):
 // the schedule green a step darker on admin pages, and a deeper solid green
 // on the hacker theme's dark cards.
-export type BadgeColor =
-  | "red"
-  | "orange"
-  | "green"
-  | "blue"
-  | "purple"
-  | "neutral";
+type BadgeColor = "red" | "orange" | "green" | "blue" | "purple" | "neutral";
 
 export const BADGE_COLORS: Record<BadgeColor, string> = {
   red: "border-transparent bg-(--portal-red) text-white",

@@ -39,7 +39,7 @@ export function downloadBoothQr(sponsorId: string, sponsorName: string) {
 }
 
 /** A QR as a PNG file, black on white, about `size` pixels square. */
-export function qrPngFile(url: string, filename: string, size = 1024): File {
+function qrPngFile(url: string, filename: string, size = 1024): File {
   const qr = makeQr(url);
   const modules = qr.getModuleCount() + 2 * QUIET_ZONE;
   const cell = Math.max(1, Math.floor(size / modules));

@@ -1,11 +1,11 @@
 import { deleteRequest, getRequest, postRequest } from "@/shared/lib/api";
 import type { ApiResponse } from "@/types";
 
-export interface VapidPublicKeyResponse {
+interface VapidPublicKeyResponse {
   public_key: string;
 }
 
-export interface SubscribePushPayload {
+interface SubscribePushPayload {
   endpoint: string;
   p256dh: string;
   auth: string;

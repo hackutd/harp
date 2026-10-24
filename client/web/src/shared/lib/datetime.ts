@@ -9,7 +9,7 @@
  * the native `Date` accessors below always resolve to the browser's local zone.
  */
 
-export interface TimeParts {
+interface TimeParts {
   /** Calendar date in the viewer's local timezone, e.g. "2026-03-14". */
   dateKey: string;
   /** Hour of day (0-23) in the viewer's local timezone. */
@@ -89,7 +89,7 @@ export function formatPickerDate(date: Date | null): string {
   }).format(date);
 }
 
-export interface LocalTimeZone {
+interface LocalTimeZone {
   /** IANA identifier, e.g. "America/Chicago". */
   iana: string;
   /** Short abbreviation for the given date, e.g. "CST" (may be "GMT-6"). */

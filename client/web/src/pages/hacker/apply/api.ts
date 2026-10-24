@@ -23,7 +23,7 @@ export interface ResumeUploadURLResponse {
   resume_path: string;
 }
 
-export interface ResumeDownloadURLResponse {
+interface ResumeDownloadURLResponse {
   download_url: string;
 }
 

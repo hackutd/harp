@@ -1,12 +1,12 @@
 import type { Theme } from "@/types";
 
-export const DEFAULT_THEME: Theme = "dark";
+const DEFAULT_THEME: Theme = "dark";
 
 // The last theme this browser saw for the signed-in user, so the portal paints
 // in the right scheme before /auth/me answers.
 export const THEME_STORAGE_KEY = "harp.theme";
 
-export function isTheme(value: unknown): value is Theme {
+function isTheme(value: unknown): value is Theme {
   return value === "light" || value === "dark";
 }
 

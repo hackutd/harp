@@ -16,7 +16,7 @@ export function overlayOpacity(progress: number): number {
   return clamp01((progress - OVERLAY_FADE_START) / (1 - OVERLAY_FADE_START));
 }
 
-export interface TweenOptions {
+interface TweenOptions {
   from: number;
   to: number;
   durationMs: number;

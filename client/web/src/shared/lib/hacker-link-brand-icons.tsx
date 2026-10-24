@@ -4,7 +4,6 @@ import googleSrc from "@/assets/google_icon.webp";
 import devpostSrc from "@/assets/icons/devpost.svg";
 import discordSrc from "@/assets/icons/discord.svg";
 import githubSrc from "@/assets/icons/github.svg";
-import linkedinSrc from "@/assets/icons/linkedin.svg";
 import notionSrc from "@/assets/icons/notion.svg";
 
 import { cn } from "./utils";
@@ -45,7 +44,6 @@ export const DevpostIcon = maskIcon(devpostSrc);
 export const DiscordIcon = maskIcon(discordSrc);
 export const NotionIcon = maskIcon(notionSrc);
 export const GitHubIcon = maskIcon(githubSrc);
-export const LinkedInIcon = maskIcon(linkedinSrc);
 
 // The full-color "G" from the Google sign-in button, for "this came from your
 // Google account" labels. Unlike the marks above it keeps Google's colors.

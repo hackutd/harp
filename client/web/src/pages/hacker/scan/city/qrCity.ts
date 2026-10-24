@@ -4,7 +4,7 @@ import type { Module } from "./footprint";
 
 /** Plain modules of padding around the code, as the QR spec requires. */
 export const QUIET_ZONE = 4;
-export const FINDER_SIZE = 7;
+const FINDER_SIZE = 7;
 
 /**
  * Light plate + plaza tiles: the QR's light modules seen from above. Kept just
@@ -75,7 +75,7 @@ const CRANE_CHANCE = 0.3;
 /** Only blocks at least this tall get a crane. */
 export const CRANE_MIN_HEIGHT = 8;
 /** Connected dark modules grow into one building of up to this many modules. */
-export const MIN_REGION = 8;
+const MIN_REGION = 8;
 export const MAX_REGION = 20;
 
 export function buildQrModules(value: string): boolean[][] {

@@ -26,7 +26,7 @@ export function captureInstallPrompt(): void {
   });
 }
 
-export interface UseInstallPromptResult {
+interface UseInstallPromptResult {
   shouldPrompt: boolean;
   /** "ios" needs manual instructions; "android" can call promptInstall(). */
   platform: InstallPlatform;

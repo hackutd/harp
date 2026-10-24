@@ -45,20 +45,6 @@ export function deriveSections(fields: ApplicationSchemaField[]): SectionDef[] {
 }
 
 /**
- * Build SECTION_ORDER and SECTION_LABELS dynamically from schema fields.
- * Convenience wrapper used by components that need both.
- */
-export function getSectionInfo(fields: ApplicationSchemaField[]) {
-  const sections = deriveSections(fields);
-  const order = sections.map((s) => s.id);
-  const labels: Record<string, string> = {};
-  for (const s of sections) {
-    labels[s.id] = s.label;
-  }
-  return { order, labels };
-}
-
-/**
  * Resolve the section that hosts the resume uploader: "links" when present,
  * otherwise the last section. Keeps the resume from being orphaned when a
  * super admin renames or removes the "links" section.
@@ -111,7 +97,7 @@ export function getResponseValue<T>(
  * the answer is true) or a select equality ("field=Value", satisfied when the
  * answer equals the value).
  */
-export interface FieldCondition {
+interface FieldCondition {
   field: string;
   /** Expected select value; undefined means the controller is a checkbox. */
   value?: string;
@@ -223,7 +209,7 @@ export function getObsoleteOptions(
   ];
 }
 
-export interface SchemaValidationOptions {
+interface SchemaValidationOptions {
   /** Draft navigation still checks required answers, but permits obsolete choices. */
   enforceOptions?: boolean;
 }

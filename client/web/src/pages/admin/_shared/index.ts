@@ -1,7 +1,6 @@
-export { type FilterTabOption, FilterTabs } from "./FilterTabs";
+export { FilterTabs } from "./FilterTabs";
 export { JsonPreviewPopover } from "./JsonPreviewPopover";
 export {
-  isPriorityApplication,
   parseDeadline,
   usePriorityDeadline,
   usePriorityDeadlineStore,

@@ -2,10 +2,7 @@ import type { ApplicationTimelinePoint, EventTimelinePoint } from "./types";
 
 export type TimelineRange = "7d" | "30d" | "90d" | "all";
 
-export const TIMELINE_RANGE_DAYS: Record<
-  Exclude<TimelineRange, "all">,
-  number
-> = {
+const TIMELINE_RANGE_DAYS: Record<Exclude<TimelineRange, "all">, number> = {
   "7d": 7,
   "30d": 30,
   "90d": 90,
@@ -56,7 +53,7 @@ export function formatDayKey(key: string): string {
   });
 }
 
-export interface BuildTimelineOptions {
+interface BuildTimelineOptions {
   range: TimelineRange;
   cumulative: boolean;
   /** Today in the timeline's zone; the series always runs up to it. */

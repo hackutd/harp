@@ -20,7 +20,7 @@ import type {
 } from "./types";
 import { draftFrom } from "./utils";
 
-export interface EmailsState {
+interface EmailsState {
   templates: EmailTemplateSummary[];
   loadingList: boolean;
   selectedKey: string | null;

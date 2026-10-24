@@ -6,7 +6,7 @@ import type { ScheduleItem } from "@/types";
 // browser's local time. The current zone is labeled for the viewer on the page.
 
 export const HOURS_IN_DAY = 24;
-export const MINUTES_IN_DAY = HOURS_IN_DAY * 60;
+const MINUTES_IN_DAY = HOURS_IN_DAY * 60;
 
 export interface ScheduleDay {
   /** "YYYY-MM-DD" — matches the local dateKey of events on this day. */

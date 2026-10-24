@@ -10,13 +10,13 @@ import { writeCachedTheme } from "@/shared/lib/theme";
 import type { Theme, User } from "@/types";
 
 // Auth error info for handling auth method mismatch
-export interface AuthError {
+interface AuthError {
   status: number;
   message: string;
 }
 
 // User Store State
-export interface UserState {
+interface UserState {
   user: User | null;
   loading: boolean;
   authError: AuthError | null;

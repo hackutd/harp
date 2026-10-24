@@ -14,7 +14,7 @@ import type {
   FetchParams,
 } from "./types";
 
-export interface ApplicationsState {
+interface ApplicationsState {
   applications: ApplicationListItem[];
   loading: boolean;
   error: string | null;

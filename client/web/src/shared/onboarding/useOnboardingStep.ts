@@ -4,7 +4,7 @@ import { areEarlierStepsSettled, isStepApplicable } from "./steps";
 import { markPrompted, subscribeToOnboarding, wasPrompted } from "./storage";
 import type { OnboardingStepId } from "./types";
 
-export interface UseOnboardingStepResult {
+interface UseOnboardingStepResult {
   /** This step is the one that should be on screen right now. */
   isActive: boolean;
   /** Mark the step done and hand off to the next applicable one. */
