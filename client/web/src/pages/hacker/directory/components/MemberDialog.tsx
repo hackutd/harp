@@ -556,7 +556,9 @@ export function MemberDialog({
 
   // Phones: the polaroid floats on the blurred page, and the details slide up
   // from below like the connect sheet. The photo takes whatever height they
-  // leave, so nothing scrolls. Tapping the empty space around them closes it.
+  // leave, but at least half the screen: on short screens (small Androids) the
+  // details scroll above the pinned buttons instead of squashing the photo.
+  // Tapping the empty space around them closes it.
   if (isMobile) {
     const closeOnBackdrop = (e: React.MouseEvent) => {
       if (e.target === e.currentTarget) setClosing(true);
@@ -585,7 +587,7 @@ export function MemberDialog({
           <div
             onClick={closeOnBackdrop}
             className={cn(
-              "min-h-0 flex-1 px-8 pt-[calc(4rem+env(safe-area-inset-top))] pb-6 [container-type:size]",
+              "min-h-0 flex-1 px-8 pt-[calc(1.5rem+env(safe-area-inset-top))] pb-4 [container-type:size]",
               closing && PHONE_EXIT_FADE,
             )}
           >
@@ -594,7 +596,7 @@ export function MemberDialog({
           <div
             {...swipe}
             className={cn(
-              "relative flex shrink-0 flex-col gap-3 rounded-t-xl border-t bg-background p-5 pb-[calc(2rem+env(safe-area-inset-bottom))] theme-dark:border-white/10 theme-dark:bg-surface",
+              "relative flex max-h-[50%] shrink-0 flex-col gap-3 rounded-t-xl border-t bg-background p-5 pb-[calc(2rem+env(safe-area-inset-bottom))] theme-dark:border-white/10 theme-dark:bg-surface",
               closing
                 ? "animate-out duration-300 ease-in slide-out-to-bottom [animation-fill-mode:forwards]"
                 : "animate-in duration-500 ease-in-out slide-in-from-bottom",
@@ -637,7 +639,9 @@ export function MemberDialog({
                 Hidden from the directory by an organizer.
               </p>
             )}
-            <MemberDetails member={member} isSelf={isSelf} compact />
+            <div className="flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-none">
+              <MemberDetails member={member} isSelf={isSelf} compact />
+            </div>
             <MemberActions
               member={member}
               isSelf={isSelf}
