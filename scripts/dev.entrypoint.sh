@@ -1,4 +1,5 @@
 #!/bin/sh
+# Keep LF line endings: this script runs inside the Linux development container.
 set -e
 
 echo "Running migrations..."
