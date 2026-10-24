@@ -182,7 +182,7 @@ Runs on every push/PR to `main` (`.github/workflows/audit.yaml`):
 - **Go tests (`backend-audit`):** `go test -race ./...`
 - **Go lint (`backend-lint`):** migration naming check, gofmt check, `go mod verify`, `go vet`, `staticcheck`, `govulncheck`, Swagger docs drift check (`task gen-docs` must leave no diff)
 - **DB (`db-integration`):** throwaway Postgres 16.3 service container; migrations `up` → `down -all` → `up`, then the store integration tests with `HARP_TEST_DSN` set
-- **Image (`docker-build`):** builds the production `Dockerfile` without pushing
+- **Image (`docker-build`):** always builds the production `Dockerfile`; enabled upstream main pushes also publish the staging image by digest
 - **Portal (`frontend-audit`):** `npm run format:check`, `npm run lint`, `npm run build`, `npm audit --audit-level=high`, `npm run test:reviews`, `npm run test:applications`, `npm run test:auth`, `npm test` (Vitest)
 
 PRs that change `cmd/migrate/migrations/` also get a reminder comment (`.github/workflows/migration-reminder.yaml`) to apply the migration to staging before merging and to prod before the release.
@@ -190,8 +190,8 @@ PRs that change `cmd/migrate/migrations/` also get a reminder comment (`.github/
 ## Deployment & Infrastructure
 
 - **CI:** GitHub Actions (`.github/workflows/audit.yaml`) runs on every push/PR to `main` — jobs: `changes`, `backend-audit`, `backend-lint`, `db-integration`, `docker-build`, `frontend-audit` (portal)
-- **CD:** Google Cloud Build → Google Cloud Run, two triggers (in GCP, not in repo):
-  - **Staging:** every push to `main` deploys `harp-staging` (`https://harp-staging.hackutd.co`)
+- **CD:** Cloud Run delivery is transitional; see `docs/deployment-actions-staging.md`:
+  - **Staging:** Cloud Build owns `harp-staging` until the reviewed cutover. With `DEPLOY_STAGING_FROM_ACTIONS=true` and the old trigger disabled/drained, Actions deploys the CI-built digest only after all main checks pass, serializes attempts, and skips superseded commits
   - **Prod:** a release tag `vX.Y.Z` deploys `harp` (`https://harp.hackutd.co`). Merging the release-please PR creates the tag, so **a merge to `main` is not live in prod until the next release**
 - **Staging:** `ENV=staging`, real data on a Neon branch of prod (refresh with `neon branches reset staging --parent`), separate SuperTokens, Google OAuth client, GCS bucket and VAPID keys, email through a Mailtrap sandbox, behind Cloudflare Access (`@acmutd.co`). **Never give staging `SENDGRID_API_KEY` or any prod credential** — it holds real hacker emails and push subscriptions. Details in the `deployment` skill
 - **Migrations:** never run by a deploy. Apply to staging before merging the PR, and to prod before merging the release PR

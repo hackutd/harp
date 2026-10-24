@@ -272,24 +272,106 @@ jobs:
       - name: Run store integration tests
         run: go test -race -count=1 ./internal/store/
 
-  # The Cloud Build deploy builds this Dockerfile from scratch on every merge,
-  # and nothing else does. Building it here catches a broken COPY path or a
-  # base-image mismatch on the PR instead of at deploy time. Nothing is pushed.
-  # Runs on every PR, whatever it touches: the image depends on all of it.
+  # Always build on PRs. After cutover, upstream main also publishes this exact
+  # build for staging; deployment below still waits for every CI check.
   docker-build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      image: ${{ steps.image.outputs.reference }}
+    env:
+      PUBLISH_STAGING: ${{ github.repository == 'hackutd/harp' && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_STAGING_FROM_ACTIONS == 'true' }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Validate staging build configuration
+        if: env.PUBLISH_STAGING == 'true'
+        env:
+          IMAGE_REPOSITORY: ${{ vars.STAGING_IMAGE_REPOSITORY }}
+          WIF_PROVIDER: ${{ vars.STAGING_GCP_WIF_PROVIDER }}
+          PUBLISH_SA: ${{ vars.STAGING_GCP_PUBLISH_SA }}
+          GOOGLE_AUTH_ENABLED: ${{ vars.STAGING_VITE_GOOGLE_AUTH_ENABLED }}
+        run: |
+          : "${IMAGE_REPOSITORY:?Set STAGING_IMAGE_REPOSITORY before enabling deployment}"
+          : "${WIF_PROVIDER:?Set STAGING_GCP_WIF_PROVIDER}"
+          : "${PUBLISH_SA:?Set STAGING_GCP_PUBLISH_SA}"
+          if [[ "$GOOGLE_AUTH_ENABLED" != true && "$GOOGLE_AUTH_ENABLED" != false ]]; then
+            echo '::error::Set STAGING_VITE_GOOGLE_AUTH_ENABLED to the verified trigger value (true or false).'
+            exit 1
+          fi
+
+      - name: Authenticate staging image publisher
+        if: env.PUBLISH_STAGING == 'true'
+        id: auth
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.STAGING_GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.STAGING_GCP_PUBLISH_SA }}
+          token_format: access_token
+          create_credentials_file: false
+
+      - name: Log in to Artifact Registry
+        if: env.PUBLISH_STAGING == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: us-central1-docker.pkg.dev
+          username: oauth2accesstoken
+          password: ${{ steps.auth.outputs.access_token }}
 
       - uses: docker/setup-buildx-action@v3
 
       - name: Build production image
+        id: build
         uses: docker/build-push-action@v6
         with:
           context: .
-          push: false
+          push: ${{ env.PUBLISH_STAGING == 'true' }}
+          tags: ${{ env.PUBLISH_STAGING == 'true' && format('{0}:staging-{1}-{2}-{3}', vars.STAGING_IMAGE_REPOSITORY, github.sha, github.run_id, github.run_attempt) || '' }}
+          build-args: |
+            VITE_GOOGLE_AUTH_ENABLED=${{ env.PUBLISH_STAGING == 'true' && vars.STAGING_VITE_GOOGLE_AUTH_ENABLED || 'true' }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Export immutable image reference
+        if: env.PUBLISH_STAGING == 'true'
+        id: image
+        env:
+          IMAGE_REPOSITORY: ${{ vars.STAGING_IMAGE_REPOSITORY }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+          echo "reference=${IMAGE_REPOSITORY}@${DIGEST}" >> "$GITHUB_OUTPUT"
+
+  deploy-staging:
+    needs:
+      [
+        changes,
+        backend-audit,
+        backend-lint,
+        db-integration,
+        frontend-audit,
+        docker-build,
+      ]
+    if: >-
+      ${{ !cancelled() && github.repository == 'hackutd/harp' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+          vars.DEPLOY_STAGING_FROM_ACTIONS == 'true' &&
+          needs.changes.result == 'success' &&
+          needs.backend-audit.result == 'success' &&
+          needs.backend-lint.result == 'success' &&
+          needs.db-integration.result == 'success' &&
+          needs.frontend-audit.result == 'success' &&
+          needs.docker-build.result == 'success' }}
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/deploy-cloudrun.yaml
+    with:
+      service: harp-staging
+      environment: staging
+      image: ${{ needs.docker-build.outputs.image }}
 
   frontend-audit:
     needs: changes

@@ -1,0 +1,117 @@
+name: Deploy existing Cloud Run image
+
+on:
+  workflow_call:
+    inputs:
+      service:
+        description: Existing Cloud Run service to update
+        type: string
+        required: true
+      environment:
+        description: GitHub environment containing deployment configuration
+        type: string
+        required: true
+      image:
+        description: Fully qualified Artifact Registry image pinned by sha256 digest
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    # Production will get its own caller and eligibility policy in a later change.
+    if: github.repository == 'hackutd/harp' && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_STAGING_FROM_ACTIONS == 'true'
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: cloud-run-${{ inputs.environment }}-${{ inputs.service }}
+      cancel-in-progress: false
+      # An obsolete run arriving late must not displace a newer pending run.
+      queue: max
+    env:
+      SERVICE: ${{ inputs.service }}
+      IMAGE: ${{ inputs.image }}
+      PROJECT: ${{ vars.GCP_PROJECT_ID }}
+      REGION: ${{ vars.GCP_REGION }}
+      REVISION: ${{ inputs.service }}-gha-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      # This runs inside the deployment lock, before any cloud credentials exist.
+      - name: Skip superseded main commits
+        id: current
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_SHA: ${{ github.sha }}
+        run: |
+          head_sha=$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')
+          if [[ "$head_sha" == "$CANDIDATE_SHA" ]]; then
+            echo 'eligible=true' >> "$GITHUB_OUTPUT"
+          else
+            echo "Skipping ${CANDIDATE_SHA}; main now points to ${head_sha}." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.current.outputs.eligible == 'true'
+
+      - name: Validate deployment configuration
+        if: steps.current.outputs.eligible == 'true'
+        env:
+          WIF_PROVIDER: ${{ vars.GCP_WIF_PROVIDER }}
+          DEPLOY_SA: ${{ vars.GCP_DEPLOY_SA }}
+        run: |
+          : "${PROJECT:?Set GCP_PROJECT_ID in the deployment environment}"
+          : "${REGION:?Set GCP_REGION in the deployment environment}"
+          : "${WIF_PROVIDER:?Set GCP_WIF_PROVIDER in the deployment environment}"
+          : "${DEPLOY_SA:?Set GCP_DEPLOY_SA in the deployment environment}"
+          [[ "$IMAGE" =~ ^us-central1-docker\.pkg\.dev/[^@[:space:]]+@sha256:[a-f0-9]{64}$ ]]
+          [[ "$REVISION" =~ ^[a-z][a-z0-9-]*[a-z0-9]$ && ${#REVISION} -le 63 ]]
+
+      - name: Authenticate staging deployer
+        if: steps.current.outputs.eligible == 'true'
+        uses: google-github-actions/auth@v3
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+
+      - uses: google-github-actions/setup-gcloud@v3
+        if: steps.current.outputs.eligible == 'true'
+
+      - name: Confirm target service exists
+        if: steps.current.outputs.eligible == 'true'
+        run: gcloud run services describe "$SERVICE" --project="$PROJECT" --region="$REGION" --format='value(metadata.name)'
+
+      - name: Deploy image without traffic
+        if: steps.current.outputs.eligible == 'true'
+        uses: google-github-actions/deploy-cloudrun@v3
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          region: ${{ vars.GCP_REGION }}
+          service: ${{ inputs.service }}
+          image: ${{ inputs.image }}
+          suffix: gha-${{ github.run_id }}-${{ github.run_attempt }}
+          no_traffic: true
+          skip_default_labels: true
+
+      - name: Verify revision and direct all traffic
+        if: steps.current.outputs.eligible == 'true'
+        run: |
+          gcloud run revisions describe "$REVISION" --project="$PROJECT" --region="$REGION" --format=json > "$RUNNER_TEMP/revision.json"
+          jq -e --arg image "$IMAGE" '
+            .spec.containers[0].image == $image and
+            (.status.observedGeneration | tonumber) == (.metadata.generation | tonumber) and
+            any(.status.conditions[]; .type == "Ready" and .status == "True")
+          ' "$RUNNER_TEMP/revision.json" > /dev/null
+          gcloud run services update-traffic "$SERVICE" --project="$PROJECT" --region="$REGION" --to-revisions="${REVISION}=100" --quiet
+          gcloud run services describe "$SERVICE" --project="$PROJECT" --region="$REGION" --format=json > "$RUNNER_TEMP/service.json"
+          jq -e --arg revision "$REVISION" '
+            (.status.observedGeneration | tonumber) == (.metadata.generation | tonumber) and
+            any(.status.conditions[]; .type == "Ready" and .status == "True") and
+            ([.status.traffic[] | select(.revisionName == $revision) | (.percent // 0)] | add) == 100 and
+            ([.status.traffic[] | select(.revisionName != $revision) | (.percent // 0)] | add // 0) == 0
+          ' "$RUNNER_TEMP/service.json" > /dev/null
+          echo "Deployed ${IMAGE} to ${REVISION} with 100% traffic." >> "$GITHUB_STEP_SUMMARY"
