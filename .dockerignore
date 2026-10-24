@@ -1,5 +1,6 @@
 .git
 .env
+gha-creds-*.json
 tmp
 client/web/node_modules
 client/web/dist

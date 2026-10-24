@@ -71,7 +71,23 @@ browser
 
 ## Deploy triggers
 
-Two Cloud Build triggers **(console, not in repo)**, both in region `global` on
+Staging has an opt-in GitHub Actions deployment. It remains disabled until the
+reviewed cutover in `docs/deployment-actions-staging.md` is completed. Its
+repository switch is `DEPLOY_STAGING_FROM_ACTIONS`; only the exact value `true`
+enables upstream main authentication, image publication, and deployment. Do not
+infer activation from the presence of the workflow files.
+
+After cutover, `audit.yaml` publishes its CI-built image and calls the reusable
+`deploy-cloudrun.yaml` only after all six CI jobs succeed. Environment-scoped
+configuration selects the staging WIF identity, project, and region. The reusable
+workflow serializes deployments, skips candidates no longer at main HEAD, deploys
+by digest without traffic, verifies the named ready revision, and sends it 100%
+traffic. It preserves runtime config and never runs migrations or automatic
+rollback. If the latest commit fails CI, staging stays on the existing deployment.
+An old rerun cannot serve as a rollback. Use the documented operator procedure.
+
+Before cutover there are two active Cloud Build triggers **(console, not in repo)**,
+both in region `global` on
 the 1st-gen GitHub App connection to `hackutd/harp`. There is no
 `cloudbuild.yaml`: each trigger's steps are inline. They build the `Dockerfile`
 with `--no-cache` (every deploy re-downloads every Go module and npm package),
@@ -81,9 +97,9 @@ and run `gcloud run services update <_SERVICE_NAME> --image=…`.
 | Trigger                    | Fires on                            | `_SERVICE_NAME` |
 | -------------------------- | ----------------------------------- | --------------- |
 | `harp-prod-us-central1`    | push new tag `^v\d+\.\d+\.\d+$` | `harp`          |
-| `harp-staging-us-central1` | push to branch `^main$`             | `harp-staging`  |
+| `harp-staging-us-central1` | push to branch `^main$`; disabled after Actions cutover | `harp-staging` |
 
-Builds for the same trigger run **concurrently** and nothing serialises the
+While Cloud Build owns staging, builds for the same trigger run **concurrently** and nothing serialises the
 deploy step, so two merges a few minutes apart can leave staging on the
 *older* commit if its build finishes last (this happened on 2026-10-22 with
 #312/#313). Check `gcloud run services describe harp-staging
@@ -99,8 +115,9 @@ doesn't exist, and it stops deploying.
 
 1. **CI** (`.github/workflows/audit.yaml`) runs the Go and portal checks. See the
    ci-pipeline skill.
-2. The staging trigger deploys a new `harp-staging` revision. **Prod doesn't
-   change.**
+2. Before cutover the staging trigger deploys independently. After cutover,
+   Actions deploys the CI-built digest only if all checks pass and the candidate
+   is still main HEAD when it acquires the deployment lock. **Prod doesn't change.**
 3. release-please updates its open release PR.
 4. **Nothing runs migrations.** The container never touches the schema. See
    [Migrations](#migrations).
@@ -117,7 +134,8 @@ the last release ships together.
   trigger by hand on that tag (Cloud Build → Triggers → Run, or
   `gcloud builds triggers run harp-prod-us-central1 --region=global --tag=vX.Y.Z`).
 
-CI and Cloud Build are independent. Cloud Build never looks at CI, and it
+CI and Cloud Build are independent. This still applies to production, and to
+staging until the Actions cutover. Cloud Build never looks at CI, and it
 starts in parallel with the post-merge CI run on `main`. The only gate is the
 `protect-main` ruleset (GitHub settings), which requires `backend-audit` and
 `frontend-audit` before a PR can merge. The `director-lead` team can bypass it,
@@ -369,8 +387,9 @@ to a previous revision, from the Cloud Run console or with
   guarantees.
 - Clients recover through the same stale-chunk path as a forward deploy.
 - Redeploying an older release also works: run the prod trigger on that tag.
-- A revert commit on `main` only reaches staging. It gets to prod with the next
-  release, after a full `--no-cache` rebuild.
+- A revert commit on `main` only reaches staging (after CI passes once Actions
+  owns deployment). It gets to prod with the next release, after a full
+  `--no-cache` rebuild through the unchanged production trigger.
 
 ## Verifying a deploy
 
@@ -408,8 +427,9 @@ to a previous revision, from the Cloud Run console or with
 
 ## Things not to do
 
-- Don't add a `cloudbuild.yaml` or a GitHub Actions deploy job on a hunch. The
-  real triggers are in GCP, and a second pipeline would double-deploy.
+- Don't activate Actions staging deployment until the old staging trigger is
+  disabled and its builds are drained. Follow the runbook for setup and backout;
+  running both pipelines double-deploys. Do not change the production trigger.
 - Don't set `SENDGRID_API_KEY`, prod's VAPID keys, prod's bucket, or prod's
   SuperTokens on staging. See [Keep staging from reaching real people](#keep-staging-from-reaching-real-people).
 - Don't add a fallback to `index.html` for missing asset files.
