@@ -40,4 +40,28 @@ describe("useSwipeDownToClose", () => {
     pull(screen.getByLabelText("note"), 0, CLOSE_DISTANCE + 10);
     expect(onClose).not.toHaveBeenCalled();
   });
+
+  it("ignores pulls in an inner scroller that isn't at its top", () => {
+    const onClose = vi.fn();
+    function Nested() {
+      const swipe = useSwipeDownToClose(onClose);
+      return (
+        <div {...swipe}>
+          <div data-testid="scroller">
+            <p>details</p>
+          </div>
+        </div>
+      );
+    }
+    render(<Nested />);
+    const scroller = screen.getByTestId("scroller");
+
+    scroller.scrollTop = 40;
+    pull(screen.getByText("details"), 0, CLOSE_DISTANCE + 10);
+    expect(onClose).not.toHaveBeenCalled();
+
+    scroller.scrollTop = 0;
+    pull(screen.getByText("details"), 0, CLOSE_DISTANCE + 10);
+    expect(onClose).toHaveBeenCalledOnce();
+  });
 });

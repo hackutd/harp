@@ -27,18 +27,30 @@ const STEPS = [
   },
 ];
 
+interface ExploreIntroProps {
+  ready: boolean;
+  /** Reopens it after it's been seen, from the info button. */
+  replay?: boolean;
+  onClose?: () => void;
+}
+
 /** A one-time rundown of the gestures, the first time someone opens Explore. */
-export function ExploreIntro({ ready }: { ready: boolean }) {
+export function ExploreIntro({
+  ready,
+  replay = false,
+  onClose,
+}: ExploreIntroProps) {
   const [dismissed, setDismissed] = useState(false);
 
   const close = () => {
     markExploreIntroSeen();
     setDismissed(true);
+    onClose?.();
   };
 
   return (
     <Dialog
-      open={ready && !dismissed && !exploreIntroSeen()}
+      open={replay || (ready && !dismissed && !exploreIntroSeen())}
       onOpenChange={(o) => !o && close()}
     >
       <DialogContent className="flex max-w-[calc(100%-3rem)] flex-col gap-6 rounded-2xl p-6 sm:max-w-sm">
