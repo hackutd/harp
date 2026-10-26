@@ -96,7 +96,7 @@ func TestSendEmail(t *testing.T) {
 		sends.On("Create", mock.AnythingOfType("*store.EmailSend"), "superadmin-1", mock.MatchedBy(func(rs []store.EmailRecipient) bool {
 			return len(rs) == 2 && rs[0].Email == "ada@example.com" && rs[1].Email == "guest@example.com"
 		})).Run(func(args mock.Arguments) { args.Get(0).(*store.EmailSend).ID = "send-1" }).Return(nil)
-		m.On("SendTemplate", "ada@example.com", "Ada", mock.Anything, mock.MatchedBy(func(d mailer.TemplateData) bool { return d.UserID == "u1" })).Return(nil)
+		m.On("SendTemplate", "ada@example.com", "Ada", mock.MatchedBy(func(t mailer.Template) bool { return t.Unsubscribe }), mock.MatchedBy(func(d mailer.TemplateData) bool { return d.UserID == "u1" })).Return(nil)
 		// No first name: the template still greets "there", but the To line
 		// must carry no name rather than "there <guest@example.com>".
 		m.On("SendTemplate", "guest@example.com", "", mock.Anything, mock.MatchedBy(func(d mailer.TemplateData) bool { return d.Name == emailRecipientFallbackName })).Return(errors.New("bounced"))

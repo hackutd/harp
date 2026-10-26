@@ -190,7 +190,7 @@ func TestPreviewEmail(t *testing.T) {
 func TestSendTestEmail(t *testing.T) {
 	app := newTestApplication(t)
 	m := previewWith(app)
-	m.On("SendTemplate", "superadmin@test.com", "Alex", mock.AnythingOfType("mailer.Template"),
+	m.On("SendTemplate", "superadmin@test.com", "Alex", mock.MatchedBy(func(t mailer.Template) bool { return t.Unsubscribe }),
 		mock.MatchedBy(func(d mailer.TemplateData) bool { return d.UserID == "superadmin-1" })).Return(nil).Once()
 
 	rr := executeRequest(emailTemplateRequest(http.MethodPost, "", `{"key":"campaign-1","subject":"s","html":"<p>{{.Name}}</p>"}`), http.HandlerFunc(app.sendTestEmailHandler))

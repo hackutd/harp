@@ -4,8 +4,8 @@ description: >-
   How HARP is deployed and run in production and staging — the two Cloud Run
   services (prod deploys on a release tag, staging on every merge to main), the
   Cloudflare edge and Access in front of them, Neon/GCS/SuperTokens/SendGrid
-  behind them, the staging copies of each (Neon branch, Mailtrap, separate
-  SuperTokens, bucket, VAPID keys), the Dockerfile, how the Go binary serves
+  behind them, the staging copies of each (Neon branch, its own SendGrid key,
+  separate SuperTokens, bucket, VAPID keys), the Dockerfile, how the Go binary serves
   the SPA and its cache headers, the service worker and stale-chunk recovery,
   env vars, database migrations against staging and prod, rollbacks, and
   deploy-time failure modes. Use this skill whenever someone asks how or where
@@ -209,7 +209,8 @@ list and defaults are in `.env.example` and `cmd/api/main.go`. A missing
 - `AUTH_BASIC_USER`, `AUTH_BASIC_PASS` (`env.GetRequiredString`)
 - `SUPERTOKENS_CONNECTION_URI`, `SUPERTOKENS_API_KEY` (`env.GetRequiredString`)
 - an email provider: `SENDGRID_API_KEY` **or** the SMTP set (`EMAIL_HOST`, …).
-  `mailer.New` fails otherwise.
+  `mailer.New` fails otherwise. SMTP wins whenever `EMAIL_HOST` is set, so a
+  service meant to send through SendGrid must leave `EMAIL_HOST` empty.
 - a reachable database at `DB_ADDR`. The default points at localhost, so prod
   must override it.
 - valid Apple Wallet material, but only if `APPLE_WALLET_ENABLED=true`
@@ -235,7 +236,8 @@ resume prefix `hackathons/<slug>/resumes/`.
 
 **Optional, feature off when empty:** `GCS_BUCKET_NAME` (resume upload
 disabled), `PUBLIC_API_KEY` (public routes disabled), `GOOGLE_CLIENT_*` (no
-Google sign-in), `VAPID_*` (no push). On Cloud Run, GCS uses the attached
+Google sign-in), `VAPID_*` (no push), `SENDGRID_UNSUBSCRIBE_GROUP_ID` (custom
+emails go out with no unsubscribe link). On Cloud Run, GCS uses the attached
 service account, so `GOOGLE_APPLICATION_CREDENTIALS` stays unset.
 `GOOGLE_CLOUD_PROJECT` is read from the metadata server, and `K_SERVICE`
 overrides `SERVICE_NAME`.
@@ -251,22 +253,57 @@ Secrets are Secret Manager references, not plain values: prod uses `DB_ADDR`,
 `VAPID_PRIVATE_KEY`, `SENDGRID_API_KEY` and `PUBLIC_API_KEY`. Prod runs as the
 default compute service account.
 
+### Unsubscribes (SendGrid)
+
+Custom emails from the Emails page (any template key not in
+`mailer.Builtins`) honor unsubscribes; nothing else does
+(`internal/mailer/unsubscribe.go`, `sendgrid.go`). Per service **(console, not
+in repo)**:
+
+1. In that service's SendGrid account, create one group under Suppressions →
+   Unsubscribe Groups. Its name and description show on SendGrid's unsubscribe
+   page.
+2. Set `SENDGRID_UNSUBSCRIBE_GROUP_ID` to its ID. Group IDs belong to one
+   SendGrid account, so staging and prod each use their own.
+3. Keep SendGrid's **Subscription Tracking** setting off. It adds a global
+   unsubscribe link to every email, sign-in links included.
+
+What the code does with it:
+
+- Custom emails go out with `asm.group_id`. SendGrid drops them for anyone who
+  left the group. HARP's send history still counts those recipients as sent,
+  because SendGrid accepted the message.
+- The footer link (`<%asm_group_unsubscribe_raw_url%>`) is added at send time,
+  before `</body>`, unless the template already has that tag. It's added at
+  send time because every saved template holds its own copy of
+  `layout.html`, so editing the layout never reaches them. Previews swap the
+  tag for `#`.
+- Every other email (sign-in, decisions, QR, walk-in) sets
+  `bypass_unsubscribe_management`, so someone on the global unsubscribe list
+  still gets them. Bounces and spam reports are still honored.
+- SendGrid doesn't document adding `List-Unsubscribe` headers for group sends
+  without Subscription Tracking. Check a received email's raw headers before
+  relying on Gmail's one-click Unsubscribe button. Gmail requires that button
+  above 5,000 emails a day to Gmail.
+- SMTP ignores all of this: custom emails go out without a link.
+
 ## Staging
 
-`harp-staging` is a full copy of prod's setup with **real data** and fake
-delivery: its database is a branch of prod's, but nothing it sends reaches real
-hackers. Every external service is a separate staging instance **(console, not
-in repo)**:
+`harp-staging` is a full copy of prod's setup with **real data**: its database
+is a branch of prod's. Push can't reach real phones, but **email delivers for
+real**: staging sends through its own SendGrid key, and the addresses in its
+database are real hackers'. Every external service is a separate staging
+instance **(console, not in repo)**:
 
 | Piece          | Prod                          | Staging                                                    |
 | -------------- | ----------------------------- | ---------------------------------------------------------- |
 | Database       | Neon branch `production`      | Neon branch `staging`, a child of `production` (real data) |
 | SuperTokens    | managed `st-prod-…`           | managed dev instance `st-dev-…`                            |
-| Email          | SendGrid                      | Mailtrap **Email Sandbox** over SMTP (never delivers)      |
+| Email          | SendGrid, `SENDGRID_API_KEY`  | SendGrid with its own key, `STAGING_SENDGRID_API_KEY` (**delivers**) |
 | Push           | prod VAPID keypair            | its own VAPID keypair                                      |
 | GCS            | `harp_hackutd`                | `harp_hackutd_staging` (CORS for the staging origin)       |
 | Google OAuth   | prod client                   | `harp_staging` client                                      |
-| Secrets        | `DB_ADDR`, …                  | `STAGING_DB_ADDR`, `STAGING_AUTH_BASIC_PASS`, `STAGING_SUPERTOKENS_API_KEY`, `STAGING_GOOGLE_CLIENT_SECRET`, `STAGING_VAPID_PRIVATE_KEY`, `STAGING_EMAIL_PASSWORD` |
+| Secrets        | `DB_ADDR`, …                  | `STAGING_DB_ADDR`, `STAGING_AUTH_BASIC_PASS`, `STAGING_SUPERTOKENS_API_KEY`, `STAGING_GOOGLE_CLIENT_SECRET`, `STAGING_VAPID_PRIVATE_KEY`, `STAGING_SENDGRID_API_KEY` |
 | Service account | default compute account      | `harp-staging@harp-489116.iam.gserviceaccount.com`         |
 | Edge           | Cloudflare proxy              | Cloudflare proxy + **Access** (`@acmutd.co` via Google Workspace) |
 
@@ -278,7 +315,11 @@ sign in to a database copied from prod while the SuperTokens core is separate.
 Nothing else reads `ENV` except the logger, which treats anything but
 `development` as production.
 
-The staging service account can read only the six `STAGING_*` secrets and the
+`EMAIL_PASSWORD` (`STAGING_EMAIL_PASSWORD`) is still set on `harp-staging` from
+its Mailtrap days. It does nothing while `EMAIL_HOST` is empty. Leave
+`EMAIL_HOST` empty: setting it would switch staging to SMTP.
+
+The staging service account can read only the `STAGING_*` secrets and the
 staging bucket (`storage.objectAdmin`), plus `iam.serviceAccountTokenCreator` on
 itself so it can sign resume upload/download URLs. It has no project-wide roles.
 
@@ -286,10 +327,12 @@ itself so it can sign resume upload/download URLs. It has no project-wide roles.
 
 Each of these looks harmless and isn't:
 
-- **No `SENDGRID_API_KEY` on staging.** SendGrid wins over SMTP when both are
-  set, and staging's database holds real hacker emails. Mailtrap's free plan
-  also caps at 50 emails a month, so skip bulk decision sends on staging: once
-  the cap is hit, magic links stop arriving too.
+- **Don't bulk-send from staging.** Its email really delivers, and its
+  database holds real hacker addresses. A decision send or Emails page send
+  to a filtered audience on staging emails real people. Test with "Send test
+  to me" or a pasted list of your own addresses.
+- **Never give staging prod's `SENDGRID_API_KEY`.** It uses its own key, so
+  its sends, suppressions and unsubscribe group stay separate from prod's.
 - **Never reuse prod's VAPID keys.** Staging's database has prod's push
   subscriptions and scheduled notifications; with prod's keys its dispatcher
   would push to real phones. With its own keys every send is rejected 401/403,
@@ -311,8 +354,8 @@ Google Workspace. It only guards traffic that goes through Cloudflare: the
 organization has used all of its available seats"; free seats under
 Zero Trust → Team & Resources → Users.
 
-To sign in to HARP on staging, use Google, or request a magic link and open it
-from the Mailtrap sandbox inbox.
+To sign in to HARP on staging, use Google, or request a magic link: it arrives
+in your real inbox.
 
 ### Refreshing staging's data
 
@@ -397,7 +440,8 @@ to a previous revision, from the Cloud Run console or with
 | 500 on a new feature, logs show `column/relation does not exist`        | the code deployed before its migration. Run `task migrate-up` against that service's Neon branch |
 | Merged, but not in prod                                                 | expected: `main` deploys staging only. Merge the release-please PR to ship it                  |
 | Staging sign-in fails with `unexpected state: same email and auth method but different supertokens id` | `ENV` on `harp-staging` isn't exactly `staging`, so re-linking is off               |
-| Staging magic links stop arriving                                       | Mailtrap's monthly cap (50 on free) is used up. Sign in with Google, or wait or upgrade        |
+| A custom email reached someone who unsubscribed, or has no unsubscribe link | `SENDGRID_UNSUBSCRIBE_GROUP_ID` unset on that service, or `EMAIL_HOST` set so it sends over SMTP |
+| Someone who unsubscribed doesn't get sign-in links                      | not an unsubscribe: those emails bypass it. Check SendGrid's bounce and spam report lists for the address |
 | "Your Cloudflare Access organization has used all of its available seats" | ACM's Zero Trust seats are full. Remove inactive users under Team & Resources → Users        |
 | Google button missing or present when it shouldn't be                   | `VITE_GOOGLE_AUTH_ENABLED` is baked into the image; it needs a rebuild, not an env change       |
 | Everyone at the venue gets 429                                          | the IP limiter sees one address. Check that `CLIENT_IP_HEADER` matches the proxy, or raise `RATELIMITER_IP_REQUESTS_COUNT` |
@@ -410,8 +454,8 @@ to a previous revision, from the Cloud Run console or with
 
 - Don't add a `cloudbuild.yaml` or a GitHub Actions deploy job on a hunch. The
   real triggers are in GCP, and a second pipeline would double-deploy.
-- Don't set `SENDGRID_API_KEY`, prod's VAPID keys, prod's bucket, or prod's
-  SuperTokens on staging. See [Keep staging from reaching real people](#keep-staging-from-reaching-real-people).
+- Don't set prod's `SENDGRID_API_KEY`, prod's VAPID keys, prod's bucket, or
+  prod's SuperTokens on staging, and don't bulk-send from staging. See [Keep staging from reaching real people](#keep-staging-from-reaching-real-people).
 - Don't add a fallback to `index.html` for missing asset files.
 - Don't move static assets to GCS or a CDN bucket without handling the
   `/assets/*` immutable-cache and 404 contract.
