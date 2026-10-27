@@ -39,45 +39,6 @@ export type TravelStatus =
   | "approved"
   | "rejected";
 
-export type ReviewVote = "accept" | "waitlist" | "reject";
-
-export interface Review {
-  id: string;
-  admin_id: string;
-  application_id: string;
-  vote: ReviewVote | null;
-  travel_vote: boolean | null;
-  notes: string | null;
-  assigned_at: string;
-  reviewed_at: string | null;
-  created_at: string;
-  updated_at: string;
-  first_name: string | null;
-  last_name: string | null;
-  email: string;
-  age: number | null;
-  university: string | null;
-  major: string | null;
-  country_of_residence: string | null;
-  hackathons_attended: number | null;
-  travel_status: TravelStatus;
-}
-
-export interface PendingReviewsResponse {
-  reviews: Review[];
-}
-
-export interface ReviewNote {
-  admin_id: string;
-  admin_email: string;
-  notes: string;
-  created_at: string;
-}
-
-export interface NotesListResponse {
-  notes: ReviewNote[];
-}
-
 /** The portal colour scheme a user picked; dark is the default. */
 export type Theme = "light" | "dark";
 
@@ -245,69 +206,4 @@ export interface ApiResponse<T = unknown> {
    * showing the raw message.
    */
   fields?: string[];
-}
-
-export interface Scan {
-  id: string;
-  userId: string;
-  eventType: string;
-  scannedAt: string;
-  scannedBy: string;
-}
-
-// Lightweight application item from paginated admin list
-export interface ApplicationListItem extends AIAssessment {
-  id: string;
-  user_id: string;
-  email: string;
-  status: ApplicationStatus;
-  first_name: string | null;
-  last_name: string | null;
-  phone: string | null;
-  age: number | null;
-  country_of_residence: string | null;
-  gender: string | null;
-  university: string | null;
-  major: string | null;
-  level_of_study: string | null;
-  hackathons_attended: number | null;
-  submitted_at: string | null;
-  created_at: string;
-  updated_at: string;
-  accept_votes: number;
-  reject_votes: number;
-  waitlist_votes: number;
-  reviews_assigned: number;
-  reviews_completed: number;
-  has_resume: boolean;
-  points: number;
-  travel_status: TravelStatus;
-  travel_yes_votes: number;
-  travel_no_votes: number;
-  travel_approved_amount_cents: number | null;
-  rsvp_status: RSVPStatus;
-  travel_rsvp_status: RSVPStatus;
-  rsvp_submitted_at: string | null;
-  travel_rsvp_submitted_at: string | null;
-  receipt_count: number;
-  estimated_travel_cost_cents: number | null;
-}
-
-// Paginated response from admin applications endpoint
-export interface ApplicationListResult {
-  applications: ApplicationListItem[];
-  next_cursor: string | null;
-  prev_cursor: string | null;
-  has_more: boolean;
-}
-
-// Application stats
-export interface ApplicationStats {
-  total_applications: number;
-  submitted: number;
-  accepted: number;
-  rejected: number;
-  waitlisted: number;
-  draft: number;
-  acceptance_rate: number;
 }

@@ -99,7 +99,7 @@ For reusable stores, use a factory in `createStore.ts` and a configured instance
 - Props: `[Component]Props` suffix
 - Classes: `cn()` from `@/shared/lib/utils` for conditional merging
 - All UI from `@/components/ui/` (shadcn/ui) — no competing libraries
-- Need a shadcn component that isn't in `src/components/ui/`? Add it with the CLI from `client/web/`: `npx shadcn@latest add <name>` (e.g. `drawer`, `pagination`). Don't hand-write or copy one in. Unused ones were removed on purpose, so add only what a page actually uses, and commit the new file plus any dependency it installs. `components.json` points the CLI at `@/shared/lib/utils` and `@/shared/hooks`, so the output passes lint; run `npm run lint` and `npm run build` afterwards. Only add an `export *` line to `components/ui/index.ts` if something imports the barrel (nothing does today)
+- Need a shadcn component that isn't in `src/components/ui/`? Add it with the CLI from `client/web/`: `npx shadcn@latest add <name>` (e.g. `drawer`, `pagination`). Don't hand-write or copy one in. Unused ones were removed on purpose, so add only what a page actually uses, and commit the new file plus any dependency it installs. `components.json` points the CLI at `@/shared/lib/utils` and `@/shared/hooks`, so the output passes lint; run `npm run lint` and `npm run build` afterwards. Import each component from its own file (`@/components/ui/button`); there is no `components/ui` barrel.
 
 ## Forms (React Hook Form + Zod)
 

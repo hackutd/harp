@@ -15,7 +15,6 @@ import {
   PLATE_COLOR,
   PLATE_CORNER_RADIUS,
   PLAZA_COLORS,
-  QUIET_ZONE,
   ROOF_COLOR,
   type WindowPalette,
 } from "./qrCity";
@@ -704,5 +703,3 @@ export class QrCityScene {
     return material;
   }
 }
-
-export { QUIET_ZONE };

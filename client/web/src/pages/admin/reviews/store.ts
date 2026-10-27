@@ -14,7 +14,7 @@ import type { Review, ReviewerStats, SubmitVotePayload } from "./types";
 
 export type ReviewTab = "assigned" | "completed" | "leaderboard";
 
-export interface ReviewsState {
+interface ReviewsState {
   tab: ReviewTab;
   reviews: Review[];
   leaderboard: ReviewerStats[];

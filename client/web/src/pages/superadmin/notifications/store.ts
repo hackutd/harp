@@ -25,7 +25,7 @@ interface FetchNotificationsOptions {
   silent?: boolean;
 }
 
-export interface NotificationsState {
+interface NotificationsState {
   notifications: ScheduledNotification[];
   mealGroups: MealGroupOption[];
   loading: boolean;

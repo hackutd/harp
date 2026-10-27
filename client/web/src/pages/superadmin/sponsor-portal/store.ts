@@ -34,7 +34,7 @@ export interface ExistingAccounts {
   count: number;
 }
 
-export interface SponsorPortalState {
+interface SponsorPortalState {
   access: SponsorAccess[];
   settings: SponsorPortalSettings | null;
   fields: ApplicationSchemaField[];

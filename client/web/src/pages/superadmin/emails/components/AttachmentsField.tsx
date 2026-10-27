@@ -14,7 +14,7 @@ import { uploadEmailAttachment } from "../api";
 import type { EmailAttachment } from "../types";
 
 // Matches the backend's limit, which keeps a send under mail size limits.
-export const MAX_EMAIL_ATTACHMENTS = 3;
+const MAX_EMAIL_ATTACHMENTS = 3;
 
 interface AttachmentsFieldProps {
   attachments: EmailAttachment[];

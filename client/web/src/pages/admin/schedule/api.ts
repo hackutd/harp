@@ -6,7 +6,7 @@ import {
 } from "@/shared/lib/api";
 import type { ApiResponse, ScheduleTag } from "@/types";
 
-export interface CreateSchedulePayload {
+interface CreateSchedulePayload {
   event_name: string;
   description: string;
   start_time: string;
@@ -27,7 +27,7 @@ export interface ScheduleResponseItem {
   updated_at: string;
 }
 
-export interface ScheduleItemResponse {
+interface ScheduleItemResponse {
   schedule: ScheduleResponseItem;
 }
 
@@ -35,7 +35,7 @@ export interface ScheduleListResponse {
   schedule: ScheduleResponseItem[];
 }
 
-export interface HackathonDateRangeResponse {
+interface HackathonDateRangeResponse {
   start_date: string | null;
   end_date: string | null;
   configured: boolean;
@@ -107,7 +107,7 @@ export async function fetchScheduleDateRange(
   );
 }
 
-export interface ScheduleTagPayload {
+interface ScheduleTagPayload {
   name: string;
   color: string;
 }

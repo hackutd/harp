@@ -44,10 +44,14 @@ export const Polaroid = memo(function Polaroid({
     <div
       className={cn("polaroid relative", fill && "mx-auto", className)}
       // The fixed caption (h-28) and the frame's padding (0.6rem a side) make
-      // the photo's 4:5 solvable from the container's height.
+      // the photo's 4:5 solvable from the container's height. The 9rem floor
+      // stops a very short container from shrinking it to a sliver.
       style={
         fill
-          ? { width: "min(100%, calc((100cqh - 7.6rem) * 0.8 + 1.2rem))" }
+          ? {
+              width:
+                "min(100%, max(9rem, calc((100cqh - 7.6rem) * 0.8 + 1.2rem)))",
+            }
           : undefined
       }
     >

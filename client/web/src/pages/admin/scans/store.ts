@@ -15,7 +15,7 @@ import {
   saveScanTypes as apiSaveScanTypes,
 } from "./api";
 
-export interface ScansState {
+interface ScansState {
   scanTypes: ScanType[];
   stats: ScanStat[];
   typesLoading: boolean;

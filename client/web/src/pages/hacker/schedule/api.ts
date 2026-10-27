@@ -1,11 +1,11 @@
 import { getRequest } from "@/shared/lib/api";
 import type { ApiResponse, ScheduleItem, ScheduleTag } from "@/types";
 
-export interface ScheduleListResponse {
+interface ScheduleListResponse {
   schedule: ScheduleItem[];
 }
 
-export interface ScheduleDateRangeResponse {
+interface ScheduleDateRangeResponse {
   start_date: string | null;
   end_date: string | null;
   configured: boolean;

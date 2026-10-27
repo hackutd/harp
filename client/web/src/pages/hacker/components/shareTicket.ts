@@ -8,7 +8,7 @@ const IMAGE_WIDTH = 1200;
 const IMAGE_HEIGHT = 628;
 
 export const TICKET_FILE_NAME = "hackutd-zero-day-ticket.jpg";
-export const TICKET_DOWNLOAD_FILE_NAME = "hackutd-zero-day-ticket.png";
+const TICKET_DOWNLOAD_FILE_NAME = "hackutd-zero-day-ticket.png";
 
 // shortcut: fixed event name and dates, read them from the hackathon config if
 // the copy should follow settings.

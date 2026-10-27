@@ -4,6 +4,7 @@ import {
   IconChevronLeft,
   IconChevronRight,
   IconHelpCircle,
+  IconInfoCircle,
   IconMessageCircle,
   IconPencil,
   IconScan,
@@ -201,6 +202,7 @@ export default function DirectoryPage() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [touring, setTouring] = useState(false);
   const [replayingWelcome, setReplayingWelcome] = useState(false);
+  const [replayingIntro, setReplayingIntro] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [seed, setSeed] = useState(sessionSeed);
   const photoUrl = useUserStore((s) => s.user?.profilePictureUrl);
@@ -540,7 +542,17 @@ export default function DirectoryPage() {
               <IconArrowsShuffle className="size-5" strokeWidth={1.5} />
             </Button>
           </div>
-          <div className="mt-4 flex shrink-0">{tabList}</div>
+          <div className="mt-4 flex shrink-0 items-center gap-2">
+            {tabList}
+            <button
+              type="button"
+              onClick={() => setReplayingIntro(true)}
+              aria-label="How Explore works"
+              className="flex size-9 shrink-0 items-center justify-center rounded-full text-ink/65 transition-colors hover:text-ink"
+            >
+              <IconInfoCircle className="size-5" strokeWidth={1.5} />
+            </button>
+          </div>
         </>
       )}
 
@@ -876,7 +888,13 @@ export default function DirectoryPage() {
         onClose={() => setReplayingWelcome(false)}
       />
       {/* Waits for the welcome, so the two never stack. */}
-      {isMobile && <ExploreIntro ready={welcomed && !touring} />}
+      {isMobile && (
+        <ExploreIntro
+          ready={welcomed && !touring}
+          replay={replayingIntro}
+          onClose={() => setReplayingIntro(false)}
+        />
+      )}
       {touring && (
         <SpotlightTour steps={steps} onDone={() => setTouring(false)} />
       )}

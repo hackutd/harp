@@ -6,7 +6,7 @@ import type { ScheduleItem } from "@/types";
 // browser's local time. The current zone is labeled for the viewer on the page.
 
 export const HOURS_IN_DAY = 24;
-export const MINUTES_IN_DAY = HOURS_IN_DAY * 60;
+const MINUTES_IN_DAY = HOURS_IN_DAY * 60;
 
 export interface ScheduleDay {
   /** "YYYY-MM-DD" — matches the local dateKey of events on this day. */
@@ -90,9 +90,9 @@ export function toDayEvent(item: ScheduleItem): {
 }
 
 /**
- * Assigns each event a lane within its overlap cluster; the schedule cascades
- * overlapping lanes on top of each other. Events that don't overlap anything
- * get lane 0 (laneCount === 1).
+ * Assigns each event a lane within its overlap cluster; the phone schedule
+ * splits the column into `laneCount` equal slices. Events that don't overlap
+ * anything get lane 0 (laneCount === 1).
  */
 export function layoutDayEvents(events: DayEvent[]): PositionedEvent[] {
   const sorted = [...events].sort(

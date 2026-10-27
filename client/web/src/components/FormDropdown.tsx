@@ -14,14 +14,14 @@ import { cn } from "@/shared/lib/utils";
 export const formDropdownContent =
   "origin-top overflow-hidden rounded-lg border border-ink/15 !bg-surface-2 p-0 !text-ink ease-[cubic-bezier(0.16,1,0.3,1)] data-[state=open]:duration-[400ms] data-[state=closed]:duration-200 data-[state=open]:!zoom-in-100 data-[state=closed]:!zoom-out-100 data-[side=bottom]:!slide-in-from-top-3 data-[side=top]:!slide-in-from-bottom-3";
 
-export const formDropdownItem =
+const formDropdownItem =
   "flex w-full cursor-pointer items-center justify-between gap-2 border-b border-ink/10 px-5 py-3.5 text-left text-sm font-light text-ink/85 transition-colors last:border-b-0 hover:bg-ink/5 hover:text-ink focus-visible:bg-ink/5 focus-visible:text-ink focus-visible:outline-none";
 
 // The application form's underlined field, which the trigger matches.
 export const underlineField =
   "h-11 rounded-none border-0 border-b border-ink/10 bg-transparent px-0 pt-3.5 pb-1 text-base font-light shadow-none transition-colors focus-visible:border-ice/50 focus-visible:ring-0 dark:bg-transparent";
 
-export interface FormDropdownOption {
+interface FormDropdownOption {
   value: string;
   label: ReactNode;
 }
