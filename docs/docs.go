@@ -10355,7 +10355,7 @@ const docTemplate = `{
                         "CookieAuth": []
                     }
                 ],
-                "description": "Renders the template as it would be sent, addressed to a sample hacker named Alex at the signed-in super admin's email. A template that doesn't render, or breaks a rule of its email, still returns 200 with the reason in problem, since previews run while the template is being typed.",
+                "description": "Renders the template as it would be sent, addressed to the signed-in super admin by the first name on their application (Alex when there is none) at their email. A template that doesn't render, or breaks a rule of its email, still returns 200 with the reason in problem, since previews run while the template is being typed.",
                 "consumes": [
                     "application/json"
                 ],
@@ -11130,7 +11130,7 @@ const docTemplate = `{
                         "CookieAuth": []
                     }
                 ],
-                "description": "Sends the template, filled with sample data, to the signed-in super admin's own email. Refused when the template doesn't render or breaks a rule of its email.",
+                "description": "Sends the template, filled with sample data and the first name on their application (Alex when there is none), to the signed-in super admin's own email. Refused when the template doesn't render or breaks a rule of its email.",
                 "consumes": [
                     "application/json"
                 ],
