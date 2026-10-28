@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.25.0](https://github.com/hackutd/harp/compare/v0.24.0...v0.25.0) (2026-10-28)
+
+
+### Features
+
+* **notifications:** target scheduled notifications at a meal group ([#325](https://github.com/hackutd/harp/issues/325)) ([de78aab](https://github.com/hackutd/harp/commit/de78aabfd2ca6ef776a42c19799f2a21bdddc54b))
+
+
+### Bug Fixes
+
+* **auth:** replace OAuth callback in history after sign-in ([#327](https://github.com/hackutd/harp/issues/327)) ([2544d60](https://github.com/hackutd/harp/commit/2544d60b2d1d8ac192f1b5d43e9d15b799971d3e))
+* **emails:** address previews and test sends by your own name ([#323](https://github.com/hackutd/harp/issues/323)) ([2ea8fd2](https://github.com/hackutd/harp/commit/2ea8fd2ccaad9ea8740525eddbbd36e8aea58725))
+* hide review vote counts from hackers on /applications/me ([#329](https://github.com/hackutd/harp/issues/329)) ([4119bed](https://github.com/hackutd/harp/commit/4119bed3ecaa724257fa44a1e3599f676b82ad16))
+
 ## [0.24.0](https://github.com/hackutd/harp/compare/v0.23.1...v0.24.0) (2026-10-24)
 
 
