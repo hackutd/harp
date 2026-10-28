@@ -1139,6 +1139,14 @@ func (m *MockPushSubscriptionsStore) ListByRole(ctx context.Context, role *UserR
 	return args.Get(0).([]PushSubscription), args.Error(1)
 }
 
+func (m *MockPushSubscriptionsStore) ListByMealGroup(ctx context.Context, group string) ([]PushSubscription, error) {
+	args := m.Called(group)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]PushSubscription), args.Error(1)
+}
+
 func (m *MockPushSubscriptionsStore) ListByUserIDs(ctx context.Context, userIDs []string) ([]PushSubscription, error) {
 	args := m.Called(userIDs)
 	if args.Get(0) == nil {
@@ -1173,12 +1181,20 @@ func (m *MockScheduledNotificationsStore) List(ctx context.Context) ([]Scheduled
 	return args.Get(0).([]ScheduledNotification), args.Error(1)
 }
 
-func (m *MockScheduledNotificationsStore) ListSentForRole(ctx context.Context, role UserRole, limit int) ([]ScheduledNotification, error) {
-	args := m.Called(role, limit)
+func (m *MockScheduledNotificationsStore) ListSentForUser(ctx context.Context, role UserRole, mealGroup *string, limit int) ([]ScheduledNotification, error) {
+	args := m.Called(role, mealGroup, limit)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
 	return args.Get(0).([]ScheduledNotification), args.Error(1)
+}
+
+func (m *MockScheduledNotificationsStore) PendingMealGroups(ctx context.Context) ([]string, error) {
+	args := m.Called()
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]string), args.Error(1)
 }
 
 func (m *MockScheduledNotificationsStore) Update(ctx context.Context, n *ScheduledNotification) error {

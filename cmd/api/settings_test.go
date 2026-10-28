@@ -8,6 +8,7 @@ import (
 
 	"github.com/hackutd/harp/internal/store"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
@@ -648,9 +649,27 @@ func TestGetMealGroups(t *testing.T) {
 func TestUpdateMealGroups(t *testing.T) {
 	app := newTestApplication(t)
 	mockSettings := app.store.Settings.(*store.MockSettingsStore)
+	mockNotifs := app.store.ScheduledNotifications.(*store.MockScheduledNotificationsStore)
+
+	t.Run("should return 409 when removing a group a pending notification targets", func(t *testing.T) {
+		mockNotifs.On("PendingMealGroups").Return([]string{"A"}, nil).Once()
+
+		body := `{"groups":["Alpha", "B"]}`
+		req, err := http.NewRequest(http.MethodPut, "/", strings.NewReader(body))
+		require.NoError(t, err)
+		req.Header.Set("Content-Type", "application/json")
+		req = setUserContext(req, newSuperAdminUser())
+
+		rr := executeRequest(req, http.HandlerFunc(app.updateMealGroups))
+		checkResponseCode(t, http.StatusConflict, rr.Code)
+
+		mockNotifs.AssertExpectations(t)
+		mockSettings.AssertNotCalled(t, "SetMealGroups", mock.Anything)
+	})
 
 	t.Run("should update meal groups", func(t *testing.T) {
 		groups := []string{"Alpha", "Beta"}
+		mockNotifs.On("PendingMealGroups").Return([]string{"Beta"}, nil).Once()
 		mockSettings.On("SetMealGroups", groups).Return(nil).Once()
 
 		body := `{"groups":["Alpha", "Beta"]}`

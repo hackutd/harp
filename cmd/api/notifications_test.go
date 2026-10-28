@@ -24,7 +24,10 @@ func TestGetNotificationFeed(t *testing.T) {
 		notifications := []store.ScheduledNotification{
 			{ID: "n-1", Title: "Doors open", Body: "Head to check-in", SentAt: &sentAt},
 		}
-		mockNotifs.On("ListSentForRole", store.RoleHacker, notificationFeedLimit).Return(notifications, nil).Once()
+		mockApps := app.store.Application.(*store.MockApplicationStore)
+		mealGroup := "A"
+		mockApps.On("GetMealGroupByUserID", "user-1").Return(&mealGroup, nil).Once()
+		mockNotifs.On("ListSentForUser", store.RoleHacker, &mealGroup, notificationFeedLimit).Return(notifications, nil).Once()
 		mockPersonal.On("ListForUser", "user-1", notificationFeedLimit).Return([]store.UserNotification{
 			{ID: "u-1", Title: "New connect request", CreatedAt: sentAt.Add(time.Hour)},
 		}, nil).Once()
@@ -59,7 +62,9 @@ func TestGetNotificationFeed(t *testing.T) {
 		app := newTestApplication(t)
 		mockNotifs := app.store.ScheduledNotifications.(*store.MockScheduledNotificationsStore)
 
-		mockNotifs.On("ListSentForRole", store.RoleHacker, notificationFeedLimit).Return(nil, assert.AnError).Once()
+		mockApps := app.store.Application.(*store.MockApplicationStore)
+		mockApps.On("GetMealGroupByUserID", "user-1").Return(nil, nil).Once()
+		mockNotifs.On("ListSentForUser", store.RoleHacker, (*string)(nil), notificationFeedLimit).Return(nil, assert.AnError).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -68,6 +73,48 @@ func TestGetNotificationFeed(t *testing.T) {
 		rr := executeRequest(req, http.HandlerFunc(app.getNotificationFeedHandler))
 		checkResponseCode(t, http.StatusInternalServerError, rr.Code)
 
+		mockNotifs.AssertExpectations(t)
+	})
+
+	t.Run("hacker without an application sees no group notifications", func(t *testing.T) {
+		app := newTestApplication(t)
+		mockNotifs := app.store.ScheduledNotifications.(*store.MockScheduledNotificationsStore)
+		mockPersonal := app.store.UserNotifications.(*store.MockUserNotificationsStore)
+		mockApps := app.store.Application.(*store.MockApplicationStore)
+
+		mockApps.On("GetMealGroupByUserID", "user-1").Return(nil, store.ErrNotFound).Once()
+		mockNotifs.On("ListSentForUser", store.RoleHacker, (*string)(nil), notificationFeedLimit).Return([]store.ScheduledNotification{}, nil).Once()
+		mockPersonal.On("ListForUser", "user-1", notificationFeedLimit).Return([]store.UserNotification{}, nil).Once()
+
+		req, err := http.NewRequest(http.MethodGet, "/", nil)
+		require.NoError(t, err)
+		req = setUserContext(req, newTestUser())
+
+		rr := executeRequest(req, http.HandlerFunc(app.getNotificationFeedHandler))
+		checkResponseCode(t, http.StatusOK, rr.Code)
+
+		mockApps.AssertExpectations(t)
+		mockNotifs.AssertExpectations(t)
+	})
+
+	t.Run("staff skip the meal group lookup", func(t *testing.T) {
+		app := newTestApplication(t)
+		mockNotifs := app.store.ScheduledNotifications.(*store.MockScheduledNotificationsStore)
+		mockPersonal := app.store.UserNotifications.(*store.MockUserNotificationsStore)
+		mockApps := app.store.Application.(*store.MockApplicationStore)
+
+		admin := newAdminUser()
+		mockNotifs.On("ListSentForUser", store.RoleAdmin, (*string)(nil), notificationFeedLimit).Return([]store.ScheduledNotification{}, nil).Once()
+		mockPersonal.On("ListForUser", admin.ID, notificationFeedLimit).Return([]store.UserNotification{}, nil).Once()
+
+		req, err := http.NewRequest(http.MethodGet, "/", nil)
+		require.NoError(t, err)
+		req = setUserContext(req, admin)
+
+		rr := executeRequest(req, http.HandlerFunc(app.getNotificationFeedHandler))
+		checkResponseCode(t, http.StatusOK, rr.Code)
+
+		mockApps.AssertNotCalled(t, "GetMealGroupByUserID", mock.Anything)
 		mockNotifs.AssertExpectations(t)
 	})
 }

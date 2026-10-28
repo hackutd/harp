@@ -35,7 +35,7 @@ const notificationFeedLimit = 50
 // getNotificationFeedHandler returns sent notifications visible to the current user.
 //
 //	@Summary		Get notification feed
-//	@Description	Returns sent notifications targeted at the current user's role (or all roles), newest first
+//	@Description	Returns sent notifications targeted at the current user's role (or all roles), newest first. Notifications for a meal group are only included for hackers in that group.
 //	@Tags			hackers
 //	@Produce		json
 //	@Success		200	{object}	NotificationFeedResponse
@@ -50,7 +50,18 @@ func (app *application) getNotificationFeedHandler(w http.ResponseWriter, r *htt
 		return
 	}
 
-	notifications, err := app.store.ScheduledNotifications.ListSentForRole(r.Context(), user.Role, notificationFeedLimit)
+	// Only hackers have a meal group; everyone else sees no group-targeted ones.
+	var mealGroup *string
+	if user.Role == store.RoleHacker {
+		group, err := app.store.Application.GetMealGroupByUserID(r.Context(), user.ID)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			app.internalServerError(w, r, err)
+			return
+		}
+		mealGroup = group
+	}
+
+	notifications, err := app.store.ScheduledNotifications.ListSentForUser(r.Context(), user.Role, mealGroup, notificationFeedLimit)
 	if err != nil {
 		app.internalServerError(w, r, err)
 		return

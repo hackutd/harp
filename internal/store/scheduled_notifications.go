@@ -15,15 +15,18 @@ import (
 var ErrNotificationInFlight = fmt.Errorf("%w: notification is being delivered", ErrConflict)
 
 type ScheduledNotification struct {
-	ID             string     `json:"id"`
-	Title          string     `json:"title"`
-	Body           string     `json:"body"`
-	URL            *string    `json:"url"`
-	TargetRole     *UserRole  `json:"target_role"`
-	ScheduledAt    time.Time  `json:"scheduled_at"`
-	SentAt         *time.Time `json:"sent_at"`
-	RecipientCount int        `json:"recipient_count"`
-	ScheduleID     *string    `json:"schedule_id"`
+	ID         string    `json:"id"`
+	Title      string    `json:"title"`
+	Body       string    `json:"body"`
+	URL        *string   `json:"url"`
+	TargetRole *UserRole `json:"target_role"`
+	// TargetMealGroup narrows a hacker notification to one meal group. When set,
+	// TargetRole is always hacker.
+	TargetMealGroup *string    `json:"target_meal_group"`
+	ScheduledAt     time.Time  `json:"scheduled_at"`
+	SentAt          *time.Time `json:"sent_at"`
+	RecipientCount  int        `json:"recipient_count"`
+	ScheduleID      *string    `json:"schedule_id"`
 	// ClaimedAt is a revocable delivery lease, not a delivery record: a dispatcher
 	// holds it while it fans out pushes, and it is cleared again on every outcome.
 	// Only SentAt means hackers were actually notified.
@@ -54,13 +57,13 @@ func (s *ScheduledNotificationsStore) Create(ctx context.Context, n *ScheduledNo
 	defer cancel()
 
 	query := `
-		INSERT INTO scheduled_notifications (title, body, url, target_role, scheduled_at, created_by)
-		VALUES ($1, $2, $3, $4, $5, $6)
+		INSERT INTO scheduled_notifications (title, body, url, target_role, target_meal_group, scheduled_at, created_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
 		RETURNING id, recipient_count, sent_at, created_at, updated_at
 	`
 
 	return s.db.QueryRowContext(ctx, query,
-		n.Title, n.Body, n.URL, n.TargetRole, n.ScheduledAt, n.CreatedBy,
+		n.Title, n.Body, n.URL, n.TargetRole, n.TargetMealGroup, n.ScheduledAt, n.CreatedBy,
 	).Scan(&n.ID, &n.RecipientCount, &n.SentAt, &n.CreatedAt, &n.UpdatedAt)
 }
 
@@ -69,14 +72,14 @@ func (s *ScheduledNotificationsStore) GetByID(ctx context.Context, id string) (*
 	defer cancel()
 
 	query := `
-		SELECT id, title, body, url, target_role, scheduled_at, sent_at, recipient_count, schedule_id, created_by, created_at, updated_at, claimed_at, attempts, failed_at, last_error
+		SELECT id, title, body, url, target_role, target_meal_group, scheduled_at, sent_at, recipient_count, schedule_id, created_by, created_at, updated_at, claimed_at, attempts, failed_at, last_error
 		FROM scheduled_notifications
 		WHERE id = $1
 	`
 
 	var n ScheduledNotification
 	err := s.db.QueryRowContext(ctx, query, id).Scan(
-		&n.ID, &n.Title, &n.Body, &n.URL, &n.TargetRole, &n.ScheduledAt,
+		&n.ID, &n.Title, &n.Body, &n.URL, &n.TargetRole, &n.TargetMealGroup, &n.ScheduledAt,
 		&n.SentAt, &n.RecipientCount, &n.ScheduleID, &n.CreatedBy, &n.CreatedAt, &n.UpdatedAt,
 		&n.ClaimedAt, &n.Attempts, &n.FailedAt, &n.LastError,
 	)
@@ -95,7 +98,7 @@ func (s *ScheduledNotificationsStore) List(ctx context.Context) ([]ScheduledNoti
 	defer cancel()
 
 	query := `
-		SELECT id, title, body, url, target_role, scheduled_at, sent_at, recipient_count, schedule_id, created_by, created_at, updated_at, claimed_at, attempts, failed_at, last_error
+		SELECT id, title, body, url, target_role, target_meal_group, scheduled_at, sent_at, recipient_count, schedule_id, created_by, created_at, updated_at, claimed_at, attempts, failed_at, last_error
 		FROM scheduled_notifications
 		ORDER BY scheduled_at DESC
 	`
@@ -110,7 +113,7 @@ func (s *ScheduledNotificationsStore) List(ctx context.Context) ([]ScheduledNoti
 	for rows.Next() {
 		var n ScheduledNotification
 		if err := rows.Scan(
-			&n.ID, &n.Title, &n.Body, &n.URL, &n.TargetRole, &n.ScheduledAt,
+			&n.ID, &n.Title, &n.Body, &n.URL, &n.TargetRole, &n.TargetMealGroup, &n.ScheduledAt,
 			&n.SentAt, &n.RecipientCount, &n.ScheduleID, &n.CreatedBy, &n.CreatedAt, &n.UpdatedAt,
 			&n.ClaimedAt, &n.Attempts, &n.FailedAt, &n.LastError,
 		); err != nil {
@@ -122,21 +125,25 @@ func (s *ScheduledNotificationsStore) List(ctx context.Context) ([]ScheduledNoti
 	return notifications, rows.Err()
 }
 
-func (s *ScheduledNotificationsStore) ListSentForRole(ctx context.Context, role UserRole, limit int) ([]ScheduledNotification, error) {
+// ListSentForUser returns the sent notifications a user with this role and meal
+// group should see. A nil mealGroup (staff, or a hacker not yet checked in) sees
+// none of the group-targeted ones.
+func (s *ScheduledNotificationsStore) ListSentForUser(ctx context.Context, role UserRole, mealGroup *string, limit int) ([]ScheduledNotification, error) {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
 	query := `
-		SELECT id, title, body, url, target_role, scheduled_at, sent_at, recipient_count, schedule_id, created_by, created_at, updated_at, claimed_at, attempts, failed_at, last_error
+		SELECT id, title, body, url, target_role, target_meal_group, scheduled_at, sent_at, recipient_count, schedule_id, created_by, created_at, updated_at, claimed_at, attempts, failed_at, last_error
 		FROM scheduled_notifications
 		-- Same hierarchy as PushSubscriptionsStore.ListByRole: user_role sorts
 		-- hacker < admin < super_admin < sponsor.
 		WHERE sent_at IS NOT NULL AND (target_role IS NULL OR $1 BETWEEN target_role AND 'super_admin')
+		  AND (target_meal_group IS NULL OR target_meal_group = $2)
 		ORDER BY sent_at DESC
-		LIMIT $2
+		LIMIT $3
 	`
 
-	rows, err := s.db.QueryContext(ctx, query, role, limit)
+	rows, err := s.db.QueryContext(ctx, query, role, mealGroup, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -146,7 +153,7 @@ func (s *ScheduledNotificationsStore) ListSentForRole(ctx context.Context, role 
 	for rows.Next() {
 		var n ScheduledNotification
 		if err := rows.Scan(
-			&n.ID, &n.Title, &n.Body, &n.URL, &n.TargetRole, &n.ScheduledAt,
+			&n.ID, &n.Title, &n.Body, &n.URL, &n.TargetRole, &n.TargetMealGroup, &n.ScheduledAt,
 			&n.SentAt, &n.RecipientCount, &n.ScheduleID, &n.CreatedBy, &n.CreatedAt, &n.UpdatedAt,
 			&n.ClaimedAt, &n.Attempts, &n.FailedAt, &n.LastError,
 		); err != nil {
@@ -168,15 +175,15 @@ func (s *ScheduledNotificationsStore) Update(ctx context.Context, n *ScheduledNo
 	// MarkSent stamp the edited content as sent once the original push lands.
 	query := `
 		UPDATE scheduled_notifications
-		SET title = $1, body = $2, url = $3, target_role = $4, scheduled_at = $5,
+		SET title = $1, body = $2, url = $3, target_role = $4, target_meal_group = $5, scheduled_at = $6,
 		    attempts = 0, failed_at = NULL, claimed_at = NULL, last_error = NULL
-		WHERE id = $6 AND sent_at IS NULL AND claimed_at IS NULL
+		WHERE id = $7 AND sent_at IS NULL AND claimed_at IS NULL
 		RETURNING sent_at, recipient_count, schedule_id, created_by, created_at, updated_at,
 		          claimed_at, attempts, failed_at, last_error
 	`
 
 	err := s.db.QueryRowContext(ctx, query,
-		n.Title, n.Body, n.URL, n.TargetRole, n.ScheduledAt, n.ID,
+		n.Title, n.Body, n.URL, n.TargetRole, n.TargetMealGroup, n.ScheduledAt, n.ID,
 	).Scan(&n.SentAt, &n.RecipientCount, &n.ScheduleID, &n.CreatedBy, &n.CreatedAt, &n.UpdatedAt,
 		&n.ClaimedAt, &n.Attempts, &n.FailedAt, &n.LastError)
 	if err != nil {
@@ -200,6 +207,35 @@ func (s *ScheduledNotificationsStore) Update(ctx context.Context, n *ScheduledNo
 	}
 
 	return nil
+}
+
+// PendingMealGroups returns the distinct meal groups targeted by notifications
+// that have not been sent or given up on yet, including any being delivered now.
+func (s *ScheduledNotificationsStore) PendingMealGroups(ctx context.Context) ([]string, error) {
+	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
+	defer cancel()
+
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT DISTINCT target_meal_group
+		FROM scheduled_notifications
+		WHERE target_meal_group IS NOT NULL AND sent_at IS NULL AND failed_at IS NULL
+		ORDER BY target_meal_group
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	groups := []string{}
+	for rows.Next() {
+		var g string
+		if err := rows.Scan(&g); err != nil {
+			return nil, err
+		}
+		groups = append(groups, g)
+	}
+
+	return groups, rows.Err()
 }
 
 func (s *ScheduledNotificationsStore) Delete(ctx context.Context, id string) error {
@@ -238,7 +274,7 @@ func (s *ScheduledNotificationsStore) ClaimDue(ctx context.Context, now time.Tim
 	defer tx.Rollback()
 
 	rows, err := tx.QueryContext(ctx, `
-		SELECT id, title, body, url, target_role, scheduled_at, sent_at, recipient_count, schedule_id, created_by, created_at, updated_at, claimed_at, attempts, failed_at, last_error
+		SELECT id, title, body, url, target_role, target_meal_group, scheduled_at, sent_at, recipient_count, schedule_id, created_by, created_at, updated_at, claimed_at, attempts, failed_at, last_error
 		FROM scheduled_notifications
 		WHERE scheduled_at <= $1
 		  AND sent_at IS NULL
@@ -258,7 +294,7 @@ func (s *ScheduledNotificationsStore) ClaimDue(ctx context.Context, now time.Tim
 	for rows.Next() {
 		var n ScheduledNotification
 		if err := rows.Scan(
-			&n.ID, &n.Title, &n.Body, &n.URL, &n.TargetRole, &n.ScheduledAt,
+			&n.ID, &n.Title, &n.Body, &n.URL, &n.TargetRole, &n.TargetMealGroup, &n.ScheduledAt,
 			&n.SentAt, &n.RecipientCount, &n.ScheduleID, &n.CreatedBy, &n.CreatedAt, &n.UpdatedAt,
 			&n.ClaimedAt, &n.Attempts, &n.FailedAt, &n.LastError,
 		); err != nil {

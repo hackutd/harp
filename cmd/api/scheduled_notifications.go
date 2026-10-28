@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -12,11 +13,14 @@ import (
 )
 
 type ScheduledNotificationPayload struct {
-	Title       string    `json:"title" validate:"required,min=1,max=100"`
-	Body        string    `json:"body" validate:"required,min=1,max=300"`
-	URL         *string   `json:"url"`
-	TargetRole  *string   `json:"target_role" validate:"omitempty,oneof=hacker admin super_admin"`
-	ScheduledAt time.Time `json:"scheduled_at" validate:"required"`
+	Title      string  `json:"title" validate:"required,min=1,max=100"`
+	Body       string  `json:"body" validate:"required,min=1,max=300"`
+	URL        *string `json:"url"`
+	TargetRole *string `json:"target_role" validate:"omitempty,oneof=hacker admin super_admin"`
+	// TargetMealGroup sends only to hackers in this meal group. It must name a
+	// configured group, and target_role must then be empty or hacker.
+	TargetMealGroup *string   `json:"target_meal_group" validate:"omitempty,max=50"`
+	ScheduledAt     time.Time `json:"scheduled_at" validate:"required"`
 }
 
 const scheduledNotificationMinLead = time.Minute
@@ -59,7 +63,7 @@ func (app *application) listScheduledNotificationsHandler(w http.ResponseWriter,
 // createScheduledNotificationHandler schedules a new notification.
 //
 //	@Summary		Create scheduled notification (Super Admin)
-//	@Description	Schedules a push notification for delivery at the specified time
+//	@Description	Schedules a push notification for delivery at the specified time. With target_meal_group it goes only to hackers in that meal group; the group must exist and target_role must be empty or hacker.
 //	@Tags			superadmin/notifications
 //	@Accept			json
 //	@Produce		json
@@ -89,13 +93,18 @@ func (app *application) createScheduledNotificationHandler(w http.ResponseWriter
 		return
 	}
 
+	if !app.checkMealGroupTarget(w, r, payload.TargetMealGroup) {
+		return
+	}
+
 	n := &store.ScheduledNotification{
-		Title:       payload.Title,
-		Body:        payload.Body,
-		URL:         payload.URL,
-		TargetRole:  toUserRolePtr(payload.TargetRole),
-		ScheduledAt: payload.ScheduledAt,
-		CreatedBy:   &user.ID,
+		Title:           payload.Title,
+		Body:            payload.Body,
+		URL:             payload.URL,
+		TargetRole:      toUserRolePtr(payload.TargetRole),
+		TargetMealGroup: payload.TargetMealGroup,
+		ScheduledAt:     payload.ScheduledAt,
+		CreatedBy:       &user.ID,
 	}
 
 	if err := app.store.ScheduledNotifications.Create(r.Context(), n); err != nil {
@@ -192,13 +201,18 @@ func (app *application) updateScheduledNotificationHandler(w http.ResponseWriter
 		return
 	}
 
+	if !app.checkMealGroupTarget(w, r, payload.TargetMealGroup) {
+		return
+	}
+
 	n := &store.ScheduledNotification{
-		ID:          id,
-		Title:       payload.Title,
-		Body:        payload.Body,
-		URL:         payload.URL,
-		TargetRole:  toUserRolePtr(payload.TargetRole),
-		ScheduledAt: payload.ScheduledAt,
+		ID:              id,
+		Title:           payload.Title,
+		Body:            payload.Body,
+		URL:             payload.URL,
+		TargetRole:      toUserRolePtr(payload.TargetRole),
+		TargetMealGroup: payload.TargetMealGroup,
+		ScheduledAt:     payload.ScheduledAt,
 	}
 
 	if err := app.store.ScheduledNotifications.Update(r.Context(), n); err != nil {
@@ -273,8 +287,26 @@ func prepareScheduledNotificationPayload(payload *ScheduledNotificationPayload) 
 	}
 	payload.URL = normalizedURL
 
+	if payload.TargetMealGroup != nil {
+		group := strings.TrimSpace(*payload.TargetMealGroup)
+		if group == "" {
+			payload.TargetMealGroup = nil
+		} else {
+			payload.TargetMealGroup = &group
+		}
+	}
+
 	if err := Validate.Struct(*payload); err != nil {
 		return err
+	}
+
+	// Meal groups only exist for hackers, so a group target is a hacker target.
+	if payload.TargetMealGroup != nil {
+		if payload.TargetRole != nil && *payload.TargetRole != "" && *payload.TargetRole != string(store.RoleHacker) {
+			return errors.New("target_meal_group can only be combined with target_role hacker")
+		}
+		hacker := string(store.RoleHacker)
+		payload.TargetRole = &hacker
 	}
 
 	if payload.ScheduledAt.Before(time.Now().Add(scheduledNotificationMinLead)) {
@@ -282,6 +314,27 @@ func prepareScheduledNotificationPayload(payload *ScheduledNotificationPayload) 
 	}
 
 	return nil
+}
+
+// checkMealGroupTarget writes a 400 and returns false when group is set but is
+// not one of the configured meal groups. A nil group always passes.
+func (app *application) checkMealGroupTarget(w http.ResponseWriter, r *http.Request, group *string) bool {
+	if group == nil {
+		return true
+	}
+
+	groups, err := app.store.Settings.GetMealGroups(r.Context())
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return false
+	}
+
+	if !slices.Contains(groups, *group) {
+		app.badRequestResponse(w, r, errors.New("unknown meal group: "+*group))
+		return false
+	}
+
+	return true
 }
 
 func normalizeScheduledNotificationURL(raw *string) (*string, error) {

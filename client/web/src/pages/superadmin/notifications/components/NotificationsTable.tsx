@@ -38,9 +38,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 import type {
   GenerateScheduleNotificationsPayload,
+  MealGroupOption,
   ScheduledNotification,
   ScheduledNotificationPayload,
 } from "../types";
+import { formatNotificationTarget } from "../utils";
 import { GenerateFromScheduleDialog } from "./GenerateFromScheduleDialog";
 import { NotificationFormDialog } from "./NotificationFormDialog";
 
@@ -48,6 +50,7 @@ type NotificationTab = "scheduled" | "failed" | "sent";
 
 interface NotificationsTableProps {
   notifications: ScheduledNotification[];
+  mealGroups: MealGroupOption[];
   saving: boolean;
   onCreate: (payload: ScheduledNotificationPayload) => Promise<boolean>;
   onUpdate: (
@@ -58,12 +61,6 @@ interface NotificationsTableProps {
   onGenerateFromSchedule: (
     payload: GenerateScheduleNotificationsPayload,
   ) => Promise<boolean>;
-}
-
-function formatTarget(role: string | null): string {
-  if (!role) return "All users";
-  if (role === "super_admin") return "Super Admins";
-  return role.charAt(0).toUpperCase() + role.slice(1) + "s";
 }
 
 function formatDateTime(iso: string): string {
@@ -82,6 +79,7 @@ const tableClasses =
 
 export function NotificationsTable({
   notifications,
+  mealGroups,
   saving,
   onCreate,
   onUpdate,
@@ -241,7 +239,7 @@ export function NotificationsTable({
                             {n.body}
                           </div>
                         </TableCell>
-                        <TableCell>{formatTarget(n.target_role)}</TableCell>
+                        <TableCell>{formatNotificationTarget(n)}</TableCell>
                         <TableCell className="tabular-nums text-muted-foreground">
                           {formatDateTime(n.scheduled_at)}
                         </TableCell>
@@ -311,7 +309,7 @@ export function NotificationsTable({
                             {n.body}
                           </div>
                         </TableCell>
-                        <TableCell>{formatTarget(n.target_role)}</TableCell>
+                        <TableCell>{formatNotificationTarget(n)}</TableCell>
                         <TableCell className="tabular-nums text-muted-foreground">
                           {formatDateTime(n.scheduled_at)}
                         </TableCell>
@@ -395,7 +393,7 @@ export function NotificationsTable({
                             {n.body}
                           </div>
                         </TableCell>
-                        <TableCell>{formatTarget(n.target_role)}</TableCell>
+                        <TableCell>{formatNotificationTarget(n)}</TableCell>
                         <TableCell className="tabular-nums text-muted-foreground">
                           {formatDateTime(n.sent_at ?? n.scheduled_at)}
                         </TableCell>
@@ -453,6 +451,7 @@ export function NotificationsTable({
         open={formOpen}
         onOpenChange={setFormOpen}
         notification={editing}
+        mealGroups={mealGroups}
         saving={saving}
         onSubmit={async (payload) => {
           if (editing) {

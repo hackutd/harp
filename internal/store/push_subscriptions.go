@@ -106,6 +106,28 @@ func (s *PushSubscriptionsStore) ListByRole(ctx context.Context, role *UserRole)
 	return scanPushSubscriptions(rows)
 }
 
+// ListByMealGroup returns the subscriptions of hackers assigned to group. Only
+// hackers are matched: staff have no meal group, so the role hierarchy used by
+// ListByRole does not apply here.
+func (s *PushSubscriptionsStore) ListByMealGroup(ctx context.Context, group string) ([]PushSubscription, error) {
+	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
+	defer cancel()
+
+	query := `
+		SELECT ps.id, ps.user_id, ps.endpoint, ps.p256dh, ps.auth, ps.user_agent, ps.created_at, ps.updated_at
+		FROM push_subscriptions ps
+		INNER JOIN users u ON u.id = ps.user_id
+		INNER JOIN applications a ON a.user_id = u.id
+		WHERE u.role = 'hacker' AND a.meal_group = $1
+	`
+
+	rows, err := s.db.QueryContext(ctx, query, group)
+	if err != nil {
+		return nil, err
+	}
+	return scanPushSubscriptions(rows)
+}
+
 // ListByUserIDs returns every subscription registered by any of the given
 // users. A user with several browsers gets one row per browser.
 func (s *PushSubscriptionsStore) ListByUserIDs(ctx context.Context, userIDs []string) ([]PushSubscription, error) {

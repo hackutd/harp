@@ -81,6 +81,41 @@ func newTestPushSub(t *testing.T, endpoint string) store.PushSubscription {
 func TestDeliverNotification(t *testing.T) {
 	notification := store.ScheduledNotification{ID: "n1", Title: "Hi", Body: "There"}
 
+	t.Run("meal group notification goes to that group's subscriptions", func(t *testing.T) {
+		app := newTestDispatcherApp(t)
+		mockSubs := app.store.PushSubscriptions.(*store.MockPushSubscriptionsStore)
+
+		live := newPushServer(t, http.StatusCreated)
+		group := "A"
+		hacker := store.RoleHacker
+		n := store.ScheduledNotification{ID: "n2", Title: "Lunch", Body: "Group A", TargetRole: &hacker, TargetMealGroup: &group}
+
+		mockSubs.On("ListByMealGroup", "A").Return([]store.PushSubscription{newTestPushSub(t, live.URL)}, nil).Once()
+
+		delivered, err := app.deliverNotification(context.Background(), n, newTestVAPIDOptions(t, live))
+
+		require.NoError(t, err)
+		assert.Equal(t, 1, delivered)
+		mockSubs.AssertNotCalled(t, "ListByRole", mock.Anything)
+		mockSubs.AssertExpectations(t)
+	})
+
+	t.Run("empty meal group is a send to nobody, not a failure", func(t *testing.T) {
+		app := newTestDispatcherApp(t)
+		mockSubs := app.store.PushSubscriptions.(*store.MockPushSubscriptionsStore)
+
+		group := "B"
+		n := store.ScheduledNotification{ID: "n3", Title: "Dinner", Body: "Group B", TargetMealGroup: &group}
+
+		mockSubs.On("ListByMealGroup", "B").Return(nil, nil).Once()
+
+		delivered, err := app.deliverNotification(context.Background(), n, nil)
+
+		require.NoError(t, err)
+		assert.Equal(t, 0, delivered)
+		mockSubs.AssertExpectations(t)
+	})
+
 	t.Run("prunes auth-failed sub but keeps delivering to live ones", func(t *testing.T) {
 		app := newTestDispatcherApp(t)
 		mockSubs := app.store.PushSubscriptions.(*store.MockPushSubscriptionsStore)
