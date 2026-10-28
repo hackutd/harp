@@ -107,6 +107,7 @@ export interface Application extends AIAssessment {
   /** Assigned at check-in; null until the hacker has checked in. */
   meal_group: string | null;
   resume_path: string | null;
+  // Admin responses only: hacker endpoints leave out the votes, review counts and AI assessment.
   accept_votes: number;
   reject_votes: number;
   waitlist_votes: number;

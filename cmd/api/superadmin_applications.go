@@ -42,7 +42,7 @@ func (app *application) loadApplicationForOverride(w http.ResponseWriter, r *htt
 // writeAdminApplication responds with the application and the full schema,
 // the same shape GET /admin/applications/{applicationID} returns.
 func (app *application) writeAdminApplication(w http.ResponseWriter, r *http.Request, application *store.Application, schema []store.ApplicationSchemaField) {
-	response := ApplicationWithSchema{
+	response := AdminApplicationWithSchema{
 		Application:       application,
 		ApplicationSchema: schema,
 		Points:            app.userPoints(r, application.UserID),
@@ -62,7 +62,7 @@ func (app *application) writeAdminApplication(w http.ResponseWriter, r *http.Req
 //	@Produce		json
 //	@Param			applicationID	path		string							true	"Application ID"
 //	@Param			application		body		AdminUpdateApplicationPayload	true	"Fields to update"
-//	@Success		200				{object}	ApplicationWithSchema
+//	@Success		200				{object}	AdminApplicationWithSchema
 //	@Failure		400				{object}	object{error=string}
 //	@Failure		401				{object}	object{error=string}
 //	@Failure		403				{object}	object{error=string}
@@ -191,7 +191,7 @@ func (app *application) adminResumeUploadURLHandler(w http.ResponseWriter, r *ht
 //	@Tags			superadmin/applications
 //	@Produce		json
 //	@Param			applicationID	path		string	true	"Application ID"
-//	@Success		200				{object}	ApplicationWithSchema
+//	@Success		200				{object}	AdminApplicationWithSchema
 //	@Failure		400				{object}	object{error=string}
 //	@Failure		401				{object}	object{error=string}
 //	@Failure		403				{object}	object{error=string}

@@ -399,7 +399,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/main.ApplicationWithSchema"
+                            "$ref": "#/definitions/main.AdminApplicationWithSchema"
                         }
                     },
                     "400": {
@@ -4526,7 +4526,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/store.Application"
+                            "$ref": "#/definitions/main.HackerApplication"
                         }
                     },
                     "400": {
@@ -8889,7 +8889,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/main.ApplicationWithSchema"
+                            "$ref": "#/definitions/main.AdminApplicationWithSchema"
                         }
                     },
                     "400": {
@@ -8978,7 +8978,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/main.ApplicationWithSchema"
+                            "$ref": "#/definitions/main.AdminApplicationWithSchema"
                         }
                     },
                     "400": {
@@ -17657,90 +17657,7 @@ const docTemplate = `{
         }
     },
     "definitions": {
-        "main.AdminFAQEditToggleResponse": {
-            "type": "object",
-            "properties": {
-                "enabled": {
-                    "type": "boolean"
-                }
-            }
-        },
-        "main.AdminScheduleEditToggleResponse": {
-            "type": "object",
-            "properties": {
-                "enabled": {
-                    "type": "boolean"
-                }
-            }
-        },
-        "main.AdminSponsorEditToggleResponse": {
-            "type": "object",
-            "properties": {
-                "enabled": {
-                    "type": "boolean"
-                }
-            }
-        },
-        "main.AdminTrackEditToggleResponse": {
-            "type": "object",
-            "properties": {
-                "enabled": {
-                    "type": "boolean"
-                }
-            }
-        },
-        "main.AdminUpdateApplicationPayload": {
-            "type": "object",
-            "properties": {
-                "responses": {
-                    "type": "object"
-                },
-                "resume_path": {
-                    "type": "string"
-                }
-            }
-        },
-        "main.ApplicationResponse": {
-            "type": "object",
-            "properties": {
-                "application": {
-                    "$ref": "#/definitions/store.Application"
-                }
-            }
-        },
-        "main.ApplicationSchemaResponse": {
-            "type": "object",
-            "properties": {
-                "fields": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/store.ApplicationSchemaField"
-                    }
-                },
-                "warnings": {
-                    "description": "Warnings names well-known bindings the saved schema no longer declares,\nso the editor can say which feature just went inactive.",
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                }
-            }
-        },
-        "main.ApplicationTimelineResponse": {
-            "type": "object",
-            "properties": {
-                "time_zone": {
-                    "type": "string"
-                },
-                "timeline": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/store.ApplicationTimelinePoint"
-                    }
-                }
-            }
-        },
-        "main.ApplicationWithSchema": {
+        "main.AdminApplicationWithSchema": {
             "type": "object",
             "properties": {
                 "accept_votes": {
@@ -17774,11 +17691,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "points": {
-                    "description": "Points is the user's total scan points; populated on read endpoints only.",
                     "type": "integer"
-                },
-                "promoted_walk_in": {
-                    "type": "boolean"
                 },
                 "reject_votes": {
                     "type": "integer"
@@ -17872,6 +17785,164 @@ const docTemplate = `{
                 },
                 "waitlist_votes": {
                     "type": "integer"
+                }
+            }
+        },
+        "main.AdminFAQEditToggleResponse": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "main.AdminScheduleEditToggleResponse": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "main.AdminSponsorEditToggleResponse": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "main.AdminTrackEditToggleResponse": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "main.AdminUpdateApplicationPayload": {
+            "type": "object",
+            "properties": {
+                "responses": {
+                    "type": "object"
+                },
+                "resume_path": {
+                    "type": "string"
+                }
+            }
+        },
+        "main.ApplicationResponse": {
+            "type": "object",
+            "properties": {
+                "application": {
+                    "$ref": "#/definitions/store.Application"
+                }
+            }
+        },
+        "main.ApplicationSchemaResponse": {
+            "type": "object",
+            "properties": {
+                "fields": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/store.ApplicationSchemaField"
+                    }
+                },
+                "warnings": {
+                    "description": "Warnings names well-known bindings the saved schema no longer declares,\nso the editor can say which feature just went inactive.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "main.ApplicationTimelineResponse": {
+            "type": "object",
+            "properties": {
+                "time_zone": {
+                    "type": "string"
+                },
+                "timeline": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/store.ApplicationTimelinePoint"
+                    }
+                }
+            }
+        },
+        "main.ApplicationWithSchema": {
+            "type": "object",
+            "properties": {
+                "application_schema": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/store.ApplicationSchemaField"
+                    }
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "meal_group": {
+                    "type": "string"
+                },
+                "points": {
+                    "description": "Points is the user's total scan points; populated on read endpoints only.",
+                    "type": "integer"
+                },
+                "promoted_walk_in": {
+                    "type": "boolean"
+                },
+                "responses": {
+                    "type": "object"
+                },
+                "resume_path": {
+                    "type": "string"
+                },
+                "rsvp_responses": {
+                    "type": "object"
+                },
+                "rsvp_status": {
+                    "$ref": "#/definitions/store.RSVPStatus"
+                },
+                "rsvp_submitted_at": {
+                    "type": "string"
+                },
+                "status": {
+                    "$ref": "#/definitions/store.ApplicationStatus"
+                },
+                "submitted_at": {
+                    "type": "string"
+                },
+                "travel_approved_amount_cents": {
+                    "type": "integer"
+                },
+                "travel_receipt_paths": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "travel_rsvp_responses": {
+                    "type": "object"
+                },
+                "travel_rsvp_status": {
+                    "$ref": "#/definitions/store.RSVPStatus"
+                },
+                "travel_rsvp_submitted_at": {
+                    "type": "string"
+                },
+                "travel_status": {
+                    "$ref": "#/definitions/store.TravelStatus"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "user_id": {
+                    "type": "string"
                 },
                 "walk_in_queue": {
                     "$ref": "#/definitions/main.WalkInQueue"
@@ -18795,6 +18866,68 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "main.HackerApplication": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "meal_group": {
+                    "type": "string"
+                },
+                "responses": {
+                    "type": "object"
+                },
+                "resume_path": {
+                    "type": "string"
+                },
+                "rsvp_responses": {
+                    "type": "object"
+                },
+                "rsvp_status": {
+                    "$ref": "#/definitions/store.RSVPStatus"
+                },
+                "rsvp_submitted_at": {
+                    "type": "string"
+                },
+                "status": {
+                    "$ref": "#/definitions/store.ApplicationStatus"
+                },
+                "submitted_at": {
+                    "type": "string"
+                },
+                "travel_approved_amount_cents": {
+                    "type": "integer"
+                },
+                "travel_receipt_paths": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "travel_rsvp_responses": {
+                    "type": "object"
+                },
+                "travel_rsvp_status": {
+                    "$ref": "#/definitions/store.RSVPStatus"
+                },
+                "travel_rsvp_submitted_at": {
+                    "type": "string"
+                },
+                "travel_status": {
+                    "$ref": "#/definitions/store.TravelStatus"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "user_id": {
                     "type": "string"
                 }
             }

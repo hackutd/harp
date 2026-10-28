@@ -120,16 +120,11 @@ func TestShowReleasedDecision(t *testing.T) {
 		assert.Equal(t, store.TravelPending, application.TravelStatus)
 	})
 
-	t.Run("always withholds votes and the released copies", func(t *testing.T) {
+	t.Run("always withholds the released copies", func(t *testing.T) {
 		application := markReleased(newDecidedApplication("user-1", store.StatusAccepted))
 
 		showReleasedDecision(application)
 
-		assert.Zero(t, application.AcceptVotes)
-		assert.Zero(t, application.RejectVotes)
-		assert.Zero(t, application.WaitlistVotes)
-		assert.Zero(t, application.TravelYesVotes)
-		assert.Zero(t, application.TravelNoVotes)
 		assert.Nil(t, application.ReleasedStatus)
 		assert.Nil(t, application.ReleasedTravelStatus)
 		assert.Nil(t, application.ReleasedTravelAmountCents)
@@ -181,8 +176,23 @@ func TestDecisionGateOnHackerEndpoints(t *testing.T) {
 
 		assert.Equal(t, "submitted", data["status"])
 		assert.Equal(t, "pending", data["travel_status"])
-		assert.EqualValues(t, 0, data["accept_votes"])
 	})
+
+	for name, application := range map[string]*store.Application{
+		"unreleased": newDecidedApplication("user-1", store.StatusAccepted),
+		"released":   markReleased(newDecidedApplication("user-1", store.StatusAccepted)),
+	} {
+		t.Run("GET /applications/me leaves out review internals while "+name, func(t *testing.T) {
+			data := getApplication(t, application)
+
+			for _, key := range []string{
+				"accept_votes", "reject_votes", "waitlist_votes", "reviews_assigned", "reviews_completed",
+				"travel_yes_votes", "travel_no_votes", "ai_score", "verdict", "classes",
+			} {
+				assert.NotContains(t, data, key)
+			}
+		})
+	}
 
 	t.Run("GET /applications/me reports the released decision, not a later change", func(t *testing.T) {
 		application := markReleased(newDecidedApplication("user-1", store.StatusWaitlisted))
