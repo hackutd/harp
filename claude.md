@@ -29,7 +29,7 @@ Local dev ports: backend `8080`, portal `3000`. Port 3000 is pinned for the port
 | `air`                              | Start backend with hot reload (port 8080)  |
 | `go build -o ./tmp/main ./cmd/api` | Build the API binary                       |
 | `task test`                        | Run all Go tests (`go test -v ./...`)      |
-| `task gen-docs`                    | Regenerate Swagger docs                    |
+| `task gen-docs`                    | Generate Swagger docs (gitignored)         |
 | `task migrate-up`                  | Apply all DB migrations                    |
 | `task migrate-down`                | Roll back one migration                    |
 | `task migrate-goto -- <version>`   | Migrate up or down to a specific version   |
@@ -39,7 +39,7 @@ Local dev ports: backend `8080`, portal `3000`. Port 3000 is pinned for the port
 | `docker-compose up -d`             | Start PostgreSQL                           |
 | `staticcheck ./...`                | Run static analysis (checked in CI)        |
 
-Note: `air` runs `task gen-docs` as a pre-command on every rebuild, so `swag` CLI must be installed.
+Note: `docs/docs.go` is generated and gitignored, never committed. `air` runs `task gen-docs` as a pre-command on every rebuild, and the Dockerfile and CI generate it before building. swag is a `tool` in `go.mod` (`go tool swag`), so it needs no separate install. Without it, everything still builds (the committed `docs/doc.go` keeps the package importable) but `/v1/swagger/` has no spec.
 
 ### Frontend (`client/web/`)
 
@@ -58,7 +58,7 @@ Unit tests sit beside their source as `<name>.test.ts(x)`; conventions are in `c
 
 ### Dev Tool Prerequisites
 
-`air`, `swag` (Swagger codegen), `task` (Taskfile runner), `migrate` CLI (golang-migrate) — install via `go install`. `staticcheck` is also used in CI.
+`air`, `task` (Taskfile runner), `migrate` CLI (golang-migrate) — install via `go install`. swag (Swagger codegen) runs as `go tool swag` from `go.mod`. `staticcheck` is also used in CI.
 
 ## Architecture
 
@@ -180,7 +180,7 @@ Runs on every push/PR to `main` (`.github/workflows/audit.yaml`):
 
 - **Path filter (`changes`):** on PRs, Go jobs run only when Go/backend files change and `frontend-audit` only when `client/web/` changes; skipped jobs count as passed. Pushes to `main` run everything. A new push to a PR cancels its previous run.
 - **Go tests (`backend-audit`):** `go test -race ./...`
-- **Go lint (`backend-lint`):** migration naming check, gofmt check, `go mod verify`, `go vet`, `staticcheck`, `govulncheck`, Swagger docs drift check (`task gen-docs` must leave no diff)
+- **Go lint (`backend-lint`):** migration naming check, gofmt check, `go mod verify`, `go vet`, `staticcheck`, `govulncheck`, Swagger generation (`swag init` must succeed and `swag fmt` must leave no diff)
 - **DB (`db-integration`):** throwaway Postgres 16.3 service container; migrations `up` → `down -all` → `up`, then the store integration tests with `HARP_TEST_DSN` set
 - **Image (`docker-build`):** builds the production `Dockerfile` without pushing
 - **Portal (`frontend-audit`):** `npm run format:check`, `npm run lint`, `npm run build`, `npm audit --audit-level=high`, `npm run test:reviews`, `npm run test:applications`, `npm run test:auth`, `npm test` (Vitest)

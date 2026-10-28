@@ -48,7 +48,7 @@ Each reference is structured to match the codebase's actual layering: migration 
 5. **Handlers** — payload + response structs colocated; follow the standard handler flow.
 6. **Routes** — mount in the appropriate group in `cmd/api/api.go`.
 7. **Tests** — use `testing.md` recipes; coverage checklist comes from the pattern reference.
-8. **Swagger** — `task gen-docs` regenerates the spec (also runs as a pre-command for `air`).
+8. **Swagger** — `task gen-docs` regenerates the gitignored `docs/docs.go` (also runs as a pre-command for `air`; the Dockerfile and CI generate it on their own). Never commit `docs/docs.go`; do commit any annotation reformatting `swag fmt` makes to handlers.
 
 ## Quick Critical Rules
 
