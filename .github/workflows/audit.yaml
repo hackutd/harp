@@ -53,6 +53,7 @@ jobs:
               - "Dockerfile"
               - "dev.Dockerfile"
               - ".github/workflows/audit.yaml"
+              - ".mockery.yml"
             frontend:
               - "client/web/**"
               - ".github/workflows/audit.yaml"
@@ -79,6 +80,10 @@ jobs:
           restore-keys: |
             go-test-${{ runner.os }}-${{ hashFiles('go.sum') }}-
             go-test-${{ runner.os }}-
+
+      # The store mocks are gitignored; same command as `task gen-mocks`.
+      - name: Generate store mocks
+        run: go run github.com/vektra/mockery/v3@v3.8.1
 
       - name: Run Tests
         run: go test -race ./...
@@ -151,6 +156,11 @@ jobs:
       - name: Verify Dependencies
         run: go mod verify
 
+      # vet and staticcheck type-check the tests, which need the gitignored
+      # store mocks. Same command as `task gen-mocks`.
+      - name: Generate store mocks
+        run: go run github.com/vektra/mockery/v3@v3.8.1
+
       # Also type-checks the main packages that have no tests, so it covers
       # what a separate `go build ./...` step used to.
       - name: Run go vet
@@ -206,7 +216,7 @@ jobs:
           key: go-lint-${{ runner.os }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
 
   # The store's hand-written SQL only runs against a real database here; the
-  # handler suite in backend-audit uses MockStore. This job also proves every
+  # handler suite in backend-audit uses storemock. This job also proves every
   # migration applies on a clean database and that every down migration
   # unwinds cleanly, which is what a rollback depends on.
   #

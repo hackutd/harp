@@ -9,6 +9,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -33,7 +34,7 @@ func protectedScheduleMutationRouter(app *application) chi.Router {
 func TestListSchedule(t *testing.T) {
 	t.Run("returns 200 with items", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSchedule := app.store.Schedule.(*store.MockScheduleStore)
+		mockSchedule := app.store.Schedule.(*storemock.MockScheduleStore)
 
 		items := []store.ScheduleItem{
 			{
@@ -44,7 +45,7 @@ func TestListSchedule(t *testing.T) {
 				Tags:      store.StringArray{},
 			},
 		}
-		mockSchedule.On("List").Return(items, nil).Once()
+		mockSchedule.On("List", mock.Anything).Return(items, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -66,12 +67,12 @@ func TestListSchedule(t *testing.T) {
 
 func TestGetAdminScheduleDateRange(t *testing.T) {
 	app := newTestApplication(t)
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 	t.Run("returns configured date range", func(t *testing.T) {
 		start := "2026-03-13"
 		end := "2026-03-15"
-		mockSettings.On("GetHackathonDateRange").Return(store.HackathonDateRange{
+		mockSettings.On("GetHackathonDateRange", mock.Anything).Return(store.HackathonDateRange{
 			StartDate: &start,
 			EndDate:   &end,
 		}, nil).Once()
@@ -100,12 +101,12 @@ func TestGetAdminScheduleDateRange(t *testing.T) {
 
 func TestGetHackerScheduleDateRange(t *testing.T) {
 	app := newTestApplication(t)
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 	t.Run("returns configured date range for hacker", func(t *testing.T) {
 		start := "2026-03-13"
 		end := "2026-03-15"
-		mockSettings.On("GetHackathonDateRange").Return(store.HackathonDateRange{
+		mockSettings.On("GetHackathonDateRange", mock.Anything).Return(store.HackathonDateRange{
 			StartDate: &start,
 			EndDate:   &end,
 		}, nil).Once()
@@ -132,7 +133,7 @@ func TestGetHackerScheduleDateRange(t *testing.T) {
 	})
 
 	t.Run("reports not configured when unset", func(t *testing.T) {
-		mockSettings.On("GetHackathonDateRange").Return(store.HackathonDateRange{}, nil).Once()
+		mockSettings.On("GetHackathonDateRange", mock.Anything).Return(store.HackathonDateRange{}, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -155,16 +156,16 @@ func TestGetHackerScheduleDateRange(t *testing.T) {
 func TestCreateSchedule(t *testing.T) {
 	t.Run("returns 201 on success", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSchedule := app.store.Schedule.(*store.MockScheduleStore)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSchedule := app.store.Schedule.(*storemock.MockScheduleStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 		start := "2026-03-13"
 		end := "2026-03-15"
 
-		mockSettings.On("GetHackathonDateRange").Return(store.HackathonDateRange{
+		mockSettings.On("GetHackathonDateRange", mock.Anything).Return(store.HackathonDateRange{
 			StartDate: &start,
 			EndDate:   &end,
 		}, nil).Once()
-		mockSchedule.On("Create", mock.AnythingOfType("*store.ScheduleItem")).Return(nil).Once()
+		mockSchedule.On("Create", mock.Anything, mock.AnythingOfType("*store.ScheduleItem")).Return(nil).Once()
 
 		body := `{"event_name":"Opening Ceremony","start_time":"2026-03-14T10:00:00Z","end_time":"2026-03-14T11:00:00Z","location":"Main Hall","tags":["ceremony"]}`
 		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(body))
@@ -203,17 +204,17 @@ func TestCreateSchedule(t *testing.T) {
 func TestUpdateSchedule(t *testing.T) {
 	t.Run("returns 200 on success", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSchedule := app.store.Schedule.(*store.MockScheduleStore)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSchedule := app.store.Schedule.(*storemock.MockScheduleStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 		r := scheduleRouter(app)
 		start := "2026-03-13"
 		end := "2026-03-15"
 
-		mockSettings.On("GetHackathonDateRange").Return(store.HackathonDateRange{
+		mockSettings.On("GetHackathonDateRange", mock.Anything).Return(store.HackathonDateRange{
 			StartDate: &start,
 			EndDate:   &end,
 		}, nil).Once()
-		mockSchedule.On("Update", mock.AnythingOfType("*store.ScheduleItem")).Return(nil).Once()
+		mockSchedule.On("Update", mock.Anything, mock.AnythingOfType("*store.ScheduleItem")).Return(nil).Once()
 
 		body := `{"event_name":"Updated Ceremony","start_time":"2026-03-14T11:00:00Z","end_time":"2026-03-14T12:00:00Z","location":"Room B"}`
 		req, err := http.NewRequest(http.MethodPut, "/item-1", strings.NewReader(body))
@@ -237,17 +238,17 @@ func TestUpdateSchedule(t *testing.T) {
 
 	t.Run("returns 404 when not found", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSchedule := app.store.Schedule.(*store.MockScheduleStore)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSchedule := app.store.Schedule.(*storemock.MockScheduleStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 		r := scheduleRouter(app)
 		start := "2026-03-13"
 		end := "2026-03-15"
 
-		mockSettings.On("GetHackathonDateRange").Return(store.HackathonDateRange{
+		mockSettings.On("GetHackathonDateRange", mock.Anything).Return(store.HackathonDateRange{
 			StartDate: &start,
 			EndDate:   &end,
 		}, nil).Once()
-		mockSchedule.On("Update", mock.AnythingOfType("*store.ScheduleItem")).Return(store.ErrNotFound).Once()
+		mockSchedule.On("Update", mock.Anything, mock.AnythingOfType("*store.ScheduleItem")).Return(store.ErrNotFound).Once()
 
 		body := `{"event_name":"Updated Ceremony","start_time":"2026-03-14T11:00:00Z","end_time":"2026-03-14T12:00:00Z"}`
 		req, err := http.NewRequest(http.MethodPut, "/nonexistent", strings.NewReader(body))
@@ -266,9 +267,9 @@ func TestUpdateSchedule(t *testing.T) {
 func TestScheduleDateRangeValidation(t *testing.T) {
 	t.Run("create returns 400 when hackathon date range is not configured", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
-		mockSettings.On("GetHackathonDateRange").Return(store.HackathonDateRange{}, nil).Once()
+		mockSettings.On("GetHackathonDateRange", mock.Anything).Return(store.HackathonDateRange{}, nil).Once()
 
 		body := `{"event_name":"Opening Ceremony","start_time":"2026-03-14T10:00:00Z","end_time":"2026-03-14T11:00:00Z"}`
 		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(body))
@@ -284,11 +285,11 @@ func TestScheduleDateRangeValidation(t *testing.T) {
 
 	t.Run("create returns 400 when event is outside configured date range", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 		start := "2026-03-13"
 		end := "2026-03-15"
 
-		mockSettings.On("GetHackathonDateRange").Return(store.HackathonDateRange{
+		mockSettings.On("GetHackathonDateRange", mock.Anything).Return(store.HackathonDateRange{
 			StartDate: &start,
 			EndDate:   &end,
 		}, nil).Once()
@@ -307,11 +308,11 @@ func TestScheduleDateRangeValidation(t *testing.T) {
 
 	t.Run("create returns 400 when event spans multiple days", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 		start := "2026-03-13"
 		end := "2026-03-15"
 
-		mockSettings.On("GetHackathonDateRange").Return(store.HackathonDateRange{
+		mockSettings.On("GetHackathonDateRange", mock.Anything).Return(store.HackathonDateRange{
 			StartDate: &start,
 			EndDate:   &end,
 		}, nil).Once()
@@ -332,10 +333,10 @@ func TestScheduleDateRangeValidation(t *testing.T) {
 func TestDeleteSchedule(t *testing.T) {
 	t.Run("returns 204 on success", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSchedule := app.store.Schedule.(*store.MockScheduleStore)
+		mockSchedule := app.store.Schedule.(*storemock.MockScheduleStore)
 		r := scheduleRouter(app)
 
-		mockSchedule.On("Delete", "item-1").Return(nil).Once()
+		mockSchedule.On("Delete", mock.Anything, "item-1").Return(nil).Once()
 
 		req, err := http.NewRequest(http.MethodDelete, "/item-1", nil)
 		require.NoError(t, err)
@@ -349,10 +350,10 @@ func TestDeleteSchedule(t *testing.T) {
 
 	t.Run("returns 404 when not found", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSchedule := app.store.Schedule.(*store.MockScheduleStore)
+		mockSchedule := app.store.Schedule.(*storemock.MockScheduleStore)
 		r := scheduleRouter(app)
 
-		mockSchedule.On("Delete", "nonexistent").Return(store.ErrNotFound).Once()
+		mockSchedule.On("Delete", mock.Anything, "nonexistent").Return(store.ErrNotFound).Once()
 
 		req, err := http.NewRequest(http.MethodDelete, "/nonexistent", nil)
 		require.NoError(t, err)
@@ -368,10 +369,10 @@ func TestDeleteSchedule(t *testing.T) {
 func TestScheduleMutationPermission(t *testing.T) {
 	t.Run("admin receives 403 for create when admin schedule edits are disabled", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 		r := protectedScheduleMutationRouter(app)
 
-		mockSettings.On("GetAdminScheduleEditEnabled").Return(false, nil).Once()
+		mockSettings.On("GetAdminScheduleEditEnabled", mock.Anything).Return(false, nil).Once()
 
 		body := `{"event_name":"Opening Ceremony","start_time":"2026-03-14T10:00:00Z","end_time":"2026-03-14T11:00:00Z"}`
 		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(body))
@@ -386,10 +387,10 @@ func TestScheduleMutationPermission(t *testing.T) {
 
 	t.Run("admin receives 403 for update when admin schedule edits are disabled", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 		r := protectedScheduleMutationRouter(app)
 
-		mockSettings.On("GetAdminScheduleEditEnabled").Return(false, nil).Once()
+		mockSettings.On("GetAdminScheduleEditEnabled", mock.Anything).Return(false, nil).Once()
 
 		body := `{"event_name":"Updated Ceremony","start_time":"2026-03-14T11:00:00Z","end_time":"2026-03-14T12:00:00Z"}`
 		req, err := http.NewRequest(http.MethodPut, "/item-1", strings.NewReader(body))
@@ -404,10 +405,10 @@ func TestScheduleMutationPermission(t *testing.T) {
 
 	t.Run("admin receives 403 for delete when admin schedule edits are disabled", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 		r := protectedScheduleMutationRouter(app)
 
-		mockSettings.On("GetAdminScheduleEditEnabled").Return(false, nil).Once()
+		mockSettings.On("GetAdminScheduleEditEnabled", mock.Anything).Return(false, nil).Once()
 
 		req, err := http.NewRequest(http.MethodDelete, "/item-1", nil)
 		require.NoError(t, err)
@@ -420,18 +421,18 @@ func TestScheduleMutationPermission(t *testing.T) {
 
 	t.Run("admin can create when admin schedule edits are enabled", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSchedule := app.store.Schedule.(*store.MockScheduleStore)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSchedule := app.store.Schedule.(*storemock.MockScheduleStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 		r := protectedScheduleMutationRouter(app)
 		start := "2026-03-13"
 		end := "2026-03-15"
 
-		mockSettings.On("GetAdminScheduleEditEnabled").Return(true, nil).Once()
-		mockSettings.On("GetHackathonDateRange").Return(store.HackathonDateRange{
+		mockSettings.On("GetAdminScheduleEditEnabled", mock.Anything).Return(true, nil).Once()
+		mockSettings.On("GetHackathonDateRange", mock.Anything).Return(store.HackathonDateRange{
 			StartDate: &start,
 			EndDate:   &end,
 		}, nil).Once()
-		mockSchedule.On("Create", mock.AnythingOfType("*store.ScheduleItem")).Return(nil).Once()
+		mockSchedule.On("Create", mock.Anything, mock.AnythingOfType("*store.ScheduleItem")).Return(nil).Once()
 
 		body := `{"event_name":"Opening Ceremony","start_time":"2026-03-14T10:00:00Z","end_time":"2026-03-14T11:00:00Z"}`
 		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(body))
@@ -447,17 +448,17 @@ func TestScheduleMutationPermission(t *testing.T) {
 
 	t.Run("super admin can create when admin schedule edits are disabled", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSchedule := app.store.Schedule.(*store.MockScheduleStore)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSchedule := app.store.Schedule.(*storemock.MockScheduleStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 		r := protectedScheduleMutationRouter(app)
 		start := "2026-03-13"
 		end := "2026-03-15"
 
-		mockSettings.On("GetHackathonDateRange").Return(store.HackathonDateRange{
+		mockSettings.On("GetHackathonDateRange", mock.Anything).Return(store.HackathonDateRange{
 			StartDate: &start,
 			EndDate:   &end,
 		}, nil).Once()
-		mockSchedule.On("Create", mock.AnythingOfType("*store.ScheduleItem")).Return(nil).Once()
+		mockSchedule.On("Create", mock.Anything, mock.AnythingOfType("*store.ScheduleItem")).Return(nil).Once()
 
 		body := `{"event_name":"Opening Ceremony","start_time":"2026-03-14T10:00:00Z","end_time":"2026-03-14T11:00:00Z"}`
 		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(body))
@@ -486,9 +487,9 @@ func TestGetScheduleEditPermission(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			app := newTestApplication(t)
-			mockSettings := app.store.Settings.(*store.MockSettingsStore)
+			mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 			if tt.readSetting {
-				mockSettings.On("GetAdminScheduleEditEnabled").Return(tt.want, nil).Once()
+				mockSettings.On("GetAdminScheduleEditEnabled", mock.Anything).Return(tt.want, nil).Once()
 			}
 
 			req, err := http.NewRequest(http.MethodGet, "/", nil)

@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/hackutd/harp/internal/gcs"
-	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -107,23 +107,23 @@ func TestGenerateMyPhotoUploadURL(t *testing.T) {
 func TestSetMyPhoto(t *testing.T) {
 	t.Run("rejects a path owned by someone else", func(t *testing.T) {
 		app := newTestApplication(t)
-		users := app.store.Users.(*store.MockUsersStore)
+		users := app.store.Users.(*storemock.MockUsersStore)
 
 		req := userJSONRequest(t, http.MethodPut, map[string]string{
 			"photo_path": "profile-photos/user-2/0123456789abcdef0123456789abcdef.png",
 		})
 		rr := executeRequest(req, http.HandlerFunc(app.setMyPhotoHandler))
 		checkResponseCode(t, http.StatusBadRequest, rr.Code)
-		users.AssertNotCalled(t, "SetPhoto", mock.Anything, mock.Anything)
+		users.AssertNotCalled(t, "SetPhoto", mock.Anything, mock.Anything, mock.Anything)
 	})
 
 	t.Run("saves the photo and deletes the one it replaced", func(t *testing.T) {
 		app := newTestApplication(t)
-		users := app.store.Users.(*store.MockUsersStore)
+		users := app.store.Users.(*storemock.MockUsersStore)
 		mockGCS := app.gcsClient.(*gcs.MockClient)
 		previous := "profile-photos/user-1/fedcba9876543210fedcba9876543210.png"
 
-		users.On("SetPhoto", "user-1", mock.MatchedBy(func(p *string) bool {
+		users.On("SetPhoto", mock.Anything, "user-1", mock.MatchedBy(func(p *string) bool {
 			return p != nil && *p == testPhotoPath
 		})).Return(&previous, nil).Once()
 		mockGCS.On("DeleteObject", mock.Anything, previous).Return(nil).Once()
@@ -143,10 +143,10 @@ func TestSetMyPhoto(t *testing.T) {
 
 func TestDeleteMyPhoto(t *testing.T) {
 	app := newTestApplication(t)
-	users := app.store.Users.(*store.MockUsersStore)
+	users := app.store.Users.(*storemock.MockUsersStore)
 	mockGCS := app.gcsClient.(*gcs.MockClient)
 
-	users.On("SetPhoto", "user-1", (*string)(nil)).Return(strPtr(testPhotoPath), nil).Once()
+	users.On("SetPhoto", mock.Anything, "user-1", (*string)(nil)).Return(strPtr(testPhotoPath), nil).Once()
 	mockGCS.On("DeleteObject", mock.Anything, testPhotoPath).Return(nil).Once()
 	mockGCS.On("DeleteObject", mock.Anything, photoThumbPath(testPhotoPath)).Return(nil).Once()
 

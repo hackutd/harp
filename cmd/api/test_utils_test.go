@@ -13,6 +13,7 @@ import (
 	"github.com/hackutd/harp/internal/mailer"
 	"github.com/hackutd/harp/internal/ratelimiter"
 	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/supertokens/supertokens-golang/recipe/passwordless"
 	"github.com/supertokens/supertokens-golang/recipe/passwordless/plessmodels"
 	"github.com/supertokens/supertokens-golang/recipe/session"
@@ -59,7 +60,7 @@ func newTestApplication(t *testing.T) *application {
 	// Uncomment uncomment below for debugging
 	// logger = zap.Must(zap.NewProduction()).Sugar()
 
-	mockStore := store.NewMockStore()
+	mockStore := storemock.New()
 
 	rateLimiter := ratelimiter.NewFixedWindowLimiter(20, 5*time.Second)
 	ipRateLimiter := ratelimiter.NewFixedWindowLimiter(200, 5*time.Second)

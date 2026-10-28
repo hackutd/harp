@@ -15,6 +15,7 @@ import (
 
 	webpush "github.com/SherClockHolmes/webpush-go"
 	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -83,14 +84,14 @@ func TestDeliverNotification(t *testing.T) {
 
 	t.Run("meal group notification goes to that group's subscriptions", func(t *testing.T) {
 		app := newTestDispatcherApp(t)
-		mockSubs := app.store.PushSubscriptions.(*store.MockPushSubscriptionsStore)
+		mockSubs := app.store.PushSubscriptions.(*storemock.MockPushSubscriptionsStore)
 
 		live := newPushServer(t, http.StatusCreated)
 		group := "A"
 		hacker := store.RoleHacker
 		n := store.ScheduledNotification{ID: "n2", Title: "Lunch", Body: "Group A", TargetRole: &hacker, TargetMealGroup: &group}
 
-		mockSubs.On("ListByMealGroup", "A").Return([]store.PushSubscription{newTestPushSub(t, live.URL)}, nil).Once()
+		mockSubs.On("ListByMealGroup", mock.Anything, "A").Return([]store.PushSubscription{newTestPushSub(t, live.URL)}, nil).Once()
 
 		delivered, err := app.deliverNotification(context.Background(), n, newTestVAPIDOptions(t, live))
 
@@ -102,12 +103,12 @@ func TestDeliverNotification(t *testing.T) {
 
 	t.Run("empty meal group is a send to nobody, not a failure", func(t *testing.T) {
 		app := newTestDispatcherApp(t)
-		mockSubs := app.store.PushSubscriptions.(*store.MockPushSubscriptionsStore)
+		mockSubs := app.store.PushSubscriptions.(*storemock.MockPushSubscriptionsStore)
 
 		group := "B"
 		n := store.ScheduledNotification{ID: "n3", Title: "Dinner", Body: "Group B", TargetMealGroup: &group}
 
-		mockSubs.On("ListByMealGroup", "B").Return(nil, nil).Once()
+		mockSubs.On("ListByMealGroup", mock.Anything, "B").Return(nil, nil).Once()
 
 		delivered, err := app.deliverNotification(context.Background(), n, nil)
 
@@ -118,7 +119,7 @@ func TestDeliverNotification(t *testing.T) {
 
 	t.Run("prunes auth-failed sub but keeps delivering to live ones", func(t *testing.T) {
 		app := newTestDispatcherApp(t)
-		mockSubs := app.store.PushSubscriptions.(*store.MockPushSubscriptionsStore)
+		mockSubs := app.store.PushSubscriptions.(*storemock.MockPushSubscriptionsStore)
 
 		live := newPushServer(t, http.StatusCreated)
 		stale := newPushServer(t, http.StatusForbidden)
@@ -127,8 +128,8 @@ func TestDeliverNotification(t *testing.T) {
 			newTestPushSub(t, stale.URL),
 		}
 
-		mockSubs.On("ListByRole", mock.Anything).Return(subs, nil).Once()
-		mockSubs.On("DeleteByEndpointAdmin", stale.URL).Return(nil).Once()
+		mockSubs.On("ListByRole", mock.Anything, mock.Anything).Return(subs, nil).Once()
+		mockSubs.On("DeleteByEndpointAdmin", mock.Anything, stale.URL).Return(nil).Once()
 
 		delivered, err := app.deliverNotification(context.Background(), notification, newTestVAPIDOptions(t, live))
 
@@ -139,7 +140,7 @@ func TestDeliverNotification(t *testing.T) {
 
 	t.Run("prunes both on mixed 410/403 with no delivery", func(t *testing.T) {
 		app := newTestDispatcherApp(t)
-		mockSubs := app.store.PushSubscriptions.(*store.MockPushSubscriptionsStore)
+		mockSubs := app.store.PushSubscriptions.(*storemock.MockPushSubscriptionsStore)
 
 		gone := newPushServer(t, http.StatusGone)
 		forbidden := newPushServer(t, http.StatusForbidden)
@@ -148,9 +149,9 @@ func TestDeliverNotification(t *testing.T) {
 			newTestPushSub(t, forbidden.URL),
 		}
 
-		mockSubs.On("ListByRole", mock.Anything).Return(subs, nil).Once()
-		mockSubs.On("DeleteByEndpointAdmin", gone.URL).Return(nil).Once()
-		mockSubs.On("DeleteByEndpointAdmin", forbidden.URL).Return(nil).Once()
+		mockSubs.On("ListByRole", mock.Anything, mock.Anything).Return(subs, nil).Once()
+		mockSubs.On("DeleteByEndpointAdmin", mock.Anything, gone.URL).Return(nil).Once()
+		mockSubs.On("DeleteByEndpointAdmin", mock.Anything, forbidden.URL).Return(nil).Once()
 
 		delivered, err := app.deliverNotification(context.Background(), notification, newTestVAPIDOptions(t, gone))
 
@@ -163,7 +164,7 @@ func TestDeliverNotification(t *testing.T) {
 
 	t.Run("guard skips prune when every sub fails auth (suspected misconfig)", func(t *testing.T) {
 		app := newTestDispatcherApp(t)
-		mockSubs := app.store.PushSubscriptions.(*store.MockPushSubscriptionsStore)
+		mockSubs := app.store.PushSubscriptions.(*storemock.MockPushSubscriptionsStore)
 
 		s1 := newPushServer(t, http.StatusForbidden)
 		s2 := newPushServer(t, http.StatusUnauthorized)
@@ -172,7 +173,7 @@ func TestDeliverNotification(t *testing.T) {
 			newTestPushSub(t, s2.URL),
 		}
 
-		mockSubs.On("ListByRole", mock.Anything).Return(subs, nil).Once()
+		mockSubs.On("ListByRole", mock.Anything, mock.Anything).Return(subs, nil).Once()
 
 		delivered, err := app.deliverNotification(context.Background(), notification, newTestVAPIDOptions(t, s1))
 
@@ -180,19 +181,19 @@ func TestDeliverNotification(t *testing.T) {
 		// Retryable, not permanent: the operator may still fix the VAPID config.
 		require.Error(t, err)
 		assert.NotErrorIs(t, err, errDeliveryPermanent)
-		mockSubs.AssertNotCalled(t, "DeleteByEndpointAdmin", mock.Anything)
+		mockSubs.AssertNotCalled(t, "DeleteByEndpointAdmin", mock.Anything, mock.Anything)
 		mockSubs.AssertExpectations(t)
 	})
 
 	t.Run("still prunes 410 (regression)", func(t *testing.T) {
 		app := newTestDispatcherApp(t)
-		mockSubs := app.store.PushSubscriptions.(*store.MockPushSubscriptionsStore)
+		mockSubs := app.store.PushSubscriptions.(*storemock.MockPushSubscriptionsStore)
 
 		gone := newPushServer(t, http.StatusGone)
 		subs := []store.PushSubscription{newTestPushSub(t, gone.URL)}
 
-		mockSubs.On("ListByRole", mock.Anything).Return(subs, nil).Once()
-		mockSubs.On("DeleteByEndpointAdmin", gone.URL).Return(nil).Once()
+		mockSubs.On("ListByRole", mock.Anything, mock.Anything).Return(subs, nil).Once()
+		mockSubs.On("DeleteByEndpointAdmin", mock.Anything, gone.URL).Return(nil).Once()
 
 		delivered, err := app.deliverNotification(context.Background(), notification, newTestVAPIDOptions(t, gone))
 
@@ -205,7 +206,7 @@ func TestDeliverNotification(t *testing.T) {
 
 	t.Run("prunes disallowed endpoints without contacting them", func(t *testing.T) {
 		app := newTestDispatcherApp(t)
-		mockSubs := app.store.PushSubscriptions.(*store.MockPushSubscriptionsStore)
+		mockSubs := app.store.PushSubscriptions.(*storemock.MockPushSubscriptionsStore)
 
 		var hits atomic.Int32
 		rogue := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -221,9 +222,9 @@ func TestDeliverNotification(t *testing.T) {
 			newTestPushSub(t, live.URL),
 		}
 
-		mockSubs.On("ListByRole", mock.Anything).Return(subs, nil).Once()
-		mockSubs.On("DeleteByEndpointAdmin", rogue.URL).Return(nil).Once()
-		mockSubs.On("DeleteByEndpointAdmin", "https://internal.example.com/push").Return(nil).Once()
+		mockSubs.On("ListByRole", mock.Anything, mock.Anything).Return(subs, nil).Once()
+		mockSubs.On("DeleteByEndpointAdmin", mock.Anything, rogue.URL).Return(nil).Once()
+		mockSubs.On("DeleteByEndpointAdmin", mock.Anything, "https://internal.example.com/push").Return(nil).Once()
 
 		delivered, err := app.deliverNotification(context.Background(), notification, newTestVAPIDOptions(t, live))
 
@@ -236,7 +237,7 @@ func TestDeliverNotification(t *testing.T) {
 
 	t.Run("does not follow redirects", func(t *testing.T) {
 		app := newTestDispatcherApp(t)
-		mockSubs := app.store.PushSubscriptions.(*store.MockPushSubscriptionsStore)
+		mockSubs := app.store.PushSubscriptions.(*storemock.MockPushSubscriptionsStore)
 
 		var hits atomic.Int32
 		target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -251,7 +252,7 @@ func TestDeliverNotification(t *testing.T) {
 		t.Cleanup(redirect.Close)
 
 		subs := []store.PushSubscription{newTestPushSub(t, redirect.URL)}
-		mockSubs.On("ListByRole", mock.Anything).Return(subs, nil).Once()
+		mockSubs.On("ListByRole", mock.Anything, mock.Anything).Return(subs, nil).Once()
 
 		delivered, err := app.deliverNotification(context.Background(), notification, newTestVAPIDOptions(t, redirect))
 
@@ -260,12 +261,12 @@ func TestDeliverNotification(t *testing.T) {
 
 		assert.Equal(t, 0, delivered)
 		assert.Equal(t, int32(0), hits.Load())
-		mockSubs.AssertNotCalled(t, "DeleteByEndpointAdmin", mock.Anything)
+		mockSubs.AssertNotCalled(t, "DeleteByEndpointAdmin", mock.Anything, mock.Anything)
 	})
 
 	t.Run("times out on a hanging endpoint", func(t *testing.T) {
 		app := newTestDispatcherApp(t)
-		mockSubs := app.store.PushSubscriptions.(*store.MockPushSubscriptionsStore)
+		mockSubs := app.store.PushSubscriptions.(*storemock.MockPushSubscriptionsStore)
 
 		release := make(chan struct{})
 		hang := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -280,7 +281,7 @@ func TestDeliverNotification(t *testing.T) {
 		})
 
 		subs := []store.PushSubscription{newTestPushSub(t, hang.URL)}
-		mockSubs.On("ListByRole", mock.Anything).Return(subs, nil).Once()
+		mockSubs.On("ListByRole", mock.Anything, mock.Anything).Return(subs, nil).Once()
 
 		options := newTestVAPIDOptions(t, hang)
 		options.HTTPClient.(*http.Client).Timeout = 200 * time.Millisecond
@@ -322,7 +323,7 @@ func newTestDispatcherAppWithVAPID(t *testing.T, srv *httptest.Server) *applicat
 // called with, so a test can prove bookkeeping is detached from a cancelled
 // dispatcher context and gets its full deadline after a slow delivery.
 type ctxRecordingNotificationsStore struct {
-	*store.MockScheduledNotificationsStore
+	*storemock.MockScheduledNotificationsStore
 	released      bool
 	releaseCtxErr error
 	marked        bool
@@ -361,75 +362,75 @@ func claimed(id string, scheduledAt time.Time, attempts int) store.ScheduledNoti
 // notification must always end up sent, released for retry, or terminally failed —
 // never left leased, and never recorded as sent without a delivery.
 func TestDispatchDueNotifications(t *testing.T) {
-	anyClaim := []any{mock.Anything, mock.Anything, mock.Anything, mock.Anything}
+	anyClaim := []any{mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything}
 
 	t.Run("marks sent after a real delivery", func(t *testing.T) {
 		live := newPushServer(t, http.StatusCreated)
 		app := newTestDispatcherAppWithVAPID(t, live)
-		mockNotifs := app.store.ScheduledNotifications.(*store.MockScheduledNotificationsStore)
-		mockSubs := app.store.PushSubscriptions.(*store.MockPushSubscriptionsStore)
+		mockNotifs := app.store.ScheduledNotifications.(*storemock.MockScheduledNotificationsStore)
+		mockSubs := app.store.PushSubscriptions.(*storemock.MockPushSubscriptionsStore)
 
 		mockNotifs.On("ClaimDue", anyClaim...).
 			Return([]store.ScheduledNotification{claimed("n1", time.Now(), 1)}, nil).Once()
-		mockSubs.On("ListByRole", mock.Anything).
+		mockSubs.On("ListByRole", mock.Anything, mock.Anything).
 			Return([]store.PushSubscription{newTestPushSub(t, live.URL)}, nil).Once()
-		mockNotifs.On("MarkSent", "n1", 1).Return(nil).Once()
+		mockNotifs.On("MarkSent", mock.Anything, "n1", 1).Return(nil).Once()
 
 		app.dispatchDueNotifications(context.Background())
 
 		mockNotifs.AssertExpectations(t)
-		mockNotifs.AssertNotCalled(t, "ReleaseClaim", mock.Anything, mock.Anything)
-		mockNotifs.AssertNotCalled(t, "MarkFailed", mock.Anything, mock.Anything)
+		mockNotifs.AssertNotCalled(t, "ReleaseClaim", mock.Anything, mock.Anything, mock.Anything)
+		mockNotifs.AssertNotCalled(t, "MarkFailed", mock.Anything, mock.Anything, mock.Anything)
 	})
 
 	t.Run("releases the claim when subscriptions cannot be listed", func(t *testing.T) {
 		live := newPushServer(t, http.StatusCreated)
 		app := newTestDispatcherAppWithVAPID(t, live)
-		mockNotifs := app.store.ScheduledNotifications.(*store.MockScheduledNotificationsStore)
-		mockSubs := app.store.PushSubscriptions.(*store.MockPushSubscriptionsStore)
+		mockNotifs := app.store.ScheduledNotifications.(*storemock.MockScheduledNotificationsStore)
+		mockSubs := app.store.PushSubscriptions.(*storemock.MockPushSubscriptionsStore)
 
 		mockNotifs.On("ClaimDue", anyClaim...).
 			Return([]store.ScheduledNotification{claimed("n1", time.Now(), 1)}, nil).Once()
-		mockSubs.On("ListByRole", mock.Anything).Return(nil, errors.New("db down")).Once()
-		mockNotifs.On("ReleaseClaim", "n1", mock.Anything).Return(nil).Once()
+		mockSubs.On("ListByRole", mock.Anything, mock.Anything).Return(nil, errors.New("db down")).Once()
+		mockNotifs.On("ReleaseClaim", mock.Anything, "n1", mock.Anything).Return(nil).Once()
 
 		app.dispatchDueNotifications(context.Background())
 
 		// The regression: this used to be recorded as a successful send.
 		mockNotifs.AssertExpectations(t)
-		mockNotifs.AssertNotCalled(t, "MarkSent", mock.Anything, mock.Anything)
-		mockNotifs.AssertNotCalled(t, "MarkFailed", mock.Anything, mock.Anything)
+		mockNotifs.AssertNotCalled(t, "MarkSent", mock.Anything, mock.Anything, mock.Anything)
+		mockNotifs.AssertNotCalled(t, "MarkFailed", mock.Anything, mock.Anything, mock.Anything)
 	})
 
 	t.Run("fails terminally once attempts are exhausted", func(t *testing.T) {
 		live := newPushServer(t, http.StatusCreated)
 		app := newTestDispatcherAppWithVAPID(t, live)
-		mockNotifs := app.store.ScheduledNotifications.(*store.MockScheduledNotificationsStore)
-		mockSubs := app.store.PushSubscriptions.(*store.MockPushSubscriptionsStore)
+		mockNotifs := app.store.ScheduledNotifications.(*storemock.MockScheduledNotificationsStore)
+		mockSubs := app.store.PushSubscriptions.(*storemock.MockPushSubscriptionsStore)
 
 		mockNotifs.On("ClaimDue", anyClaim...).
 			Return([]store.ScheduledNotification{claimed("n1", time.Now(), dispatcherMaxAttempts)}, nil).Once()
-		mockSubs.On("ListByRole", mock.Anything).Return(nil, errors.New("db down")).Once()
-		mockNotifs.On("MarkFailed", "n1", mock.Anything).Return(nil).Once()
+		mockSubs.On("ListByRole", mock.Anything, mock.Anything).Return(nil, errors.New("db down")).Once()
+		mockNotifs.On("MarkFailed", mock.Anything, "n1", mock.Anything).Return(nil).Once()
 
 		app.dispatchDueNotifications(context.Background())
 
 		mockNotifs.AssertExpectations(t)
-		mockNotifs.AssertNotCalled(t, "ReleaseClaim", mock.Anything, mock.Anything)
-		mockNotifs.AssertNotCalled(t, "MarkSent", mock.Anything, mock.Anything)
+		mockNotifs.AssertNotCalled(t, "ReleaseClaim", mock.Anything, mock.Anything, mock.Anything)
+		mockNotifs.AssertNotCalled(t, "MarkSent", mock.Anything, mock.Anything, mock.Anything)
 	})
 
 	t.Run("expires a notification past the lateness window without sending", func(t *testing.T) {
 		live := newPushServer(t, http.StatusCreated)
 		app := newTestDispatcherAppWithVAPID(t, live)
 		app.config.dispatcher.maxLateness = 30 * time.Minute
-		mockNotifs := app.store.ScheduledNotifications.(*store.MockScheduledNotificationsStore)
-		mockSubs := app.store.PushSubscriptions.(*store.MockPushSubscriptionsStore)
+		mockNotifs := app.store.ScheduledNotifications.(*storemock.MockScheduledNotificationsStore)
+		mockSubs := app.store.PushSubscriptions.(*storemock.MockPushSubscriptionsStore)
 
 		stale := time.Now().Add(-2 * time.Hour)
 		mockNotifs.On("ClaimDue", anyClaim...).
 			Return([]store.ScheduledNotification{claimed("n1", stale, 1)}, nil).Once()
-		mockNotifs.On("MarkFailed", "n1", mock.MatchedBy(func(cause string) bool {
+		mockNotifs.On("MarkFailed", mock.Anything, "n1", mock.MatchedBy(func(cause string) bool {
 			return strings.HasPrefix(cause, "expired:")
 		})).Return(nil).Once()
 
@@ -437,8 +438,8 @@ func TestDispatchDueNotifications(t *testing.T) {
 
 		mockNotifs.AssertExpectations(t)
 		// A "starting in 15 minutes" reminder two hours late must not go out at all.
-		mockSubs.AssertNotCalled(t, "ListByRole", mock.Anything)
-		mockNotifs.AssertNotCalled(t, "MarkSent", mock.Anything, mock.Anything)
+		mockSubs.AssertNotCalled(t, "ListByRole", mock.Anything, mock.Anything)
+		mockNotifs.AssertNotCalled(t, "MarkSent", mock.Anything, mock.Anything, mock.Anything)
 	})
 
 	t.Run("resolves the claim even when the dispatcher context is already cancelled", func(t *testing.T) {
@@ -446,14 +447,14 @@ func TestDispatchDueNotifications(t *testing.T) {
 		app := newTestDispatcherAppWithVAPID(t, live)
 
 		recorder := &ctxRecordingNotificationsStore{
-			MockScheduledNotificationsStore: app.store.ScheduledNotifications.(*store.MockScheduledNotificationsStore),
+			MockScheduledNotificationsStore: app.store.ScheduledNotifications.(*storemock.MockScheduledNotificationsStore),
 		}
 		app.store.ScheduledNotifications = recorder
-		mockSubs := app.store.PushSubscriptions.(*store.MockPushSubscriptionsStore)
+		mockSubs := app.store.PushSubscriptions.(*storemock.MockPushSubscriptionsStore)
 
 		recorder.On("ClaimDue", anyClaim...).
 			Return([]store.ScheduledNotification{claimed("n1", time.Now(), 1)}, nil).Once()
-		mockSubs.On("ListByRole", mock.Anything).
+		mockSubs.On("ListByRole", mock.Anything, mock.Anything).
 			Return([]store.PushSubscription{newTestPushSub(t, live.URL)}, nil).Once()
 
 		// This is the shutdown path: SIGTERM cancels the dispatcher context mid-flight.
@@ -473,15 +474,15 @@ func TestDispatchDueNotifications(t *testing.T) {
 		app := newTestDispatcherAppWithVAPID(t, live)
 
 		recorder := &ctxRecordingNotificationsStore{
-			MockScheduledNotificationsStore: app.store.ScheduledNotifications.(*store.MockScheduledNotificationsStore),
+			MockScheduledNotificationsStore: app.store.ScheduledNotifications.(*storemock.MockScheduledNotificationsStore),
 		}
 		app.store.ScheduledNotifications = recorder
-		mockSubs := app.store.PushSubscriptions.(*store.MockPushSubscriptionsStore)
+		mockSubs := app.store.PushSubscriptions.(*storemock.MockPushSubscriptionsStore)
 
 		const deliveryTime = 300 * time.Millisecond
 		recorder.On("ClaimDue", anyClaim...).
 			Return([]store.ScheduledNotification{claimed("n1", time.Now(), 1)}, nil).Once()
-		mockSubs.On("ListByRole", mock.Anything).
+		mockSubs.On("ListByRole", mock.Anything, mock.Anything).
 			Run(func(mock.Arguments) { time.Sleep(deliveryTime) }).
 			Return([]store.PushSubscription{newTestPushSub(t, live.URL)}, nil).Once()
 
@@ -514,15 +515,15 @@ func TestDispatchBatch(t *testing.T) {
 		})
 
 		app := newTestDispatcherApp(t)
-		mockNotifs := app.store.ScheduledNotifications.(*store.MockScheduledNotificationsStore)
-		mockSubs := app.store.PushSubscriptions.(*store.MockPushSubscriptionsStore)
+		mockNotifs := app.store.ScheduledNotifications.(*storemock.MockScheduledNotificationsStore)
+		mockSubs := app.store.PushSubscriptions.(*storemock.MockPushSubscriptionsStore)
 
 		// n1's only subscription hangs, so its delivery runs into the batch
 		// deadline and is released for retry. n2 and n3 are never started.
-		mockSubs.On("ListByRole", mock.Anything).
+		mockSubs.On("ListByRole", mock.Anything, mock.Anything).
 			Return([]store.PushSubscription{newTestPushSub(t, hang.URL)}, nil).Once()
-		mockNotifs.On("ReleaseClaim", "n1", mock.Anything).Return(nil).Once()
-		mockNotifs.On("ReleaseUnattempted", []string{"n2", "n3"}).Return(nil).Once()
+		mockNotifs.On("ReleaseClaim", mock.Anything, "n1", mock.Anything).Return(nil).Once()
+		mockNotifs.On("ReleaseUnattempted", mock.Anything, []string{"n2", "n3"}).Return(nil).Once()
 
 		now := time.Now()
 		due := []store.ScheduledNotification{claimed("n1", now, 1), claimed("n2", now, 1), claimed("n3", now, 1)}
@@ -531,20 +532,20 @@ func TestDispatchBatch(t *testing.T) {
 
 		mockNotifs.AssertExpectations(t)
 		mockSubs.AssertNumberOfCalls(t, "ListByRole", 1)
-		mockNotifs.AssertNotCalled(t, "MarkSent", mock.Anything, mock.Anything)
-		mockNotifs.AssertNotCalled(t, "MarkFailed", mock.Anything, mock.Anything)
+		mockNotifs.AssertNotCalled(t, "MarkSent", mock.Anything, mock.Anything, mock.Anything)
+		mockNotifs.AssertNotCalled(t, "MarkFailed", mock.Anything, mock.Anything, mock.Anything)
 	})
 
 	t.Run("processes the whole batch when the deadline is not reached", func(t *testing.T) {
 		live := newPushServer(t, http.StatusCreated)
 		app := newTestDispatcherApp(t)
-		mockNotifs := app.store.ScheduledNotifications.(*store.MockScheduledNotificationsStore)
-		mockSubs := app.store.PushSubscriptions.(*store.MockPushSubscriptionsStore)
+		mockNotifs := app.store.ScheduledNotifications.(*storemock.MockScheduledNotificationsStore)
+		mockSubs := app.store.PushSubscriptions.(*storemock.MockPushSubscriptionsStore)
 
-		mockSubs.On("ListByRole", mock.Anything).
+		mockSubs.On("ListByRole", mock.Anything, mock.Anything).
 			Return([]store.PushSubscription{newTestPushSub(t, live.URL)}, nil).Twice()
-		mockNotifs.On("MarkSent", "n1", 1).Return(nil).Once()
-		mockNotifs.On("MarkSent", "n2", 1).Return(nil).Once()
+		mockNotifs.On("MarkSent", mock.Anything, "n1", 1).Return(nil).Once()
+		mockNotifs.On("MarkSent", mock.Anything, "n2", 1).Return(nil).Once()
 
 		now := time.Now()
 		due := []store.ScheduledNotification{claimed("n1", now, 1), claimed("n2", now, 1)}
@@ -552,6 +553,6 @@ func TestDispatchBatch(t *testing.T) {
 		app.dispatchBatch(context.Background(), due, newTestVAPIDOptions(t, live), now.Add(time.Minute))
 
 		mockNotifs.AssertExpectations(t)
-		mockNotifs.AssertNotCalled(t, "ReleaseUnattempted", mock.Anything)
+		mockNotifs.AssertNotCalled(t, "ReleaseUnattempted", mock.Anything, mock.Anything)
 	})
 }

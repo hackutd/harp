@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -16,19 +17,19 @@ import (
 func TestGetNotificationFeed(t *testing.T) {
 	t.Run("returns sent notifications for the user's role", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockNotifs := app.store.ScheduledNotifications.(*store.MockScheduledNotificationsStore)
+		mockNotifs := app.store.ScheduledNotifications.(*storemock.MockScheduledNotificationsStore)
 
-		mockPersonal := app.store.UserNotifications.(*store.MockUserNotificationsStore)
+		mockPersonal := app.store.UserNotifications.(*storemock.MockUserNotificationsStore)
 
 		sentAt := time.Date(2026, 10, 11, 9, 0, 0, 0, time.UTC)
 		notifications := []store.ScheduledNotification{
 			{ID: "n-1", Title: "Doors open", Body: "Head to check-in", SentAt: &sentAt},
 		}
-		mockApps := app.store.Application.(*store.MockApplicationStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
 		mealGroup := "A"
-		mockApps.On("GetMealGroupByUserID", "user-1").Return(&mealGroup, nil).Once()
-		mockNotifs.On("ListSentForUser", store.RoleHacker, &mealGroup, notificationFeedLimit).Return(notifications, nil).Once()
-		mockPersonal.On("ListForUser", "user-1", notificationFeedLimit).Return([]store.UserNotification{
+		mockApps.On("GetMealGroupByUserID", mock.Anything, "user-1").Return(&mealGroup, nil).Once()
+		mockNotifs.On("ListSentForUser", mock.Anything, store.RoleHacker, &mealGroup, notificationFeedLimit).Return(notifications, nil).Once()
+		mockPersonal.On("ListForUser", mock.Anything, "user-1", notificationFeedLimit).Return([]store.UserNotification{
 			{ID: "u-1", Title: "New connect request", CreatedAt: sentAt.Add(time.Hour)},
 		}, nil).Once()
 
@@ -60,11 +61,11 @@ func TestGetNotificationFeed(t *testing.T) {
 
 	t.Run("returns 500 when the store fails", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockNotifs := app.store.ScheduledNotifications.(*store.MockScheduledNotificationsStore)
+		mockNotifs := app.store.ScheduledNotifications.(*storemock.MockScheduledNotificationsStore)
 
-		mockApps := app.store.Application.(*store.MockApplicationStore)
-		mockApps.On("GetMealGroupByUserID", "user-1").Return(nil, nil).Once()
-		mockNotifs.On("ListSentForUser", store.RoleHacker, (*string)(nil), notificationFeedLimit).Return(nil, assert.AnError).Once()
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
+		mockApps.On("GetMealGroupByUserID", mock.Anything, "user-1").Return(nil, nil).Once()
+		mockNotifs.On("ListSentForUser", mock.Anything, store.RoleHacker, (*string)(nil), notificationFeedLimit).Return(nil, assert.AnError).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -78,13 +79,13 @@ func TestGetNotificationFeed(t *testing.T) {
 
 	t.Run("hacker without an application sees no group notifications", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockNotifs := app.store.ScheduledNotifications.(*store.MockScheduledNotificationsStore)
-		mockPersonal := app.store.UserNotifications.(*store.MockUserNotificationsStore)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
+		mockNotifs := app.store.ScheduledNotifications.(*storemock.MockScheduledNotificationsStore)
+		mockPersonal := app.store.UserNotifications.(*storemock.MockUserNotificationsStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
 
-		mockApps.On("GetMealGroupByUserID", "user-1").Return(nil, store.ErrNotFound).Once()
-		mockNotifs.On("ListSentForUser", store.RoleHacker, (*string)(nil), notificationFeedLimit).Return([]store.ScheduledNotification{}, nil).Once()
-		mockPersonal.On("ListForUser", "user-1", notificationFeedLimit).Return([]store.UserNotification{}, nil).Once()
+		mockApps.On("GetMealGroupByUserID", mock.Anything, "user-1").Return(nil, store.ErrNotFound).Once()
+		mockNotifs.On("ListSentForUser", mock.Anything, store.RoleHacker, (*string)(nil), notificationFeedLimit).Return([]store.ScheduledNotification{}, nil).Once()
+		mockPersonal.On("ListForUser", mock.Anything, "user-1", notificationFeedLimit).Return([]store.UserNotification{}, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -99,13 +100,13 @@ func TestGetNotificationFeed(t *testing.T) {
 
 	t.Run("staff skip the meal group lookup", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockNotifs := app.store.ScheduledNotifications.(*store.MockScheduledNotificationsStore)
-		mockPersonal := app.store.UserNotifications.(*store.MockUserNotificationsStore)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
+		mockNotifs := app.store.ScheduledNotifications.(*storemock.MockScheduledNotificationsStore)
+		mockPersonal := app.store.UserNotifications.(*storemock.MockUserNotificationsStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
 
 		admin := newAdminUser()
-		mockNotifs.On("ListSentForUser", store.RoleAdmin, (*string)(nil), notificationFeedLimit).Return([]store.ScheduledNotification{}, nil).Once()
-		mockPersonal.On("ListForUser", admin.ID, notificationFeedLimit).Return([]store.UserNotification{}, nil).Once()
+		mockNotifs.On("ListSentForUser", mock.Anything, store.RoleAdmin, (*string)(nil), notificationFeedLimit).Return([]store.ScheduledNotification{}, nil).Once()
+		mockPersonal.On("ListForUser", mock.Anything, admin.ID, notificationFeedLimit).Return([]store.UserNotification{}, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -133,8 +134,8 @@ func TestMarkNotificationsSeen(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			app := newTestApplication(t)
-			mockUsers := app.store.Users.(*store.MockUsersStore)
-			mockUsers.On("MarkNotificationsSeen", "user-1").Return(tc.storeErr).Once()
+			mockUsers := app.store.Users.(*storemock.MockUsersStore)
+			mockUsers.On("MarkNotificationsSeen", mock.Anything, "user-1").Return(tc.storeErr).Once()
 
 			req, err := http.NewRequest(http.MethodPost, "/", nil)
 			require.NoError(t, err)
@@ -184,10 +185,10 @@ func TestSubscribePush(t *testing.T) {
 	t.Run("upserts the subscription on happy path", func(t *testing.T) {
 		app := newTestApplication(t)
 		app.config.vapid.publicKey = "test-public-key"
-		mockSubs := app.store.PushSubscriptions.(*store.MockPushSubscriptionsStore)
+		mockSubs := app.store.PushSubscriptions.(*storemock.MockPushSubscriptionsStore)
 
-		mockSubs.On("Upsert", mock.AnythingOfType("*store.PushSubscription")).Run(func(args mock.Arguments) {
-			sub := args.Get(0).(*store.PushSubscription)
+		mockSubs.On("Upsert", mock.Anything, mock.AnythingOfType("*store.PushSubscription")).Run(func(args mock.Arguments) {
+			sub := args.Get(1).(*store.PushSubscription)
 			assert.Equal(t, "user-1", sub.UserID)
 			assert.Equal(t, "https://fcm.googleapis.com/fcm/send/abc", sub.Endpoint)
 		}).Return(nil).Once()
@@ -214,8 +215,8 @@ func TestSubscribePush(t *testing.T) {
 		} {
 			app := newTestApplication(t)
 			app.config.vapid.publicKey = "test-public-key"
-			mockSubs := app.store.PushSubscriptions.(*store.MockPushSubscriptionsStore)
-			mockSubs.On("Upsert", mock.AnythingOfType("*store.PushSubscription")).Return(nil).Once()
+			mockSubs := app.store.PushSubscriptions.(*storemock.MockPushSubscriptionsStore)
+			mockSubs.On("Upsert", mock.Anything, mock.AnythingOfType("*store.PushSubscription")).Return(nil).Once()
 
 			body := `{"endpoint":"` + endpoint + `","p256dh":"key","auth":"auth-secret"}`
 			req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(body))
@@ -240,7 +241,7 @@ func TestSubscribePush(t *testing.T) {
 		} {
 			app := newTestApplication(t)
 			app.config.vapid.publicKey = "test-public-key"
-			mockSubs := app.store.PushSubscriptions.(*store.MockPushSubscriptionsStore)
+			mockSubs := app.store.PushSubscriptions.(*storemock.MockPushSubscriptionsStore)
 
 			body := `{"endpoint":"` + endpoint + `","p256dh":"key","auth":"auth-secret"}`
 			req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(body))
@@ -250,7 +251,7 @@ func TestSubscribePush(t *testing.T) {
 
 			rr := executeRequest(req, http.HandlerFunc(app.subscribePushHandler))
 			checkResponseCode(t, http.StatusBadRequest, rr.Code)
-			mockSubs.AssertNotCalled(t, "Upsert", mock.Anything)
+			mockSubs.AssertNotCalled(t, "Upsert", mock.Anything, mock.Anything)
 		}
 	})
 
@@ -262,8 +263,8 @@ func TestSubscribePush(t *testing.T) {
 		} {
 			app := newTestApplication(t)
 			app.config.vapid.publicKey = "test-public-key"
-			mockSubs := app.store.PushSubscriptions.(*store.MockPushSubscriptionsStore)
-			mockSubs.On("Upsert", mock.AnythingOfType("*store.PushSubscription")).Return(nil).Once()
+			mockSubs := app.store.PushSubscriptions.(*storemock.MockPushSubscriptionsStore)
+			mockSubs.On("Upsert", mock.Anything, mock.AnythingOfType("*store.PushSubscription")).Return(nil).Once()
 
 			body := `{"endpoint":"` + endpoint + `","p256dh":"key","auth":"auth-secret"}`
 			req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(body))
@@ -314,10 +315,10 @@ func TestParsePushEndpointHosts(t *testing.T) {
 func TestUnsubscribePush(t *testing.T) {
 	t.Run("deletes the subscription on happy path", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSubs := app.store.PushSubscriptions.(*store.MockPushSubscriptionsStore)
+		mockSubs := app.store.PushSubscriptions.(*storemock.MockPushSubscriptionsStore)
 
 		endpoint := "https://fcm.googleapis.com/fcm/send/abc"
-		mockSubs.On("DeleteByEndpoint", "user-1", endpoint).Return(nil).Once()
+		mockSubs.On("DeleteByEndpoint", mock.Anything, "user-1", endpoint).Return(nil).Once()
 
 		body := `{"endpoint":"` + endpoint + `"}`
 		req, err := http.NewRequest(http.MethodDelete, "/", strings.NewReader(body))
@@ -333,9 +334,9 @@ func TestUnsubscribePush(t *testing.T) {
 
 	t.Run("returns 404 when missing", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSubs := app.store.PushSubscriptions.(*store.MockPushSubscriptionsStore)
+		mockSubs := app.store.PushSubscriptions.(*storemock.MockPushSubscriptionsStore)
 
-		mockSubs.On("DeleteByEndpoint", "user-1", "https://example.com/missing").Return(store.ErrNotFound).Once()
+		mockSubs.On("DeleteByEndpoint", mock.Anything, "user-1", "https://example.com/missing").Return(store.ErrNotFound).Once()
 
 		body := `{"endpoint":"https://example.com/missing"}`
 		req, err := http.NewRequest(http.MethodDelete, "/", strings.NewReader(body))

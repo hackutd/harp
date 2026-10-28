@@ -58,21 +58,13 @@ func (s *ApplicationsStore) SetStatus(ctx context.Context, id string, status App
 Add to the interface in `internal/store/storage.go`:
 
 ```go
-Application interface {
+type ApplicationRepository interface {
     // ...
     SetStatus(ctx context.Context, id string, status ApplicationStatus) (*Application, error)
 }
 ```
 
-Mock:
-
-```go
-func (m *MockApplicationStore) SetStatus(ctx context.Context, id string, status ApplicationStatus) (*Application, error) {
-    args := m.Called(id, status)
-    if args.Get(0) == nil { return nil, args.Error(1) }
-    return args.Get(0).(*Application), args.Error(1)
-}
-```
+Then run `task gen-mocks` to regenerate `MockApplicationStore`.
 
 ### Conditional update (when ownership / state matters)
 

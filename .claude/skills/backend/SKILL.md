@@ -43,8 +43,8 @@ Each reference is structured to match the codebase's actual layering: migration 
 
 1. **Migration** — bump number, write up + down (see pattern reference for column conventions).
 2. **Store model + methods** — copy the relevant skeleton from the reference, adjust columns/constraints.
-3. **Storage interface + wiring** — add the interface to `internal/store/storage.go`'s `Storage` struct, wire in `NewStorage()`.
-4. **Mock store** — implement the matching mock methods in `internal/store/mock_store.go`, register in `NewMockStore()`.
+3. **Storage interface + wiring** — add the method to the matching `<Field>Repository` interface in `internal/store/storage.go` (a new resource gets a new named `<Field>Repository` interface plus a `Storage` field), wire in `NewStorage()`.
+4. **Mock store** — run `task gen-mocks` to regenerate the gitignored `internal/store/storemock/mock_store.go` (mockery). A brand-new interface also needs a line in `storemock.New()` (`internal/store/storemock/storage.go`).
 5. **Handlers** — payload + response structs colocated; follow the standard handler flow.
 6. **Routes** — mount in the appropriate group in `cmd/api/api.go`.
 7. **Tests** — use `testing.md` recipes; coverage checklist comes from the pattern reference.
@@ -57,7 +57,7 @@ These appear in `overview.md` but are worth keeping front-of-mind. Breaking them
 - **JSON envelope**: `app.jsonResponse(w, status, ResponseStruct{...})` — always wrap data in a named response struct, never pass raw slices/models.
 - **Store timeouts**: every method begins with `ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration); defer cancel()` (double the duration for bulk ops).
 - **Error mapping**: `store.ErrNotFound` → `notFoundResponse`, `store.ErrConflict` → `conflictResponse`, anything unexpected → `internalServerError`. Don't add per-handler logging — error helpers already log.
-- **Mocks omit ctx**: `m.Called(args...)` receives all params except `ctx`; nil-check `args.Get(0)` before type-asserting.
+- **Mocks are generated**: `internal/store/storemock/mock_store.go` comes from mockery (`task gen-mocks`) and is gitignored; CI generates it before tests. Generated mocks pass `ctx` to `m.Called`, so every `.On(...)` / `AssertCalled` / `AssertNotCalled` on a store mock starts with `mock.Anything` for it.
 - **Settings**: only on the `Settings` interface; key strings come from `SettingsKey*` constants; setters use JSON body, never query params; tag is `superadmin/settings`.
 - **No ORM**: raw SQL with `$1, $2` placeholders. No external HTTP calls inside store methods.
 - **No `Co-Authored-By`** in commits.

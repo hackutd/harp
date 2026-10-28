@@ -9,7 +9,9 @@ import (
 	"time"
 
 	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
@@ -27,17 +29,17 @@ func teamRequest(t *testing.T, method, body string) *http.Request {
 func expectTeamApplicant(app *application) {
 	expectSponsorView(app)
 	a := testApplicant()
-	app.store.Application.(*store.MockApplicationStore).
-		On("GetForSponsor", testApplicantID, "opt_in_sponsors", testSponsorID).Return(&a, nil)
+	app.store.Application.(*storemock.MockApplicationStore).
+		On("GetForSponsor", mock.Anything, testApplicantID, "opt_in_sponsors", testSponsorID).Return(&a, nil)
 }
 
 func TestSaveSponsorNote(t *testing.T) {
 	t.Run("saves and returns the team's notes", func(t *testing.T) {
 		app := newTestApplication(t)
 		expectTeamApplicant(app)
-		team := app.store.SponsorTeam.(*store.MockSponsorTeamStore)
-		team.On("SaveNote", testSponsorID, testApplicantID, "sponsor-1", "Strong Go").Return(nil)
-		team.On("ListNotes", testSponsorID, testApplicantID).Return([]store.SponsorApplicantNote{
+		team := app.store.SponsorTeam.(*storemock.MockSponsorTeamStore)
+		team.On("SaveNote", mock.Anything, testSponsorID, testApplicantID, "sponsor-1", "Strong Go").Return(nil)
+		team.On("ListNotes", mock.Anything, testSponsorID, testApplicantID).Return([]store.SponsorApplicantNote{
 			{AuthorID: "sponsor-1", AuthorEmail: "recruiter@acme.com", Notes: "Strong Go"},
 		}, nil)
 
@@ -75,8 +77,8 @@ func TestSaveSponsorNote(t *testing.T) {
 	t.Run("an applicant the sponsor cannot see is a 404", func(t *testing.T) {
 		app := newTestApplication(t)
 		expectSponsorView(app)
-		app.store.Application.(*store.MockApplicationStore).
-			On("GetForSponsor", testApplicantID, "opt_in_sponsors", testSponsorID).Return(nil, store.ErrNotFound)
+		app.store.Application.(*storemock.MockApplicationStore).
+			On("GetForSponsor", mock.Anything, testApplicantID, "opt_in_sponsors", testSponsorID).Return(nil, store.ErrNotFound)
 
 		rr := executeRequest(teamRequest(t, http.MethodPut, `{"notes":"x"}`), http.HandlerFunc(app.saveSponsorNoteHandler))
 		checkResponseCode(t, http.StatusNotFound, rr.Code)
@@ -88,8 +90,8 @@ func TestListSponsorNotes(t *testing.T) {
 		app := newTestApplication(t)
 		expectSponsorView(app)
 		a := testApplicant()
-		app.store.Application.(*store.MockApplicationStore).
-			On("GetForSponsor", testApplicantID, "opt_in_sponsors", "").Return(&a, nil)
+		app.store.Application.(*storemock.MockApplicationStore).
+			On("GetForSponsor", mock.Anything, testApplicantID, "opt_in_sponsors", "").Return(&a, nil)
 		req := withApplicantParam(sponsorRequest(t, "/"), testApplicantID)
 
 		rr := executeRequest(req, http.HandlerFunc(app.listSponsorNotesHandler))
@@ -102,8 +104,8 @@ func TestSetSponsorStar(t *testing.T) {
 	t.Run("stars for the team", func(t *testing.T) {
 		app := newTestApplication(t)
 		expectTeamApplicant(app)
-		team := app.store.SponsorTeam.(*store.MockSponsorTeamStore)
-		team.On("SetStar", testSponsorID, testApplicantID, "sponsor-1", true).Return(nil)
+		team := app.store.SponsorTeam.(*storemock.MockSponsorTeamStore)
+		team.On("SetStar", mock.Anything, testSponsorID, testApplicantID, "sponsor-1", true).Return(nil)
 
 		rr := executeRequest(teamRequest(t, http.MethodPut, `{"starred":true}`), http.HandlerFunc(app.setSponsorStarHandler))
 		checkResponseCode(t, http.StatusOK, rr.Code)
@@ -121,8 +123,8 @@ func TestSetSponsorViewed(t *testing.T) {
 	t.Run("marks viewed for the team", func(t *testing.T) {
 		app := newTestApplication(t)
 		expectTeamApplicant(app)
-		team := app.store.SponsorTeam.(*store.MockSponsorTeamStore)
-		team.On("SetViewed", testSponsorID, testApplicantID, "sponsor-1", true).Return(nil)
+		team := app.store.SponsorTeam.(*storemock.MockSponsorTeamStore)
+		team.On("SetViewed", mock.Anything, testSponsorID, testApplicantID, "sponsor-1", true).Return(nil)
 
 		rr := executeRequest(teamRequest(t, http.MethodPut, `{"viewed":true}`), http.HandlerFunc(app.setSponsorViewedHandler))
 		checkResponseCode(t, http.StatusOK, rr.Code)
@@ -133,8 +135,8 @@ func TestSetSponsorViewed(t *testing.T) {
 	t.Run("unmarks viewed", func(t *testing.T) {
 		app := newTestApplication(t)
 		expectTeamApplicant(app)
-		team := app.store.SponsorTeam.(*store.MockSponsorTeamStore)
-		team.On("SetViewed", testSponsorID, testApplicantID, "sponsor-1", false).Return(nil)
+		team := app.store.SponsorTeam.(*storemock.MockSponsorTeamStore)
+		team.On("SetViewed", mock.Anything, testSponsorID, testApplicantID, "sponsor-1", false).Return(nil)
 
 		rr := executeRequest(teamRequest(t, http.MethodPut, `{"viewed":false}`), http.HandlerFunc(app.setSponsorViewedHandler))
 		checkResponseCode(t, http.StatusOK, rr.Code)
@@ -160,8 +162,8 @@ func TestSetSponsorViewed(t *testing.T) {
 	t.Run("an applicant the sponsor cannot see is a 404", func(t *testing.T) {
 		app := newTestApplication(t)
 		expectSponsorView(app)
-		app.store.Application.(*store.MockApplicationStore).
-			On("GetForSponsor", testApplicantID, "opt_in_sponsors", testSponsorID).Return(nil, store.ErrNotFound)
+		app.store.Application.(*storemock.MockApplicationStore).
+			On("GetForSponsor", mock.Anything, testApplicantID, "opt_in_sponsors", testSponsorID).Return(nil, store.ErrNotFound)
 
 		rr := executeRequest(teamRequest(t, http.MethodPut, `{"viewed":true}`), http.HandlerFunc(app.setSponsorViewedHandler))
 		checkResponseCode(t, http.StatusNotFound, rr.Code)
@@ -172,7 +174,7 @@ func TestListSponsorTeam(t *testing.T) {
 	t.Run("links a photo only for members with an open card", func(t *testing.T) {
 		app := newTestApplication(t)
 		name, path := "Ada", "photos/ada.jpg"
-		app.store.SponsorTeam.(*store.MockSponsorTeamStore).On("ListMembers", testSponsorID).Return([]store.SponsorTeamMember{
+		app.store.SponsorTeam.(*storemock.MockSponsorTeamStore).On("ListMembers", mock.Anything, testSponsorID).Return([]store.SponsorTeamMember{
 			{UserID: "u-ada", Email: "ada@acme.com", DisplayName: &name, PhotoPath: &path},
 			{UserID: "u-bob", Email: "bob@acme.com", PhotoPath: &path},
 		}, nil)

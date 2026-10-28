@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -37,9 +38,9 @@ func TestGenerateReferralCode(t *testing.T) {
 func TestListReferrals(t *testing.T) {
 	t.Run("should list referrals", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockReferrals := app.store.Referrals.(*store.MockReferralsStore)
+		mockReferrals := app.store.Referrals.(*storemock.MockReferralsStore)
 
-		mockReferrals.On("List").Return([]store.Referral{
+		mockReferrals.On("List", mock.Anything).Return([]store.Referral{
 			{ID: "ref-1", Name: "Kai Codes", Code: "NbjlBgit", VisitCount: 12, SignupCount: 3, CreatedAt: time.Now()},
 		}, nil).Once()
 
@@ -62,9 +63,9 @@ func TestListReferrals(t *testing.T) {
 
 	t.Run("should return 500 on store error", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockReferrals := app.store.Referrals.(*store.MockReferralsStore)
+		mockReferrals := app.store.Referrals.(*storemock.MockReferralsStore)
 
-		mockReferrals.On("List").Return(nil, errors.New("db down")).Once()
+		mockReferrals.On("List", mock.Anything).Return(nil, errors.New("db down")).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -78,9 +79,9 @@ func TestListReferrals(t *testing.T) {
 func TestCreateReferral(t *testing.T) {
 	t.Run("should generate a random code when none is given", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockReferrals := app.store.Referrals.(*store.MockReferralsStore)
+		mockReferrals := app.store.Referrals.(*storemock.MockReferralsStore)
 
-		mockReferrals.On("Create", mock.MatchedBy(func(ref *store.Referral) bool {
+		mockReferrals.On("Create", mock.Anything, mock.MatchedBy(func(ref *store.Referral) bool {
 			return ref.Name == "Kai Codes" && len(ref.Code) == referralCodeLength
 		})).Return(nil).Once()
 
@@ -94,10 +95,10 @@ func TestCreateReferral(t *testing.T) {
 
 	t.Run("should retry when a generated code collides", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockReferrals := app.store.Referrals.(*store.MockReferralsStore)
+		mockReferrals := app.store.Referrals.(*storemock.MockReferralsStore)
 
-		mockReferrals.On("Create", mock.Anything).Return(store.ErrConflict).Once()
-		mockReferrals.On("Create", mock.Anything).Return(nil).Once()
+		mockReferrals.On("Create", mock.Anything, mock.Anything).Return(store.ErrConflict).Once()
+		mockReferrals.On("Create", mock.Anything, mock.Anything).Return(nil).Once()
 
 		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(`{"name":"Kai Codes"}`))
 		require.NoError(t, err)
@@ -109,9 +110,9 @@ func TestCreateReferral(t *testing.T) {
 
 	t.Run("should return 500 when every generated code collides", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockReferrals := app.store.Referrals.(*store.MockReferralsStore)
+		mockReferrals := app.store.Referrals.(*storemock.MockReferralsStore)
 
-		mockReferrals.On("Create", mock.Anything).Return(store.ErrConflict).Times(referralCodeAttempts)
+		mockReferrals.On("Create", mock.Anything, mock.Anything).Return(store.ErrConflict).Times(referralCodeAttempts)
 
 		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(`{"name":"Kai Codes"}`))
 		require.NoError(t, err)
@@ -123,9 +124,9 @@ func TestCreateReferral(t *testing.T) {
 
 	t.Run("should use a custom code", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockReferrals := app.store.Referrals.(*store.MockReferralsStore)
+		mockReferrals := app.store.Referrals.(*storemock.MockReferralsStore)
 
-		mockReferrals.On("Create", mock.MatchedBy(func(ref *store.Referral) bool {
+		mockReferrals.On("Create", mock.Anything, mock.MatchedBy(func(ref *store.Referral) bool {
 			return ref.Code == "kaicodes"
 		})).Return(nil).Once()
 
@@ -139,9 +140,9 @@ func TestCreateReferral(t *testing.T) {
 
 	t.Run("should return 409 when a custom code is taken", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockReferrals := app.store.Referrals.(*store.MockReferralsStore)
+		mockReferrals := app.store.Referrals.(*storemock.MockReferralsStore)
 
-		mockReferrals.On("Create", mock.Anything).Return(store.ErrConflict).Once()
+		mockReferrals.On("Create", mock.Anything, mock.Anything).Return(store.ErrConflict).Once()
 
 		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(`{"name":"Kai Codes","code":"kaicodes"}`))
 		require.NoError(t, err)
@@ -172,9 +173,9 @@ func TestCreateReferral(t *testing.T) {
 func TestUpdateReferral(t *testing.T) {
 	t.Run("should update name and code", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockReferrals := app.store.Referrals.(*store.MockReferralsStore)
+		mockReferrals := app.store.Referrals.(*storemock.MockReferralsStore)
 
-		mockReferrals.On("Update", mock.MatchedBy(func(ref *store.Referral) bool {
+		mockReferrals.On("Update", mock.Anything, mock.MatchedBy(func(ref *store.Referral) bool {
 			return ref.ID == "ref-1" && ref.Name == "Kai Codes TikTok" && ref.Code == "NbjlBgit"
 		})).Return(nil).Once()
 
@@ -189,8 +190,8 @@ func TestUpdateReferral(t *testing.T) {
 
 	t.Run("should return 404 when missing", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockReferrals := app.store.Referrals.(*store.MockReferralsStore)
-		mockReferrals.On("Update", mock.Anything).Return(store.ErrNotFound).Once()
+		mockReferrals := app.store.Referrals.(*storemock.MockReferralsStore)
+		mockReferrals.On("Update", mock.Anything, mock.Anything).Return(store.ErrNotFound).Once()
 
 		req, err := http.NewRequest(http.MethodPut, "/", strings.NewReader(`{"name":"Kai Codes","code":"NbjlBgit"}`))
 		require.NoError(t, err)
@@ -203,8 +204,8 @@ func TestUpdateReferral(t *testing.T) {
 
 	t.Run("should return 409 when the code is taken", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockReferrals := app.store.Referrals.(*store.MockReferralsStore)
-		mockReferrals.On("Update", mock.Anything).Return(store.ErrConflict).Once()
+		mockReferrals := app.store.Referrals.(*storemock.MockReferralsStore)
+		mockReferrals.On("Update", mock.Anything, mock.Anything).Return(store.ErrConflict).Once()
 
 		req, err := http.NewRequest(http.MethodPut, "/", strings.NewReader(`{"name":"Kai Codes","code":"taken"}`))
 		require.NoError(t, err)
@@ -230,9 +231,9 @@ func TestUpdateReferral(t *testing.T) {
 func TestDeleteReferral(t *testing.T) {
 	t.Run("should delete", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockReferrals := app.store.Referrals.(*store.MockReferralsStore)
+		mockReferrals := app.store.Referrals.(*storemock.MockReferralsStore)
 
-		mockReferrals.On("Delete", "ref-1").Return(nil).Once()
+		mockReferrals.On("Delete", mock.Anything, "ref-1").Return(nil).Once()
 
 		req, err := http.NewRequest(http.MethodDelete, "/", nil)
 		require.NoError(t, err)
@@ -245,9 +246,9 @@ func TestDeleteReferral(t *testing.T) {
 
 	t.Run("should return 404 when missing", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockReferrals := app.store.Referrals.(*store.MockReferralsStore)
+		mockReferrals := app.store.Referrals.(*storemock.MockReferralsStore)
 
-		mockReferrals.On("Delete", "nope").Return(store.ErrNotFound).Once()
+		mockReferrals.On("Delete", mock.Anything, "nope").Return(store.ErrNotFound).Once()
 
 		req, err := http.NewRequest(http.MethodDelete, "/", nil)
 		require.NoError(t, err)
@@ -262,9 +263,9 @@ func TestDeleteReferral(t *testing.T) {
 func TestListReferralSignups(t *testing.T) {
 	t.Run("should list signups", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockReferrals := app.store.Referrals.(*store.MockReferralsStore)
+		mockReferrals := app.store.Referrals.(*storemock.MockReferralsStore)
 
-		mockReferrals.On("ListSignups", "ref-1").Return([]store.ReferralSignup{
+		mockReferrals.On("ListSignups", mock.Anything, "ref-1").Return([]store.ReferralSignup{
 			{UserID: "user-1", Email: "hacker@example.com", CreatedAt: time.Now()},
 		}, nil).Once()
 
@@ -286,9 +287,9 @@ func TestListReferralSignups(t *testing.T) {
 
 	t.Run("should return 404 when the referral is missing", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockReferrals := app.store.Referrals.(*store.MockReferralsStore)
+		mockReferrals := app.store.Referrals.(*storemock.MockReferralsStore)
 
-		mockReferrals.On("ListSignups", "nope").Return(nil, store.ErrNotFound).Once()
+		mockReferrals.On("ListSignups", mock.Anything, "nope").Return(nil, store.ErrNotFound).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -303,10 +304,10 @@ func TestListReferralSignups(t *testing.T) {
 func TestRecordReferralVisit(t *testing.T) {
 	t.Run("should count a visit without a session", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockReferrals := app.store.Referrals.(*store.MockReferralsStore)
+		mockReferrals := app.store.Referrals.(*storemock.MockReferralsStore)
 		mux := app.mount()
 
-		mockReferrals.On("RecordVisit", "NbjlBgit").Return(nil).Once()
+		mockReferrals.On("RecordVisit", mock.Anything, "NbjlBgit").Return(nil).Once()
 
 		req, err := http.NewRequest(http.MethodPost, "/v1/referrals/NbjlBgit/visit", nil)
 		require.NoError(t, err)
@@ -318,7 +319,7 @@ func TestRecordReferralVisit(t *testing.T) {
 
 	t.Run("should ignore a malformed code", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockReferrals := app.store.Referrals.(*store.MockReferralsStore)
+		mockReferrals := app.store.Referrals.(*storemock.MockReferralsStore)
 		mux := app.mount()
 
 		req, err := http.NewRequest(http.MethodPost, "/v1/referrals/a%20b/visit", nil)
@@ -326,7 +327,7 @@ func TestRecordReferralVisit(t *testing.T) {
 
 		rr := executeRequest(req, mux)
 		checkResponseCode(t, http.StatusNoContent, rr.Code)
-		mockReferrals.AssertNotCalled(t, "RecordVisit", mock.Anything)
+		mockReferrals.AssertNotCalled(t, "RecordVisit", mock.Anything, mock.Anything)
 	})
 }
 

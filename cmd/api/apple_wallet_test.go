@@ -6,7 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
+	"github.com/stretchr/testify/mock"
 	"go.uber.org/zap"
 )
 
@@ -58,11 +59,11 @@ func TestGetAppleWalletPassHandler(t *testing.T) {
 	generator := &fakeAppleWalletPassGenerator{pass: []byte("signed pass")}
 	app := &application{
 		logger:            zap.NewNop().Sugar(),
-		store:             store.NewMockStore(),
+		store:             storemock.New(),
 		appleWalletPasses: generator,
 	}
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
-	mockSettings.On("GetHackathonName").Return("HackUTD 2026", nil).Once()
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+	mockSettings.On("GetHackathonName", mock.Anything).Return("HackUTD 2026", nil).Once()
 
 	response := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/wallet/apple-pass", nil)
@@ -96,11 +97,11 @@ func TestGetAppleWalletPassHandler(t *testing.T) {
 func TestGetAppleWalletPassHandlerServesPassWhenSettingsFail(t *testing.T) {
 	app := &application{
 		logger:            zap.NewNop().Sugar(),
-		store:             store.NewMockStore(),
+		store:             storemock.New(),
 		appleWalletPasses: &fakeAppleWalletPassGenerator{pass: []byte("signed pass")},
 	}
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
-	mockSettings.On("GetHackathonName").Return("", errors.New("db down")).Once()
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+	mockSettings.On("GetHackathonName", mock.Anything).Return("", errors.New("db down")).Once()
 
 	response := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/wallet/apple-pass", nil)

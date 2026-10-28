@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -35,11 +36,11 @@ func newTestFAQ(id string) store.FAQ {
 
 func TestListFAQs(t *testing.T) {
 	app := newTestApplication(t)
-	mockFAQs := app.store.FAQs.(*store.MockFAQsStore)
+	mockFAQs := app.store.FAQs.(*storemock.MockFAQsStore)
 
 	t.Run("should list all FAQs", func(t *testing.T) {
 		faqs := []store.FAQ{newTestFAQ("faq-1"), newTestFAQ("faq-2")}
-		mockFAQs.On("List").Return(faqs, nil).Once()
+		mockFAQs.On("List", mock.Anything).Return(faqs, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -62,11 +63,11 @@ func TestListFAQs(t *testing.T) {
 
 func TestGetHackerFAQ(t *testing.T) {
 	app := newTestApplication(t)
-	mockFAQs := app.store.FAQs.(*store.MockFAQsStore)
+	mockFAQs := app.store.FAQs.(*storemock.MockFAQsStore)
 
 	t.Run("should return FAQs for an authenticated hacker", func(t *testing.T) {
 		faqs := []store.FAQ{newTestFAQ("faq-1")}
-		mockFAQs.On("List").Return(faqs, nil).Once()
+		mockFAQs.On("List", mock.Anything).Return(faqs, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -89,8 +90,8 @@ func TestGetHackerFAQ(t *testing.T) {
 func TestGetFAQEditPermission(t *testing.T) {
 	t.Run("returns enabled true for admin when admin FAQ edits are enabled", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockSettings.On("GetAdminFAQEditEnabled").Return(true, nil).Once()
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockSettings.On("GetAdminFAQEditEnabled", mock.Anything).Return(true, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -109,8 +110,8 @@ func TestGetFAQEditPermission(t *testing.T) {
 
 	t.Run("returns enabled false for admin when admin FAQ edits are disabled", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockSettings.On("GetAdminFAQEditEnabled").Return(false, nil).Once()
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockSettings.On("GetAdminFAQEditEnabled", mock.Anything).Return(false, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -148,12 +149,12 @@ func TestGetFAQEditPermission(t *testing.T) {
 
 func TestGetPublicFAQ(t *testing.T) {
 	app := newTestApplication(t)
-	mockFAQs := app.store.FAQs.(*store.MockFAQsStore)
+	mockFAQs := app.store.FAQs.(*storemock.MockFAQsStore)
 	mux := app.mount()
 
 	t.Run("should return FAQs with valid api key", func(t *testing.T) {
 		faqs := []store.FAQ{newTestFAQ("faq-1")}
-		mockFAQs.On("List").Return(faqs, nil).Once()
+		mockFAQs.On("List", mock.Anything).Return(faqs, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/v1/public/faq", nil)
 		require.NoError(t, err)
@@ -184,11 +185,11 @@ func TestGetPublicFAQ(t *testing.T) {
 
 func TestCreateFAQ(t *testing.T) {
 	app := newTestApplication(t)
-	mockFAQs := app.store.FAQs.(*store.MockFAQsStore)
+	mockFAQs := app.store.FAQs.(*storemock.MockFAQsStore)
 
 	t.Run("should create a FAQ", func(t *testing.T) {
-		mockFAQs.On("Create", mock.AnythingOfType("*store.FAQ")).Run(func(args mock.Arguments) {
-			faq := args.Get(0).(*store.FAQ)
+		mockFAQs.On("Create", mock.Anything, mock.AnythingOfType("*store.FAQ")).Run(func(args mock.Arguments) {
+			faq := args.Get(1).(*store.FAQ)
 			faq.ID = "new-faq"
 		}).Return(nil).Once()
 
@@ -226,11 +227,11 @@ func TestCreateFAQ(t *testing.T) {
 
 func TestUpdateFAQ(t *testing.T) {
 	app := newTestApplication(t)
-	mockFAQs := app.store.FAQs.(*store.MockFAQsStore)
+	mockFAQs := app.store.FAQs.(*storemock.MockFAQsStore)
 
 	t.Run("should update a FAQ", func(t *testing.T) {
-		mockFAQs.On("Update", mock.AnythingOfType("*store.FAQ")).Run(func(args mock.Arguments) {
-			faq := args.Get(0).(*store.FAQ)
+		mockFAQs.On("Update", mock.Anything, mock.AnythingOfType("*store.FAQ")).Run(func(args mock.Arguments) {
+			faq := args.Get(1).(*store.FAQ)
 			faq.CreatedAt = time.Now()
 			faq.UpdatedAt = time.Now()
 		}).Return(nil).Once()
@@ -256,7 +257,7 @@ func TestUpdateFAQ(t *testing.T) {
 	})
 
 	t.Run("should return 404 if FAQ not found", func(t *testing.T) {
-		mockFAQs.On("Update", mock.AnythingOfType("*store.FAQ")).Return(store.ErrNotFound).Once()
+		mockFAQs.On("Update", mock.Anything, mock.AnythingOfType("*store.FAQ")).Return(store.ErrNotFound).Once()
 
 		body := `{"question":"Updated question?","answer":"Updated answer.","display_order":1}`
 		req, err := http.NewRequest(http.MethodPut, "/", strings.NewReader(body))
@@ -274,10 +275,10 @@ func TestUpdateFAQ(t *testing.T) {
 
 func TestDeleteFAQ(t *testing.T) {
 	app := newTestApplication(t)
-	mockFAQs := app.store.FAQs.(*store.MockFAQsStore)
+	mockFAQs := app.store.FAQs.(*storemock.MockFAQsStore)
 
 	t.Run("should delete a FAQ", func(t *testing.T) {
-		mockFAQs.On("Delete", "faq-to-delete").Return(nil).Once()
+		mockFAQs.On("Delete", mock.Anything, "faq-to-delete").Return(nil).Once()
 
 		req, err := http.NewRequest(http.MethodDelete, "/", nil)
 		require.NoError(t, err)
@@ -291,7 +292,7 @@ func TestDeleteFAQ(t *testing.T) {
 	})
 
 	t.Run("should return 404 if FAQ not found", func(t *testing.T) {
-		mockFAQs.On("Delete", "nonexistent").Return(store.ErrNotFound).Once()
+		mockFAQs.On("Delete", mock.Anything, "nonexistent").Return(store.ErrNotFound).Once()
 
 		req, err := http.NewRequest(http.MethodDelete, "/", nil)
 		require.NoError(t, err)
@@ -316,10 +317,10 @@ func protectedFAQMutationRouter(app *application) chi.Router {
 func TestFAQMutationPermission(t *testing.T) {
 	t.Run("admin receives 403 for create when admin FAQ edits are disabled", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 		r := protectedFAQMutationRouter(app)
 
-		mockSettings.On("GetAdminFAQEditEnabled").Return(false, nil).Once()
+		mockSettings.On("GetAdminFAQEditEnabled", mock.Anything).Return(false, nil).Once()
 
 		body := `{"question":"Q?","answer":"A.","display_order":0}`
 		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(body))
@@ -334,10 +335,10 @@ func TestFAQMutationPermission(t *testing.T) {
 
 	t.Run("admin receives 403 for update when admin FAQ edits are disabled", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 		r := protectedFAQMutationRouter(app)
 
-		mockSettings.On("GetAdminFAQEditEnabled").Return(false, nil).Once()
+		mockSettings.On("GetAdminFAQEditEnabled", mock.Anything).Return(false, nil).Once()
 
 		body := `{"question":"Q?","answer":"A.","display_order":0}`
 		req, err := http.NewRequest(http.MethodPut, "/faq-1", strings.NewReader(body))
@@ -352,10 +353,10 @@ func TestFAQMutationPermission(t *testing.T) {
 
 	t.Run("admin receives 403 for delete when admin FAQ edits are disabled", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 		r := protectedFAQMutationRouter(app)
 
-		mockSettings.On("GetAdminFAQEditEnabled").Return(false, nil).Once()
+		mockSettings.On("GetAdminFAQEditEnabled", mock.Anything).Return(false, nil).Once()
 
 		req, err := http.NewRequest(http.MethodDelete, "/faq-1", nil)
 		require.NoError(t, err)
@@ -368,12 +369,12 @@ func TestFAQMutationPermission(t *testing.T) {
 
 	t.Run("admin can create when admin FAQ edits are enabled", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockFAQs := app.store.FAQs.(*store.MockFAQsStore)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockFAQs := app.store.FAQs.(*storemock.MockFAQsStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 		r := protectedFAQMutationRouter(app)
 
-		mockSettings.On("GetAdminFAQEditEnabled").Return(true, nil).Once()
-		mockFAQs.On("Create", mock.AnythingOfType("*store.FAQ")).Return(nil).Once()
+		mockSettings.On("GetAdminFAQEditEnabled", mock.Anything).Return(true, nil).Once()
+		mockFAQs.On("Create", mock.Anything, mock.AnythingOfType("*store.FAQ")).Return(nil).Once()
 
 		body := `{"question":"Q?","answer":"A.","display_order":0}`
 		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(body))
@@ -389,10 +390,10 @@ func TestFAQMutationPermission(t *testing.T) {
 
 	t.Run("super admin can create when admin FAQ edits are disabled", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockFAQs := app.store.FAQs.(*store.MockFAQsStore)
+		mockFAQs := app.store.FAQs.(*storemock.MockFAQsStore)
 		r := protectedFAQMutationRouter(app)
 
-		mockFAQs.On("Create", mock.AnythingOfType("*store.FAQ")).Return(nil).Once()
+		mockFAQs.On("Create", mock.Anything, mock.AnythingOfType("*store.FAQ")).Return(nil).Once()
 
 		body := `{"question":"Q?","answer":"A.","display_order":0}`
 		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(body))

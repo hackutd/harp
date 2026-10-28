@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -71,14 +72,14 @@ func TestApplicantFields(t *testing.T) {
 func TestApplicantSchemaWithHiddenFields(t *testing.T) {
 	t.Run("withholds hidden fields from the hacker application", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockScans := app.store.Scans.(*store.MockScansStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockScans := app.store.Scans.(*storemock.MockScansStore)
 		user := newTestUser()
 
-		mockApps.On("GetByUserID", user.ID).Return(&store.Application{ID: "app-1", UserID: user.ID, Status: store.StatusDraft}, nil).Once()
-		mockSettings.On("GetApplicationSchema").Return(newHiddenSchema(), nil).Once()
-		mockScans.On("GetTotalPointsByUserID", user.ID).Return(0, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(&store.Application{ID: "app-1", UserID: user.ID, Status: store.StatusDraft}, nil).Once()
+		mockSettings.On("GetApplicationSchema", mock.Anything).Return(newHiddenSchema(), nil).Once()
+		mockScans.On("GetTotalPointsByUserID", mock.Anything, user.ID).Return(0, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -92,7 +93,7 @@ func TestApplicantSchemaWithHiddenFields(t *testing.T) {
 		}
 		require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &envelope))
 		assert.Equal(t, []string{"first_name"}, schemaIDs(envelope.Data.ApplicationSchema))
-		mockSettings.AssertNotCalled(t, "GetTravelApplicationsEnabled")
+		mockSettings.AssertNotCalled(t, "GetTravelApplicationsEnabled", mock.Anything)
 	})
 
 	t.Run("hides the travel questions when the opt-in itself is hidden, without reading the setting", func(t *testing.T) {
@@ -100,15 +101,15 @@ func TestApplicantSchemaWithHiddenFields(t *testing.T) {
 		schema[1].Hidden = true
 
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockScans := app.store.Scans.(*store.MockScansStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockScans := app.store.Scans.(*storemock.MockScansStore)
 		user := newTestUser()
 
-		mockApps.On("GetByUserID", user.ID).Return(&store.Application{ID: "app-1", UserID: user.ID, Status: store.StatusDraft}, nil).Once()
-		mockSettings.On("GetApplicationSchema").Return(schema, nil).Once()
-		mockSettings.On("GetTravelApplicationsEnabled").Return(true, nil).Maybe()
-		mockScans.On("GetTotalPointsByUserID", user.ID).Return(0, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(&store.Application{ID: "app-1", UserID: user.ID, Status: store.StatusDraft}, nil).Once()
+		mockSettings.On("GetApplicationSchema", mock.Anything).Return(schema, nil).Once()
+		mockSettings.On("GetTravelApplicationsEnabled", mock.Anything).Return(true, nil).Maybe()
+		mockScans.On("GetTotalPointsByUserID", mock.Anything, user.ID).Return(0, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -126,18 +127,18 @@ func TestApplicantSchemaWithHiddenFields(t *testing.T) {
 
 	t.Run("keeps hidden questions a submitted application answered", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockScans := app.store.Scans.(*store.MockScansStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockScans := app.store.Scans.(*storemock.MockScansStore)
 		user := newTestUser()
 
 		submitted := &store.Application{
 			ID: "app-1", UserID: user.ID, Status: store.StatusSubmitted,
 			Responses: json.RawMessage(`{"first_name":"Ada","interview_opt_in":"Yes","interview_ack":true}`),
 		}
-		mockApps.On("GetByUserID", user.ID).Return(submitted, nil).Once()
-		mockSettings.On("GetApplicationSchema").Return(newHiddenSchema(), nil).Once()
-		mockScans.On("GetTotalPointsByUserID", user.ID).Return(0, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(submitted, nil).Once()
+		mockSettings.On("GetApplicationSchema", mock.Anything).Return(newHiddenSchema(), nil).Once()
+		mockScans.On("GetTotalPointsByUserID", mock.Anything, user.ID).Return(0, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -155,18 +156,18 @@ func TestApplicantSchemaWithHiddenFields(t *testing.T) {
 
 	t.Run("leaves hidden questions out of a submitted application that never answered them", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockScans := app.store.Scans.(*store.MockScansStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockScans := app.store.Scans.(*storemock.MockScansStore)
 		user := newTestUser()
 
 		submitted := &store.Application{
 			ID: "app-1", UserID: user.ID, Status: store.StatusSubmitted,
 			Responses: json.RawMessage(`{"first_name":"Ada"}`),
 		}
-		mockApps.On("GetByUserID", user.ID).Return(submitted, nil).Once()
-		mockSettings.On("GetApplicationSchema").Return(newHiddenSchema(), nil).Once()
-		mockScans.On("GetTotalPointsByUserID", user.ID).Return(0, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(submitted, nil).Once()
+		mockSettings.On("GetApplicationSchema", mock.Anything).Return(newHiddenSchema(), nil).Once()
+		mockScans.On("GetTotalPointsByUserID", mock.Anything, user.ID).Return(0, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -184,8 +185,8 @@ func TestApplicantSchemaWithHiddenFields(t *testing.T) {
 
 	t.Run("admins still get the full schema", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockSettings.On("GetApplicationSchema").Return(newHiddenSchema(), nil).Once()
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockSettings.On("GetApplicationSchema", mock.Anything).Return(newHiddenSchema(), nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -206,22 +207,22 @@ func TestApplicantSchemaWithHiddenFields(t *testing.T) {
 func TestSubmitApplicationWithHiddenFields(t *testing.T) {
 	t.Run("submits without the hidden required answer and drops it from the draft", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 		user := newTestUser()
 
 		draft := &store.Application{
 			ID: "app-1", UserID: user.ID, Status: store.StatusDraft,
 			Responses: json.RawMessage(`{"first_name":"Ada","interview_opt_in":"Yes"}`),
 		}
-		mockApps.On("GetByUserID", user.ID).Return(draft, nil).Once()
-		mockSettings.On("GetApplicationSchema").Return(newHiddenSchema(), nil).Once()
-		mockApps.On("Update", mock.MatchedBy(func(a *store.Application) bool {
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(draft, nil).Once()
+		mockSettings.On("GetApplicationSchema", mock.Anything).Return(newHiddenSchema(), nil).Once()
+		mockApps.On("Update", mock.Anything, mock.MatchedBy(func(a *store.Application) bool {
 			var got map[string]interface{}
 			return json.Unmarshal(a.Responses, &got) == nil &&
 				assert.ObjectsAreEqual(map[string]interface{}{"first_name": "Ada"}, got)
 		})).Return(nil).Once()
-		mockApps.On("Submit", draft, "").Return(nil).Once()
+		mockApps.On("Submit", mock.Anything, draft, "").Return(nil).Once()
 
 		req, err := http.NewRequest(http.MethodPost, "/", nil)
 		require.NoError(t, err)
@@ -235,8 +236,8 @@ func TestSubmitApplicationWithHiddenFields(t *testing.T) {
 func TestSchemaContractWithHiddenField(t *testing.T) {
 	t.Run("saves a hidden travel opt-in and warns that travel review is off", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockSettings.On("UpdateApplicationSchema", mock.AnythingOfType("[]store.ApplicationSchemaField")).Return(nil).Once()
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockSettings.On("UpdateApplicationSchema", mock.Anything, mock.AnythingOfType("[]store.ApplicationSchemaField")).Return(nil).Once()
 
 		body := `{"fields":[{"id":"` + travelOptInFieldID + `","type":"checkbox","label":"Travel","hidden":true,"display_order":0,"section_order":0}]}`
 		req, err := http.NewRequest(http.MethodPut, "/", strings.NewReader(body))
@@ -259,17 +260,17 @@ func TestSchemaContractWithHiddenField(t *testing.T) {
 func TestRSVPSchemaWithHiddenFields(t *testing.T) {
 	t.Run("does not require a hidden RSVP question", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 		user := newTestUser()
 
-		mockApps.On("GetByUserID", user.ID).Return(newAcceptedApplication(user.ID), nil).Once()
-		mockSettings.On("GetRSVPEnabled").Return(true, nil).Maybe()
-		mockSettings.On("GetRSVPSchema").Return([]store.ApplicationSchemaField{
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(newAcceptedApplication(user.ID), nil).Once()
+		mockSettings.On("GetRSVPEnabled", mock.Anything).Return(true, nil).Maybe()
+		mockSettings.On("GetRSVPSchema", mock.Anything).Return([]store.ApplicationSchemaField{
 			{ID: "shirt", Type: "text", Label: "Shirt size", Required: true},
 			{ID: "dietary", Type: "text", Label: "Dietary", Required: true, Hidden: true},
 		}, nil).Once()
-		mockApps.On("SubmitRSVP", mock.AnythingOfType("*store.Application")).Return(nil).Once()
+		mockApps.On("SubmitRSVP", mock.Anything, mock.AnythingOfType("*store.Application")).Return(nil).Once()
 
 		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(`{"status":"confirmed","responses":{"shirt":"M"}}`))
 		require.NoError(t, err)

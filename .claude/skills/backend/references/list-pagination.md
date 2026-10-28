@@ -274,6 +274,7 @@ Mock pattern — assert exact filters passed:
 ```go
 search := "john"
 mockApps.On("List",
+    mock.Anything,
     store.ApplicationListFilters{Search: &search},
     (*store.ApplicationCursor)(nil),
     store.DirectionForward,

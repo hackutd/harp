@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/hackutd/harp/internal/mailer"
 	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -18,7 +19,7 @@ import (
 
 func TestGetScanTypes(t *testing.T) {
 	app := newTestApplication(t)
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 	t.Run("returns scan types", func(t *testing.T) {
 		scanTypes := []store.ScanType{
@@ -26,7 +27,7 @@ func TestGetScanTypes(t *testing.T) {
 			{Name: "lunch", DisplayName: "Lunch", Category: store.ScanCategoryMeal, IsActive: true},
 		}
 
-		mockSettings.On("GetScanTypes").Return(scanTypes, nil).Once()
+		mockSettings.On("GetScanTypes", mock.Anything).Return(scanTypes, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -56,21 +57,21 @@ func TestCreateScan(t *testing.T) {
 
 	t.Run("check_in success", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockScans := app.store.Scans.(*store.MockScansStore)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockScans := app.store.Scans.(*storemock.MockScansStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
 
 		groups := []string{"A", "B"}
 		hackerApp := &store.Application{ID: "app-1", UserID: "user-1", MealGroup: nil}
 
-		mockSettings.On("GetScanTypes").Return(scanTypes, nil).Once()
-		mockScans.On("HasCheckIn", "user-1", []string{"check_in"}).Return(false, nil).Once()
-		mockApps.On("GetCheckInEligibility", "user-1").Return(&store.CheckInEligibility{Status: store.StatusAccepted, RSVPStatus: store.RSVPConfirmed}, nil).Once()
-		mockSettings.On("GetMealGroups").Return(groups, nil).Once()
-		mockApps.On("GetByUserID", "user-1").Return(hackerApp, nil).Once()
-		mockApps.On("SetMealGroup", "app-1", mock.AnythingOfType("string")).
+		mockSettings.On("GetScanTypes", mock.Anything).Return(scanTypes, nil).Once()
+		mockScans.On("HasCheckIn", mock.Anything, "user-1", []string{"check_in"}).Return(false, nil).Once()
+		mockApps.On("GetCheckInEligibility", mock.Anything, "user-1").Return(&store.CheckInEligibility{Status: store.StatusAccepted, RSVPStatus: store.RSVPConfirmed}, nil).Once()
+		mockSettings.On("GetMealGroups", mock.Anything).Return(groups, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, "user-1").Return(hackerApp, nil).Once()
+		mockApps.On("SetMealGroup", mock.Anything, "app-1", mock.AnythingOfType("string")).
 			Return(&groups[0], nil).Once()
-		mockScans.On("Create", mock.MatchedBy(func(s *store.Scan) bool {
+		mockScans.On("Create", mock.Anything, mock.MatchedBy(func(s *store.Scan) bool {
 			return s.Points == 10
 		})).Return(nil).Once()
 
@@ -99,18 +100,18 @@ func TestCreateScan(t *testing.T) {
 
 	t.Run("item scan awards the scan type's configured points", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockScans := app.store.Scans.(*store.MockScansStore)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockScans := app.store.Scans.(*storemock.MockScansStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
 
 		mealGroup := "A"
 
-		mockSettings.On("GetScanTypes").Return(scanTypes, nil).Once()
-		mockScans.On("HasCheckIn", "user-1", []string{"check_in"}).Return(true, nil).Once()
-		mockScans.On("Create", mock.MatchedBy(func(s *store.Scan) bool {
+		mockSettings.On("GetScanTypes", mock.Anything).Return(scanTypes, nil).Once()
+		mockScans.On("HasCheckIn", mock.Anything, "user-1", []string{"check_in"}).Return(true, nil).Once()
+		mockScans.On("Create", mock.Anything, mock.MatchedBy(func(s *store.Scan) bool {
 			return s.Points == 5
 		})).Return(nil).Once()
-		mockApps.On("GetMealGroupByUserID", "user-1").Return(&mealGroup, nil).Once()
+		mockApps.On("GetMealGroupByUserID", mock.Anything, "user-1").Return(&mealGroup, nil).Once()
 
 		body := `{"user_id":"user-1","scan_type":"lunch"}`
 		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(body))
@@ -135,20 +136,20 @@ func TestCreateScan(t *testing.T) {
 
 	t.Run("check_in keeps existing meal group", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockScans := app.store.Scans.(*store.MockScansStore)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockScans := app.store.Scans.(*storemock.MockScansStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
 
 		groups := []string{"A", "B"}
 		existing := "B"
 		hackerApp := &store.Application{ID: "app-1", UserID: "user-1", MealGroup: &existing}
 
-		mockSettings.On("GetScanTypes").Return(scanTypes, nil).Once()
-		mockScans.On("HasCheckIn", "user-1", []string{"check_in"}).Return(false, nil).Once()
-		mockApps.On("GetCheckInEligibility", "user-1").Return(&store.CheckInEligibility{Status: store.StatusAccepted, RSVPStatus: store.RSVPConfirmed}, nil).Once()
-		mockSettings.On("GetMealGroups").Return(groups, nil).Once()
-		mockApps.On("GetByUserID", "user-1").Return(hackerApp, nil).Once()
-		mockScans.On("Create", mock.AnythingOfType("*store.Scan")).Return(nil).Once()
+		mockSettings.On("GetScanTypes", mock.Anything).Return(scanTypes, nil).Once()
+		mockScans.On("HasCheckIn", mock.Anything, "user-1", []string{"check_in"}).Return(false, nil).Once()
+		mockApps.On("GetCheckInEligibility", mock.Anything, "user-1").Return(&store.CheckInEligibility{Status: store.StatusAccepted, RSVPStatus: store.RSVPConfirmed}, nil).Once()
+		mockSettings.On("GetMealGroups", mock.Anything).Return(groups, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, "user-1").Return(hackerApp, nil).Once()
+		mockScans.On("Create", mock.Anything, mock.AnythingOfType("*store.Scan")).Return(nil).Once()
 
 		body := `{"user_id":"user-1","scan_type":"check_in"}`
 		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(body))
@@ -168,7 +169,7 @@ func TestCreateScan(t *testing.T) {
 		assert.Equal(t, existing, *resp.Data.MealGroup)
 
 		// A hacker re-scanning at check-in must NOT be reassigned to a new group.
-		mockApps.AssertNotCalled(t, "SetMealGroup", mock.Anything, mock.Anything)
+		mockApps.AssertNotCalled(t, "SetMealGroup", mock.Anything, mock.Anything, mock.Anything)
 		mockSettings.AssertExpectations(t)
 		mockScans.AssertExpectations(t)
 		mockApps.AssertExpectations(t)
@@ -176,15 +177,15 @@ func TestCreateScan(t *testing.T) {
 
 	t.Run("check_in success - meal group assignment failure is non-fatal", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockScans := app.store.Scans.(*store.MockScansStore)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockScans := app.store.Scans.(*storemock.MockScansStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
 
-		mockSettings.On("GetScanTypes").Return(scanTypes, nil).Once()
-		mockScans.On("HasCheckIn", "user-1", []string{"check_in"}).Return(false, nil).Once()
-		mockApps.On("GetCheckInEligibility", "user-1").Return(&store.CheckInEligibility{Status: store.StatusAccepted, RSVPStatus: store.RSVPConfirmed}, nil).Once()
-		mockSettings.On("GetMealGroups").Return(nil, errors.New("db error")).Once()
-		mockScans.On("Create", mock.AnythingOfType("*store.Scan")).Return(nil).Once()
+		mockSettings.On("GetScanTypes", mock.Anything).Return(scanTypes, nil).Once()
+		mockScans.On("HasCheckIn", mock.Anything, "user-1", []string{"check_in"}).Return(false, nil).Once()
+		mockApps.On("GetCheckInEligibility", mock.Anything, "user-1").Return(&store.CheckInEligibility{Status: store.StatusAccepted, RSVPStatus: store.RSVPConfirmed}, nil).Once()
+		mockSettings.On("GetMealGroups", mock.Anything).Return(nil, errors.New("db error")).Once()
+		mockScans.On("Create", mock.Anything, mock.AnythingOfType("*store.Scan")).Return(nil).Once()
 
 		body := `{"user_id":"user-1","scan_type":"check_in"}`
 		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(body))
@@ -209,16 +210,16 @@ func TestCreateScan(t *testing.T) {
 
 	t.Run("item scan when checked in", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockScans := app.store.Scans.(*store.MockScansStore)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockScans := app.store.Scans.(*storemock.MockScansStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
 
 		mealGroup := "A"
 
-		mockSettings.On("GetScanTypes").Return(scanTypes, nil).Once()
-		mockScans.On("HasCheckIn", "user-1", []string{"check_in"}).Return(true, nil).Once()
-		mockScans.On("Create", mock.AnythingOfType("*store.Scan")).Return(nil).Once()
-		mockApps.On("GetMealGroupByUserID", "user-1").Return(&mealGroup, nil).Once()
+		mockSettings.On("GetScanTypes", mock.Anything).Return(scanTypes, nil).Once()
+		mockScans.On("HasCheckIn", mock.Anything, "user-1", []string{"check_in"}).Return(true, nil).Once()
+		mockScans.On("Create", mock.Anything, mock.AnythingOfType("*store.Scan")).Return(nil).Once()
+		mockApps.On("GetMealGroupByUserID", mock.Anything, "user-1").Return(&mealGroup, nil).Once()
 
 		body := `{"user_id":"user-1","scan_type":"lunch"}`
 		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(body))
@@ -236,11 +237,11 @@ func TestCreateScan(t *testing.T) {
 
 	t.Run("403 not checked in", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockScans := app.store.Scans.(*store.MockScansStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockScans := app.store.Scans.(*storemock.MockScansStore)
 
-		mockSettings.On("GetScanTypes").Return(scanTypes, nil).Once()
-		mockScans.On("HasCheckIn", "user-1", []string{"check_in"}).Return(false, nil).Once()
+		mockSettings.On("GetScanTypes", mock.Anything).Return(scanTypes, nil).Once()
+		mockScans.On("HasCheckIn", mock.Anything, "user-1", []string{"check_in"}).Return(false, nil).Once()
 
 		body := `{"user_id":"user-1","scan_type":"lunch"}`
 		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(body))
@@ -257,14 +258,14 @@ func TestCreateScan(t *testing.T) {
 
 	t.Run("409 duplicate", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockScans := app.store.Scans.(*store.MockScansStore)
-		mockApp := app.store.Application.(*store.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockScans := app.store.Scans.(*storemock.MockScansStore)
+		mockApp := app.store.Application.(*storemock.MockApplicationStore)
 
-		mockSettings.On("GetScanTypes").Return(scanTypes, nil).Once()
-		mockScans.On("HasCheckIn", "user-1", []string{"check_in"}).Return(false, nil).Once()
-		mockApp.On("GetCheckInEligibility", "user-1").Return(&store.CheckInEligibility{Status: store.StatusAccepted, RSVPStatus: store.RSVPConfirmed}, nil).Once()
-		mockScans.On("Create", mock.AnythingOfType("*store.Scan")).Return(store.ErrConflict).Once()
+		mockSettings.On("GetScanTypes", mock.Anything).Return(scanTypes, nil).Once()
+		mockScans.On("HasCheckIn", mock.Anything, "user-1", []string{"check_in"}).Return(false, nil).Once()
+		mockApp.On("GetCheckInEligibility", mock.Anything, "user-1").Return(&store.CheckInEligibility{Status: store.StatusAccepted, RSVPStatus: store.RSVPConfirmed}, nil).Once()
+		mockScans.On("Create", mock.Anything, mock.AnythingOfType("*store.Scan")).Return(store.ErrConflict).Once()
 
 		body := `{"user_id":"user-1","scan_type":"check_in"}`
 		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(body))
@@ -282,9 +283,9 @@ func TestCreateScan(t *testing.T) {
 
 	t.Run("400 invalid type", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
-		mockSettings.On("GetScanTypes").Return(scanTypes, nil).Once()
+		mockSettings.On("GetScanTypes", mock.Anything).Return(scanTypes, nil).Once()
 
 		body := `{"user_id":"user-1","scan_type":"nonexistent"}`
 		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(body))
@@ -300,9 +301,9 @@ func TestCreateScan(t *testing.T) {
 
 	t.Run("400 inactive type", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
-		mockSettings.On("GetScanTypes").Return(scanTypes, nil).Once()
+		mockSettings.On("GetScanTypes", mock.Anything).Return(scanTypes, nil).Once()
 
 		body := `{"user_id":"user-1","scan_type":"inactive_item"}`
 		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(body))
@@ -336,18 +337,18 @@ func TestCreateScan(t *testing.T) {
 
 	t.Run("shop scan deducts points and returns balance", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockScans := app.store.Scans.(*store.MockScansStore)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockScans := app.store.Scans.(*storemock.MockScansStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
 
 		mealGroup := "A"
 
-		mockSettings.On("GetScanTypes").Return(shopScanTypes, nil).Once()
-		mockScans.On("HasCheckIn", "user-1", []string{"check_in"}).Return(true, nil).Once()
-		mockScans.On("CreatePurchase", mock.MatchedBy(func(s *store.Scan) bool {
+		mockSettings.On("GetScanTypes", mock.Anything).Return(shopScanTypes, nil).Once()
+		mockScans.On("HasCheckIn", mock.Anything, "user-1", []string{"check_in"}).Return(true, nil).Once()
+		mockScans.On("CreatePurchase", mock.Anything, mock.MatchedBy(func(s *store.Scan) bool {
 			return s.Points == -50
 		})).Return(70, nil).Once()
-		mockApps.On("GetMealGroupByUserID", "user-1").Return(&mealGroup, nil).Once()
+		mockApps.On("GetMealGroupByUserID", mock.Anything, "user-1").Return(&mealGroup, nil).Once()
 
 		body := `{"user_id":"user-1","scan_type":"hoodie"}`
 		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(body))
@@ -368,7 +369,7 @@ func TestCreateScan(t *testing.T) {
 		assert.Equal(t, 70, *resp.Data.Balance)
 
 		// Shop scans go through CreatePurchase so the balance check is atomic.
-		mockScans.AssertNotCalled(t, "Create", mock.Anything)
+		mockScans.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
 		mockSettings.AssertExpectations(t)
 		mockScans.AssertExpectations(t)
 		mockApps.AssertExpectations(t)
@@ -376,12 +377,12 @@ func TestCreateScan(t *testing.T) {
 
 	t.Run("402 when insufficient points for shop scan", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockScans := app.store.Scans.(*store.MockScansStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockScans := app.store.Scans.(*storemock.MockScansStore)
 
-		mockSettings.On("GetScanTypes").Return(shopScanTypes, nil).Once()
-		mockScans.On("HasCheckIn", "user-1", []string{"check_in"}).Return(true, nil).Once()
-		mockScans.On("CreatePurchase", mock.AnythingOfType("*store.Scan")).
+		mockSettings.On("GetScanTypes", mock.Anything).Return(shopScanTypes, nil).Once()
+		mockScans.On("HasCheckIn", mock.Anything, "user-1", []string{"check_in"}).Return(true, nil).Once()
+		mockScans.On("CreatePurchase", mock.Anything, mock.AnythingOfType("*store.Scan")).
 			Return(30, store.ErrInsufficientPoints).Once()
 
 		body := `{"user_id":"user-1","scan_type":"hoodie"}`
@@ -406,11 +407,11 @@ func TestCreateScan(t *testing.T) {
 
 	t.Run("403 shop scan without check-in", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockScans := app.store.Scans.(*store.MockScansStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockScans := app.store.Scans.(*storemock.MockScansStore)
 
-		mockSettings.On("GetScanTypes").Return(shopScanTypes, nil).Once()
-		mockScans.On("HasCheckIn", "user-1", []string{"check_in"}).Return(false, nil).Once()
+		mockSettings.On("GetScanTypes", mock.Anything).Return(shopScanTypes, nil).Once()
+		mockScans.On("HasCheckIn", mock.Anything, "user-1", []string{"check_in"}).Return(false, nil).Once()
 
 		body := `{"user_id":"user-1","scan_type":"hoodie"}`
 		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(body))
@@ -421,7 +422,7 @@ func TestCreateScan(t *testing.T) {
 		rr := executeRequest(req, http.HandlerFunc(app.createScanHandler))
 		checkResponseCode(t, http.StatusForbidden, rr.Code)
 
-		mockScans.AssertNotCalled(t, "CreatePurchase", mock.Anything)
+		mockScans.AssertNotCalled(t, "CreatePurchase", mock.Anything, mock.Anything)
 		mockSettings.AssertExpectations(t)
 		mockScans.AssertExpectations(t)
 	})
@@ -434,20 +435,20 @@ func TestCreateScan(t *testing.T) {
 
 	t.Run("walk-in scan enqueues user and fires queued email", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockScans := app.store.Scans.(*store.MockScansStore)
-		mockUsers := app.store.Users.(*store.MockUsersStore)
-		mockWalkIns := app.store.WalkIns.(*store.MockWalkInsStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockScans := app.store.Scans.(*storemock.MockScansStore)
+		mockUsers := app.store.Users.(*storemock.MockUsersStore)
+		mockWalkIns := app.store.WalkIns.(*storemock.MockWalkInsStore)
 		mockMailer := app.mailer.(*mailer.MockClient)
 
-		mockApps := app.store.Application.(*store.MockApplicationStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
 
-		mockSettings.On("GetScanTypes").Return(walkInScanTypes, nil).Once()
-		mockUsers.On("GetByID", "user-1").Return(&store.User{ID: "user-1", Email: "hacker@test.com"}, nil).Once()
-		mockWalkIns.On("Enqueue", "user-1").Return(true, 7, nil).Once()
+		mockSettings.On("GetScanTypes", mock.Anything).Return(walkInScanTypes, nil).Once()
+		mockUsers.On("GetByID", mock.Anything, "user-1").Return(&store.User{ID: "user-1", Email: "hacker@test.com"}, nil).Once()
+		mockWalkIns.On("Enqueue", mock.Anything, "user-1").Return(true, 7, nil).Once()
 		mockMailer.On("SendWalkInQueuedEmail", "hacker@test.com", 7).Return(nil).Maybe()
-		mockScans.On("Create", mock.AnythingOfType("*store.Scan")).Return(nil).Once()
-		mockApps.On("GetMealGroupByUserID", "user-1").Return((*string)(nil), store.ErrNotFound).Once()
+		mockScans.On("Create", mock.Anything, mock.AnythingOfType("*store.Scan")).Return(nil).Once()
+		mockApps.On("GetMealGroupByUserID", mock.Anything, "user-1").Return((*string)(nil), store.ErrNotFound).Once()
 
 		body := `{"user_id":"user-1","scan_type":"walk_in"}`
 		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(body))
@@ -466,19 +467,19 @@ func TestCreateScan(t *testing.T) {
 
 	t.Run("walk-in re-scan is no-op, no second email", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockScans := app.store.Scans.(*store.MockScansStore)
-		mockUsers := app.store.Users.(*store.MockUsersStore)
-		mockWalkIns := app.store.WalkIns.(*store.MockWalkInsStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockScans := app.store.Scans.(*storemock.MockScansStore)
+		mockUsers := app.store.Users.(*storemock.MockUsersStore)
+		mockWalkIns := app.store.WalkIns.(*storemock.MockWalkInsStore)
 		mockMailer := app.mailer.(*mailer.MockClient)
 
-		mockApps := app.store.Application.(*store.MockApplicationStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
 
-		mockSettings.On("GetScanTypes").Return(walkInScanTypes, nil).Once()
-		mockUsers.On("GetByID", "user-1").Return(&store.User{ID: "user-1", Email: "hacker@test.com"}, nil).Once()
-		mockWalkIns.On("Enqueue", "user-1").Return(false, 0, nil).Once()
-		mockScans.On("Create", mock.AnythingOfType("*store.Scan")).Return(nil).Once()
-		mockApps.On("GetMealGroupByUserID", "user-1").Return((*string)(nil), store.ErrNotFound).Once()
+		mockSettings.On("GetScanTypes", mock.Anything).Return(walkInScanTypes, nil).Once()
+		mockUsers.On("GetByID", mock.Anything, "user-1").Return(&store.User{ID: "user-1", Email: "hacker@test.com"}, nil).Once()
+		mockWalkIns.On("Enqueue", mock.Anything, "user-1").Return(false, 0, nil).Once()
+		mockScans.On("Create", mock.Anything, mock.AnythingOfType("*store.Scan")).Return(nil).Once()
+		mockApps.On("GetMealGroupByUserID", mock.Anything, "user-1").Return((*string)(nil), store.ErrNotFound).Once()
 
 		body := `{"user_id":"user-1","scan_type":"walk_in"}`
 		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(body))
@@ -497,18 +498,18 @@ func TestCreateScan(t *testing.T) {
 
 	t.Run("walk-in scan does not require prior check-in", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockScans := app.store.Scans.(*store.MockScansStore)
-		mockUsers := app.store.Users.(*store.MockUsersStore)
-		mockWalkIns := app.store.WalkIns.(*store.MockWalkInsStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockScans := app.store.Scans.(*storemock.MockScansStore)
+		mockUsers := app.store.Users.(*storemock.MockUsersStore)
+		mockWalkIns := app.store.WalkIns.(*storemock.MockWalkInsStore)
 
-		mockApps := app.store.Application.(*store.MockApplicationStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
 
-		mockSettings.On("GetScanTypes").Return(walkInScanTypes, nil).Once()
-		mockUsers.On("GetByID", "user-1").Return(&store.User{ID: "user-1", Email: "hacker@test.com"}, nil).Once()
-		mockWalkIns.On("Enqueue", "user-1").Return(false, 0, nil).Once()
-		mockScans.On("Create", mock.AnythingOfType("*store.Scan")).Return(nil).Once()
-		mockApps.On("GetMealGroupByUserID", "user-1").Return((*string)(nil), store.ErrNotFound).Once()
+		mockSettings.On("GetScanTypes", mock.Anything).Return(walkInScanTypes, nil).Once()
+		mockUsers.On("GetByID", mock.Anything, "user-1").Return(&store.User{ID: "user-1", Email: "hacker@test.com"}, nil).Once()
+		mockWalkIns.On("Enqueue", mock.Anything, "user-1").Return(false, 0, nil).Once()
+		mockScans.On("Create", mock.Anything, mock.AnythingOfType("*store.Scan")).Return(nil).Once()
+		mockApps.On("GetMealGroupByUserID", mock.Anything, "user-1").Return((*string)(nil), store.ErrNotFound).Once()
 
 		body := `{"user_id":"user-1","scan_type":"walk_in"}`
 		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(body))
@@ -523,13 +524,13 @@ func TestCreateScan(t *testing.T) {
 
 	t.Run("check-in scan of waitlisted user returns 403 naming the status", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockScans := app.store.Scans.(*store.MockScansStore)
-		mockApp := app.store.Application.(*store.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockScans := app.store.Scans.(*storemock.MockScansStore)
+		mockApp := app.store.Application.(*storemock.MockApplicationStore)
 
-		mockSettings.On("GetScanTypes").Return(walkInScanTypes, nil).Once()
-		mockScans.On("HasCheckIn", "user-1", []string{"check_in"}).Return(false, nil).Once()
-		mockApp.On("GetCheckInEligibility", "user-1").
+		mockSettings.On("GetScanTypes", mock.Anything).Return(walkInScanTypes, nil).Once()
+		mockScans.On("HasCheckIn", mock.Anything, "user-1", []string{"check_in"}).Return(false, nil).Once()
+		mockApp.On("GetCheckInEligibility", mock.Anything, "user-1").
 			Return(&store.CheckInEligibility{Status: store.StatusWaitlisted, RSVPStatus: store.RSVPPending}, nil).Once()
 
 		body := `{"user_id":"user-1","scan_type":"check_in"}`
@@ -543,7 +544,7 @@ func TestCreateScan(t *testing.T) {
 		// The volunteer needs the real reason, not a flat "forbidden".
 		assert.Contains(t, rr.Body.String(), "waitlisted")
 
-		mockScans.AssertNotCalled(t, "Create", mock.Anything)
+		mockScans.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
 		mockSettings.AssertExpectations(t)
 		mockApp.AssertExpectations(t)
 	})
@@ -554,15 +555,15 @@ func TestCreateScan(t *testing.T) {
 		t.Helper()
 
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockScans := app.store.Scans.(*store.MockScansStore)
-		mockApp := app.store.Application.(*store.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockScans := app.store.Scans.(*storemock.MockScansStore)
+		mockApp := app.store.Application.(*storemock.MockApplicationStore)
 
-		mockSettings.On("GetScanTypes").Return(walkInScanTypes, nil).Once()
-		mockScans.On("HasCheckIn", "user-1", []string{"check_in"}).Return(false, nil).Once()
-		mockApp.On("GetCheckInEligibility", "user-1").
+		mockSettings.On("GetScanTypes", mock.Anything).Return(walkInScanTypes, nil).Once()
+		mockScans.On("HasCheckIn", mock.Anything, "user-1", []string{"check_in"}).Return(false, nil).Once()
+		mockApp.On("GetCheckInEligibility", mock.Anything, "user-1").
 			Return(&store.CheckInEligibility{Status: store.StatusAccepted, RSVPStatus: rsvp}, nil).Once()
-		mockSettings.On("GetCheckInRequiresRSVP").Return(true, nil).Once()
+		mockSettings.On("GetCheckInRequiresRSVP", mock.Anything).Return(true, nil).Once()
 
 		body := `{"user_id":"user-1","scan_type":"check_in"}`
 		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(body))
@@ -576,8 +577,8 @@ func TestCreateScan(t *testing.T) {
 
 		// Nothing may be written: a rejected hacker must not consume a seat,
 		// a meal group, or unlock downstream scans.
-		mockScans.AssertNotCalled(t, "Create", mock.Anything)
-		mockApp.AssertNotCalled(t, "SetMealGroup", mock.Anything, mock.Anything)
+		mockScans.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
+		mockApp.AssertNotCalled(t, "SetMealGroup", mock.Anything, mock.Anything, mock.Anything)
 		mockSettings.AssertExpectations(t)
 		mockScans.AssertExpectations(t)
 		mockApp.AssertExpectations(t)
@@ -593,26 +594,26 @@ func TestCreateScan(t *testing.T) {
 
 	t.Run("check-in of promoted walk-in with pending rsvp succeeds", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockScans := app.store.Scans.(*store.MockScansStore)
-		mockApp := app.store.Application.(*store.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockScans := app.store.Scans.(*storemock.MockScansStore)
+		mockApp := app.store.Application.(*storemock.MockApplicationStore)
 
 		groups := []string{"A", "B"}
 		hackerApp := &store.Application{ID: "app-1", UserID: "user-1", MealGroup: nil}
 
-		mockSettings.On("GetScanTypes").Return(walkInScanTypes, nil).Once()
-		mockScans.On("HasCheckIn", "user-1", []string{"check_in"}).Return(false, nil).Once()
+		mockSettings.On("GetScanTypes", mock.Anything).Return(walkInScanTypes, nil).Once()
+		mockScans.On("HasCheckIn", mock.Anything, "user-1", []string{"check_in"}).Return(false, nil).Once()
 		// Promotion at the door is the walk-in's claim on a spot; they never
 		// answer the RSVP form, so the gate must not consult it.
-		mockApp.On("GetCheckInEligibility", "user-1").Return(&store.CheckInEligibility{
+		mockApp.On("GetCheckInEligibility", mock.Anything, "user-1").Return(&store.CheckInEligibility{
 			Status:         store.StatusAccepted,
 			RSVPStatus:     store.RSVPPending,
 			PromotedWalkIn: true,
 		}, nil).Once()
-		mockScans.On("Create", mock.AnythingOfType("*store.Scan")).Return(nil).Once()
-		mockSettings.On("GetMealGroups").Return(groups, nil).Once()
-		mockApp.On("GetByUserID", "user-1").Return(hackerApp, nil).Once()
-		mockApp.On("SetMealGroup", "app-1", mock.AnythingOfType("string")).Return(&groups[0], nil).Once()
+		mockScans.On("Create", mock.Anything, mock.AnythingOfType("*store.Scan")).Return(nil).Once()
+		mockSettings.On("GetMealGroups", mock.Anything).Return(groups, nil).Once()
+		mockApp.On("GetByUserID", mock.Anything, "user-1").Return(hackerApp, nil).Once()
+		mockApp.On("SetMealGroup", mock.Anything, "app-1", mock.AnythingOfType("string")).Return(&groups[0], nil).Once()
 
 		body := `{"user_id":"user-1","scan_type":"check_in"}`
 		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(body))
@@ -629,7 +630,7 @@ func TestCreateScan(t *testing.T) {
 		require.NoError(t, json.NewDecoder(rr.Body).Decode(&resp))
 		require.NotNil(t, resp.Data.MealGroup)
 
-		mockSettings.AssertNotCalled(t, "GetCheckInRequiresRSVP")
+		mockSettings.AssertNotCalled(t, "GetCheckInRequiresRSVP", mock.Anything)
 		mockSettings.AssertExpectations(t)
 		mockScans.AssertExpectations(t)
 		mockApp.AssertExpectations(t)
@@ -637,19 +638,19 @@ func TestCreateScan(t *testing.T) {
 
 	t.Run("check-in with pending rsvp succeeds when the requirement is off", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockScans := app.store.Scans.(*store.MockScansStore)
-		mockApp := app.store.Application.(*store.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockScans := app.store.Scans.(*storemock.MockScansStore)
+		mockApp := app.store.Application.(*storemock.MockApplicationStore)
 
-		mockSettings.On("GetScanTypes").Return(walkInScanTypes, nil).Once()
-		mockScans.On("HasCheckIn", "user-1", []string{"check_in"}).Return(false, nil).Once()
-		mockApp.On("GetCheckInEligibility", "user-1").
+		mockSettings.On("GetScanTypes", mock.Anything).Return(walkInScanTypes, nil).Once()
+		mockScans.On("HasCheckIn", mock.Anything, "user-1", []string{"check_in"}).Return(false, nil).Once()
+		mockApp.On("GetCheckInEligibility", mock.Anything, "user-1").
 			Return(&store.CheckInEligibility{Status: store.StatusAccepted, RSVPStatus: store.RSVPPending}, nil).Once()
 		// A hackathon that never runs the RSVP form leaves every application
 		// pending, so the gate has to be switchable.
-		mockSettings.On("GetCheckInRequiresRSVP").Return(false, nil).Once()
-		mockScans.On("Create", mock.AnythingOfType("*store.Scan")).Return(nil).Once()
-		mockSettings.On("GetMealGroups").Return([]string{}, nil).Once()
+		mockSettings.On("GetCheckInRequiresRSVP", mock.Anything).Return(false, nil).Once()
+		mockScans.On("Create", mock.Anything, mock.AnythingOfType("*store.Scan")).Return(nil).Once()
+		mockSettings.On("GetMealGroups", mock.Anything).Return([]string{}, nil).Once()
 
 		body := `{"user_id":"user-1","scan_type":"check_in"}`
 		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(body))
@@ -667,12 +668,12 @@ func TestCreateScan(t *testing.T) {
 
 	t.Run("re-scan of a checked-in user is a 409 before the rsvp gate", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockScans := app.store.Scans.(*store.MockScansStore)
-		mockApp := app.store.Application.(*store.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockScans := app.store.Scans.(*storemock.MockScansStore)
+		mockApp := app.store.Application.(*storemock.MockApplicationStore)
 
-		mockSettings.On("GetScanTypes").Return(walkInScanTypes, nil).Once()
-		mockScans.On("HasCheckIn", "user-1", []string{"check_in"}).Return(true, nil).Once()
+		mockSettings.On("GetScanTypes", mock.Anything).Return(walkInScanTypes, nil).Once()
+		mockScans.On("HasCheckIn", mock.Anything, "user-1", []string{"check_in"}).Return(true, nil).Once()
 
 		body := `{"user_id":"user-1","scan_type":"check_in"}`
 		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(body))
@@ -686,23 +687,23 @@ func TestCreateScan(t *testing.T) {
 
 		// Someone already inside the building must not be turned away by a gate
 		// that did not exist when they checked in.
-		mockApp.AssertNotCalled(t, "GetCheckInEligibility", mock.Anything)
+		mockApp.AssertNotCalled(t, "GetCheckInEligibility", mock.Anything, mock.Anything)
 		mockSettings.AssertExpectations(t)
 		mockScans.AssertExpectations(t)
 	})
 
 	t.Run("meal scan is unaffected by rsvp status", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockScans := app.store.Scans.(*store.MockScansStore)
-		mockApp := app.store.Application.(*store.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockScans := app.store.Scans.(*storemock.MockScansStore)
+		mockApp := app.store.Application.(*storemock.MockApplicationStore)
 
 		mealGroup := "A"
 
-		mockSettings.On("GetScanTypes").Return(walkInScanTypes, nil).Once()
-		mockScans.On("HasCheckIn", "user-1", []string{"check_in"}).Return(true, nil).Once()
-		mockScans.On("Create", mock.AnythingOfType("*store.Scan")).Return(nil).Once()
-		mockApp.On("GetMealGroupByUserID", "user-1").Return(&mealGroup, nil).Once()
+		mockSettings.On("GetScanTypes", mock.Anything).Return(walkInScanTypes, nil).Once()
+		mockScans.On("HasCheckIn", mock.Anything, "user-1", []string{"check_in"}).Return(true, nil).Once()
+		mockScans.On("Create", mock.Anything, mock.AnythingOfType("*store.Scan")).Return(nil).Once()
+		mockApp.On("GetMealGroupByUserID", mock.Anything, "user-1").Return(&mealGroup, nil).Once()
 
 		body := `{"user_id":"user-1","scan_type":"lunch"}`
 		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(body))
@@ -715,8 +716,8 @@ func TestCreateScan(t *testing.T) {
 
 		// The gate lives in the check-in branch only; item scans still key off
 		// the check-in scan row.
-		mockApp.AssertNotCalled(t, "GetCheckInEligibility", mock.Anything)
-		mockSettings.AssertNotCalled(t, "GetCheckInRequiresRSVP")
+		mockApp.AssertNotCalled(t, "GetCheckInEligibility", mock.Anything, mock.Anything)
+		mockSettings.AssertNotCalled(t, "GetCheckInRequiresRSVP", mock.Anything)
 		mockSettings.AssertExpectations(t)
 		mockScans.AssertExpectations(t)
 		mockApp.AssertExpectations(t)
@@ -724,13 +725,13 @@ func TestCreateScan(t *testing.T) {
 
 	t.Run("check-in scan of user with no application returns 403", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockScans := app.store.Scans.(*store.MockScansStore)
-		mockApp := app.store.Application.(*store.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockScans := app.store.Scans.(*storemock.MockScansStore)
+		mockApp := app.store.Application.(*storemock.MockApplicationStore)
 
-		mockSettings.On("GetScanTypes").Return(walkInScanTypes, nil).Once()
-		mockScans.On("HasCheckIn", "user-1", []string{"check_in"}).Return(false, nil).Once()
-		mockApp.On("GetCheckInEligibility", "user-1").Return(nil, store.ErrNotFound).Once()
+		mockSettings.On("GetScanTypes", mock.Anything).Return(walkInScanTypes, nil).Once()
+		mockScans.On("HasCheckIn", mock.Anything, "user-1", []string{"check_in"}).Return(false, nil).Once()
+		mockApp.On("GetCheckInEligibility", mock.Anything, "user-1").Return(nil, store.ErrNotFound).Once()
 
 		body := `{"user_id":"user-1","scan_type":"check_in"}`
 		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(body))
@@ -742,7 +743,7 @@ func TestCreateScan(t *testing.T) {
 		checkResponseCode(t, http.StatusForbidden, rr.Code)
 		assert.Contains(t, rr.Body.String(), "no application on file")
 
-		mockScans.AssertNotCalled(t, "Create", mock.Anything)
+		mockScans.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
 		mockSettings.AssertExpectations(t)
 		mockApp.AssertExpectations(t)
 	})
@@ -751,7 +752,7 @@ func TestCreateScan(t *testing.T) {
 func TestGetUserScans(t *testing.T) {
 	t.Run("returns scans", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockScans := app.store.Scans.(*store.MockScansStore)
+		mockScans := app.store.Scans.(*storemock.MockScansStore)
 
 		scannedBy := "admin-1"
 		scans := []store.Scan{
@@ -759,7 +760,7 @@ func TestGetUserScans(t *testing.T) {
 			{ID: "scan-2", UserID: "user-1", ScanType: "lunch", ScannedBy: &scannedBy, ScannedAt: time.Now(), CreatedAt: time.Now()},
 		}
 
-		mockScans.On("GetByUserID", "user-1").Return(scans, nil).Once()
+		mockScans.On("GetByUserID", mock.Anything, "user-1").Return(scans, nil).Once()
 
 		r := chi.NewRouter()
 		r.Get("/scans/user/{userID}", app.getUserScansHandler)
@@ -782,9 +783,9 @@ func TestGetUserScans(t *testing.T) {
 
 	t.Run("empty list", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockScans := app.store.Scans.(*store.MockScansStore)
+		mockScans := app.store.Scans.(*storemock.MockScansStore)
 
-		mockScans.On("GetByUserID", "user-2").Return([]store.Scan{}, nil).Once()
+		mockScans.On("GetByUserID", mock.Anything, "user-2").Return([]store.Scan{}, nil).Once()
 
 		r := chi.NewRouter()
 		r.Get("/scans/user/{userID}", app.getUserScansHandler)
@@ -820,14 +821,14 @@ func TestGetUserScans(t *testing.T) {
 func TestGetScanStats(t *testing.T) {
 	t.Run("returns stats", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockScans := app.store.Scans.(*store.MockScansStore)
+		mockScans := app.store.Scans.(*storemock.MockScansStore)
 
 		stats := []store.ScanStat{
 			{ScanType: "check_in", Count: 50},
 			{ScanType: "lunch", Count: 30},
 		}
 
-		mockScans.On("GetStats").Return(stats, nil).Once()
+		mockScans.On("GetStats", mock.Anything).Return(stats, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -851,14 +852,14 @@ func TestGetScanStats(t *testing.T) {
 func TestRebalanceScanStats(t *testing.T) {
 	t.Run("admin recomputes stats", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockScans := app.store.Scans.(*store.MockScansStore)
+		mockScans := app.store.Scans.(*storemock.MockScansStore)
 
 		stats := []store.ScanStat{
 			{ScanType: "check_in", Count: 42},
 			{ScanType: "lunch", Count: 17},
 		}
 
-		mockScans.On("RebalanceStats").Return(stats, nil).Once()
+		mockScans.On("RebalanceStats", mock.Anything).Return(stats, nil).Once()
 
 		req, err := http.NewRequest(http.MethodPost, "/", nil)
 		require.NoError(t, err)
@@ -881,9 +882,9 @@ func TestRebalanceScanStats(t *testing.T) {
 
 	t.Run("500 on store error", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockScans := app.store.Scans.(*store.MockScansStore)
+		mockScans := app.store.Scans.(*storemock.MockScansStore)
 
-		mockScans.On("RebalanceStats").Return(nil, errors.New("db error")).Once()
+		mockScans.On("RebalanceStats", mock.Anything).Return(nil, errors.New("db error")).Once()
 
 		req, err := http.NewRequest(http.MethodPost, "/", nil)
 		require.NoError(t, err)
@@ -922,7 +923,7 @@ func TestRebalanceScanStats(t *testing.T) {
 func TestUpdateScanTypes(t *testing.T) {
 	t.Run("success", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 		types := []store.ScanType{
 			{Name: "check_in", DisplayName: "Check In", Category: store.ScanCategoryCheckIn, IsActive: true},
@@ -930,7 +931,7 @@ func TestUpdateScanTypes(t *testing.T) {
 			{Name: "lunch", DisplayName: "Lunch", Category: store.ScanCategoryMeal, IsActive: true},
 		}
 
-		mockSettings.On("UpdateScanTypes", types).Return(nil).Once()
+		mockSettings.On("UpdateScanTypes", mock.Anything, types).Return(nil).Once()
 
 		body := `{"scan_types":[{"name":"check_in","display_name":"Check In","category":"check_in","is_active":true},{"name":"walk_in","display_name":"Walk-In","category":"walk_in","is_active":true},{"name":"lunch","display_name":"Lunch","category":"meal","is_active":true}]}`
 		req, err := http.NewRequest(http.MethodPut, "/", strings.NewReader(body))
@@ -946,14 +947,14 @@ func TestUpdateScanTypes(t *testing.T) {
 
 	t.Run("accepts scan types with points", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 		types := []store.ScanType{
 			{Name: "check_in", DisplayName: "Check In", Category: store.ScanCategoryCheckIn, IsActive: true, Points: 10},
 			{Name: "walk_in", DisplayName: "Walk-In", Category: store.ScanCategoryWalkIn, IsActive: true},
 		}
 
-		mockSettings.On("UpdateScanTypes", types).Return(nil).Once()
+		mockSettings.On("UpdateScanTypes", mock.Anything, types).Return(nil).Once()
 
 		body := `{"scan_types":[{"name":"check_in","display_name":"Check In","category":"check_in","is_active":true,"points":10},{"name":"walk_in","display_name":"Walk-In","category":"walk_in","is_active":true}]}`
 		req, err := http.NewRequest(http.MethodPut, "/", strings.NewReader(body))
@@ -969,7 +970,7 @@ func TestUpdateScanTypes(t *testing.T) {
 
 	t.Run("accepts shop category", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 		types := []store.ScanType{
 			{Name: "check_in", DisplayName: "Check In", Category: store.ScanCategoryCheckIn, IsActive: true},
@@ -977,7 +978,7 @@ func TestUpdateScanTypes(t *testing.T) {
 			{Name: "hoodie", DisplayName: "Hoodie", Category: store.ScanCategoryShop, IsActive: true, Points: 50},
 		}
 
-		mockSettings.On("UpdateScanTypes", types).Return(nil).Once()
+		mockSettings.On("UpdateScanTypes", mock.Anything, types).Return(nil).Once()
 
 		body := `{"scan_types":[{"name":"check_in","display_name":"Check In","category":"check_in","is_active":true},{"name":"walk_in","display_name":"Walk-In","category":"walk_in","is_active":true},{"name":"hoodie","display_name":"Hoodie","category":"shop","is_active":true,"points":50}]}`
 		req, err := http.NewRequest(http.MethodPut, "/", strings.NewReader(body))

@@ -11,7 +11,9 @@ import (
 	"time"
 
 	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
@@ -56,7 +58,7 @@ func TestCTFCheckInAuthentication(t *testing.T) {
 			req.Header.Set("X-API-Key", "test-api-key")
 			rr := executeRequest(req, app.mount())
 			assertCTFResponse(t, rr, http.StatusUnauthorized, `{"error":"unauthorized"}`)
-			assert.Empty(t, app.store.Users.(*store.MockUsersStore).Calls)
+			assert.Empty(t, app.store.Users.(*storemock.MockUsersStore).Calls)
 		})
 	}
 }
@@ -89,7 +91,7 @@ func TestCTFCheckInInvalidEmail(t *testing.T) {
 			app.config.auth.ctfSharedSecret = ctfTestSecret
 			rr := executeRequest(ctfTestRequest(tc.body, ctfTestSecret), app.mount())
 			assertCTFResponse(t, rr, http.StatusBadRequest, `{"error":"invalid_email"}`)
-			assert.Empty(t, app.store.Users.(*store.MockUsersStore).Calls)
+			assert.Empty(t, app.store.Users.(*storemock.MockUsersStore).Calls)
 		})
 	}
 }
@@ -137,14 +139,14 @@ func TestCTFCheckInLookup(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			app, logs := newObservedApplication(t)
 			app.config.auth.ctfSharedSecret = ctfTestSecret
-			users := app.store.Users.(*store.MockUsersStore)
-			settings := app.store.Settings.(*store.MockSettingsStore)
-			scans := app.store.Scans.(*store.MockScansStore)
-			users.On("GetByEmail", "alice@example.com").Return(&store.User{ID: "user-1"}, tc.userErr).Once()
+			users := app.store.Users.(*storemock.MockUsersStore)
+			settings := app.store.Settings.(*storemock.MockSettingsStore)
+			scans := app.store.Scans.(*storemock.MockScansStore)
+			users.On("GetByEmail", mock.Anything, "alice@example.com").Return(&store.User{ID: "user-1"}, tc.userErr).Once()
 			if tc.userErr == nil {
-				settings.On("GetScanTypes").Return(tc.types, tc.settingsErr).Once()
+				settings.On("GetScanTypes", mock.Anything).Return(tc.types, tc.settingsErr).Once()
 				if tc.settingsErr == nil && len(tc.checkInTypes) > 0 {
-					scans.On("HasCheckIn", "user-1", tc.checkInTypes).Return(tc.checkedIn, tc.scanErr).Once()
+					scans.On("HasCheckIn", mock.Anything, "user-1", tc.checkInTypes).Return(tc.checkedIn, tc.scanErr).Once()
 				}
 			}
 			// No cookies or bearer token: the shared key is sufficient. Both
@@ -175,10 +177,10 @@ func TestCTFCheckInLookup(t *testing.T) {
 	}
 }
 
-// The shared mocks omit contexts, so these wrappers check that all three
-// storage operations receive the same bounded request context.
+// These wrappers capture the context each storage call receives, so the test
+// can check all three share the same bounded request context.
 type ctfContextUsers struct {
-	store.MockUsersStore
+	storemock.MockUsersStore
 	get func(context.Context, string) (*store.User, error)
 }
 
@@ -187,7 +189,7 @@ func (s *ctfContextUsers) GetByEmail(ctx context.Context, email string) (*store.
 }
 
 type ctfContextSettings struct {
-	store.MockSettingsStore
+	storemock.MockSettingsStore
 	get func(context.Context) ([]store.ScanType, error)
 }
 
@@ -196,7 +198,7 @@ func (s *ctfContextSettings) GetScanTypes(ctx context.Context) ([]store.ScanType
 }
 
 type ctfContextScans struct {
-	store.MockScansStore
+	storemock.MockScansStore
 	has func(context.Context, string, []string) (bool, error)
 }
 

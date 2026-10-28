@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/stretchr/testify/mock"
 	"go.uber.org/zap"
 )
@@ -23,9 +23,9 @@ func TestRecordPendingReferral(t *testing.T) {
 	}
 
 	t.Run("records the header against the email", func(t *testing.T) {
-		appStore := store.NewMockStore()
-		referrals := appStore.Referrals.(*store.MockReferralsStore)
-		referrals.On("RecordPending", "new@example.com", "insta").Return(nil).Once()
+		appStore := storemock.New()
+		referrals := appStore.Referrals.(*storemock.MockReferralsStore)
+		referrals.On("RecordPending", mock.Anything, "new@example.com", "insta").Return(nil).Once()
 
 		recordPendingReferral(appStore, logger, newRequest(" insta "), "new@example.com")
 
@@ -33,9 +33,9 @@ func TestRecordPendingReferral(t *testing.T) {
 	})
 
 	t.Run("survives a store error", func(t *testing.T) {
-		appStore := store.NewMockStore()
-		referrals := appStore.Referrals.(*store.MockReferralsStore)
-		referrals.On("RecordPending", "new@example.com", "insta").Return(errors.New("db down")).Once()
+		appStore := storemock.New()
+		referrals := appStore.Referrals.(*storemock.MockReferralsStore)
+		referrals.On("RecordPending", mock.Anything, "new@example.com", "insta").Return(errors.New("db down")).Once()
 
 		recordPendingReferral(appStore, logger, newRequest("insta"), "new@example.com")
 
@@ -52,12 +52,12 @@ func TestRecordPendingReferral(t *testing.T) {
 		"no request":      {nil, "new@example.com"},
 	} {
 		t.Run("skips "+name, func(t *testing.T) {
-			appStore := store.NewMockStore()
-			referrals := appStore.Referrals.(*store.MockReferralsStore)
+			appStore := storemock.New()
+			referrals := appStore.Referrals.(*storemock.MockReferralsStore)
 
 			recordPendingReferral(appStore, logger, tc.req, tc.email)
 
-			referrals.AssertNotCalled(t, "RecordPending", mock.Anything, mock.Anything)
+			referrals.AssertNotCalled(t, "RecordPending", mock.Anything, mock.Anything, mock.Anything)
 		})
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/hackutd/harp/internal/mailer"
 	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -151,15 +152,15 @@ func TestDecisionGateOnHackerEndpoints(t *testing.T) {
 	getApplication := func(t *testing.T, application *store.Application) map[string]any {
 		t.Helper()
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockScans := app.store.Scans.(*store.MockScansStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockScans := app.store.Scans.(*storemock.MockScansStore)
 
-		mockApps.On("GetByUserID", application.UserID).Return(application, nil).Once()
-		mockSettings.On("GetApplicationSchema").Return([]store.ApplicationSchemaField{}, nil).Once()
-		mockScans.On("GetTotalPointsByUserID", application.UserID).Return(0, nil).Once()
-		app.store.WalkIns.(*store.MockWalkInsStore).
-			On("State", application.UserID).Return(store.WalkInNone, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, application.UserID).Return(application, nil).Once()
+		mockSettings.On("GetApplicationSchema", mock.Anything).Return([]store.ApplicationSchemaField{}, nil).Once()
+		mockScans.On("GetTotalPointsByUserID", mock.Anything, application.UserID).Return(0, nil).Once()
+		app.store.WalkIns.(*storemock.MockWalkInsStore).
+			On("State", mock.Anything, application.UserID).Return(store.WalkInNone, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -195,13 +196,13 @@ func TestDecisionGateOnHackerEndpoints(t *testing.T) {
 
 	t.Run("GET /applications/me/rsvp returns 403 until the acceptance is released", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 		user := newTestUser()
 
 		unreleased := newAcceptedApplication(user.ID)
 		unreleased.ReleasedStatus = nil
-		mockApps.On("GetByUserID", user.ID).Return(unreleased, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(unreleased, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -210,17 +211,17 @@ func TestDecisionGateOnHackerEndpoints(t *testing.T) {
 		rr := executeRequest(req, http.HandlerFunc(app.getMyRSVPHandler))
 		checkResponseCode(t, http.StatusForbidden, rr.Code)
 
-		mockSettings.AssertNotCalled(t, "GetRSVPSchema")
+		mockSettings.AssertNotCalled(t, "GetRSVPSchema", mock.Anything)
 	})
 
 	t.Run("POST /applications/me/rsvp returns 403 and saves nothing until released", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
 		user := newTestUser()
 
 		unreleased := newAcceptedApplication(user.ID)
 		unreleased.ReleasedStatus = nil
-		mockApps.On("GetByUserID", user.ID).Return(unreleased, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(unreleased, nil).Once()
 
 		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(`{"status":"declined"}`))
 		require.NoError(t, err)
@@ -230,17 +231,17 @@ func TestDecisionGateOnHackerEndpoints(t *testing.T) {
 		rr := executeRequest(req, http.HandlerFunc(app.submitMyRSVPHandler))
 		checkResponseCode(t, http.StatusForbidden, rr.Code)
 
-		mockApps.AssertNotCalled(t, "SubmitRSVP", mock.Anything)
+		mockApps.AssertNotCalled(t, "SubmitRSVP", mock.Anything, mock.Anything)
 	})
 
 	t.Run("GET /applications/me/travel-rsvp returns 403 until released", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
 		user := newTestUser()
 
 		eligible := newDecidedApplication(user.ID, store.StatusAccepted)
 		eligible.RSVPStatus = store.RSVPConfirmed
-		mockApps.On("GetByUserID", user.ID).Return(eligible, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(eligible, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -263,11 +264,11 @@ func TestCreateDecisionRelease(t *testing.T) {
 
 	t.Run("releases the priority audience against the deadline", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockReleases := app.store.DecisionReleases.(*store.MockDecisionReleasesStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockReleases := app.store.DecisionReleases.(*storemock.MockDecisionReleasesStore)
 
-		mockSettings.On("GetPriorityDeadline").Return(&deadline, nil).Once()
-		mockReleases.On("Create", store.DecisionReleaseFilter{
+		mockSettings.On("GetPriorityDeadline", mock.Anything).Return(&deadline, nil).Once()
+		mockReleases.On("Create", mock.Anything, store.DecisionReleaseFilter{
 			Audience: store.AudiencePriority, Statuses: statuses, PriorityDeadline: &deadline,
 		}, mock.AnythingOfType("string")).Return(&store.DecisionRelease{ID: "rel-1", ReleasedCount: 629}, nil).Once()
 
@@ -286,35 +287,35 @@ func TestCreateDecisionRelease(t *testing.T) {
 
 	t.Run("releases everyone without reading the deadline", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockReleases := app.store.DecisionReleases.(*store.MockDecisionReleasesStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockReleases := app.store.DecisionReleases.(*storemock.MockDecisionReleasesStore)
 
-		mockReleases.On("Create", store.DecisionReleaseFilter{
+		mockReleases.On("Create", mock.Anything, store.DecisionReleaseFilter{
 			Audience: store.AudienceEveryone, Statuses: []store.ApplicationStatus{store.StatusRejected},
 		}, mock.AnythingOfType("string")).Return(&store.DecisionRelease{ID: "rel-1", ReleasedCount: 1}, nil).Once()
 
 		rr := executeRequest(createReleaseRequest(`{"audience":"everyone","statuses":["rejected"],"email":"none"}`),
 			http.HandlerFunc(app.createDecisionReleaseHandler))
 		checkResponseCode(t, http.StatusCreated, rr.Code)
-		mockSettings.AssertNotCalled(t, "GetPriorityDeadline")
+		mockSettings.AssertNotCalled(t, "GetPriorityDeadline", mock.Anything)
 	})
 
 	t.Run("returns 400 for a priority release without a deadline", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockReleases := app.store.DecisionReleases.(*store.MockDecisionReleasesStore)
-		mockSettings.On("GetPriorityDeadline").Return(nil, nil).Once()
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockReleases := app.store.DecisionReleases.(*storemock.MockDecisionReleasesStore)
+		mockSettings.On("GetPriorityDeadline", mock.Anything).Return(nil, nil).Once()
 
 		rr := executeRequest(createReleaseRequest(`{"audience":"non_priority","statuses":["accepted"]}`),
 			http.HandlerFunc(app.createDecisionReleaseHandler))
 		checkResponseCode(t, http.StatusBadRequest, rr.Code)
-		mockReleases.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
+		mockReleases.AssertNotCalled(t, "Create", mock.Anything, mock.Anything, mock.Anything)
 	})
 
 	t.Run("returns 409 when nothing would change", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockReleases := app.store.DecisionReleases.(*store.MockDecisionReleasesStore)
-		mockReleases.On("Create", mock.Anything, mock.Anything).Return(nil, store.ErrNothingToRelease).Once()
+		mockReleases := app.store.DecisionReleases.(*storemock.MockDecisionReleasesStore)
+		mockReleases.On("Create", mock.Anything, mock.Anything, mock.Anything).Return(nil, store.ErrNothingToRelease).Once()
 
 		rr := executeRequest(createReleaseRequest(`{"audience":"everyone","statuses":["accepted"]}`),
 			http.HandlerFunc(app.createDecisionReleaseHandler))
@@ -336,16 +337,16 @@ func TestCreateDecisionRelease(t *testing.T) {
 
 	t.Run("emails each applicant in the release their decision", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
-		mockReleases := app.store.DecisionReleases.(*store.MockDecisionReleasesStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
+		mockReleases := app.store.DecisionReleases.(*storemock.MockDecisionReleasesStore)
 		mockMailer := app.mailer.(*mailer.MockClient)
 
-		mockReleases.On("Create", mock.Anything, mock.Anything).Return(&store.DecisionRelease{ID: "rel-1", ReleasedCount: 1}, nil).Once()
+		mockReleases.On("Create", mock.Anything, mock.Anything, mock.Anything).Return(&store.DecisionRelease{ID: "rel-1", ReleasedCount: 1}, nil).Once()
 		recipients := []store.DecisionEmailRecipient{{ApplicationID: "app-1", UserID: "user-1", Email: "a@example.com", Status: store.StatusAccepted}}
-		mockApps.On("GetDecisionEmailRecipients", []store.ApplicationStatus{store.StatusAccepted}, store.DecisionEmailKindDecision, true, "rel-1").Return(recipients, nil).Once()
-		mockApps.On("GetDecisionEmailRecipients", []store.ApplicationStatus{store.StatusAccepted}, store.DecisionEmailKindDecision, false, "rel-1").Return(recipients, nil).Once()
+		mockApps.On("GetDecisionEmailRecipients", mock.Anything, []store.ApplicationStatus{store.StatusAccepted}, store.DecisionEmailKindDecision, true, "rel-1").Return(recipients, nil).Once()
+		mockApps.On("GetDecisionEmailRecipients", mock.Anything, []store.ApplicationStatus{store.StatusAccepted}, store.DecisionEmailKindDecision, false, "rel-1").Return(recipients, nil).Once()
 		mockMailer.On("SendDecisionEmail", "a@example.com", "Hacker", mock.Anything).Return(nil).Once()
-		mockApps.On("SetDecisionEmailSent", []string{"app-1"}, store.DecisionEmailKindDecision, true).Return(nil).Once()
+		mockApps.On("SetDecisionEmailSent", mock.Anything, []string{"app-1"}, store.DecisionEmailKindDecision, true).Return(nil).Once()
 
 		rr := executeRequest(createReleaseRequest(`{"audience":"everyone","statuses":["accepted"],"email":"decision"}`),
 			http.HandlerFunc(app.createDecisionReleaseHandler))
@@ -364,12 +365,12 @@ func TestCreateDecisionRelease(t *testing.T) {
 
 	t.Run("announces to every decision in the release", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
-		mockReleases := app.store.DecisionReleases.(*store.MockDecisionReleasesStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
+		mockReleases := app.store.DecisionReleases.(*storemock.MockDecisionReleasesStore)
 
-		mockReleases.On("Create", mock.Anything, mock.Anything).Return(&store.DecisionRelease{ID: "rel-1", ReleasedCount: 1}, nil).Once()
-		mockApps.On("GetDecisionEmailRecipients", store.DecisionEmailStatuses, store.DecisionEmailKindAnnouncement, true, "rel-1").Return([]store.DecisionEmailRecipient{}, nil).Once()
-		mockApps.On("GetDecisionEmailRecipients", store.DecisionEmailStatuses, store.DecisionEmailKindAnnouncement, false, "rel-1").Return([]store.DecisionEmailRecipient{}, nil).Once()
+		mockReleases.On("Create", mock.Anything, mock.Anything, mock.Anything).Return(&store.DecisionRelease{ID: "rel-1", ReleasedCount: 1}, nil).Once()
+		mockApps.On("GetDecisionEmailRecipients", mock.Anything, store.DecisionEmailStatuses, store.DecisionEmailKindAnnouncement, true, "rel-1").Return([]store.DecisionEmailRecipient{}, nil).Once()
+		mockApps.On("GetDecisionEmailRecipients", mock.Anything, store.DecisionEmailStatuses, store.DecisionEmailKindAnnouncement, false, "rel-1").Return([]store.DecisionEmailRecipient{}, nil).Once()
 
 		rr := executeRequest(createReleaseRequest(`{"audience":"everyone","statuses":["accepted"],"email":"announcement"}`),
 			http.HandlerFunc(app.createDecisionReleaseHandler))
@@ -379,27 +380,27 @@ func TestCreateDecisionRelease(t *testing.T) {
 
 	t.Run("returns 409 and releases nothing while emails are still sending", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockReleases := app.store.DecisionReleases.(*store.MockDecisionReleasesStore)
+		mockReleases := app.store.DecisionReleases.(*storemock.MockDecisionReleasesStore)
 		app.emailSendInFlight.Store(true)
 
 		rr := executeRequest(createReleaseRequest(`{"audience":"everyone","statuses":["accepted"],"email":"decision"}`),
 			http.HandlerFunc(app.createDecisionReleaseHandler))
 		checkResponseCode(t, http.StatusConflict, rr.Code)
-		mockReleases.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
+		mockReleases.AssertNotCalled(t, "Create", mock.Anything, mock.Anything, mock.Anything)
 	})
 }
 
 func TestPreviewDecisionRelease(t *testing.T) {
 	t.Run("returns the per-status breakdown for the audience", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockReleases := app.store.DecisionReleases.(*store.MockDecisionReleasesStore)
+		mockReleases := app.store.DecisionReleases.(*storemock.MockDecisionReleasesStore)
 		preview := &store.DecisionReleasePreview{
 			ByStatus: map[store.ApplicationStatus]store.DecisionReleaseCounts{
 				store.StatusAccepted: {New: 570, Changed: 6, RSVPChanged: 2},
 			},
 			UnderReview: 1063,
 		}
-		mockReleases.On("Preview", store.DecisionReleaseFilter{Audience: store.AudienceEveryone}).Return(preview, nil).Once()
+		mockReleases.On("Preview", mock.Anything, store.DecisionReleaseFilter{Audience: store.AudienceEveryone}).Return(preview, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/?audience=everyone", nil)
 		require.NoError(t, err)
@@ -438,9 +439,9 @@ func TestUndoDecisionRelease(t *testing.T) {
 
 	t.Run("undoes the latest release and returns the list", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockReleases := app.store.DecisionReleases.(*store.MockDecisionReleasesStore)
-		mockReleases.On("Undo", "rel-1", mock.AnythingOfType("string")).Return(nil).Once()
-		mockReleases.On("List").Return([]store.DecisionRelease{{ID: "rel-1"}}, nil).Once()
+		mockReleases := app.store.DecisionReleases.(*storemock.MockDecisionReleasesStore)
+		mockReleases.On("Undo", mock.Anything, "rel-1", mock.AnythingOfType("string")).Return(nil).Once()
+		mockReleases.On("List", mock.Anything).Return([]store.DecisionRelease{{ID: "rel-1"}}, nil).Once()
 
 		assert.Equal(t, http.StatusOK, undo(app))
 		mockReleases.AssertExpectations(t)
@@ -448,16 +449,16 @@ func TestUndoDecisionRelease(t *testing.T) {
 
 	t.Run("returns 409 for an older release", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockReleases := app.store.DecisionReleases.(*store.MockDecisionReleasesStore)
-		mockReleases.On("Undo", "rel-1", mock.Anything).Return(store.ErrNotLatestRelease).Once()
+		mockReleases := app.store.DecisionReleases.(*storemock.MockDecisionReleasesStore)
+		mockReleases.On("Undo", mock.Anything, "rel-1", mock.Anything).Return(store.ErrNotLatestRelease).Once()
 
 		assert.Equal(t, http.StatusConflict, undo(app))
 	})
 
 	t.Run("returns 404 for an unknown release", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockReleases := app.store.DecisionReleases.(*store.MockDecisionReleasesStore)
-		mockReleases.On("Undo", "rel-1", mock.Anything).Return(store.ErrNotFound).Once()
+		mockReleases := app.store.DecisionReleases.(*storemock.MockDecisionReleasesStore)
+		mockReleases.On("Undo", mock.Anything, "rel-1", mock.Anything).Return(store.ErrNotFound).Once()
 
 		assert.Equal(t, http.StatusNotFound, undo(app))
 	})

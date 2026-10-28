@@ -13,7 +13,9 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
@@ -39,7 +41,7 @@ func TestCalculateAIPercentAPIResponse(t *testing.T) {
 
 func TestGetPendingReviews(t *testing.T) {
 	app := newTestApplication(t)
-	mockReviews := app.store.ApplicationReviews.(*store.MockApplicationReviewsStore)
+	mockReviews := app.store.ApplicationReviews.(*storemock.MockApplicationReviewsStore)
 
 	t.Run("should return pending reviews for admin", func(t *testing.T) {
 		admin := newAdminUser()
@@ -54,7 +56,7 @@ func TestGetPendingReviews(t *testing.T) {
 			},
 		}
 
-		mockReviews.On("GetPendingByAdminID", admin.ID).Return(reviews, nil).Once()
+		mockReviews.On("GetPendingByAdminID", mock.Anything, admin.ID).Return(reviews, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -75,7 +77,7 @@ func TestGetPendingReviews(t *testing.T) {
 
 	t.Run("should return empty list when no pending reviews", func(t *testing.T) {
 		admin := newAdminUser()
-		mockReviews.On("GetPendingByAdminID", admin.ID).Return([]store.ApplicationReviewWithDetails{}, nil).Once()
+		mockReviews.On("GetPendingByAdminID", mock.Anything, admin.ID).Return([]store.ApplicationReviewWithDetails{}, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -90,7 +92,7 @@ func TestGetPendingReviews(t *testing.T) {
 
 func TestGetCompletedReviews(t *testing.T) {
 	app := newTestApplication(t)
-	mockReviews := app.store.ApplicationReviews.(*store.MockApplicationReviewsStore)
+	mockReviews := app.store.ApplicationReviews.(*storemock.MockApplicationReviewsStore)
 
 	t.Run("should return completed reviews for admin", func(t *testing.T) {
 		admin := newAdminUser()
@@ -106,7 +108,7 @@ func TestGetCompletedReviews(t *testing.T) {
 			},
 		}
 
-		mockReviews.On("GetCompletedByAdminID", admin.ID).Return(reviews, nil).Once()
+		mockReviews.On("GetCompletedByAdminID", mock.Anything, admin.ID).Return(reviews, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -128,14 +130,14 @@ func TestGetCompletedReviews(t *testing.T) {
 
 func TestGetReviewLeaderboard(t *testing.T) {
 	app := newTestApplication(t)
-	mockReviews := app.store.ApplicationReviews.(*store.MockApplicationReviewsStore)
+	mockReviews := app.store.ApplicationReviews.(*storemock.MockApplicationReviewsStore)
 
 	t.Run("should return reviewers ranked by completed reviews", func(t *testing.T) {
 		reviewers := []store.ReviewerStats{
 			{AdminID: "admin-1", Email: "a@test.com", Role: store.RoleAdmin, Rank: 1, Completed: 12, Accepted: 8, Rejected: 3, Waitlisted: 1, Pending: 0, TravelVotes: 4, TravelYes: 3},
 			{AdminID: "admin-2", Email: "b@test.com", Role: store.RoleSuperAdmin, Rank: 2, Completed: 7, Accepted: 4, Rejected: 2, Waitlisted: 1, Pending: 3},
 		}
-		mockReviews.On("GetLeaderboard").Return(reviewers, nil).Once()
+		mockReviews.On("GetLeaderboard", mock.Anything).Return(reviewers, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -154,7 +156,7 @@ func TestGetReviewLeaderboard(t *testing.T) {
 	})
 
 	t.Run("should return 500 when the store fails", func(t *testing.T) {
-		mockReviews.On("GetLeaderboard").Return(nil, errors.New("db down")).Once()
+		mockReviews.On("GetLeaderboard", mock.Anything).Return(nil, errors.New("db down")).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -169,14 +171,14 @@ func TestGetReviewLeaderboard(t *testing.T) {
 
 func TestGetApplicationNotes(t *testing.T) {
 	app := newTestApplication(t)
-	mockReviews := app.store.ApplicationReviews.(*store.MockApplicationReviewsStore)
+	mockReviews := app.store.ApplicationReviews.(*storemock.MockApplicationReviewsStore)
 
 	t.Run("should return notes for application", func(t *testing.T) {
 		notes := []store.ReviewNote{
 			{AdminID: "admin-1", AdminEmail: "admin@test.com", Notes: "Good applicant", CreatedAt: time.Now()},
 		}
 
-		mockReviews.On("GetNotesByApplicationID", "app-1").Return(notes, nil).Once()
+		mockReviews.On("GetNotesByApplicationID", mock.Anything, "app-1").Return(notes, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -201,7 +203,7 @@ func TestGetApplicationNotes(t *testing.T) {
 
 func TestSubmitVote(t *testing.T) {
 	app := newTestApplication(t)
-	mockReviews := app.store.ApplicationReviews.(*store.MockApplicationReviewsStore)
+	mockReviews := app.store.ApplicationReviews.(*storemock.MockApplicationReviewsStore)
 
 	t.Run("should submit a valid vote", func(t *testing.T) {
 		admin := newAdminUser()
@@ -211,7 +213,7 @@ func TestSubmitVote(t *testing.T) {
 			AdminID:       admin.ID,
 		}
 
-		mockReviews.On("SubmitVote", "rev-1", admin.ID, store.ReviewVoteAccept, (*bool)(nil), (*string)(nil)).Return(review, nil).Once()
+		mockReviews.On("SubmitVote", mock.Anything, "rev-1", admin.ID, store.ReviewVoteAccept, (*bool)(nil), (*string)(nil)).Return(review, nil).Once()
 
 		body := `{"vote":"accept"}`
 		req, err := http.NewRequest(http.MethodPut, "/", strings.NewReader(body))
@@ -237,7 +239,7 @@ func TestSubmitVote(t *testing.T) {
 			Notes:   &notes,
 		}
 
-		mockReviews.On("SubmitVote", "rev-1", admin.ID, store.ReviewVoteReject, (*bool)(nil), &notes).Return(review, nil).Once()
+		mockReviews.On("SubmitVote", mock.Anything, "rev-1", admin.ID, store.ReviewVoteReject, (*bool)(nil), &notes).Return(review, nil).Once()
 
 		body := `{"vote":"reject","notes":"Strong candidate"}`
 		req, err := http.NewRequest(http.MethodPut, "/", strings.NewReader(body))
@@ -264,7 +266,7 @@ func TestSubmitVote(t *testing.T) {
 			TravelVote:    &travelYes,
 		}
 
-		mockReviews.On("SubmitVote", "rev-1", admin.ID, store.ReviewVoteAccept, &travelYes, (*string)(nil)).Return(review, nil).Once()
+		mockReviews.On("SubmitVote", mock.Anything, "rev-1", admin.ID, store.ReviewVoteAccept, &travelYes, (*string)(nil)).Return(review, nil).Once()
 
 		body := `{"vote":"accept","travel_vote":true}`
 		req, err := http.NewRequest(http.MethodPut, "/", strings.NewReader(body))
@@ -297,7 +299,7 @@ func TestSubmitVote(t *testing.T) {
 			ReviewedAt:    &reviewedAt,
 		}
 
-		mockReviews.On("SubmitVote", "rev-1", admin.ID, store.ReviewVoteWaitlist, &travelNo, &notes).Return(review, nil).Once()
+		mockReviews.On("SubmitVote", mock.Anything, "rev-1", admin.ID, store.ReviewVoteWaitlist, &travelNo, &notes).Return(review, nil).Once()
 
 		body := `{"vote":"waitlist","travel_vote":false,"notes":"Changed my mind after re-reading"}`
 		req, err := http.NewRequest(http.MethodPut, "/", strings.NewReader(body))
@@ -332,8 +334,8 @@ func TestSubmitVote(t *testing.T) {
 
 		// The UPDATE's own predicate rejects the vote; the follow-up read is
 		// what turns "no row" into the specific 400.
-		mockReviews.On("SubmitVote", "rev-1", admin.ID, store.ReviewVoteAccept, (*bool)(nil), (*string)(nil)).Return(nil, store.ErrVoteNotApplied).Once()
-		mockReviews.On("GetTravelStatusByReviewID", "rev-1", admin.ID).Return(store.TravelPending, nil).Once()
+		mockReviews.On("SubmitVote", mock.Anything, "rev-1", admin.ID, store.ReviewVoteAccept, (*bool)(nil), (*string)(nil)).Return(nil, store.ErrVoteNotApplied).Once()
+		mockReviews.On("GetTravelStatusByReviewID", mock.Anything, "rev-1", admin.ID).Return(store.TravelPending, nil).Once()
 
 		body := `{"vote":"accept"}`
 		req, err := http.NewRequest(http.MethodPut, "/", strings.NewReader(body))
@@ -354,8 +356,8 @@ func TestSubmitVote(t *testing.T) {
 		admin := newAdminUser()
 		travelNo := false
 
-		mockReviews.On("SubmitVote", "rev-1", admin.ID, store.ReviewVoteAccept, &travelNo, (*string)(nil)).Return(nil, store.ErrVoteNotApplied).Once()
-		mockReviews.On("GetTravelStatusByReviewID", "rev-1", admin.ID).Return(store.TravelNotRequested, nil).Once()
+		mockReviews.On("SubmitVote", mock.Anything, "rev-1", admin.ID, store.ReviewVoteAccept, &travelNo, (*string)(nil)).Return(nil, store.ErrVoteNotApplied).Once()
+		mockReviews.On("GetTravelStatusByReviewID", mock.Anything, "rev-1", admin.ID).Return(store.TravelNotRequested, nil).Once()
 
 		body := `{"vote":"accept","travel_vote":false}`
 		req, err := http.NewRequest(http.MethodPut, "/", strings.NewReader(body))
@@ -389,8 +391,8 @@ func TestSubmitVote(t *testing.T) {
 	t.Run("should return 404 when review not found", func(t *testing.T) {
 		admin := newAdminUser()
 
-		mockReviews.On("SubmitVote", "nonexistent", admin.ID, store.ReviewVoteAccept, (*bool)(nil), (*string)(nil)).Return(nil, store.ErrVoteNotApplied).Once()
-		mockReviews.On("GetTravelStatusByReviewID", "nonexistent", admin.ID).Return(store.TravelStatus(""), store.ErrNotFound).Once()
+		mockReviews.On("SubmitVote", mock.Anything, "nonexistent", admin.ID, store.ReviewVoteAccept, (*bool)(nil), (*string)(nil)).Return(nil, store.ErrVoteNotApplied).Once()
+		mockReviews.On("GetTravelStatusByReviewID", mock.Anything, "nonexistent", admin.ID).Return(store.TravelStatus(""), store.ErrNotFound).Once()
 
 		body := `{"vote":"accept"}`
 		req, err := http.NewRequest(http.MethodPut, "/", strings.NewReader(body))
@@ -409,11 +411,11 @@ func TestSubmitVote(t *testing.T) {
 }
 
 func TestClaimReviews(t *testing.T) {
-	newClaimTest := func(t *testing.T) (*application, *store.MockApplicationReviewsStore, *store.MockSettingsStore) {
+	newClaimTest := func(t *testing.T) (*application, *storemock.MockApplicationReviewsStore, *storemock.MockSettingsStore) {
 		app := newTestApplication(t)
 		return app,
-			app.store.ApplicationReviews.(*store.MockApplicationReviewsStore),
-			app.store.Settings.(*store.MockSettingsStore)
+			app.store.ApplicationReviews.(*storemock.MockApplicationReviewsStore),
+			app.store.Settings.(*storemock.MockSettingsStore)
 	}
 	claim := func(t *testing.T, app *application, user *store.User) *httptest.ResponseRecorder {
 		req, err := http.NewRequest(http.MethodPost, "/", nil)
@@ -440,9 +442,9 @@ func TestClaimReviews(t *testing.T) {
 		app, mockReviews, mockSettings := newClaimTest(t)
 		admin := newAdminUser()
 
-		mockSettings.On("GetReviewsPerApplication").Return(3, nil).Once()
-		mockReviews.On("ClaimForAdmin", admin.ID, 3, reviewClaimBatchSize).Return(2, nil).Once()
-		mockReviews.On("GetPendingByAdminID", admin.ID).Return(queue(admin.ID, 2), nil).Once()
+		mockSettings.On("GetReviewsPerApplication", mock.Anything).Return(3, nil).Once()
+		mockReviews.On("ClaimForAdmin", mock.Anything, admin.ID, 3, reviewClaimBatchSize).Return(2, nil).Once()
+		mockReviews.On("GetPendingByAdminID", mock.Anything, admin.ID).Return(queue(admin.ID, 2), nil).Once()
 
 		rr := claim(t, app, admin)
 		checkResponseCode(t, http.StatusOK, rr.Code)
@@ -462,9 +464,9 @@ func TestClaimReviews(t *testing.T) {
 		app, mockReviews, mockSettings := newClaimTest(t)
 		admin := newAdminUser()
 
-		mockSettings.On("GetReviewsPerApplication").Return(3, nil).Once()
-		mockReviews.On("ClaimForAdmin", admin.ID, 3, reviewClaimBatchSize).Return(0, nil).Once()
-		mockReviews.On("GetPendingByAdminID", admin.ID).Return(queue(admin.ID, 0), nil).Once()
+		mockSettings.On("GetReviewsPerApplication", mock.Anything).Return(3, nil).Once()
+		mockReviews.On("ClaimForAdmin", mock.Anything, admin.ID, 3, reviewClaimBatchSize).Return(0, nil).Once()
+		mockReviews.On("GetPendingByAdminID", mock.Anything, admin.ID).Return(queue(admin.ID, 0), nil).Once()
 
 		rr := claim(t, app, admin)
 		checkResponseCode(t, http.StatusOK, rr.Code)
@@ -485,8 +487,8 @@ func TestClaimReviews(t *testing.T) {
 		app, mockReviews, mockSettings := newClaimTest(t)
 		admin := newAdminUser()
 
-		mockSettings.On("GetReviewsPerApplication").Return(3, nil).Once()
-		mockReviews.On("ClaimForAdmin", admin.ID, 3, reviewClaimBatchSize).Return(0, store.ErrConflict).Once()
+		mockSettings.On("GetReviewsPerApplication", mock.Anything).Return(3, nil).Once()
+		mockReviews.On("ClaimForAdmin", mock.Anything, admin.ID, 3, reviewClaimBatchSize).Return(0, store.ErrConflict).Once()
 
 		rr := claim(t, app, admin)
 		checkResponseCode(t, http.StatusConflict, rr.Code)
@@ -497,7 +499,7 @@ func TestClaimReviews(t *testing.T) {
 		require.NoError(t, json.NewDecoder(rr.Body).Decode(&body))
 		assert.Contains(t, body.Error, "finish your assigned reviews")
 
-		mockReviews.AssertNotCalled(t, "GetPendingByAdminID", admin.ID)
+		mockReviews.AssertNotCalled(t, "GetPendingByAdminID", mock.Anything, admin.ID)
 		mockReviews.AssertExpectations(t)
 		mockSettings.AssertExpectations(t)
 	})
@@ -506,7 +508,7 @@ func TestClaimReviews(t *testing.T) {
 		app, mockReviews, mockSettings := newClaimTest(t)
 		superAdmin := newSuperAdminUser()
 
-		mockSettings.On("GetReviewAssignmentToggle", superAdmin.ID).Return(false, nil).Once()
+		mockSettings.On("GetReviewAssignmentToggle", mock.Anything, superAdmin.ID).Return(false, nil).Once()
 
 		rr := claim(t, app, superAdmin)
 		checkResponseCode(t, http.StatusForbidden, rr.Code)
@@ -517,8 +519,8 @@ func TestClaimReviews(t *testing.T) {
 		require.NoError(t, json.NewDecoder(rr.Body).Decode(&body))
 		assert.Contains(t, body.Error, "review assignment is turned off")
 
-		mockSettings.AssertNotCalled(t, "GetReviewsPerApplication")
-		mockReviews.AssertNotCalled(t, "ClaimForAdmin", superAdmin.ID, 3, reviewClaimBatchSize)
+		mockSettings.AssertNotCalled(t, "GetReviewsPerApplication", mock.Anything)
+		mockReviews.AssertNotCalled(t, "ClaimForAdmin", mock.Anything, superAdmin.ID, 3, reviewClaimBatchSize)
 		mockSettings.AssertExpectations(t)
 	})
 
@@ -526,10 +528,10 @@ func TestClaimReviews(t *testing.T) {
 		app, mockReviews, mockSettings := newClaimTest(t)
 		superAdmin := newSuperAdminUser()
 
-		mockSettings.On("GetReviewAssignmentToggle", superAdmin.ID).Return(true, nil).Once()
-		mockSettings.On("GetReviewsPerApplication").Return(3, nil).Once()
-		mockReviews.On("ClaimForAdmin", superAdmin.ID, 3, reviewClaimBatchSize).Return(5, nil).Once()
-		mockReviews.On("GetPendingByAdminID", superAdmin.ID).Return(queue(superAdmin.ID, 5), nil).Once()
+		mockSettings.On("GetReviewAssignmentToggle", mock.Anything, superAdmin.ID).Return(true, nil).Once()
+		mockSettings.On("GetReviewsPerApplication", mock.Anything).Return(3, nil).Once()
+		mockReviews.On("ClaimForAdmin", mock.Anything, superAdmin.ID, 3, reviewClaimBatchSize).Return(5, nil).Once()
+		mockReviews.On("GetPendingByAdminID", mock.Anything, superAdmin.ID).Return(queue(superAdmin.ID, 5), nil).Once()
 
 		rr := claim(t, app, superAdmin)
 		checkResponseCode(t, http.StatusOK, rr.Code)
@@ -542,13 +544,13 @@ func TestClaimReviews(t *testing.T) {
 		app, mockReviews, mockSettings := newClaimTest(t)
 		admin := newAdminUser()
 
-		mockSettings.On("GetReviewsPerApplication").Return(3, nil).Once()
-		mockReviews.On("ClaimForAdmin", admin.ID, 3, reviewClaimBatchSize).Return(0, errors.New("db down")).Once()
+		mockSettings.On("GetReviewsPerApplication", mock.Anything).Return(3, nil).Once()
+		mockReviews.On("ClaimForAdmin", mock.Anything, admin.ID, 3, reviewClaimBatchSize).Return(0, errors.New("db down")).Once()
 
 		rr := claim(t, app, admin)
 		checkResponseCode(t, http.StatusInternalServerError, rr.Code)
 
-		mockReviews.AssertNotCalled(t, "GetPendingByAdminID", admin.ID)
+		mockReviews.AssertNotCalled(t, "GetPendingByAdminID", mock.Anything, admin.ID)
 		mockReviews.AssertExpectations(t)
 		mockSettings.AssertExpectations(t)
 	})
@@ -556,14 +558,14 @@ func TestClaimReviews(t *testing.T) {
 
 func TestBatchAssignReviews(t *testing.T) {
 	app := newTestApplication(t)
-	mockReviews := app.store.ApplicationReviews.(*store.MockApplicationReviewsStore)
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
+	mockReviews := app.store.ApplicationReviews.(*storemock.MockApplicationReviewsStore)
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 	t.Run("should batch assign reviews", func(t *testing.T) {
 		result := &store.BatchAssignmentResult{ReviewsCreated: 15, ReviewsRemoved: 2, ReviewsPerApplication: 3, ApplicationsBelowTarget: 1, ReviewsUnfilled: 2}
 
-		mockSettings.On("GetReviewsPerApplication").Return(3, nil).Once()
-		mockReviews.On("BatchAssign", 3).Return(result, nil).Once()
+		mockSettings.On("GetReviewsPerApplication", mock.Anything).Return(3, nil).Once()
+		mockReviews.On("BatchAssign", mock.Anything, 3).Return(result, nil).Once()
 
 		req, err := http.NewRequest(http.MethodPost, "/", nil)
 		require.NoError(t, err)
