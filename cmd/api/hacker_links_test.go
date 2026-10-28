@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -37,7 +38,7 @@ func newTestHackerLink(id string) store.HackerLink {
 
 func TestListHackerLinks(t *testing.T) {
 	app := newTestApplication(t)
-	mockLinks := app.store.HackerLinks.(*store.MockHackerLinksStore)
+	mockLinks := app.store.HackerLinks.(*storemock.MockHackerLinksStore)
 
 	t.Run("should list all hacker links", func(t *testing.T) {
 		links := []store.HackerLink{newTestHackerLink("link-1"), newTestHackerLink("link-2")}
@@ -64,7 +65,7 @@ func TestListHackerLinks(t *testing.T) {
 
 func TestGetHackerLinks(t *testing.T) {
 	app := newTestApplication(t)
-	mockLinks := app.store.HackerLinks.(*store.MockHackerLinksStore)
+	mockLinks := app.store.HackerLinks.(*storemock.MockHackerLinksStore)
 
 	t.Run("should return hacker links for an authenticated hacker", func(t *testing.T) {
 		links := []store.HackerLink{newTestHackerLink("link-1")}
@@ -90,7 +91,7 @@ func TestGetHackerLinks(t *testing.T) {
 
 func TestCreateHackerLink(t *testing.T) {
 	app := newTestApplication(t)
-	mockLinks := app.store.HackerLinks.(*store.MockHackerLinksStore)
+	mockLinks := app.store.HackerLinks.(*storemock.MockHackerLinksStore)
 
 	t.Run("should create a hacker link", func(t *testing.T) {
 		mockLinks.On("Create", mock.Anything, mock.AnythingOfType("*store.HackerLink")).Run(func(args mock.Arguments) {
@@ -161,7 +162,7 @@ func TestCreateHackerLink(t *testing.T) {
 
 func TestUpdateHackerLink(t *testing.T) {
 	app := newTestApplication(t)
-	mockLinks := app.store.HackerLinks.(*store.MockHackerLinksStore)
+	mockLinks := app.store.HackerLinks.(*storemock.MockHackerLinksStore)
 
 	t.Run("should update a hacker link", func(t *testing.T) {
 		mockLinks.On("Update", mock.Anything, mock.AnythingOfType("*store.HackerLink")).Run(func(args mock.Arguments) {
@@ -209,7 +210,7 @@ func TestUpdateHackerLink(t *testing.T) {
 
 func TestDeleteHackerLink(t *testing.T) {
 	app := newTestApplication(t)
-	mockLinks := app.store.HackerLinks.(*store.MockHackerLinksStore)
+	mockLinks := app.store.HackerLinks.(*storemock.MockHackerLinksStore)
 
 	t.Run("should delete a hacker link", func(t *testing.T) {
 		mockLinks.On("Delete", mock.Anything, "link-to-delete").Return(nil).Once()

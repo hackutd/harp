@@ -13,6 +13,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -41,9 +42,9 @@ func newCompleteApplication(userID string) *store.Application {
 
 func TestGetOrCreateApplication(t *testing.T) {
 	app := newTestApplication(t)
-	mockApps := app.store.Application.(*store.MockApplicationStore)
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
-	mockScans := app.store.Scans.(*store.MockScansStore)
+	mockApps := app.store.Application.(*storemock.MockApplicationStore)
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+	mockScans := app.store.Scans.(*storemock.MockScansStore)
 
 	t.Run("should return existing application", func(t *testing.T) {
 		user := newTestUser()
@@ -120,15 +121,15 @@ func TestGetOrCreateApplication(t *testing.T) {
 }
 
 func TestGetOrCreateApplicationShowsQueuedWaitlist(t *testing.T) {
-	getApplication := func(t *testing.T, application *store.Application, state store.WalkInState, position, length int) (store.ApplicationStatus, bool, *WalkInQueue, *store.MockWalkInsStore) {
+	getApplication := func(t *testing.T, application *store.Application, state store.WalkInState, position, length int) (store.ApplicationStatus, bool, *WalkInQueue, *storemock.MockWalkInsStore) {
 		t.Helper()
 
 		app := newTestApplication(t)
 		user := &store.User{ID: application.UserID, Role: store.RoleHacker}
-		mockApps := app.store.Application.(*store.MockApplicationStore)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockScans := app.store.Scans.(*store.MockScansStore)
-		mockWalkIns := app.store.WalkIns.(*store.MockWalkInsStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockScans := app.store.Scans.(*storemock.MockScansStore)
+		mockWalkIns := app.store.WalkIns.(*storemock.MockWalkInsStore)
 
 		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(application, nil).Once()
 		mockSettings.On("GetApplicationSchema", mock.Anything).Return([]store.ApplicationSchemaField{}, nil).Once()
@@ -246,8 +247,8 @@ func TestGetOrCreateApplicationShowsQueuedWaitlist(t *testing.T) {
 
 func TestUpdateApplication(t *testing.T) {
 	app := newTestApplication(t)
-	mockApps := app.store.Application.(*store.MockApplicationStore)
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
+	mockApps := app.store.Application.(*storemock.MockApplicationStore)
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 	t.Run("should update draft application responses", func(t *testing.T) {
 		user := newTestUser()
@@ -260,7 +261,7 @@ func TestUpdateApplication(t *testing.T) {
 		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(existing, nil).Once()
 		mockSettings.On("GetApplicationSchema", mock.Anything).Return(schema, nil).Once()
 		mockApps.On("Update", mock.Anything, mock.AnythingOfType("*store.Application")).Return(nil).Once()
-		app.store.Scans.(*store.MockScansStore).On("GetTotalPointsByUserID", mock.Anything, user.ID).Return(0, nil).Once()
+		app.store.Scans.(*storemock.MockScansStore).On("GetTotalPointsByUserID", mock.Anything, user.ID).Return(0, nil).Once()
 
 		body := `{"responses": {"first_name": "Jane", "last_name": "Doe"}}`
 		req, err := http.NewRequest(http.MethodPatch, "/", strings.NewReader(body))
@@ -366,8 +367,8 @@ func TestUpdateApplication(t *testing.T) {
 
 func TestSubmitApplication(t *testing.T) {
 	app := newTestApplication(t)
-	mockApps := app.store.Application.(*store.MockApplicationStore)
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
+	mockApps := app.store.Application.(*storemock.MockApplicationStore)
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 	// Travel applications stay open here; closing them is covered in
 	// travel_applications_test.go.
 	mockSettings.On("GetTravelApplicationsEnabled", mock.Anything).Return(true, nil).Maybe()
@@ -710,7 +711,7 @@ func TestSubmitApplication(t *testing.T) {
 
 func TestGetApplicationStats(t *testing.T) {
 	app := newTestApplication(t)
-	mockApps := app.store.Application.(*store.MockApplicationStore)
+	mockApps := app.store.Application.(*storemock.MockApplicationStore)
 
 	t.Run("should return stats", func(t *testing.T) {
 		stats := &store.ApplicationStats{
@@ -745,7 +746,7 @@ func TestGetApplicationStats(t *testing.T) {
 
 func TestGetApplicationTimeline(t *testing.T) {
 	app := newTestApplication(t)
-	mockApps := app.store.Application.(*store.MockApplicationStore)
+	mockApps := app.store.Application.(*storemock.MockApplicationStore)
 
 	getTimeline := func(t *testing.T, query string) *httptest.ResponseRecorder {
 		t.Helper()
@@ -811,8 +812,8 @@ func TestGetApplicationTimeline(t *testing.T) {
 
 func TestGetEventTimeline(t *testing.T) {
 	app := newTestApplication(t)
-	mockApps := app.store.Application.(*store.MockApplicationStore)
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
+	mockApps := app.store.Application.(*storemock.MockApplicationStore)
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 	getTimeline := func(t *testing.T, query string) *httptest.ResponseRecorder {
 		t.Helper()
@@ -873,7 +874,7 @@ func TestGetEventTimeline(t *testing.T) {
 
 func TestListApplications(t *testing.T) {
 	app := newTestApplication(t)
-	mockApps := app.store.Application.(*store.MockApplicationStore)
+	mockApps := app.store.Application.(*storemock.MockApplicationStore)
 
 	t.Run("should list applications with defaults", func(t *testing.T) {
 		result := &store.ApplicationListResult{
@@ -1144,9 +1145,9 @@ func TestGetApplication(t *testing.T) {
 
 	t.Run("should return application with points", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockScans := app.store.Scans.(*store.MockScansStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockScans := app.store.Scans.(*storemock.MockScansStore)
 
 		existing := newCompleteApplication("user-1")
 		mockApps.On("GetByID", mock.Anything, "app-1").Return(existing, nil).Once()
@@ -1172,9 +1173,9 @@ func TestGetApplication(t *testing.T) {
 	// Points are cosmetic — a failed lookup must not fail the whole read.
 	t.Run("should still return 200 with 0 points when lookup fails", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockScans := app.store.Scans.(*store.MockScansStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockScans := app.store.Scans.(*storemock.MockScansStore)
 
 		existing := newCompleteApplication("user-1")
 		mockApps.On("GetByID", mock.Anything, "app-1").Return(existing, nil).Once()
@@ -1198,7 +1199,7 @@ func TestGetApplication(t *testing.T) {
 
 	t.Run("should return 404 when application not found", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
 
 		mockApps.On("GetByID", mock.Anything, "nonexistent").Return(nil, store.ErrNotFound).Once()
 
@@ -1211,7 +1212,7 @@ func TestGetApplication(t *testing.T) {
 
 func TestSetApplicationStatus(t *testing.T) {
 	app := newTestApplication(t)
-	mockApps := app.store.Application.(*store.MockApplicationStore)
+	mockApps := app.store.Application.(*storemock.MockApplicationStore)
 
 	t.Run("should set status to accepted", func(t *testing.T) {
 		returned := &store.Application{ID: "app-1", Status: store.StatusAccepted}
@@ -1268,7 +1269,7 @@ func TestSetApplicationStatus(t *testing.T) {
 
 func TestSetApplicationTravelStatus(t *testing.T) {
 	app := newTestApplication(t)
-	mockApps := app.store.Application.(*store.MockApplicationStore)
+	mockApps := app.store.Application.(*storemock.MockApplicationStore)
 
 	t.Run("should set travel status to approved", func(t *testing.T) {
 		returned := &store.Application{ID: "app-1", TravelStatus: store.TravelApproved}

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -27,8 +28,8 @@ func TestResolveEmailConflict(t *testing.T) {
 	}
 
 	t.Run("relink disabled keeps refusing", func(t *testing.T) {
-		s := store.NewMockStore()
-		users := s.Users.(*store.MockUsersStore)
+		s := storemock.New()
+		users := s.Users.(*storemock.MockUsersStore)
 		users.On("GetByEmail", mock.Anything, "hacker@example.com").Return(existing, nil)
 
 		_, err := resolveEmailConflict(context.Background(), s, attempted, false)
@@ -37,8 +38,8 @@ func TestResolveEmailConflict(t *testing.T) {
 	})
 
 	t.Run("relink enabled takes over the existing row", func(t *testing.T) {
-		s := store.NewMockStore()
-		users := s.Users.(*store.MockUsersStore)
+		s := storemock.New()
+		users := s.Users.(*storemock.MockUsersStore)
 		users.On("GetByEmail", mock.Anything, "hacker@example.com").Return(existing, nil)
 		relinked := *existing
 		relinked.SuperTokensUserID = "st-staging"
@@ -51,8 +52,8 @@ func TestResolveEmailConflict(t *testing.T) {
 	})
 
 	t.Run("auth method mismatch is reported even with relink on", func(t *testing.T) {
-		s := store.NewMockStore()
-		users := s.Users.(*store.MockUsersStore)
+		s := storemock.New()
+		users := s.Users.(*storemock.MockUsersStore)
 		users.On("GetByEmail", mock.Anything, "hacker@example.com").Return(existing, nil)
 		google := *attempted
 		google.AuthMethod = store.AuthMethodGoogle
@@ -67,8 +68,8 @@ func TestResolveEmailConflict(t *testing.T) {
 
 func TestNewUserRole(t *testing.T) {
 	t.Run("active sponsor access makes a sponsor", func(t *testing.T) {
-		s := store.NewMockStore()
-		s.SponsorAccess.(*store.MockSponsorAccessStore).
+		s := storemock.New()
+		s.SponsorAccess.(*storemock.MockSponsorAccessStore).
 			On("FindActive", mock.Anything, "recruiter@acme.com").Return(&store.SponsorAccess{ID: "sa-1"}, nil)
 
 		role, err := newUserRole(context.Background(), s, "recruiter@acme.com")
@@ -77,8 +78,8 @@ func TestNewUserRole(t *testing.T) {
 	})
 
 	t.Run("no sponsor access makes a hacker", func(t *testing.T) {
-		s := store.NewMockStore()
-		s.SponsorAccess.(*store.MockSponsorAccessStore).
+		s := storemock.New()
+		s.SponsorAccess.(*storemock.MockSponsorAccessStore).
 			On("FindActive", mock.Anything, "hacker@utd.edu").Return(nil, store.ErrNotFound)
 
 		role, err := newUserRole(context.Background(), s, "hacker@utd.edu")
@@ -87,8 +88,8 @@ func TestNewUserRole(t *testing.T) {
 	})
 
 	t.Run("lookup failure is an error, not a silent hacker", func(t *testing.T) {
-		s := store.NewMockStore()
-		s.SponsorAccess.(*store.MockSponsorAccessStore).
+		s := storemock.New()
+		s.SponsorAccess.(*storemock.MockSponsorAccessStore).
 			On("FindActive", mock.Anything, "x@acme.com").Return(nil, errors.New("db down"))
 
 		_, err := newUserRole(context.Background(), s, "x@acme.com")

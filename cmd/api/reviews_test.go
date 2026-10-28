@@ -13,6 +13,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -40,7 +41,7 @@ func TestCalculateAIPercentAPIResponse(t *testing.T) {
 
 func TestGetPendingReviews(t *testing.T) {
 	app := newTestApplication(t)
-	mockReviews := app.store.ApplicationReviews.(*store.MockApplicationReviewsStore)
+	mockReviews := app.store.ApplicationReviews.(*storemock.MockApplicationReviewsStore)
 
 	t.Run("should return pending reviews for admin", func(t *testing.T) {
 		admin := newAdminUser()
@@ -91,7 +92,7 @@ func TestGetPendingReviews(t *testing.T) {
 
 func TestGetCompletedReviews(t *testing.T) {
 	app := newTestApplication(t)
-	mockReviews := app.store.ApplicationReviews.(*store.MockApplicationReviewsStore)
+	mockReviews := app.store.ApplicationReviews.(*storemock.MockApplicationReviewsStore)
 
 	t.Run("should return completed reviews for admin", func(t *testing.T) {
 		admin := newAdminUser()
@@ -129,7 +130,7 @@ func TestGetCompletedReviews(t *testing.T) {
 
 func TestGetReviewLeaderboard(t *testing.T) {
 	app := newTestApplication(t)
-	mockReviews := app.store.ApplicationReviews.(*store.MockApplicationReviewsStore)
+	mockReviews := app.store.ApplicationReviews.(*storemock.MockApplicationReviewsStore)
 
 	t.Run("should return reviewers ranked by completed reviews", func(t *testing.T) {
 		reviewers := []store.ReviewerStats{
@@ -170,7 +171,7 @@ func TestGetReviewLeaderboard(t *testing.T) {
 
 func TestGetApplicationNotes(t *testing.T) {
 	app := newTestApplication(t)
-	mockReviews := app.store.ApplicationReviews.(*store.MockApplicationReviewsStore)
+	mockReviews := app.store.ApplicationReviews.(*storemock.MockApplicationReviewsStore)
 
 	t.Run("should return notes for application", func(t *testing.T) {
 		notes := []store.ReviewNote{
@@ -202,7 +203,7 @@ func TestGetApplicationNotes(t *testing.T) {
 
 func TestSubmitVote(t *testing.T) {
 	app := newTestApplication(t)
-	mockReviews := app.store.ApplicationReviews.(*store.MockApplicationReviewsStore)
+	mockReviews := app.store.ApplicationReviews.(*storemock.MockApplicationReviewsStore)
 
 	t.Run("should submit a valid vote", func(t *testing.T) {
 		admin := newAdminUser()
@@ -410,11 +411,11 @@ func TestSubmitVote(t *testing.T) {
 }
 
 func TestClaimReviews(t *testing.T) {
-	newClaimTest := func(t *testing.T) (*application, *store.MockApplicationReviewsStore, *store.MockSettingsStore) {
+	newClaimTest := func(t *testing.T) (*application, *storemock.MockApplicationReviewsStore, *storemock.MockSettingsStore) {
 		app := newTestApplication(t)
 		return app,
-			app.store.ApplicationReviews.(*store.MockApplicationReviewsStore),
-			app.store.Settings.(*store.MockSettingsStore)
+			app.store.ApplicationReviews.(*storemock.MockApplicationReviewsStore),
+			app.store.Settings.(*storemock.MockSettingsStore)
 	}
 	claim := func(t *testing.T, app *application, user *store.User) *httptest.ResponseRecorder {
 		req, err := http.NewRequest(http.MethodPost, "/", nil)
@@ -557,8 +558,8 @@ func TestClaimReviews(t *testing.T) {
 
 func TestBatchAssignReviews(t *testing.T) {
 	app := newTestApplication(t)
-	mockReviews := app.store.ApplicationReviews.(*store.MockApplicationReviewsStore)
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
+	mockReviews := app.store.ApplicationReviews.(*storemock.MockApplicationReviewsStore)
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 	t.Run("should batch assign reviews", func(t *testing.T) {
 		result := &store.BatchAssignmentResult{ReviewsCreated: 15, ReviewsRemoved: 2, ReviewsPerApplication: 3, ApplicationsBelowTarget: 1, ReviewsUnfilled: 2}

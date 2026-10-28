@@ -9,6 +9,7 @@ import (
 
 	"github.com/hackutd/harp/internal/mailer"
 	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -17,7 +18,7 @@ import (
 func TestGetWalkIns(t *testing.T) {
 	t.Run("returns queue depth and pending list", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockWalkIns := app.store.WalkIns.(*store.MockWalkInsStore)
+		mockWalkIns := app.store.WalkIns.(*storemock.MockWalkInsStore)
 
 		queue := []store.WalkIn{
 			{ID: "wi-1", UserID: "user-1", Email: "a@test.com", Position: 1},
@@ -49,7 +50,7 @@ func TestGetWalkIns(t *testing.T) {
 
 	t.Run("empty queue returns zero counts", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockWalkIns := app.store.WalkIns.(*store.MockWalkInsStore)
+		mockWalkIns := app.store.WalkIns.(*storemock.MockWalkInsStore)
 
 		mockWalkIns.On("QueueDepth", mock.Anything).Return(0, 0, nil).Once()
 		mockWalkIns.On("List", mock.Anything).Return([]store.WalkIn{}, nil).Once()
@@ -74,7 +75,7 @@ func TestGetWalkIns(t *testing.T) {
 
 	t.Run("store error returns 500", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockWalkIns := app.store.WalkIns.(*store.MockWalkInsStore)
+		mockWalkIns := app.store.WalkIns.(*storemock.MockWalkInsStore)
 
 		mockWalkIns.On("QueueDepth", mock.Anything).Return(0, 0, errors.New("db error")).Once()
 
@@ -92,7 +93,7 @@ func TestGetWalkIns(t *testing.T) {
 func TestPromoteWalkIns(t *testing.T) {
 	t.Run("promotes N users and fires acceptance emails", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockWalkIns := app.store.WalkIns.(*store.MockWalkInsStore)
+		mockWalkIns := app.store.WalkIns.(*storemock.MockWalkInsStore)
 		mockMailer := app.mailer.(*mailer.MockClient)
 
 		promoted := []store.User{
@@ -138,7 +139,7 @@ func TestPromoteWalkIns(t *testing.T) {
 
 	t.Run("promotes only available when count exceeds pending", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockWalkIns := app.store.WalkIns.(*store.MockWalkInsStore)
+		mockWalkIns := app.store.WalkIns.(*storemock.MockWalkInsStore)
 		mockMailer := app.mailer.(*mailer.MockClient)
 
 		promoted := []store.User{
@@ -168,7 +169,7 @@ func TestPromoteWalkIns(t *testing.T) {
 
 	t.Run("store error returns 500", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockWalkIns := app.store.WalkIns.(*store.MockWalkInsStore)
+		mockWalkIns := app.store.WalkIns.(*storemock.MockWalkInsStore)
 
 		mockWalkIns.On("PromoteNext", mock.Anything, 3, "superadmin-1").Return(nil, errors.New("db error")).Once()
 

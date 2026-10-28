@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -54,13 +55,13 @@ func testTrackWithLogo() *store.Track {
 func TestGetPublicSponsorsLogoURL(t *testing.T) {
 	t.Run("returns logo_url instead of inline logo data", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSponsors := app.store.Sponsors.(*store.MockSponsorsStore)
+		mockSponsors := app.store.Sponsors.(*storemock.MockSponsorsStore)
 		mux := app.mount()
 
 		withLogo := testSponsorWithLogo()
 		noLogo := &store.Sponsor{ID: "sponsor-2", Name: "NoLogo", Tier: "silver", DisplayOrder: 2}
 		mockSponsors.On("List", mock.Anything).Return([]store.Sponsor{*withLogo, *noLogo}, nil).Once()
-		app.store.Settings.(*store.MockSettingsStore).On("GetSponsorTierOrder", mock.Anything).Return(store.DefaultSponsorTierOrder, nil).Once()
+		app.store.Settings.(*storemock.MockSettingsStore).On("GetSponsorTierOrder", mock.Anything).Return(store.DefaultSponsorTierOrder, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/v1/public/sponsors", nil)
 		require.NoError(t, err)
@@ -97,7 +98,7 @@ func TestGetPublicSponsorsLogoURL(t *testing.T) {
 
 	t.Run("returns 500 on store error", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSponsors := app.store.Sponsors.(*store.MockSponsorsStore)
+		mockSponsors := app.store.Sponsors.(*storemock.MockSponsorsStore)
 		mux := app.mount()
 
 		mockSponsors.On("List", mock.Anything).Return(nil, errors.New("db error")).Once()
@@ -116,7 +117,7 @@ func TestGetPublicSponsorsLogoURL(t *testing.T) {
 func TestGetPublicTracksLogoURL(t *testing.T) {
 	t.Run("returns logo_url instead of inline logo data", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockTracks := app.store.Tracks.(*store.MockTracksStore)
+		mockTracks := app.store.Tracks.(*storemock.MockTracksStore)
 		mux := app.mount()
 
 		withLogo := testTrackWithLogo()
@@ -162,7 +163,7 @@ func TestGetPublicSponsorLogo(t *testing.T) {
 
 	t.Run("serves image bytes without API key", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSponsors := app.store.Sponsors.(*store.MockSponsorsStore)
+		mockSponsors := app.store.Sponsors.(*storemock.MockSponsorsStore)
 		mux := app.mount()
 
 		mockSponsors.On("GetByID", mock.Anything, "sponsor-1").Return(testSponsorWithLogo(), nil).Once()
@@ -183,7 +184,7 @@ func TestGetPublicSponsorLogo(t *testing.T) {
 
 	t.Run("is not immutable when version is missing or stale", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSponsors := app.store.Sponsors.(*store.MockSponsorsStore)
+		mockSponsors := app.store.Sponsors.(*storemock.MockSponsorsStore)
 		mux := app.mount()
 
 		mockSponsors.On("GetByID", mock.Anything, "sponsor-1").Return(testSponsorWithLogo(), nil).Twice()
@@ -206,7 +207,7 @@ func TestGetPublicSponsorLogo(t *testing.T) {
 
 	t.Run("returns 304 when If-None-Match matches", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSponsors := app.store.Sponsors.(*store.MockSponsorsStore)
+		mockSponsors := app.store.Sponsors.(*storemock.MockSponsorsStore)
 		mux := app.mount()
 
 		mockSponsors.On("GetByID", mock.Anything, "sponsor-1").Return(testSponsorWithLogo(), nil).Once()
@@ -225,7 +226,7 @@ func TestGetPublicSponsorLogo(t *testing.T) {
 
 	t.Run("returns 404 when sponsor has no logo", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSponsors := app.store.Sponsors.(*store.MockSponsorsStore)
+		mockSponsors := app.store.Sponsors.(*storemock.MockSponsorsStore)
 		mux := app.mount()
 
 		mockSponsors.On("GetByID", mock.Anything, "sponsor-2").Return(&store.Sponsor{ID: "sponsor-2", Name: "NoLogo"}, nil).Once()
@@ -241,7 +242,7 @@ func TestGetPublicSponsorLogo(t *testing.T) {
 
 	t.Run("returns 404 when sponsor does not exist", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSponsors := app.store.Sponsors.(*store.MockSponsorsStore)
+		mockSponsors := app.store.Sponsors.(*storemock.MockSponsorsStore)
 		mux := app.mount()
 
 		mockSponsors.On("GetByID", mock.Anything, "missing").Return(nil, store.ErrNotFound).Once()
@@ -257,7 +258,7 @@ func TestGetPublicSponsorLogo(t *testing.T) {
 
 	t.Run("returns 500 on store error", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSponsors := app.store.Sponsors.(*store.MockSponsorsStore)
+		mockSponsors := app.store.Sponsors.(*storemock.MockSponsorsStore)
 		mux := app.mount()
 
 		mockSponsors.On("GetByID", mock.Anything, "sponsor-1").Return(nil, errors.New("db error")).Once()
@@ -277,7 +278,7 @@ func TestGetPublicTrackLogo(t *testing.T) {
 
 	t.Run("serves image bytes without API key", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockTracks := app.store.Tracks.(*store.MockTracksStore)
+		mockTracks := app.store.Tracks.(*storemock.MockTracksStore)
 		mux := app.mount()
 
 		mockTracks.On("GetByID", mock.Anything, "track-1").Return(testTrackWithLogo(), nil).Once()
@@ -297,7 +298,7 @@ func TestGetPublicTrackLogo(t *testing.T) {
 
 	t.Run("returns 404 when track has no logo", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockTracks := app.store.Tracks.(*store.MockTracksStore)
+		mockTracks := app.store.Tracks.(*storemock.MockTracksStore)
 		mux := app.mount()
 
 		mockTracks.On("GetByID", mock.Anything, "track-2").Return(&store.Track{ID: "track-2", Title: "NoLogo"}, nil).Once()
@@ -313,7 +314,7 @@ func TestGetPublicTrackLogo(t *testing.T) {
 
 	t.Run("returns 404 when track does not exist", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockTracks := app.store.Tracks.(*store.MockTracksStore)
+		mockTracks := app.store.Tracks.(*storemock.MockTracksStore)
 		mux := app.mount()
 
 		mockTracks.On("GetByID", mock.Anything, "missing").Return(nil, store.ErrNotFound).Once()

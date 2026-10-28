@@ -215,9 +215,9 @@ return Storage{
 }
 ```
 
-## 4. Mock (`internal/store/mock_store.go`)
+## 4. Mock (`internal/store/storemock/`)
 
-Generated, not hand-written. Name the interface `SponsorsRepository` (so the mock comes out as `MockSponsorsStore`), run `task gen-mocks`, and add `Sponsors: &MockSponsorsStore{}` to `NewMockStore()` in `internal/store/mock_storage.go`.
+Generated, not hand-written. Name the interface `SponsorsRepository` (so the mock comes out as `MockSponsorsStore`), run `task gen-mocks`, and add `Sponsors: &MockSponsorsStore{}` to `storemock.New()` in `internal/store/storemock/storage.go`.
 
 ## 5. Handlers (`cmd/api/<resource>.go`)
 

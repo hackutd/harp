@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/hackutd/harp/internal/gcs"
 	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -18,8 +19,8 @@ import (
 
 func TestGenerateResumeUploadURL(t *testing.T) {
 	app := newTestApplication(t)
-	mockApps := app.store.Application.(*store.MockApplicationStore)
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
+	mockApps := app.store.Application.(*storemock.MockApplicationStore)
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 	mockGCS := app.gcsClient.(*gcs.MockClient)
 
 	t.Run("should generate upload url", func(t *testing.T) {
@@ -170,8 +171,8 @@ func TestValidResumeObjectPath(t *testing.T) {
 
 func TestDeleteResume(t *testing.T) {
 	app := newTestApplication(t)
-	mockApps := app.store.Application.(*store.MockApplicationStore)
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
+	mockApps := app.store.Application.(*storemock.MockApplicationStore)
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 	mockGCS := app.gcsClient.(*gcs.MockClient)
 
 	t.Run("should delete resume", func(t *testing.T) {
@@ -194,7 +195,7 @@ func TestDeleteResume(t *testing.T) {
 			assert.Nil(t, updated.ResumePath)
 		}).Return(nil).Once()
 		mockSettings.On("GetApplicationSchema", mock.Anything).Return(schema, nil).Once()
-		app.store.Scans.(*store.MockScansStore).On("GetTotalPointsByUserID", mock.Anything, user.ID).Return(0, nil).Once()
+		app.store.Scans.(*storemock.MockScansStore).On("GetTotalPointsByUserID", mock.Anything, user.ID).Return(0, nil).Once()
 
 		req, err := http.NewRequest(http.MethodDelete, "/", nil)
 		require.NoError(t, err)
@@ -255,7 +256,7 @@ func TestDeleteResume(t *testing.T) {
 
 func TestGetMyResumeDownloadURL(t *testing.T) {
 	app := newTestApplication(t)
-	mockApps := app.store.Application.(*store.MockApplicationStore)
+	mockApps := app.store.Application.(*storemock.MockApplicationStore)
 	mockGCS := app.gcsClient.(*gcs.MockClient)
 
 	t.Run("should generate download url for own resume", func(t *testing.T) {
@@ -300,7 +301,7 @@ func TestGetMyResumeDownloadURL(t *testing.T) {
 
 func TestGetResumeDownloadURL(t *testing.T) {
 	app := newTestApplication(t)
-	mockApps := app.store.Application.(*store.MockApplicationStore)
+	mockApps := app.store.Application.(*storemock.MockApplicationStore)
 	mockGCS := app.gcsClient.(*gcs.MockClient)
 
 	withRouteParam := func(req *http.Request, applicationID string) *http.Request {

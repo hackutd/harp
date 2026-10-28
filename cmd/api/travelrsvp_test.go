@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/hackutd/harp/internal/gcs"
 	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -57,8 +58,8 @@ func validTestReceiptPath(userID string) string {
 
 func TestGetMyTravelRSVP(t *testing.T) {
 	app := newTestApplication(t)
-	mockApps := app.store.Application.(*store.MockApplicationStore)
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
+	mockApps := app.store.Application.(*storemock.MockApplicationStore)
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 	t.Run("should return travel rsvp state with schema for eligible application", func(t *testing.T) {
 		user := newTestUser()
@@ -160,8 +161,8 @@ func TestGetMyTravelRSVP(t *testing.T) {
 
 func TestSubmitMyTravelRSVP(t *testing.T) {
 	app := newTestApplication(t)
-	mockApps := app.store.Application.(*store.MockApplicationStore)
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
+	mockApps := app.store.Application.(*storemock.MockApplicationStore)
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 	newRequest := func(t *testing.T, body string, user *store.User) *http.Request {
 		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(body))
@@ -381,8 +382,8 @@ func TestSubmitMyTravelRSVP(t *testing.T) {
 
 func TestGenerateTravelReceiptUploadURL(t *testing.T) {
 	app := newTestApplication(t)
-	mockApps := app.store.Application.(*store.MockApplicationStore)
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
+	mockApps := app.store.Application.(*storemock.MockApplicationStore)
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 	mockGCS := app.gcsClient.(*gcs.MockClient)
 
 	newRequest := func(t *testing.T, body string, user *store.User) *http.Request {
@@ -501,7 +502,7 @@ func TestGenerateTravelReceiptUploadURL(t *testing.T) {
 
 func TestGetTravelReceiptURLs(t *testing.T) {
 	app := newTestApplication(t)
-	mockApps := app.store.Application.(*store.MockApplicationStore)
+	mockApps := app.store.Application.(*storemock.MockApplicationStore)
 	mockGCS := app.gcsClient.(*gcs.MockClient)
 
 	t.Run("should return signed urls for all receipts", func(t *testing.T) {
@@ -587,7 +588,7 @@ func TestTravelRSVPEnabledMiddleware(t *testing.T) {
 
 	t.Run("should return 403 when travel rsvps are disabled", func(t *testing.T) {
 		app := newTestApplication(t)
-		app.store.Settings.(*store.MockSettingsStore).On("GetTravelRSVPEnabled", mock.Anything).Return(false, nil).Once()
+		app.store.Settings.(*storemock.MockSettingsStore).On("GetTravelRSVPEnabled", mock.Anything).Return(false, nil).Once()
 
 		handler := app.TravelRSVPEnabledMiddleware(ok)
 		req, err := http.NewRequest(http.MethodPost, "/", nil)
@@ -600,7 +601,7 @@ func TestTravelRSVPEnabledMiddleware(t *testing.T) {
 
 	t.Run("should allow access when travel rsvps are enabled", func(t *testing.T) {
 		app := newTestApplication(t)
-		app.store.Settings.(*store.MockSettingsStore).On("GetTravelRSVPEnabled", mock.Anything).Return(true, nil).Once()
+		app.store.Settings.(*storemock.MockSettingsStore).On("GetTravelRSVPEnabled", mock.Anything).Return(true, nil).Once()
 
 		handler := app.TravelRSVPEnabledMiddleware(ok)
 		req, err := http.NewRequest(http.MethodPost, "/", nil)
@@ -627,7 +628,7 @@ func TestTravelRSVPEnabledMiddleware(t *testing.T) {
 func TestTravelRSVPSchemaSettings(t *testing.T) {
 	t.Run("should return travel rsvp schema", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 		mockSettings.On("GetTravelRSVPSchema", mock.Anything).Return(newTravelRSVPSchema(), nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
@@ -648,7 +649,7 @@ func TestTravelRSVPSchemaSettings(t *testing.T) {
 
 	t.Run("should update travel rsvp schema", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 		mockSettings.On("UpdateTravelRSVPSchema", mock.Anything, mock.AnythingOfType("[]store.ApplicationSchemaField")).Return(nil).Once()
 
 		body := `{"fields":[{"id":"travel_rsvp_mode","type":"select","label":"Mode","required":true,"options":["Driving","Flying"],"display_order":0,"section_order":0}]}`
@@ -681,7 +682,7 @@ func TestTravelRSVPSchemaSettings(t *testing.T) {
 
 	t.Run("should set travel rsvp enabled", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 		mockSettings.On("SetTravelRSVPEnabled", mock.Anything, false).Return(nil).Once()
 
 		req, err := http.NewRequest(http.MethodPut, "/", strings.NewReader(`{"enabled":false}`))
@@ -698,7 +699,7 @@ func TestTravelRSVPSchemaSettings(t *testing.T) {
 
 func TestResetApplicationTravelRSVP(t *testing.T) {
 	app := newTestApplication(t)
-	mockApps := app.store.Application.(*store.MockApplicationStore)
+	mockApps := app.store.Application.(*storemock.MockApplicationStore)
 	mockGCS := app.gcsClient.(*gcs.MockClient)
 
 	t.Run("should clear the travel rsvp and delete the detached receipts", func(t *testing.T) {

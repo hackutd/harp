@@ -9,6 +9,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/hackutd/harp/internal/gcs"
 	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -31,12 +32,12 @@ func directoryRouter(app *application) chi.Router {
 	return r
 }
 
-func memberOf(mockDir *store.MockDirectoryStore, userID string) {
+func memberOf(mockDir *storemock.MockDirectoryStore, userID string) {
 	mockDir.On("GetStatus", mock.Anything, userID).Return(&store.DirectoryStatus{Member: true}, nil).Once()
 }
 
 // listsPage expects one list request: a page, the summary and the caller's card.
-func listsPage(mockDir *store.MockDirectoryStore, userID string, includeHidden bool, f store.DirectoryFilter, members []store.DirectoryMember, total int) {
+func listsPage(mockDir *storemock.MockDirectoryStore, userID string, includeHidden bool, f store.DirectoryFilter, members []store.DirectoryMember, total int) {
 	mockDir.On("ListMembers", mock.Anything, userID, includeHidden, f).Return(members, total, nil).Once()
 	mockDir.On("Summarize", mock.Anything, userID).Return(&store.DirectorySummary{Listed: total + 1, Companies: []string{}}, nil).Once()
 	mockDir.On("GetMember", mock.Anything, userID, userID).Return(hackerMember(userID), nil).Once()
@@ -44,7 +45,7 @@ func listsPage(mockDir *store.MockDirectoryStore, userID string, includeHidden b
 
 // activeSponsor makes the sponsor's access entry active, for Acme.
 func activeSponsor(app *application, times int) {
-	app.store.SponsorAccess.(*store.MockSponsorAccessStore).On("FindActive", mock.Anything, "recruiter@acme.com").
+	app.store.SponsorAccess.(*storemock.MockSponsorAccessStore).On("FindActive", mock.Anything, "recruiter@acme.com").
 		Return(&store.SponsorAccess{SponsorID: "acme", SponsorName: "Acme"}, nil).Times(times)
 }
 
@@ -55,7 +56,7 @@ func hackerMember(userID string) *store.DirectoryMember {
 func TestDirectoryAccessMiddleware(t *testing.T) {
 	t.Run("403 for a hacker without a confirmed RSVP", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockDir := app.store.Directory.(*store.MockDirectoryStore)
+		mockDir := app.store.Directory.(*storemock.MockDirectoryStore)
 		mockDir.On("GetStatus", mock.Anything, "user-1").Return(&store.DirectoryStatus{Member: false}, nil).Once()
 
 		req, _ := http.NewRequest(http.MethodGet, "/", nil)
@@ -66,7 +67,7 @@ func TestDirectoryAccessMiddleware(t *testing.T) {
 
 	t.Run("organizers get in without an RSVP and see hidden cards", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockDir := app.store.Directory.(*store.MockDirectoryStore)
+		mockDir := app.store.Directory.(*storemock.MockDirectoryStore)
 		mockDir.On("GetStatus", mock.Anything, "admin-1").Return(&store.DirectoryStatus{}, nil).Once()
 		listsPage(mockDir, "admin-1", true, store.DirectoryFilter{Limit: directoryPageSize}, []store.DirectoryMember{}, 0)
 
@@ -78,9 +79,9 @@ func TestDirectoryAccessMiddleware(t *testing.T) {
 
 	t.Run("403 for a sponsor whose access expired", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockDir := app.store.Directory.(*store.MockDirectoryStore)
+		mockDir := app.store.Directory.(*storemock.MockDirectoryStore)
 		mockDir.On("GetStatus", mock.Anything, "sponsor-1").Return(&store.DirectoryStatus{}, nil).Once()
-		app.store.SponsorAccess.(*store.MockSponsorAccessStore).On("FindActive", mock.Anything, "recruiter@acme.com").
+		app.store.SponsorAccess.(*storemock.MockSponsorAccessStore).On("FindActive", mock.Anything, "recruiter@acme.com").
 			Return(nil, store.ErrNotFound).Once()
 
 		req, _ := http.NewRequest(http.MethodGet, "/", nil)
@@ -90,7 +91,7 @@ func TestDirectoryAccessMiddleware(t *testing.T) {
 
 	t.Run("sponsors with active access browse without hidden cards", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockDir := app.store.Directory.(*store.MockDirectoryStore)
+		mockDir := app.store.Directory.(*storemock.MockDirectoryStore)
 		mockDir.On("GetStatus", mock.Anything, "sponsor-1").Return(&store.DirectoryStatus{}, nil).Once()
 		activeSponsor(app, 1)
 		listsPage(mockDir, "sponsor-1", false, store.DirectoryFilter{Limit: directoryPageSize}, []store.DirectoryMember{}, 0)
@@ -105,7 +106,7 @@ func TestDirectoryAccessMiddleware(t *testing.T) {
 func TestGetDirectoryStatus(t *testing.T) {
 	t.Run("organizers get access with their own welcome and requests", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockDir := app.store.Directory.(*store.MockDirectoryStore)
+		mockDir := app.store.Directory.(*storemock.MockDirectoryStore)
 		mockDir.On("GetStatus", mock.Anything, "admin-1").Return(&store.DirectoryStatus{PendingRequests: 2}, nil).Once()
 
 		req, _ := http.NewRequest(http.MethodGet, "/", nil)
@@ -119,7 +120,7 @@ func TestGetDirectoryStatus(t *testing.T) {
 
 	t.Run("hackers get their membership and request count", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockDir := app.store.Directory.(*store.MockDirectoryStore)
+		mockDir := app.store.Directory.(*storemock.MockDirectoryStore)
 		mockDir.On("GetStatus", mock.Anything, "user-1").Return(&store.DirectoryStatus{Member: true, PendingRequests: 3}, nil).Once()
 
 		req, _ := http.NewRequest(http.MethodGet, "/", nil)
@@ -135,7 +136,7 @@ func TestGetDirectoryStatus(t *testing.T) {
 
 func TestListDirectory(t *testing.T) {
 	app := newTestApplication(t)
-	mockDir := app.store.Directory.(*store.MockDirectoryStore)
+	mockDir := app.store.Directory.(*storemock.MockDirectoryStore)
 	memberOf(mockDir, "user-1")
 	listsPage(mockDir, "user-1", false, store.DirectoryFilter{
 		Query:     "rust",
@@ -180,7 +181,7 @@ func TestListDirectory(t *testing.T) {
 
 func TestListDirectoryBoothVisitors(t *testing.T) {
 	app := newTestApplication(t)
-	mockDir := app.store.Directory.(*store.MockDirectoryStore)
+	mockDir := app.store.Directory.(*storemock.MockDirectoryStore)
 	mockDir.On("GetStatus", mock.Anything, "sponsor-1").Return(&store.DirectoryStatus{}, nil).Once()
 	activeSponsor(app, 2) // the middleware, then the booth lookup
 	listsPage(mockDir, "sponsor-1", false, store.DirectoryFilter{
@@ -195,7 +196,7 @@ func TestListDirectoryBoothVisitors(t *testing.T) {
 
 func TestDirectoryPhotoThumbRedirect(t *testing.T) {
 	app := newTestApplication(t)
-	mockDir := app.store.Directory.(*store.MockDirectoryStore)
+	mockDir := app.store.Directory.(*storemock.MockDirectoryStore)
 	mockGCS := app.gcsClient.(*gcs.MockClient)
 	memberOf(mockDir, "user-1")
 	mockDir.On("GetMember", mock.Anything, "user-1", "user-2").
@@ -226,7 +227,7 @@ func TestListDirectoryRejectsBadFilters(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			app := newTestApplication(t)
-			mockDir := app.store.Directory.(*store.MockDirectoryStore)
+			mockDir := app.store.Directory.(*storemock.MockDirectoryStore)
 			memberOf(mockDir, "user-1")
 
 			req, _ := http.NewRequest(http.MethodGet, "/?"+query, nil)
@@ -256,7 +257,7 @@ func TestUpdateMyDirectoryProfile(t *testing.T) {
 	for name, payload := range invalid {
 		t.Run("400 for "+name, func(t *testing.T) {
 			app := newTestApplication(t)
-			mockDir := app.store.Directory.(*store.MockDirectoryStore)
+			mockDir := app.store.Directory.(*storemock.MockDirectoryStore)
 			memberOf(mockDir, "user-1")
 
 			checkResponseCode(t, http.StatusBadRequest, put(app, payload))
@@ -266,7 +267,7 @@ func TestUpdateMyDirectoryProfile(t *testing.T) {
 
 	t.Run("400 when Discord comes from the RSVP", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockDir := app.store.Directory.(*store.MockDirectoryStore)
+		mockDir := app.store.Directory.(*storemock.MockDirectoryStore)
 		memberOf(mockDir, "user-1")
 		mockDir.On("GetSelf", mock.Anything, "user-1").Return(&store.DirectorySelf{DiscordLocked: true}, nil).Once()
 
@@ -276,7 +277,7 @@ func TestUpdateMyDirectoryProfile(t *testing.T) {
 
 	t.Run("saves a trimmed profile and drops blank contacts", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockDir := app.store.Directory.(*store.MockDirectoryStore)
+		mockDir := app.store.Directory.(*storemock.MockDirectoryStore)
 		memberOf(mockDir, "user-1")
 		mockDir.On("UpsertProfile", mock.Anything, "user-1", mock.MatchedBy(func(p *store.DirectoryProfile) bool {
 			return *p.DisplayName == "Ana" && p.Pronouns == nil &&
@@ -296,7 +297,7 @@ func TestUpdateMyDirectoryProfile(t *testing.T) {
 
 	t.Run("a sponsor's save records their company and drops hacker-only fields", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockDir := app.store.Directory.(*store.MockDirectoryStore)
+		mockDir := app.store.Directory.(*storemock.MockDirectoryStore)
 		mockDir.On("GetStatus", mock.Anything, "sponsor-1").Return(&store.DirectoryStatus{}, nil).Once()
 		activeSponsor(app, 2)
 		mockDir.On("UpsertProfile", mock.Anything, "sponsor-1", mock.MatchedBy(func(p *store.DirectoryProfile) bool {
@@ -323,13 +324,13 @@ func TestConnectDirectory(t *testing.T) {
 
 	t.Run("400 for yourself", func(t *testing.T) {
 		app := newTestApplication(t)
-		memberOf(app.store.Directory.(*store.MockDirectoryStore), "user-1")
+		memberOf(app.store.Directory.(*storemock.MockDirectoryStore), "user-1")
 		checkResponseCode(t, http.StatusBadRequest, connect(app, "user-1"))
 	})
 
 	t.Run("400 without a photo", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockDir := app.store.Directory.(*store.MockDirectoryStore)
+		mockDir := app.store.Directory.(*storemock.MockDirectoryStore)
 		memberOf(mockDir, "user-1")
 		mockDir.On("GetMember", mock.Anything, "user-1", "user-1").Return(&store.DirectoryMember{UserID: "user-1", DisplayName: strPtr("Ana")}, nil).Once()
 
@@ -339,7 +340,7 @@ func TestConnectDirectory(t *testing.T) {
 
 	t.Run("403 while your own card is hidden", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockDir := app.store.Directory.(*store.MockDirectoryStore)
+		mockDir := app.store.Directory.(*storemock.MockDirectoryStore)
 		memberOf(mockDir, "user-1")
 		hiddenMe := *ready
 		hiddenMe.HiddenBySelf = true
@@ -351,7 +352,7 @@ func TestConnectDirectory(t *testing.T) {
 
 	t.Run("404 for a member who hid themselves", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockDir := app.store.Directory.(*store.MockDirectoryStore)
+		mockDir := app.store.Directory.(*storemock.MockDirectoryStore)
 		memberOf(mockDir, "user-1")
 		mockDir.On("GetMember", mock.Anything, "user-1", "user-1").Return(ready, nil).Once()
 		mockDir.On("GetMember", mock.Anything, "user-1", "user-2").Return(&store.DirectoryMember{UserID: "user-2", DirectoryProfile: store.DirectoryProfile{HiddenBySelf: true}}, nil).Once()
@@ -362,7 +363,7 @@ func TestConnectDirectory(t *testing.T) {
 
 	t.Run("404 for a hidden member", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockDir := app.store.Directory.(*store.MockDirectoryStore)
+		mockDir := app.store.Directory.(*storemock.MockDirectoryStore)
 		memberOf(mockDir, "user-1")
 		mockDir.On("GetMember", mock.Anything, "user-1", "user-1").Return(ready, nil).Once()
 		mockDir.On("GetMember", mock.Anything, "user-1", "user-2").Return(&store.DirectoryMember{UserID: "user-2", Hidden: true}, nil).Once()
@@ -373,7 +374,7 @@ func TestConnectDirectory(t *testing.T) {
 
 	t.Run("409 at the pending request cap", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockDir := app.store.Directory.(*store.MockDirectoryStore)
+		mockDir := app.store.Directory.(*storemock.MockDirectoryStore)
 		memberOf(mockDir, "user-1")
 		mockDir.On("GetMember", mock.Anything, "user-1", "user-1").Return(ready, nil).Once()
 		mockDir.On("GetMember", mock.Anything, "user-1", "user-2").Return(&store.DirectoryMember{UserID: "user-2"}, nil).Once()
@@ -386,8 +387,8 @@ func TestConnectDirectory(t *testing.T) {
 
 	t.Run("a new request notifies the other member", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockDir := app.store.Directory.(*store.MockDirectoryStore)
-		mockNotifs := app.store.UserNotifications.(*store.MockUserNotificationsStore)
+		mockDir := app.store.Directory.(*storemock.MockDirectoryStore)
+		mockNotifs := app.store.UserNotifications.(*storemock.MockUserNotificationsStore)
 		memberOf(mockDir, "user-1")
 		mockDir.On("GetMember", mock.Anything, "user-1", "user-1").Return(ready, nil).Once()
 		mockDir.On("GetMember", mock.Anything, "user-1", "user-2").Return(hackerMember("user-2"), nil).Twice()
@@ -404,8 +405,8 @@ func TestConnectDirectory(t *testing.T) {
 
 	t.Run("a sponsor is notified in their own portal", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockDir := app.store.Directory.(*store.MockDirectoryStore)
-		mockNotifs := app.store.UserNotifications.(*store.MockUserNotificationsStore)
+		mockDir := app.store.Directory.(*storemock.MockDirectoryStore)
+		mockNotifs := app.store.UserNotifications.(*storemock.MockUserNotificationsStore)
 		memberOf(mockDir, "user-1")
 		mockDir.On("GetMember", mock.Anything, "user-1", "user-1").Return(ready, nil).Once()
 		mockDir.On("GetMember", mock.Anything, "user-1", "sponsor-1").Return(&store.DirectoryMember{UserID: "sponsor-1", Role: store.DirectoryRoleSponsor}, nil).Twice()
@@ -421,8 +422,8 @@ func TestConnectDirectory(t *testing.T) {
 
 	t.Run("a repeat request is silent", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockDir := app.store.Directory.(*store.MockDirectoryStore)
-		mockNotifs := app.store.UserNotifications.(*store.MockUserNotificationsStore)
+		mockDir := app.store.Directory.(*storemock.MockDirectoryStore)
+		mockNotifs := app.store.UserNotifications.(*storemock.MockUserNotificationsStore)
 		memberOf(mockDir, "user-1")
 		mockDir.On("GetMember", mock.Anything, "user-1", "user-1").Return(ready, nil).Once()
 		mockDir.On("GetMember", mock.Anything, "user-1", "user-2").Return(hackerMember("user-2"), nil).Twice()
@@ -442,7 +443,7 @@ func TestAcceptDirectoryConnection(t *testing.T) {
 
 	t.Run("404 when the request isn't pending for the caller", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockDir := app.store.Directory.(*store.MockDirectoryStore)
+		mockDir := app.store.Directory.(*storemock.MockDirectoryStore)
 		memberOf(mockDir, "user-1")
 		mockDir.On("RespondToConnection", mock.Anything, "conn-1", "user-1", true).Return("", store.ErrNotFound).Once()
 
@@ -451,8 +452,8 @@ func TestAcceptDirectoryConnection(t *testing.T) {
 
 	t.Run("notifies the requester and returns their revealed card", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockDir := app.store.Directory.(*store.MockDirectoryStore)
-		mockNotifs := app.store.UserNotifications.(*store.MockUserNotificationsStore)
+		mockDir := app.store.Directory.(*storemock.MockDirectoryStore)
+		mockNotifs := app.store.UserNotifications.(*storemock.MockUserNotificationsStore)
 		memberOf(mockDir, "user-1")
 		mockDir.On("RespondToConnection", mock.Anything, "conn-1", "user-1", true).Return("user-2", nil).Once()
 		mockDir.On("GetMember", mock.Anything, "user-1", "user-1").Return(&store.DirectoryMember{UserID: "user-1", DisplayName: strPtr("Ana")}, nil).Once()
@@ -477,8 +478,8 @@ func TestAcceptDirectoryConnection(t *testing.T) {
 
 func TestAcceptDirectoryConnectionNotifiesOrganizer(t *testing.T) {
 	app := newTestApplication(t)
-	mockDir := app.store.Directory.(*store.MockDirectoryStore)
-	mockNotifs := app.store.UserNotifications.(*store.MockUserNotificationsStore)
+	mockDir := app.store.Directory.(*storemock.MockDirectoryStore)
+	mockNotifs := app.store.UserNotifications.(*storemock.MockUserNotificationsStore)
 	memberOf(mockDir, "user-1")
 	mockDir.On("RespondToConnection", mock.Anything, "conn-1", "user-1", true).Return("org-1", nil).Once()
 	mockDir.On("GetMember", mock.Anything, "user-1", "user-1").Return(&store.DirectoryMember{UserID: "user-1", DisplayName: strPtr("Ana")}, nil).Once()
@@ -501,7 +502,7 @@ func TestSetDirectoryHidden(t *testing.T) {
 
 	t.Run("hides a hacker", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockDir := app.store.Directory.(*store.MockDirectoryStore)
+		mockDir := app.store.Directory.(*storemock.MockDirectoryStore)
 		mockDir.On("GetStatus", mock.Anything, "admin-1").Return(&store.DirectoryStatus{}, nil).Once()
 		mockDir.On("GetMember", mock.Anything, "admin-1", "user-2").Return(hackerMember("user-2"), nil).Once()
 		mockDir.On("SetHidden", mock.Anything, "user-2", true).Return(nil).Once()
@@ -512,7 +513,7 @@ func TestSetDirectoryHidden(t *testing.T) {
 
 	t.Run("403 for another organizer", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockDir := app.store.Directory.(*store.MockDirectoryStore)
+		mockDir := app.store.Directory.(*storemock.MockDirectoryStore)
 		mockDir.On("GetStatus", mock.Anything, "admin-1").Return(&store.DirectoryStatus{}, nil).Once()
 		mockDir.On("GetMember", mock.Anything, "admin-1", "admin-2").Return(&store.DirectoryMember{UserID: "admin-2", Role: store.DirectoryRoleOrganizer}, nil).Once()
 
@@ -523,7 +524,7 @@ func TestSetDirectoryHidden(t *testing.T) {
 
 func TestSetMyDirectoryHidden(t *testing.T) {
 	app := newTestApplication(t)
-	mockDir := app.store.Directory.(*store.MockDirectoryStore)
+	mockDir := app.store.Directory.(*storemock.MockDirectoryStore)
 	memberOf(mockDir, "user-1")
 	mockDir.On("SetHiddenBySelf", mock.Anything, "user-1", true).Return(nil).Once()
 	mockDir.On("GetMember", mock.Anything, "user-1", "user-1").Return(&store.DirectoryMember{UserID: "user-1", DirectoryProfile: store.DirectoryProfile{HiddenBySelf: true}}, nil).Once()

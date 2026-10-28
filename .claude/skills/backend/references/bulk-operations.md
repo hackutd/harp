@@ -224,8 +224,8 @@ Coverage checklist:
 ```go
 func TestBatchAssignReviews(t *testing.T) {
     app := newTestApplication(t)
-    mockReviews  := app.store.ApplicationReviews.(*store.MockApplicationReviewsStore)
-    mockSettings := app.store.Settings.(*store.MockSettingsStore)
+    mockReviews  := app.store.ApplicationReviews.(*storemock.MockApplicationReviewsStore)
+    mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
     result := &store.BatchAssignmentResult{ReviewsCreated: 15}
     mockSettings.On("GetReviewsPerApplication", mock.Anything).Return(3, nil).Once()

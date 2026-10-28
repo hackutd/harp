@@ -10,6 +10,7 @@ import (
 
 	"github.com/hackutd/harp/internal/gcs"
 	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 )
@@ -34,7 +35,7 @@ func TestResetHackathon(t *testing.T) {
 		}
 
 		// Mock successful reset
-		app.store.Hackathon.(*store.MockHackathonStore).
+		app.store.Hackathon.(*storemock.MockHackathonStore).
 			On("Reset", mock.Anything, store.ResetOptions{
 				Applications: true, Scans: true, ScanTypes: true, Schedule: true,
 				Notifications: true, Settings: true, Sponsors: true, FAQs: true,
@@ -93,14 +94,14 @@ func TestResetHackathon(t *testing.T) {
 
 		deletions.Wait()
 		mockGCS.AssertExpectations(t)
-		app.store.Hackathon.(*store.MockHackathonStore).AssertExpectations(t)
+		app.store.Hackathon.(*storemock.MockHackathonStore).AssertExpectations(t)
 	})
 
 	t.Run("should not claim resume deletions when storage is unavailable", func(t *testing.T) {
 		app := newTestApplication(t)
 		app.gcsClient = nil
 
-		app.store.Hackathon.(*store.MockHackathonStore).
+		app.store.Hackathon.(*storemock.MockHackathonStore).
 			On("Reset", mock.Anything, store.ResetOptions{Applications: true}).
 			Return(&store.ResetPaths{Resumes: []string{"resume1.pdf", "resume2.pdf"}}, nil)
 
@@ -119,7 +120,7 @@ func TestResetHackathon(t *testing.T) {
 		assert.NoError(t, err)
 		assert.Equal(t, 0, respBody.Data.ResumesDeleted)
 
-		app.store.Hackathon.(*store.MockHackathonStore).AssertExpectations(t)
+		app.store.Hackathon.(*storemock.MockHackathonStore).AssertExpectations(t)
 	})
 
 	t.Run("should clean orphaned objects from the current hackathon prefix", func(t *testing.T) {
@@ -127,7 +128,7 @@ func TestResetHackathon(t *testing.T) {
 		mockGCS := app.gcsClient.(*gcs.MockClient)
 		orphanPath := "hackathons/hackutd-2026/resumes/user-1/orphan.pdf"
 
-		app.store.Hackathon.(*store.MockHackathonStore).
+		app.store.Hackathon.(*storemock.MockHackathonStore).
 			On("Reset", mock.Anything, store.ResetOptions{Applications: true}).
 			Return(&store.ResetPaths{}, nil).
 			Once()
@@ -154,7 +155,7 @@ func TestResetHackathon(t *testing.T) {
 		assert.Equal(t, http.StatusOK, rr.Code)
 		deletion.Wait()
 		mockGCS.AssertExpectations(t)
-		app.store.Hackathon.(*store.MockHackathonStore).AssertExpectations(t)
+		app.store.Hackathon.(*storemock.MockHackathonStore).AssertExpectations(t)
 	})
 
 	t.Run("should reset content-only domains without touching applications", func(t *testing.T) {
@@ -166,7 +167,7 @@ func TestResetHackathon(t *testing.T) {
 			ResetFAQs:      true,
 		}
 
-		app.store.Hackathon.(*store.MockHackathonStore).
+		app.store.Hackathon.(*storemock.MockHackathonStore).
 			On("Reset", mock.Anything, store.ResetOptions{ScanTypes: true, Sponsors: true, FAQs: true}).
 			Return(&store.ResetPaths{}, nil)
 
@@ -189,13 +190,13 @@ func TestResetHackathon(t *testing.T) {
 		assert.False(t, respBody.Data.ResetApplications)
 		assert.Equal(t, 0, respBody.Data.ResumesDeleted)
 
-		app.store.Hackathon.(*store.MockHackathonStore).AssertExpectations(t)
+		app.store.Hackathon.(*storemock.MockHackathonStore).AssertExpectations(t)
 	})
 
 	t.Run("should reset per-cycle config on its own", func(t *testing.T) {
 		app := newTestApplication(t)
 
-		app.store.Hackathon.(*store.MockHackathonStore).
+		app.store.Hackathon.(*storemock.MockHackathonStore).
 			On("Reset", mock.Anything, store.ResetOptions{Config: true}).
 			Return(&store.ResetPaths{}, nil)
 
@@ -215,7 +216,7 @@ func TestResetHackathon(t *testing.T) {
 		assert.True(t, respBody.Data.ResetConfig)
 		assert.False(t, respBody.Data.ResetSettings)
 
-		app.store.Hackathon.(*store.MockHackathonStore).AssertExpectations(t)
+		app.store.Hackathon.(*storemock.MockHackathonStore).AssertExpectations(t)
 	})
 
 	t.Run("should return 500 when transaction fails", func(t *testing.T) {
@@ -227,7 +228,7 @@ func TestResetHackathon(t *testing.T) {
 		}
 
 		// Simulate partial failure/rollback by returning error from store
-		app.store.Hackathon.(*store.MockHackathonStore).
+		app.store.Hackathon.(*storemock.MockHackathonStore).
 			On("Reset", mock.Anything, store.ResetOptions{Applications: true}).
 			Return(nil, errors.New("db transaction failed"))
 
@@ -239,7 +240,7 @@ func TestResetHackathon(t *testing.T) {
 
 		assert.Equal(t, http.StatusInternalServerError, rr.Code)
 
-		app.store.Hackathon.(*store.MockHackathonStore).AssertExpectations(t)
+		app.store.Hackathon.(*storemock.MockHackathonStore).AssertExpectations(t)
 	})
 
 	t.Run("should return 400 for invalid JSON body", func(t *testing.T) {

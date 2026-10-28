@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -39,7 +40,7 @@ func TestGetPublicSchedule(t *testing.T) {
 
 	t.Run("returns 200 with schedule items", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSchedule := app.store.Schedule.(*store.MockScheduleStore)
+		mockSchedule := app.store.Schedule.(*storemock.MockScheduleStore)
 		mux := app.mount()
 
 		items := []store.ScheduleItem{
@@ -82,7 +83,7 @@ func TestGetPublicSchedule(t *testing.T) {
 
 	t.Run("returns 200 with empty array", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSchedule := app.store.Schedule.(*store.MockScheduleStore)
+		mockSchedule := app.store.Schedule.(*storemock.MockScheduleStore)
 		mux := app.mount()
 
 		mockSchedule.On("List", mock.Anything).Return([]store.ScheduleItem{}, nil).Once()
@@ -106,7 +107,7 @@ func TestGetPublicSchedule(t *testing.T) {
 
 	t.Run("returns 500 on store error", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSchedule := app.store.Schedule.(*store.MockScheduleStore)
+		mockSchedule := app.store.Schedule.(*storemock.MockScheduleStore)
 		mux := app.mount()
 
 		mockSchedule.On("List", mock.Anything).Return(nil, errors.New("db error")).Once()

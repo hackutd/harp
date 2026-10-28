@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -18,7 +19,7 @@ func TestPriorityDeadline(t *testing.T) {
 
 	t.Run("admins read the deadline", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 		mockSettings.On("GetPriorityDeadline", mock.Anything).Return(&deadline, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
@@ -39,7 +40,7 @@ func TestPriorityDeadline(t *testing.T) {
 
 	t.Run("reads null when unset", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 		mockSettings.On("GetPriorityDeadline", mock.Anything).Return(nil, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
@@ -53,8 +54,8 @@ func TestPriorityDeadline(t *testing.T) {
 
 	t.Run("saving returns the applications the deadline covers", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
 		mockSettings.On("SetPriorityDeadline", mock.Anything, mock.MatchedBy(func(d *time.Time) bool {
 			return d != nil && d.Equal(deadline)
 		})).Return(nil).Once()
@@ -83,8 +84,8 @@ func TestPriorityDeadline(t *testing.T) {
 
 	t.Run("clearing skips the count", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
 		mockSettings.On("SetPriorityDeadline", mock.Anything, (*time.Time)(nil)).Return(nil).Once()
 
 		req, err := http.NewRequest(http.MethodPut, "/", strings.NewReader(`{"deadline":null}`))

@@ -1,9 +1,13 @@
-package store
+// Package storemock holds testify mocks of the store interfaces for handler
+// tests. mock_store.go is generated and gitignored: run `task gen-mocks`
+// after cloning and after changing an interface in internal/store/storage.go.
+package storemock
 
-// NewMockStore returns a Storage backed entirely by the generated mocks in
-// mock_store.go. Regenerate those with `task gen-mocks`.
-func NewMockStore() Storage {
-	return Storage{
+import "github.com/hackutd/harp/internal/store"
+
+// New returns a store.Storage backed entirely by the generated mocks.
+func New() store.Storage {
+	return store.Storage{
 		Users:                  &MockUsersStore{},
 		Application:            &MockApplicationStore{},
 		Settings:               &MockSettingsStore{},

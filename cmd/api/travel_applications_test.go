@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -87,9 +88,9 @@ func TestApplicantSchemaWithTravelClosed(t *testing.T) {
 
 	setup := func(t *testing.T, travelOpen bool) (*application, *store.User) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockScans := app.store.Scans.(*store.MockScansStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockScans := app.store.Scans.(*storemock.MockScansStore)
 		user := newTestUser()
 
 		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(&store.Application{ID: "app-1", UserID: user.ID, Status: store.StatusDraft}, nil).Once()
@@ -111,9 +112,9 @@ func TestApplicantSchemaWithTravelClosed(t *testing.T) {
 
 	t.Run("skips the setting when the schema has no travel opt-in", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockScans := app.store.Scans.(*store.MockScansStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockScans := app.store.Scans.(*storemock.MockScansStore)
 		user := newTestUser()
 
 		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(&store.Application{ID: "app-1", UserID: user.ID, Status: store.StatusDraft}, nil).Once()
@@ -126,8 +127,8 @@ func TestApplicantSchemaWithTravelClosed(t *testing.T) {
 
 	t.Run("returns 500 when the setting cannot be read", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 		user := newTestUser()
 
 		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(&store.Application{ID: "app-1", UserID: user.ID, Status: store.StatusDraft}, nil).Once()
@@ -154,8 +155,8 @@ func TestSubmitApplicationWithTravelClosed(t *testing.T) {
 
 	t.Run("drops travel answers from an earlier draft and requests no travel", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 		user := newTestUser()
 
 		// Ticked while travel was open, follow-ups left blank: neither the
@@ -182,8 +183,8 @@ func TestSubmitApplicationWithTravelClosed(t *testing.T) {
 
 	t.Run("does not rewrite a draft without travel answers", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 		user := newTestUser()
 
 		draft := &store.Application{
@@ -203,8 +204,8 @@ func TestSubmitApplicationWithTravelClosed(t *testing.T) {
 
 	t.Run("returns 500 and does not submit when stripping fails to save", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 		user := newTestUser()
 
 		draft := &store.Application{
@@ -225,7 +226,7 @@ func TestSubmitApplicationWithTravelClosed(t *testing.T) {
 func TestTravelApplicationsEnabledSettings(t *testing.T) {
 	t.Run("should return whether travel applications are open", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 		mockSettings.On("GetTravelApplicationsEnabled", mock.Anything).Return(false, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
@@ -244,7 +245,7 @@ func TestTravelApplicationsEnabledSettings(t *testing.T) {
 
 	t.Run("should return 500 when the store fails", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 		mockSettings.On("GetTravelApplicationsEnabled", mock.Anything).Return(false, assert.AnError).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
@@ -257,7 +258,7 @@ func TestTravelApplicationsEnabledSettings(t *testing.T) {
 
 	t.Run("should close travel applications", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 		mockSettings.On("SetTravelApplicationsEnabled", mock.Anything, false).Return(nil).Once()
 
 		req, err := http.NewRequest(http.MethodPut, "/", strings.NewReader(`{"enabled":false}`))
@@ -278,7 +279,7 @@ func TestTravelApplicationsEnabledSettings(t *testing.T) {
 
 	t.Run("should return 400 for a malformed body", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 		req, err := http.NewRequest(http.MethodPut, "/", strings.NewReader(`{"enabled":"no"}`))
 		require.NoError(t, err)
@@ -292,7 +293,7 @@ func TestTravelApplicationsEnabledSettings(t *testing.T) {
 
 	t.Run("should return 500 when the store fails to save", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 		mockSettings.On("SetTravelApplicationsEnabled", mock.Anything, true).Return(assert.AnError).Once()
 
 		req, err := http.NewRequest(http.MethodPut, "/", strings.NewReader(`{"enabled":true}`))

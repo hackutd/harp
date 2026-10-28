@@ -19,6 +19,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/hackutd/harp/internal/gcs"
 	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -48,7 +49,7 @@ var testSponsorSchema = []store.ApplicationSchemaField{
 // expectSponsorView stubs the settings every sponsor handler reads: consent
 // on opt_in_sponsors, with race deliberately not visible.
 func expectSponsorView(app *application) {
-	settings := app.store.Settings.(*store.MockSettingsStore)
+	settings := app.store.Settings.(*storemock.MockSettingsStore)
 	settings.On("GetSponsorPortal", mock.Anything).Return(store.SponsorPortalSettings{
 		ConsentField:  "opt_in_sponsors",
 		VisibleFields: []string{"major", "level_of_study", "skills", "hackathons_attended"},
@@ -86,7 +87,7 @@ func TestRequireSponsorMiddleware(t *testing.T) {
 	cases := []struct {
 		name   string
 		user   *store.User
-		access func(*store.MockSponsorAccessStore)
+		access func(*storemock.MockSponsorAccessStore)
 		want   int
 	}{
 		{name: "hacker is refused", user: newTestUser(), want: http.StatusForbidden},
@@ -94,19 +95,19 @@ func TestRequireSponsorMiddleware(t *testing.T) {
 		{name: "super admin previews", user: newSuperAdminUser(), want: http.StatusOK},
 		{
 			name: "sponsor with active access passes", user: newSponsorUser(), want: http.StatusOK,
-			access: func(m *store.MockSponsorAccessStore) {
+			access: func(m *storemock.MockSponsorAccessStore) {
 				m.On("FindActive", mock.Anything, "recruiter@acme.com").Return(&store.SponsorAccess{SponsorName: "Acme"}, nil)
 			},
 		},
 		{
 			name: "sponsor with expired access is refused", user: newSponsorUser(), want: http.StatusForbidden,
-			access: func(m *store.MockSponsorAccessStore) {
+			access: func(m *storemock.MockSponsorAccessStore) {
 				m.On("FindActive", mock.Anything, "recruiter@acme.com").Return(nil, store.ErrNotFound)
 			},
 		},
 		{
 			name: "access lookup failure is a 500", user: newSponsorUser(), want: http.StatusInternalServerError,
-			access: func(m *store.MockSponsorAccessStore) {
+			access: func(m *storemock.MockSponsorAccessStore) {
 				m.On("FindActive", mock.Anything, "recruiter@acme.com").Return(nil, errors.New("db down"))
 			},
 		},
@@ -115,7 +116,7 @@ func TestRequireSponsorMiddleware(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			app := newTestApplication(t)
 			if tc.access != nil {
-				tc.access(app.store.SponsorAccess.(*store.MockSponsorAccessStore))
+				tc.access(app.store.SponsorAccess.(*storemock.MockSponsorAccessStore))
 			}
 			req := setUserContext(httpGet(t, "/"), tc.user)
 			rr := executeRequest(req, app.RequireSponsorMiddleware(ok))
@@ -310,7 +311,7 @@ func TestListSponsorApplicants(t *testing.T) {
 	t.Run("strips answers sponsors may not see", func(t *testing.T) {
 		app := newTestApplication(t)
 		expectSponsorView(app)
-		apps := app.store.Application.(*store.MockApplicationStore)
+		apps := app.store.Application.(*storemock.MockApplicationStore)
 		apps.On("ListForSponsor", mock.Anything, mock.MatchedBy(func(q store.SponsorApplicantQuery) bool {
 			return q.ConsentField == "opt_in_sponsors"
 		}), (*store.ApplicationCursor)(nil), store.DirectionForward, 50).
@@ -366,7 +367,7 @@ func TestGetSponsorApplicantStats(t *testing.T) {
 	t.Run("counts the pool for the sponsor's team", func(t *testing.T) {
 		app := newTestApplication(t)
 		expectSponsorView(app)
-		app.store.Application.(*store.MockApplicationStore).
+		app.store.Application.(*storemock.MockApplicationStore).
 			On("StatsForSponsor", mock.Anything, "opt_in_sponsors", testSponsorID).
 			Return(&store.SponsorApplicantStats{Total: 310, WithResume: 287, Starred: 24, Viewed: 130}, nil)
 
@@ -381,7 +382,7 @@ func TestGetSponsorApplicantStats(t *testing.T) {
 	t.Run("a super admin preview counts without a team", func(t *testing.T) {
 		app := newTestApplication(t)
 		expectSponsorView(app)
-		app.store.Application.(*store.MockApplicationStore).
+		app.store.Application.(*storemock.MockApplicationStore).
 			On("StatsForSponsor", mock.Anything, "opt_in_sponsors", "").
 			Return(&store.SponsorApplicantStats{Total: 310, WithResume: 287}, nil)
 
@@ -395,7 +396,7 @@ func TestGetSponsorApplicant(t *testing.T) {
 		app := newTestApplication(t)
 		expectSponsorView(app)
 		a := testApplicant()
-		app.store.Application.(*store.MockApplicationStore).
+		app.store.Application.(*storemock.MockApplicationStore).
 			On("GetForSponsor", mock.Anything, testApplicantID, "opt_in_sponsors", "").Return(&a, nil)
 
 		req := withApplicantParam(sponsorRequest(t, "/"), testApplicantID)
@@ -407,7 +408,7 @@ func TestGetSponsorApplicant(t *testing.T) {
 	t.Run("unconsented or draft is a 404", func(t *testing.T) {
 		app := newTestApplication(t)
 		expectSponsorView(app)
-		app.store.Application.(*store.MockApplicationStore).
+		app.store.Application.(*storemock.MockApplicationStore).
 			On("GetForSponsor", mock.Anything, testApplicantID, "opt_in_sponsors", "").Return(nil, store.ErrNotFound)
 
 		req := withApplicantParam(sponsorRequest(t, "/"), testApplicantID)
@@ -429,7 +430,7 @@ func TestGetSponsorApplicantResumeURL(t *testing.T) {
 		app := newTestApplication(t)
 		expectSponsorView(app)
 		a := testApplicant()
-		app.store.Application.(*store.MockApplicationStore).
+		app.store.Application.(*storemock.MockApplicationStore).
 			On("GetForSponsor", mock.Anything, testApplicantID, "opt_in_sponsors", "").Return(&a, nil)
 		app.gcsClient.(*gcs.MockClient).
 			On("GenerateDownloadURL", mock.Anything, *a.ResumePath).Return("https://signed", nil)
@@ -445,7 +446,7 @@ func TestGetSponsorApplicantResumeURL(t *testing.T) {
 		expectSponsorView(app)
 		a := testApplicant()
 		a.ResumePath = nil
-		app.store.Application.(*store.MockApplicationStore).
+		app.store.Application.(*storemock.MockApplicationStore).
 			On("GetForSponsor", mock.Anything, testApplicantID, "opt_in_sponsors", "").Return(&a, nil)
 
 		req := withApplicantParam(sponsorRequest(t, "/"), testApplicantID)
@@ -457,7 +458,7 @@ func TestGetSponsorApplicantResumeURL(t *testing.T) {
 		app := newTestApplication(t)
 		expectSponsorView(app)
 		a := testApplicant()
-		app.store.Application.(*store.MockApplicationStore).
+		app.store.Application.(*storemock.MockApplicationStore).
 			On("GetForSponsor", mock.Anything, testApplicantID, "opt_in_sponsors", "").Return(&a, nil)
 		app.gcsClient = nil
 
@@ -473,7 +474,7 @@ func TestExportSponsorApplicantsCSV(t *testing.T) {
 	a := testApplicant()
 	a.Responses["major"] = "=HYPERLINK(\"http://evil\")"
 	a.Responses["skills"] = []any{"Go", "Rust"}
-	app.store.Application.(*store.MockApplicationStore).
+	app.store.Application.(*storemock.MockApplicationStore).
 		On("ListAllForSponsor", mock.Anything, mock.Anything, maxSponsorExportRows).Return([]store.SponsorApplicant{a}, nil)
 
 	rr := executeRequest(sponsorRequest(t, "/"), http.HandlerFunc(app.exportSponsorApplicantsCSVHandler))
@@ -499,7 +500,7 @@ func TestDownloadSponsorResumesZip(t *testing.T) {
 	brokenPath := "hackathons/x/resumes/broken.pdf"
 	broken.ResumePath = &brokenPath
 
-	apps := app.store.Application.(*store.MockApplicationStore)
+	apps := app.store.Application.(*storemock.MockApplicationStore)
 	apps.On("ListResumesForSponsor", mock.Anything, mock.Anything, 0, sponsorZipPartSize).
 		Return([]store.SponsorApplicant{ok, broken}, nil)
 	apps.On("ListResumesForSponsor", mock.Anything, mock.Anything, 2*sponsorZipPartSize, sponsorZipPartSize).
@@ -605,7 +606,7 @@ func TestDownloadSponsorResumesZipPrefetch(t *testing.T) {
 		a.ResumePath = &path
 		applicants[i] = a
 	}
-	app.store.Application.(*store.MockApplicationStore).
+	app.store.Application.(*storemock.MockApplicationStore).
 		On("ListResumesForSponsor", mock.Anything, mock.Anything, 0, sponsorZipPartSize).Return(applicants, nil)
 
 	rr := executeRequest(sponsorRequest(t, "/"), http.HandlerFunc(app.downloadSponsorResumesZipHandler))

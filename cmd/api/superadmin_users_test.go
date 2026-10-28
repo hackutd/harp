@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -18,7 +19,7 @@ import (
 
 func TestSearchUsers(t *testing.T) {
 	app := newTestApplication(t)
-	mockUsers := app.store.Users.(*store.MockUsersStore)
+	mockUsers := app.store.Users.(*storemock.MockUsersStore)
 
 	t.Run("should return matching users", func(t *testing.T) {
 		firstName := "John"
@@ -94,7 +95,7 @@ func TestSearchUsers(t *testing.T) {
 
 func TestUpdateUserRole(t *testing.T) {
 	app := newTestApplication(t)
-	mockUsers := app.store.Users.(*store.MockUsersStore)
+	mockUsers := app.store.Users.(*storemock.MockUsersStore)
 
 	t.Run("should update role to admin", func(t *testing.T) {
 		returned := &store.User{
@@ -186,7 +187,7 @@ func TestDeleteUser(t *testing.T) {
 
 	t.Run("should delete the user", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockUsers := app.store.Users.(*store.MockUsersStore)
+		mockUsers := app.store.Users.(*storemock.MockUsersStore)
 
 		target := &store.User{ID: "user-1", SuperTokensUserID: "st-user-1", Email: "hacker@test.com", Role: store.RoleHacker}
 		mockUsers.On("GetByID", mock.Anything, "user-1").Return(target, nil).Once()
@@ -201,7 +202,7 @@ func TestDeleteUser(t *testing.T) {
 
 	t.Run("should return 404 when the user does not exist", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockUsers := app.store.Users.(*store.MockUsersStore)
+		mockUsers := app.store.Users.(*storemock.MockUsersStore)
 
 		mockUsers.On("GetByID", mock.Anything, "nonexistent").Return(nil, store.ErrNotFound).Once()
 
@@ -213,7 +214,7 @@ func TestDeleteUser(t *testing.T) {
 
 	t.Run("should return 409 when deleting yourself", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockUsers := app.store.Users.(*store.MockUsersStore)
+		mockUsers := app.store.Users.(*storemock.MockUsersStore)
 
 		actor := newSuperAdminUser()
 		rr := executeRequest(newDeleteRequest(t, actor.ID, actor), http.HandlerFunc(app.deleteUserHandler))
@@ -246,7 +247,7 @@ func TestDeleteUser(t *testing.T) {
 
 	t.Run("should return 500 when the store fails", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockUsers := app.store.Users.(*store.MockUsersStore)
+		mockUsers := app.store.Users.(*storemock.MockUsersStore)
 
 		target := &store.User{ID: "user-1", SuperTokensUserID: "st-user-1", Role: store.RoleHacker}
 		mockUsers.On("GetByID", mock.Anything, "user-1").Return(target, nil).Once()

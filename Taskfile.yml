@@ -59,7 +59,7 @@ tasks:
       - swag fmt
 
   gen-mocks:
-    desc: Regenerate the store mocks in internal/store/mock_store.go (config in .mockery.yml)
+    desc: Generate the gitignored store mocks in internal/store/storemock (config in .mockery.yml)
     cmds:
       - go run github.com/vektra/mockery/v3@{{.MOCKERY_VERSION}}
 
@@ -76,5 +76,6 @@ tasks:
 
   test:
     desc: Run all Go tests
+    deps: [gen-mocks]
     cmds:
       - go test -v ./...

@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/hackutd/harp/internal/gcs"
 	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -59,7 +60,7 @@ func TestSetApplicationStatusAnyStatus(t *testing.T) {
 	for _, status := range []store.ApplicationStatus{store.StatusDraft, store.StatusSubmitted} {
 		t.Run(string(status), func(t *testing.T) {
 			app := newTestApplication(t)
-			mockApps := app.store.Application.(*store.MockApplicationStore)
+			mockApps := app.store.Application.(*storemock.MockApplicationStore)
 			mockApps.On("SetStatus", mock.Anything, "app-1", status).
 				Return(&store.Application{ID: "app-1", Status: status}, nil).Once()
 
@@ -75,9 +76,9 @@ func TestSetApplicationStatusAnyStatus(t *testing.T) {
 func TestAdminUpdateApplication(t *testing.T) {
 	t.Run("merges edited answers in any status", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockScans := app.store.Scans.(*store.MockScansStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockScans := app.store.Scans.(*storemock.MockScansStore)
 
 		existing := newCompleteApplication("user-1")
 		existing.Status = store.StatusAccepted
@@ -106,9 +107,9 @@ func TestAdminUpdateApplication(t *testing.T) {
 
 	t.Run("does not enforce required answers", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockScans := app.store.Scans.(*store.MockScansStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockScans := app.store.Scans.(*storemock.MockScansStore)
 
 		mockApps.On("GetByID", mock.Anything, "app-1").Return(newCompleteApplication("user-1"), nil).Once()
 		mockSettings.On("GetApplicationSchema", mock.Anything).Return(overrideSchema(), nil).Once()
@@ -124,8 +125,8 @@ func TestAdminUpdateApplication(t *testing.T) {
 
 	t.Run("rejects a wrongly typed answer", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 		mockApps.On("GetByID", mock.Anything, "app-1").Return(newCompleteApplication("user-1"), nil).Once()
 		mockSettings.On("GetApplicationSchema", mock.Anything).Return(overrideSchema(), nil).Once()
@@ -139,8 +140,8 @@ func TestAdminUpdateApplication(t *testing.T) {
 
 	t.Run("rejects responses that are not an object", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 		mockApps.On("GetByID", mock.Anything, "app-1").Return(newCompleteApplication("user-1"), nil).Once()
 		mockSettings.On("GetApplicationSchema", mock.Anything).Return(overrideSchema(), nil).Once()
@@ -154,9 +155,9 @@ func TestAdminUpdateApplication(t *testing.T) {
 
 	t.Run("replaces the resume and deletes the old file", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockScans := app.store.Scans.(*store.MockScansStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockScans := app.store.Scans.(*storemock.MockScansStore)
 		mockGCS := app.gcsClient.(*gcs.MockClient)
 
 		existing := newCompleteApplication("user-1")
@@ -181,8 +182,8 @@ func TestAdminUpdateApplication(t *testing.T) {
 
 	t.Run("rejects a resume path owned by another user", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 		mockApps.On("GetByID", mock.Anything, "app-1").Return(newCompleteApplication("user-2"), nil).Once()
 		mockSettings.On("GetApplicationSchema", mock.Anything).Return(overrideSchema(), nil).Once()
@@ -196,7 +197,7 @@ func TestAdminUpdateApplication(t *testing.T) {
 
 	t.Run("returns 404 when application not found", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
 		mockApps.On("GetByID", mock.Anything, "missing").Return(nil, store.ErrNotFound).Once()
 
 		req := newOverrideRequest(t, http.MethodPatch, "missing", `{"responses":{}}`)
@@ -206,8 +207,8 @@ func TestAdminUpdateApplication(t *testing.T) {
 
 	t.Run("returns 500 when the update fails", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 		mockApps.On("GetByID", mock.Anything, "app-1").Return(newCompleteApplication("user-1"), nil).Once()
 		mockSettings.On("GetApplicationSchema", mock.Anything).Return(overrideSchema(), nil).Once()
@@ -222,8 +223,8 @@ func TestAdminUpdateApplication(t *testing.T) {
 func TestAdminResumeUploadURL(t *testing.T) {
 	t.Run("issues a path owned by the application's hacker", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 		mockGCS := app.gcsClient.(*gcs.MockClient)
 
 		existing := newCompleteApplication("user-1")
@@ -243,7 +244,7 @@ func TestAdminResumeUploadURL(t *testing.T) {
 
 	t.Run("returns 503 when gcs is not configured", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
 		mockApps.On("GetByID", mock.Anything, "app-1").Return(newCompleteApplication("user-1"), nil).Once()
 		app.gcsClient = nil
 
@@ -254,7 +255,7 @@ func TestAdminResumeUploadURL(t *testing.T) {
 
 	t.Run("returns 404 when application not found", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
 		mockApps.On("GetByID", mock.Anything, "missing").Return(nil, store.ErrNotFound).Once()
 
 		req := newOverrideRequest(t, http.MethodPost, "missing", "")
@@ -266,9 +267,9 @@ func TestAdminResumeUploadURL(t *testing.T) {
 func TestAdminDeleteResume(t *testing.T) {
 	t.Run("clears the resume in any status", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockScans := app.store.Scans.(*store.MockScansStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockScans := app.store.Scans.(*storemock.MockScansStore)
 		mockGCS := app.gcsClient.(*gcs.MockClient)
 
 		existing := newCompleteApplication("user-1")
@@ -294,7 +295,7 @@ func TestAdminDeleteResume(t *testing.T) {
 
 	t.Run("returns 404 when there is no resume", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
 		mockApps.On("GetByID", mock.Anything, "app-1").Return(newCompleteApplication("user-1"), nil).Once()
 
 		req := newOverrideRequest(t, http.MethodDelete, "app-1", "")

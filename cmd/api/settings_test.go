@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -14,7 +15,7 @@ import (
 
 func TestGetApplicationSchema(t *testing.T) {
 	app := newTestApplication(t)
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 	t.Run("should return schema fields", func(t *testing.T) {
 		fields := []store.ApplicationSchemaField{
@@ -44,7 +45,7 @@ func TestGetApplicationSchema(t *testing.T) {
 
 func TestUpdateApplicationSchema(t *testing.T) {
 	app := newTestApplication(t)
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 	t.Run("should update schema", func(t *testing.T) {
 		fields := []store.ApplicationSchemaField{
@@ -91,7 +92,7 @@ func TestUpdateApplicationSchema(t *testing.T) {
 
 func TestGetReviewsPerApp(t *testing.T) {
 	app := newTestApplication(t)
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 	t.Run("should return current value", func(t *testing.T) {
 		mockSettings.On("GetReviewsPerApplication", mock.Anything).Return(3, nil).Once()
@@ -116,7 +117,7 @@ func TestGetReviewsPerApp(t *testing.T) {
 
 func TestSetReviewsPerApp(t *testing.T) {
 	app := newTestApplication(t)
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 	t.Run("should set valid value", func(t *testing.T) {
 		mockSettings.On("SetReviewsPerApplication", mock.Anything, 5).Return(nil).Once()
@@ -165,8 +166,8 @@ func TestSetReviewsPerApp(t *testing.T) {
 
 func TestSetReviewAssignmentToggle(t *testing.T) {
 	app := newTestApplication(t)
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
-	mockUsers := app.store.Users.(*store.MockUsersStore)
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+	mockUsers := app.store.Users.(*storemock.MockUsersStore)
 
 	t.Run("happy path: set toggle for super admin", func(t *testing.T) {
 		targetUser := &store.User{
@@ -247,7 +248,7 @@ func TestSetReviewAssignmentToggle(t *testing.T) {
 
 func TestGetAdminScheduleEditToggle(t *testing.T) {
 	app := newTestApplication(t)
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 	t.Run("should return current value", func(t *testing.T) {
 		mockSettings.On("GetAdminScheduleEditEnabled", mock.Anything).Return(true, nil).Once()
@@ -272,7 +273,7 @@ func TestGetAdminScheduleEditToggle(t *testing.T) {
 
 func TestSetAdminScheduleEditToggle(t *testing.T) {
 	app := newTestApplication(t)
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 	t.Run("should set enabled=true", func(t *testing.T) {
 		mockSettings.On("SetAdminScheduleEditEnabled", mock.Anything, true).Return(nil).Once()
@@ -321,7 +322,7 @@ func TestSetAdminScheduleEditToggle(t *testing.T) {
 
 func TestGetAdminSponsorEditToggle(t *testing.T) {
 	app := newTestApplication(t)
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 	t.Run("should return current value", func(t *testing.T) {
 		mockSettings.On("GetAdminSponsorEditEnabled", mock.Anything).Return(true, nil).Once()
@@ -346,7 +347,7 @@ func TestGetAdminSponsorEditToggle(t *testing.T) {
 
 func TestSetAdminSponsorEditToggle(t *testing.T) {
 	app := newTestApplication(t)
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 	t.Run("should set enabled=true", func(t *testing.T) {
 		mockSettings.On("SetAdminSponsorEditEnabled", mock.Anything, true).Return(nil).Once()
@@ -395,7 +396,7 @@ func TestSetAdminSponsorEditToggle(t *testing.T) {
 
 func TestGetHackathonDateRange(t *testing.T) {
 	app := newTestApplication(t)
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 	t.Run("should return configured range", func(t *testing.T) {
 		start := "2026-03-13"
@@ -429,7 +430,7 @@ func TestGetHackathonDateRange(t *testing.T) {
 
 func TestSetHackathonDateRange(t *testing.T) {
 	app := newTestApplication(t)
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 	t.Run("should set valid range", func(t *testing.T) {
 		start := "2026-03-13"
@@ -498,7 +499,7 @@ func TestSetHackathonDateRange(t *testing.T) {
 
 func TestGetPointsConfigHandler(t *testing.T) {
 	app := newTestApplication(t)
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 	t.Run("should return name and enabled state for hacker", func(t *testing.T) {
 		mockSettings.On("GetPointsName", mock.Anything).Return("Nuggets", nil).Once()
@@ -546,7 +547,7 @@ func TestGetPointsConfigHandler(t *testing.T) {
 
 func TestSetPointsEnabled(t *testing.T) {
 	app := newTestApplication(t)
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 	t.Run("should disable the points system", func(t *testing.T) {
 		mockSettings.On("SetPointsEnabled", mock.Anything, false).Return(nil).Once()
@@ -573,7 +574,7 @@ func TestSetPointsEnabled(t *testing.T) {
 
 func TestSetPointsName(t *testing.T) {
 	app := newTestApplication(t)
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 	t.Run("should trim and set name", func(t *testing.T) {
 		mockSettings.On("SetPointsName", mock.Anything, "Tavern Points").Return(nil).Once()
@@ -622,7 +623,7 @@ func TestSetPointsName(t *testing.T) {
 
 func TestGetMealGroups(t *testing.T) {
 	app := newTestApplication(t)
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 	t.Run("should return meal groups", func(t *testing.T) {
 		groups := []string{"A", "B", "C"}
@@ -648,8 +649,8 @@ func TestGetMealGroups(t *testing.T) {
 
 func TestUpdateMealGroups(t *testing.T) {
 	app := newTestApplication(t)
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
-	mockNotifs := app.store.ScheduledNotifications.(*store.MockScheduledNotificationsStore)
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+	mockNotifs := app.store.ScheduledNotifications.(*storemock.MockScheduledNotificationsStore)
 
 	t.Run("should return 409 when removing a group a pending notification targets", func(t *testing.T) {
 		mockNotifs.On("PendingMealGroups", mock.Anything).Return([]string{"A"}, nil).Once()
@@ -698,7 +699,7 @@ func TestUpdateMealGroups(t *testing.T) {
 
 func TestGetMealGroupStats(t *testing.T) {
 	app := newTestApplication(t)
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 	t.Run("should return stats", func(t *testing.T) {
 		stats := map[string]int{"A": 10, "B": 20}
@@ -724,7 +725,7 @@ func TestGetMealGroupStats(t *testing.T) {
 
 func TestSetHackathonName(t *testing.T) {
 	app := newTestApplication(t)
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 	t.Run("should trim and store the name", func(t *testing.T) {
 		mockSettings.On("SetHackathonName", mock.Anything, "HackUTD 2026").Return(nil).Once()
@@ -762,7 +763,7 @@ func TestSetHackathonName(t *testing.T) {
 
 func TestSetContactEmail(t *testing.T) {
 	app := newTestApplication(t)
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 	t.Run("should store a valid email", func(t *testing.T) {
 		mockSettings.On("SetContactEmail", mock.Anything, "hello@hackutd.co").Return(nil).Once()
@@ -793,7 +794,7 @@ func TestSetContactEmail(t *testing.T) {
 
 func TestSetApplicationDueDate(t *testing.T) {
 	app := newTestApplication(t)
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 	t.Run("should store a valid date", func(t *testing.T) {
 		mockSettings.On("SetApplicationDueDate", mock.Anything, "2026-03-14").Return(nil).Once()
@@ -833,7 +834,7 @@ func TestSetApplicationDueDate(t *testing.T) {
 func TestGetOnboardingStatus(t *testing.T) {
 	t.Run("should report complete when every setting is configured", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 		start := "2026-04-04"
 		end := "2026-04-05"
@@ -862,7 +863,7 @@ func TestGetOnboardingStatus(t *testing.T) {
 
 	t.Run("should report incomplete when a setting is missing", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 		mockSettings.On("GetHackathonName", mock.Anything).Return("", nil).Once()
 		mockSettings.On("GetHackathonDateRange", mock.Anything).Return(store.HackathonDateRange{}, nil).Once()
@@ -892,7 +893,7 @@ func TestGetOnboardingStatus(t *testing.T) {
 func TestGetLegalConfig(t *testing.T) {
 	t.Run("should return both links without a session", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 		mockSettings.On("GetPrivacyPolicyURL", mock.Anything).Return("https://example.com/privacy", nil).Once()
 		mockSettings.On("GetTermsURL", mock.Anything).Return("https://example.com/terms", nil).Once()
@@ -920,7 +921,7 @@ func TestGetLegalConfig(t *testing.T) {
 
 	t.Run("should return empty strings when unconfigured", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 		mockSettings.On("GetPrivacyPolicyURL", mock.Anything).Return("", nil).Once()
 		mockSettings.On("GetTermsURL", mock.Anything).Return("", nil).Once()
@@ -947,7 +948,7 @@ func TestGetLegalConfig(t *testing.T) {
 
 func TestSetPrivacyPolicyURL(t *testing.T) {
 	app := newTestApplication(t)
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 	t.Run("should store a valid https url", func(t *testing.T) {
 		mockSettings.On("SetPrivacyPolicyURL", mock.Anything, "https://example.com/privacy").Return(nil).Once()
@@ -1011,7 +1012,7 @@ func TestSetPrivacyPolicyURL(t *testing.T) {
 
 func TestSetTermsURL(t *testing.T) {
 	app := newTestApplication(t)
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 	t.Run("should store a valid url", func(t *testing.T) {
 		mockSettings.On("SetTermsURL", mock.Anything, "https://example.com/terms").Return(nil).Once()
@@ -1045,7 +1046,7 @@ func TestSetTermsURL(t *testing.T) {
 // inside the authenticated group fails here rather than in production.
 func TestLegalConfigRouteIsUnauthenticated(t *testing.T) {
 	app := newTestApplication(t)
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 	mockSettings.On("GetPrivacyPolicyURL", mock.Anything).Return("https://example.com/privacy", nil).Once()
 	mockSettings.On("GetTermsURL", mock.Anything).Return("", nil).Once()
 	mockSettings.On("GetContactEmail", mock.Anything).Return("", nil).Once()

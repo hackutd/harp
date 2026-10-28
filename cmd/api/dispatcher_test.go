@@ -15,6 +15,7 @@ import (
 
 	webpush "github.com/SherClockHolmes/webpush-go"
 	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -83,7 +84,7 @@ func TestDeliverNotification(t *testing.T) {
 
 	t.Run("meal group notification goes to that group's subscriptions", func(t *testing.T) {
 		app := newTestDispatcherApp(t)
-		mockSubs := app.store.PushSubscriptions.(*store.MockPushSubscriptionsStore)
+		mockSubs := app.store.PushSubscriptions.(*storemock.MockPushSubscriptionsStore)
 
 		live := newPushServer(t, http.StatusCreated)
 		group := "A"
@@ -102,7 +103,7 @@ func TestDeliverNotification(t *testing.T) {
 
 	t.Run("empty meal group is a send to nobody, not a failure", func(t *testing.T) {
 		app := newTestDispatcherApp(t)
-		mockSubs := app.store.PushSubscriptions.(*store.MockPushSubscriptionsStore)
+		mockSubs := app.store.PushSubscriptions.(*storemock.MockPushSubscriptionsStore)
 
 		group := "B"
 		n := store.ScheduledNotification{ID: "n3", Title: "Dinner", Body: "Group B", TargetMealGroup: &group}
@@ -118,7 +119,7 @@ func TestDeliverNotification(t *testing.T) {
 
 	t.Run("prunes auth-failed sub but keeps delivering to live ones", func(t *testing.T) {
 		app := newTestDispatcherApp(t)
-		mockSubs := app.store.PushSubscriptions.(*store.MockPushSubscriptionsStore)
+		mockSubs := app.store.PushSubscriptions.(*storemock.MockPushSubscriptionsStore)
 
 		live := newPushServer(t, http.StatusCreated)
 		stale := newPushServer(t, http.StatusForbidden)
@@ -139,7 +140,7 @@ func TestDeliverNotification(t *testing.T) {
 
 	t.Run("prunes both on mixed 410/403 with no delivery", func(t *testing.T) {
 		app := newTestDispatcherApp(t)
-		mockSubs := app.store.PushSubscriptions.(*store.MockPushSubscriptionsStore)
+		mockSubs := app.store.PushSubscriptions.(*storemock.MockPushSubscriptionsStore)
 
 		gone := newPushServer(t, http.StatusGone)
 		forbidden := newPushServer(t, http.StatusForbidden)
@@ -163,7 +164,7 @@ func TestDeliverNotification(t *testing.T) {
 
 	t.Run("guard skips prune when every sub fails auth (suspected misconfig)", func(t *testing.T) {
 		app := newTestDispatcherApp(t)
-		mockSubs := app.store.PushSubscriptions.(*store.MockPushSubscriptionsStore)
+		mockSubs := app.store.PushSubscriptions.(*storemock.MockPushSubscriptionsStore)
 
 		s1 := newPushServer(t, http.StatusForbidden)
 		s2 := newPushServer(t, http.StatusUnauthorized)
@@ -186,7 +187,7 @@ func TestDeliverNotification(t *testing.T) {
 
 	t.Run("still prunes 410 (regression)", func(t *testing.T) {
 		app := newTestDispatcherApp(t)
-		mockSubs := app.store.PushSubscriptions.(*store.MockPushSubscriptionsStore)
+		mockSubs := app.store.PushSubscriptions.(*storemock.MockPushSubscriptionsStore)
 
 		gone := newPushServer(t, http.StatusGone)
 		subs := []store.PushSubscription{newTestPushSub(t, gone.URL)}
@@ -205,7 +206,7 @@ func TestDeliverNotification(t *testing.T) {
 
 	t.Run("prunes disallowed endpoints without contacting them", func(t *testing.T) {
 		app := newTestDispatcherApp(t)
-		mockSubs := app.store.PushSubscriptions.(*store.MockPushSubscriptionsStore)
+		mockSubs := app.store.PushSubscriptions.(*storemock.MockPushSubscriptionsStore)
 
 		var hits atomic.Int32
 		rogue := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -236,7 +237,7 @@ func TestDeliverNotification(t *testing.T) {
 
 	t.Run("does not follow redirects", func(t *testing.T) {
 		app := newTestDispatcherApp(t)
-		mockSubs := app.store.PushSubscriptions.(*store.MockPushSubscriptionsStore)
+		mockSubs := app.store.PushSubscriptions.(*storemock.MockPushSubscriptionsStore)
 
 		var hits atomic.Int32
 		target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -265,7 +266,7 @@ func TestDeliverNotification(t *testing.T) {
 
 	t.Run("times out on a hanging endpoint", func(t *testing.T) {
 		app := newTestDispatcherApp(t)
-		mockSubs := app.store.PushSubscriptions.(*store.MockPushSubscriptionsStore)
+		mockSubs := app.store.PushSubscriptions.(*storemock.MockPushSubscriptionsStore)
 
 		release := make(chan struct{})
 		hang := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -322,7 +323,7 @@ func newTestDispatcherAppWithVAPID(t *testing.T, srv *httptest.Server) *applicat
 // called with, so a test can prove bookkeeping is detached from a cancelled
 // dispatcher context and gets its full deadline after a slow delivery.
 type ctxRecordingNotificationsStore struct {
-	*store.MockScheduledNotificationsStore
+	*storemock.MockScheduledNotificationsStore
 	released      bool
 	releaseCtxErr error
 	marked        bool
@@ -366,8 +367,8 @@ func TestDispatchDueNotifications(t *testing.T) {
 	t.Run("marks sent after a real delivery", func(t *testing.T) {
 		live := newPushServer(t, http.StatusCreated)
 		app := newTestDispatcherAppWithVAPID(t, live)
-		mockNotifs := app.store.ScheduledNotifications.(*store.MockScheduledNotificationsStore)
-		mockSubs := app.store.PushSubscriptions.(*store.MockPushSubscriptionsStore)
+		mockNotifs := app.store.ScheduledNotifications.(*storemock.MockScheduledNotificationsStore)
+		mockSubs := app.store.PushSubscriptions.(*storemock.MockPushSubscriptionsStore)
 
 		mockNotifs.On("ClaimDue", anyClaim...).
 			Return([]store.ScheduledNotification{claimed("n1", time.Now(), 1)}, nil).Once()
@@ -385,8 +386,8 @@ func TestDispatchDueNotifications(t *testing.T) {
 	t.Run("releases the claim when subscriptions cannot be listed", func(t *testing.T) {
 		live := newPushServer(t, http.StatusCreated)
 		app := newTestDispatcherAppWithVAPID(t, live)
-		mockNotifs := app.store.ScheduledNotifications.(*store.MockScheduledNotificationsStore)
-		mockSubs := app.store.PushSubscriptions.(*store.MockPushSubscriptionsStore)
+		mockNotifs := app.store.ScheduledNotifications.(*storemock.MockScheduledNotificationsStore)
+		mockSubs := app.store.PushSubscriptions.(*storemock.MockPushSubscriptionsStore)
 
 		mockNotifs.On("ClaimDue", anyClaim...).
 			Return([]store.ScheduledNotification{claimed("n1", time.Now(), 1)}, nil).Once()
@@ -404,8 +405,8 @@ func TestDispatchDueNotifications(t *testing.T) {
 	t.Run("fails terminally once attempts are exhausted", func(t *testing.T) {
 		live := newPushServer(t, http.StatusCreated)
 		app := newTestDispatcherAppWithVAPID(t, live)
-		mockNotifs := app.store.ScheduledNotifications.(*store.MockScheduledNotificationsStore)
-		mockSubs := app.store.PushSubscriptions.(*store.MockPushSubscriptionsStore)
+		mockNotifs := app.store.ScheduledNotifications.(*storemock.MockScheduledNotificationsStore)
+		mockSubs := app.store.PushSubscriptions.(*storemock.MockPushSubscriptionsStore)
 
 		mockNotifs.On("ClaimDue", anyClaim...).
 			Return([]store.ScheduledNotification{claimed("n1", time.Now(), dispatcherMaxAttempts)}, nil).Once()
@@ -423,8 +424,8 @@ func TestDispatchDueNotifications(t *testing.T) {
 		live := newPushServer(t, http.StatusCreated)
 		app := newTestDispatcherAppWithVAPID(t, live)
 		app.config.dispatcher.maxLateness = 30 * time.Minute
-		mockNotifs := app.store.ScheduledNotifications.(*store.MockScheduledNotificationsStore)
-		mockSubs := app.store.PushSubscriptions.(*store.MockPushSubscriptionsStore)
+		mockNotifs := app.store.ScheduledNotifications.(*storemock.MockScheduledNotificationsStore)
+		mockSubs := app.store.PushSubscriptions.(*storemock.MockPushSubscriptionsStore)
 
 		stale := time.Now().Add(-2 * time.Hour)
 		mockNotifs.On("ClaimDue", anyClaim...).
@@ -446,10 +447,10 @@ func TestDispatchDueNotifications(t *testing.T) {
 		app := newTestDispatcherAppWithVAPID(t, live)
 
 		recorder := &ctxRecordingNotificationsStore{
-			MockScheduledNotificationsStore: app.store.ScheduledNotifications.(*store.MockScheduledNotificationsStore),
+			MockScheduledNotificationsStore: app.store.ScheduledNotifications.(*storemock.MockScheduledNotificationsStore),
 		}
 		app.store.ScheduledNotifications = recorder
-		mockSubs := app.store.PushSubscriptions.(*store.MockPushSubscriptionsStore)
+		mockSubs := app.store.PushSubscriptions.(*storemock.MockPushSubscriptionsStore)
 
 		recorder.On("ClaimDue", anyClaim...).
 			Return([]store.ScheduledNotification{claimed("n1", time.Now(), 1)}, nil).Once()
@@ -473,10 +474,10 @@ func TestDispatchDueNotifications(t *testing.T) {
 		app := newTestDispatcherAppWithVAPID(t, live)
 
 		recorder := &ctxRecordingNotificationsStore{
-			MockScheduledNotificationsStore: app.store.ScheduledNotifications.(*store.MockScheduledNotificationsStore),
+			MockScheduledNotificationsStore: app.store.ScheduledNotifications.(*storemock.MockScheduledNotificationsStore),
 		}
 		app.store.ScheduledNotifications = recorder
-		mockSubs := app.store.PushSubscriptions.(*store.MockPushSubscriptionsStore)
+		mockSubs := app.store.PushSubscriptions.(*storemock.MockPushSubscriptionsStore)
 
 		const deliveryTime = 300 * time.Millisecond
 		recorder.On("ClaimDue", anyClaim...).
@@ -514,8 +515,8 @@ func TestDispatchBatch(t *testing.T) {
 		})
 
 		app := newTestDispatcherApp(t)
-		mockNotifs := app.store.ScheduledNotifications.(*store.MockScheduledNotificationsStore)
-		mockSubs := app.store.PushSubscriptions.(*store.MockPushSubscriptionsStore)
+		mockNotifs := app.store.ScheduledNotifications.(*storemock.MockScheduledNotificationsStore)
+		mockSubs := app.store.PushSubscriptions.(*storemock.MockPushSubscriptionsStore)
 
 		// n1's only subscription hangs, so its delivery runs into the batch
 		// deadline and is released for retry. n2 and n3 are never started.
@@ -538,8 +539,8 @@ func TestDispatchBatch(t *testing.T) {
 	t.Run("processes the whole batch when the deadline is not reached", func(t *testing.T) {
 		live := newPushServer(t, http.StatusCreated)
 		app := newTestDispatcherApp(t)
-		mockNotifs := app.store.ScheduledNotifications.(*store.MockScheduledNotificationsStore)
-		mockSubs := app.store.PushSubscriptions.(*store.MockPushSubscriptionsStore)
+		mockNotifs := app.store.ScheduledNotifications.(*storemock.MockScheduledNotificationsStore)
+		mockSubs := app.store.PushSubscriptions.(*storemock.MockPushSubscriptionsStore)
 
 		mockSubs.On("ListByRole", mock.Anything, mock.Anything).
 			Return([]store.PushSubscription{newTestPushSub(t, live.URL)}, nil).Twice()

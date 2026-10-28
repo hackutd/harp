@@ -1,6 +1,6 @@
 # Testing Patterns
 
-Shared utilities and recipes for handler tests in `cmd/api/`. All tests live in the same package as handlers (`package main`), use testify (`mock`, `assert`, `require`), and the mockery-generated store mocks in `internal/store/mock_store.go`.
+Shared utilities and recipes for handler tests in `cmd/api/`. All tests live in the same package as handlers (`package main`), use testify (`mock`, `assert`, `require`), and the mockery-generated store mocks in `internal/store/storemock` (gitignored; `task gen-mocks`).
 
 Read this alongside the pattern reference for the endpoint you're testing — each pattern reference has a coverage checklist tailored to its shape.
 
@@ -99,7 +99,7 @@ Each store interface has a generated `Mock<Name>Store` (mockery, testify templat
 
 ```go
 app := newTestApplication(t)
-mockApps := app.store.Application.(*store.MockApplicationStore)
+mockApps := app.store.Application.(*storemock.MockApplicationStore)
 mockApps.On("GetByUserID", mock.Anything, user.ID).Return(existing, nil).Once()
 ```
 
@@ -196,7 +196,7 @@ func TestApplicationsEnabledMiddleware(t *testing.T) {
     })
 
     t.Run("403 when applications are disabled", func(t *testing.T) {
-        app.store.Settings.(*store.MockSettingsStore).
+        app.store.Settings.(*storemock.MockSettingsStore).
             On("GetApplicationsEnabled", mock.Anything).Return(false, nil).Once()
 
         handler := app.ApplicationsEnabledMiddleware(ok)
@@ -282,5 +282,5 @@ t.Run("400 for invalid status", func(t *testing.T) {
 - Don't test through the real DB. Mock the store.
 - Don't forget `mock.AssertExpectations(t)` — without it, missing calls don't fail the test.
 - Don't reuse a single `app` across subtests when subtest A sets up a mock that subtest B doesn't expect — pull `app := newTestApplication(t)` inside the subtest.
-- Don't hand-edit `internal/store/mock_store.go` — change the interface and run `task gen-mocks`.
+- Don't hand-edit `internal/store/storemock/mock_store.go` — change the interface and run `task gen-mocks`.
 - Don't forget the leading `mock.Anything` for `ctx` on store mock expectations; without it `.On` never matches and the call panics.

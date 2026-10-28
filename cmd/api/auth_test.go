@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -15,7 +16,7 @@ import (
 func TestCheckEmailAuthMethod(t *testing.T) {
 	app := newTestApplication(t)
 	mux := app.mount()
-	mockUsers := app.store.Users.(*store.MockUsersStore)
+	mockUsers := app.store.Users.(*storemock.MockUsersStore)
 
 	t.Run("should return 400 when email param is missing", func(t *testing.T) {
 		req, err := http.NewRequest(http.MethodGet, "/v1/auth/check-email", nil)
@@ -84,7 +85,7 @@ func TestCheckEmailAuthMethod(t *testing.T) {
 
 func TestGetCurrentUser(t *testing.T) {
 	app := newTestApplication(t)
-	mockAccess := app.store.SponsorAccess.(*store.MockSponsorAccessStore)
+	mockAccess := app.store.SponsorAccess.(*storemock.MockSponsorAccessStore)
 
 	t.Run("should return user when in context", func(t *testing.T) {
 		user := newTestUser()

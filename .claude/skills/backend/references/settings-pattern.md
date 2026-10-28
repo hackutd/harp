@@ -80,7 +80,7 @@ Settings interface {
 }
 ```
 
-## Mock (`internal/store/mock_store.go`)
+## Mock (`internal/store/storemock/`)
 
 Run `task gen-mocks` to regenerate `MockSettingsStore`. In tests the context comes first: `mockSettings.On("GetMySettingEnabled", mock.Anything).Return(true, nil)`.
 

@@ -15,6 +15,7 @@ import (
 
 	"github.com/hackutd/harp/internal/mailer"
 	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 )
 
 func newDecisionRecipient(appID, email string, status store.ApplicationStatus) store.DecisionEmailRecipient {
@@ -46,7 +47,7 @@ func stubDecisionMailer(app *application) *mailer.MockClient {
 
 // stubDecisionMarker accepts the per-recipient sent-marker writes made by the
 // background dispatch for the given kind.
-func stubDecisionMarker(mockApps *store.MockApplicationStore, kind store.DecisionEmailKind) {
+func stubDecisionMarker(mockApps *storemock.MockApplicationStore, kind store.DecisionEmailKind) {
 	mockApps.On("SetDecisionEmailSent", mock.Anything, mock.AnythingOfType("[]string"), kind, true).
 		Return(nil).Maybe()
 }
@@ -65,7 +66,7 @@ func withUser(sub store.PushSubscription, userID string) store.PushSubscription 
 func TestSendDecisionEmails(t *testing.T) {
 	t.Run("returns 200 and queues the selected statuses", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
 		stubDecisionMailer(app)
 
 		pending := []store.DecisionEmailRecipient{
@@ -103,7 +104,7 @@ func TestSendDecisionEmails(t *testing.T) {
 
 	t.Run("announcement mode targets every decided applicant", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
 		stubDecisionMailer(app)
 
 		pending := []store.DecisionEmailRecipient{
@@ -135,7 +136,7 @@ func TestSendDecisionEmails(t *testing.T) {
 
 	t.Run("resend_all includes applicants already emailed", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
 		stubDecisionMailer(app)
 
 		all := []store.DecisionEmailRecipient{
@@ -173,8 +174,8 @@ func TestSendDecisionEmails(t *testing.T) {
 		t.Cleanup(srv.Close)
 
 		app := newTestDispatcherAppWithVAPID(t, srv)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
-		mockSubs := app.store.PushSubscriptions.(*store.MockPushSubscriptionsStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
+		mockSubs := app.store.PushSubscriptions.(*storemock.MockPushSubscriptionsStore)
 		stubDecisionMailer(app)
 
 		pending := []store.DecisionEmailRecipient{
@@ -216,8 +217,8 @@ func TestSendDecisionEmails(t *testing.T) {
 
 	t.Run("send_push is ignored when VAPID is not configured", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
-		mockSubs := app.store.PushSubscriptions.(*store.MockPushSubscriptionsStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
+		mockSubs := app.store.PushSubscriptions.(*storemock.MockPushSubscriptionsStore)
 		stubDecisionMailer(app)
 
 		pending := []store.DecisionEmailRecipient{
@@ -248,7 +249,7 @@ func TestSendDecisionEmails(t *testing.T) {
 
 	t.Run("returns 200 and marks nothing when no one is pending", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
 
 		statuses := []store.ApplicationStatus{store.StatusAccepted}
 		mockApps.On("GetDecisionEmailRecipients", mock.Anything, statuses, store.DecisionEmailKindDecision, true, "").
@@ -276,7 +277,7 @@ func TestSendDecisionEmails(t *testing.T) {
 
 	t.Run("returns 409 while a previous run is still sending", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
 		mockMailer := app.mailer.(*mailer.MockClient)
 
 		pending := []store.DecisionEmailRecipient{
@@ -320,7 +321,7 @@ func TestSendDecisionEmails(t *testing.T) {
 
 	t.Run("returns 400 for an unknown mode", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
 
 		req := sendDecisionEmailsRequest(`{"mode":"bogus","statuses":["accepted"]}`)
 		rr := executeRequest(req, http.HandlerFunc(app.sendDecisionEmailsHandler))
@@ -331,7 +332,7 @@ func TestSendDecisionEmails(t *testing.T) {
 
 	t.Run("returns 400 for a status that has no decision", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
 
 		req := sendDecisionEmailsRequest(`{"mode":"decision","statuses":["submitted"]}`)
 		rr := executeRequest(req, http.HandlerFunc(app.sendDecisionEmailsHandler))
@@ -342,7 +343,7 @@ func TestSendDecisionEmails(t *testing.T) {
 
 	t.Run("returns 400 when decision mode has no statuses", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
 
 		req := sendDecisionEmailsRequest(`{"mode":"decision"}`)
 		rr := executeRequest(req, http.HandlerFunc(app.sendDecisionEmailsHandler))
@@ -353,7 +354,7 @@ func TestSendDecisionEmails(t *testing.T) {
 
 	t.Run("returns 500 when fetching recipients fails and releases the run lock", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
 
 		statuses := []store.ApplicationStatus{store.StatusAccepted}
 		mockApps.On("GetDecisionEmailRecipients", mock.Anything, statuses, store.DecisionEmailKindDecision, true, "").
@@ -371,7 +372,7 @@ func TestSendDecisionEmails(t *testing.T) {
 func TestDispatchDecisionEmails(t *testing.T) {
 	t.Run("marks only successful sends, after the send", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
 		mockMailer := app.mailer.(*mailer.MockClient)
 
 		recipients := []store.DecisionEmailRecipient{
@@ -413,7 +414,7 @@ func TestDispatchDecisionEmails(t *testing.T) {
 
 	t.Run("keeps going when a marker write fails", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
 		mockMailer := app.mailer.(*mailer.MockClient)
 
 		recipients := []store.DecisionEmailRecipient{
@@ -436,7 +437,7 @@ func TestDispatchDecisionEmails(t *testing.T) {
 
 	t.Run("falls back to a generic name when first name is missing", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
 		mockMailer := app.mailer.(*mailer.MockClient)
 
 		recipients := []store.DecisionEmailRecipient{{
@@ -461,7 +462,7 @@ func TestDispatchDecisionEmails(t *testing.T) {
 func TestGetDecisionEmailStats(t *testing.T) {
 	t.Run("returns 200 with per-status counts", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
 
 		stats := &store.DecisionEmailStats{
 			Accepted:     store.EmailSendCounts{Total: 10, Sent: 4, Pending: 6},
@@ -491,7 +492,7 @@ func TestGetDecisionEmailStats(t *testing.T) {
 
 	t.Run("returns 500 when the store fails", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
 
 		mockApps.On("GetDecisionEmailStats", mock.Anything).Return(nil, assert.AnError).Once()
 

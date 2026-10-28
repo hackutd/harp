@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/hackutd/harp/internal/gcs"
 	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -40,8 +41,8 @@ func newRSVPSchema() []store.ApplicationSchemaField {
 
 func TestGetMyRSVP(t *testing.T) {
 	app := newTestApplication(t)
-	mockApps := app.store.Application.(*store.MockApplicationStore)
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
+	mockApps := app.store.Application.(*storemock.MockApplicationStore)
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 	t.Run("should return rsvp state with schema for accepted application", func(t *testing.T) {
 		user := newTestUser()
@@ -104,8 +105,8 @@ func TestGetMyRSVP(t *testing.T) {
 
 func TestSubmitMyRSVP(t *testing.T) {
 	app := newTestApplication(t)
-	mockApps := app.store.Application.(*store.MockApplicationStore)
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
+	mockApps := app.store.Application.(*storemock.MockApplicationStore)
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 	newRequest := func(t *testing.T, body string, user *store.User) *http.Request {
 		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(body))
@@ -282,7 +283,7 @@ func TestRSVPEnabledMiddleware(t *testing.T) {
 
 	t.Run("should return 403 when rsvps are disabled", func(t *testing.T) {
 		app := newTestApplication(t)
-		app.store.Settings.(*store.MockSettingsStore).On("GetRSVPEnabled", mock.Anything).Return(false, nil).Once()
+		app.store.Settings.(*storemock.MockSettingsStore).On("GetRSVPEnabled", mock.Anything).Return(false, nil).Once()
 
 		handler := app.RSVPEnabledMiddleware(ok)
 		req, err := http.NewRequest(http.MethodPost, "/", nil)
@@ -295,7 +296,7 @@ func TestRSVPEnabledMiddleware(t *testing.T) {
 
 	t.Run("should allow access when rsvps are enabled", func(t *testing.T) {
 		app := newTestApplication(t)
-		app.store.Settings.(*store.MockSettingsStore).On("GetRSVPEnabled", mock.Anything).Return(true, nil).Once()
+		app.store.Settings.(*storemock.MockSettingsStore).On("GetRSVPEnabled", mock.Anything).Return(true, nil).Once()
 
 		handler := app.RSVPEnabledMiddleware(ok)
 		req, err := http.NewRequest(http.MethodPost, "/", nil)
@@ -320,7 +321,7 @@ func TestRSVPEnabledMiddleware(t *testing.T) {
 
 	t.Run("should return 500 on settings store error", func(t *testing.T) {
 		app := newTestApplication(t)
-		app.store.Settings.(*store.MockSettingsStore).On("GetRSVPEnabled", mock.Anything).Return(false, assert.AnError).Once()
+		app.store.Settings.(*storemock.MockSettingsStore).On("GetRSVPEnabled", mock.Anything).Return(false, assert.AnError).Once()
 
 		handler := app.RSVPEnabledMiddleware(ok)
 		req, err := http.NewRequest(http.MethodPost, "/", nil)
@@ -335,7 +336,7 @@ func TestRSVPEnabledMiddleware(t *testing.T) {
 func TestRSVPSchemaSettings(t *testing.T) {
 	t.Run("should return rsvp schema", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 		mockSettings.On("GetRSVPSchema", mock.Anything).Return(newRSVPSchema(), nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
@@ -356,7 +357,7 @@ func TestRSVPSchemaSettings(t *testing.T) {
 
 	t.Run("should update rsvp schema", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 		mockSettings.On("UpdateRSVPSchema", mock.Anything, mock.AnythingOfType("[]store.ApplicationSchemaField")).Return(nil).Once()
 
 		body := `{"fields":[{"id":"shirt_size","type":"select","label":"Shirt Size","required":true,"options":["S","M"],"display_order":0,"section_order":0}]}`
@@ -389,7 +390,7 @@ func TestRSVPSchemaSettings(t *testing.T) {
 
 	t.Run("should set rsvp enabled", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 		mockSettings.On("SetRSVPEnabled", mock.Anything, false).Return(nil).Once()
 
 		req, err := http.NewRequest(http.MethodPut, "/", strings.NewReader(`{"enabled":false}`))
@@ -406,7 +407,7 @@ func TestRSVPSchemaSettings(t *testing.T) {
 
 func TestResetApplicationRSVP(t *testing.T) {
 	app := newTestApplication(t)
-	mockApps := app.store.Application.(*store.MockApplicationStore)
+	mockApps := app.store.Application.(*storemock.MockApplicationStore)
 	mockGCS := app.gcsClient.(*gcs.MockClient)
 
 	t.Run("should clear the rsvp and delete receipts detached by the cascade", func(t *testing.T) {

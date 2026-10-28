@@ -11,6 +11,7 @@ import (
 	"cloud.google.com/go/storage"
 	"github.com/hackutd/harp/internal/gcs"
 	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -33,8 +34,8 @@ func TestShareTicketUploadURL(t *testing.T) {
 	t.Run("signs the application's image path and returns the share link", func(t *testing.T) {
 		app := newTestApplication(t)
 		app.config.frontendURL = "https://harp.example.com"
-		app.store.Application.(*store.MockApplicationStore).On("GetByUserID", mock.Anything, "user-1").Return(acceptedTicketApp(), nil).Once()
-		app.store.Settings.(*store.MockSettingsStore).On("GetHackathonName", mock.Anything).Return("HackUTD Zero Day", nil).Once()
+		app.store.Application.(*storemock.MockApplicationStore).On("GetByUserID", mock.Anything, "user-1").Return(acceptedTicketApp(), nil).Once()
+		app.store.Settings.(*storemock.MockSettingsStore).On("GetHackathonName", mock.Anything).Return("HackUTD Zero Day", nil).Once()
 		mockGCS := app.gcsClient.(*gcs.MockClient)
 		mockGCS.On("GenerateImageUploadURL", mock.Anything,
 			"hackathons/hackutd-zero-day/share-tickets/"+testTicketAppID+".jpg", "image/jpeg").
@@ -54,8 +55,8 @@ func TestShareTicketUploadURL(t *testing.T) {
 		app := newTestApplication(t)
 		a := acceptedTicketApp()
 		a.ReleasedStatus = nil
-		app.store.Application.(*store.MockApplicationStore).On("GetByUserID", mock.Anything, "user-1").Return(a, nil).Once()
-		app.store.WalkIns.(*store.MockWalkInsStore).On("State", mock.Anything, "user-1").Return(store.WalkInNone, nil).Once()
+		app.store.Application.(*storemock.MockApplicationStore).On("GetByUserID", mock.Anything, "user-1").Return(a, nil).Once()
+		app.store.WalkIns.(*storemock.MockWalkInsStore).On("State", mock.Anything, "user-1").Return(store.WalkInNone, nil).Once()
 
 		req := setUserContext(httptest.NewRequest(http.MethodPost, "/", nil), newTestUser())
 		rr := executeRequest(req, http.HandlerFunc(app.generateShareTicketUploadURLHandler))
@@ -67,9 +68,9 @@ func TestShareTicketUploadURL(t *testing.T) {
 		app.config.frontendURL = "https://harp.example.com"
 		a := acceptedTicketApp()
 		a.ReleasedStatus = nil
-		app.store.Application.(*store.MockApplicationStore).On("GetByUserID", mock.Anything, "user-1").Return(a, nil).Once()
-		app.store.WalkIns.(*store.MockWalkInsStore).On("State", mock.Anything, "user-1").Return(store.WalkInPromoted, nil).Once()
-		app.store.Settings.(*store.MockSettingsStore).On("GetHackathonName", mock.Anything).Return("HackUTD Zero Day", nil).Once()
+		app.store.Application.(*storemock.MockApplicationStore).On("GetByUserID", mock.Anything, "user-1").Return(a, nil).Once()
+		app.store.WalkIns.(*storemock.MockWalkInsStore).On("State", mock.Anything, "user-1").Return(store.WalkInPromoted, nil).Once()
+		app.store.Settings.(*storemock.MockSettingsStore).On("GetHackathonName", mock.Anything).Return("HackUTD Zero Day", nil).Once()
 		mockGCS := app.gcsClient.(*gcs.MockClient)
 		mockGCS.On("GenerateImageUploadURL", mock.Anything,
 			"hackathons/hackutd-zero-day/share-tickets/"+testTicketAppID+".jpg", "image/jpeg").
@@ -90,8 +91,8 @@ func TestShareTicketPage(t *testing.T) {
 	t.Run("serves escaped Open Graph tags for an accepted hacker", func(t *testing.T) {
 		app := newTestApplication(t)
 		app.config.frontendURL = "https://harp.example.com"
-		app.store.Application.(*store.MockApplicationStore).On("GetByID", mock.Anything, testTicketAppID).Return(acceptedTicketApp(), nil).Once()
-		app.store.Settings.(*store.MockSettingsStore).On("GetHackathonName", mock.Anything).Return("HackUTD Zero Day", nil).Once()
+		app.store.Application.(*storemock.MockApplicationStore).On("GetByID", mock.Anything, testTicketAppID).Return(acceptedTicketApp(), nil).Once()
+		app.store.Settings.(*storemock.MockSettingsStore).On("GetHackathonName", mock.Anything).Return("HackUTD Zero Day", nil).Once()
 
 		rr := executeRequest(httptest.NewRequest(http.MethodGet, "/t/"+testTicketAppID, nil), app.mount())
 
@@ -107,8 +108,8 @@ func TestShareTicketPage(t *testing.T) {
 		rejected := acceptedTicketApp()
 		released := store.StatusRejected
 		rejected.ReleasedStatus = &released
-		app.store.Application.(*store.MockApplicationStore).On("GetByID", mock.Anything, testTicketAppID).Return(rejected, nil).Once()
-		app.store.WalkIns.(*store.MockWalkInsStore).On("State", mock.Anything, "user-1").Return(store.WalkInNone, nil).Once()
+		app.store.Application.(*storemock.MockApplicationStore).On("GetByID", mock.Anything, testTicketAppID).Return(rejected, nil).Once()
+		app.store.WalkIns.(*storemock.MockWalkInsStore).On("State", mock.Anything, "user-1").Return(store.WalkInNone, nil).Once()
 
 		for _, path := range []string{"/t/" + testTicketAppID, "/t/not-a-uuid"} {
 			rr := executeRequest(httptest.NewRequest(http.MethodGet, path, nil), app.mount())
@@ -122,8 +123,8 @@ func TestSharedTicket(t *testing.T) {
 	t.Run("returns the ticket's name and the dates", func(t *testing.T) {
 		app := newTestApplication(t)
 		start, end := "2026-11-07", "2026-11-08"
-		app.store.Application.(*store.MockApplicationStore).On("GetByID", mock.Anything, testTicketAppID).Return(acceptedTicketApp(), nil).Once()
-		app.store.Settings.(*store.MockSettingsStore).On("GetHackathonDateRange", mock.Anything).Return(store.HackathonDateRange{StartDate: &start, EndDate: &end}, nil).Once()
+		app.store.Application.(*storemock.MockApplicationStore).On("GetByID", mock.Anything, testTicketAppID).Return(acceptedTicketApp(), nil).Once()
+		app.store.Settings.(*storemock.MockSettingsStore).On("GetHackathonDateRange", mock.Anything).Return(store.HackathonDateRange{StartDate: &start, EndDate: &end}, nil).Once()
 
 		rr := executeRequest(httptest.NewRequest(http.MethodGet, "/v1/tickets/"+testTicketAppID, nil), app.mount())
 
@@ -137,8 +138,8 @@ func TestSharedTicket(t *testing.T) {
 		app := newTestApplication(t)
 		unreleased := acceptedTicketApp()
 		unreleased.ReleasedStatus = nil
-		app.store.Application.(*store.MockApplicationStore).On("GetByID", mock.Anything, testTicketAppID).Return(unreleased, nil).Once()
-		app.store.WalkIns.(*store.MockWalkInsStore).On("State", mock.Anything, "user-1").Return(store.WalkInNone, nil).Once()
+		app.store.Application.(*storemock.MockApplicationStore).On("GetByID", mock.Anything, testTicketAppID).Return(unreleased, nil).Once()
+		app.store.WalkIns.(*storemock.MockWalkInsStore).On("State", mock.Anything, "user-1").Return(store.WalkInNone, nil).Once()
 
 		for _, id := range []string{testTicketAppID, "not-a-uuid"} {
 			rr := executeRequest(httptest.NewRequest(http.MethodGet, "/v1/tickets/"+id, nil), app.mount())
@@ -151,9 +152,9 @@ func TestSharedTicket(t *testing.T) {
 		start, end := "2026-11-07", "2026-11-08"
 		unreleased := acceptedTicketApp()
 		unreleased.ReleasedStatus = nil
-		app.store.Application.(*store.MockApplicationStore).On("GetByID", mock.Anything, testTicketAppID).Return(unreleased, nil).Once()
-		app.store.WalkIns.(*store.MockWalkInsStore).On("State", mock.Anything, "user-1").Return(store.WalkInPromoted, nil).Once()
-		app.store.Settings.(*store.MockSettingsStore).On("GetHackathonDateRange", mock.Anything).
+		app.store.Application.(*storemock.MockApplicationStore).On("GetByID", mock.Anything, testTicketAppID).Return(unreleased, nil).Once()
+		app.store.WalkIns.(*storemock.MockWalkInsStore).On("State", mock.Anything, "user-1").Return(store.WalkInPromoted, nil).Once()
+		app.store.Settings.(*storemock.MockSettingsStore).On("GetHackathonDateRange", mock.Anything).
 			Return(store.HackathonDateRange{StartDate: &start, EndDate: &end}, nil).Once()
 
 		rr := executeRequest(httptest.NewRequest(http.MethodGet, "/v1/tickets/"+testTicketAppID, nil), app.mount())
@@ -168,8 +169,8 @@ func TestSharedTicket(t *testing.T) {
 func TestShareTicketImage(t *testing.T) {
 	setup := func(t *testing.T) (*application, *gcs.MockClient) {
 		app := newTestApplication(t)
-		app.store.Application.(*store.MockApplicationStore).On("GetByID", mock.Anything, testTicketAppID).Return(acceptedTicketApp(), nil).Once()
-		app.store.Settings.(*store.MockSettingsStore).On("GetHackathonName", mock.Anything).Return("HackUTD Zero Day", nil).Once()
+		app.store.Application.(*storemock.MockApplicationStore).On("GetByID", mock.Anything, testTicketAppID).Return(acceptedTicketApp(), nil).Once()
+		app.store.Settings.(*storemock.MockSettingsStore).On("GetHackathonName", mock.Anything).Return("HackUTD Zero Day", nil).Once()
 		return app, app.gcsClient.(*gcs.MockClient)
 	}
 	path := "hackathons/hackutd-zero-day/share-tickets/" + testTicketAppID + ".jpg"

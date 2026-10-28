@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -13,8 +14,8 @@ import (
 
 func TestGetFormsOverview(t *testing.T) {
 	app := newTestApplication(t)
-	mockApplications := app.store.Application.(*store.MockApplicationStore)
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
+	mockApplications := app.store.Application.(*storemock.MockApplicationStore)
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 	stats := &store.FormOperationsStats{
 		Applications: store.ApplicationFormStats{

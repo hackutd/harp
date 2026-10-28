@@ -13,6 +13,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -43,7 +44,7 @@ func newTestSponsor(id string) store.Sponsor {
 
 func TestListSponsors(t *testing.T) {
 	app := newTestApplication(t)
-	mockSponsors := app.store.Sponsors.(*store.MockSponsorsStore)
+	mockSponsors := app.store.Sponsors.(*storemock.MockSponsorsStore)
 
 	t.Run("should list all sponsors", func(t *testing.T) {
 		sponsors := []store.Sponsor{newTestSponsor("sponsor-1"), newTestSponsor("sponsor-2")}
@@ -77,13 +78,13 @@ func TestListSponsors(t *testing.T) {
 
 func TestGetPublicSponsors(t *testing.T) {
 	app := newTestApplication(t)
-	mockSponsors := app.store.Sponsors.(*store.MockSponsorsStore)
+	mockSponsors := app.store.Sponsors.(*storemock.MockSponsorsStore)
 	mux := app.mount()
 
 	t.Run("should return sponsors with valid api key", func(t *testing.T) {
 		sponsors := []store.Sponsor{newTestSponsor("sponsor-1")}
 		mockSponsors.On("List", mock.Anything).Return(sponsors, nil).Once()
-		app.store.Settings.(*store.MockSettingsStore).On("GetSponsorTierOrder", mock.Anything).Return(store.DefaultSponsorTierOrder, nil).Once()
+		app.store.Settings.(*storemock.MockSettingsStore).On("GetSponsorTierOrder", mock.Anything).Return(store.DefaultSponsorTierOrder, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/v1/public/sponsors", nil)
 		require.NoError(t, err)
@@ -117,7 +118,7 @@ func TestGetPublicSponsors(t *testing.T) {
 			sponsor("gold-2", "Gold"),
 		}
 		mockSponsors.On("List", mock.Anything).Return(sponsors, nil).Once()
-		app.store.Settings.(*store.MockSettingsStore).On("GetSponsorTierOrder", mock.Anything).Return([]string{"Gold", "Also Thanking"}, nil).Once()
+		app.store.Settings.(*storemock.MockSettingsStore).On("GetSponsorTierOrder", mock.Anything).Return([]string{"Gold", "Also Thanking"}, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/v1/public/sponsors", nil)
 		require.NoError(t, err)
@@ -149,7 +150,7 @@ func TestGetPublicSponsors(t *testing.T) {
 
 func TestCreateSponsor(t *testing.T) {
 	app := newTestApplication(t)
-	mockSponsors := app.store.Sponsors.(*store.MockSponsorsStore)
+	mockSponsors := app.store.Sponsors.(*storemock.MockSponsorsStore)
 
 	t.Run("should create a sponsor", func(t *testing.T) {
 		mockSponsors.On("Create", mock.Anything, mock.AnythingOfType("*store.Sponsor")).Run(func(args mock.Arguments) {
@@ -212,7 +213,7 @@ func TestCreateSponsor(t *testing.T) {
 
 func TestUpdateSponsor(t *testing.T) {
 	app := newTestApplication(t)
-	mockSponsors := app.store.Sponsors.(*store.MockSponsorsStore)
+	mockSponsors := app.store.Sponsors.(*storemock.MockSponsorsStore)
 
 	t.Run("should update a sponsor", func(t *testing.T) {
 		sponsorID := "sponsor-to-update"
@@ -262,7 +263,7 @@ func TestUpdateSponsor(t *testing.T) {
 
 func TestDeleteSponsor(t *testing.T) {
 	app := newTestApplication(t)
-	mockSponsors := app.store.Sponsors.(*store.MockSponsorsStore)
+	mockSponsors := app.store.Sponsors.(*storemock.MockSponsorsStore)
 
 	t.Run("should delete a sponsor", func(t *testing.T) {
 		mockSponsors.On("Delete", mock.Anything, "sponsor-to-delete").Return(nil).Once()
@@ -295,7 +296,7 @@ func TestDeleteSponsor(t *testing.T) {
 
 func TestUploadLogo(t *testing.T) {
 	app := newTestApplication(t)
-	mockSponsors := app.store.Sponsors.(*store.MockSponsorsStore)
+	mockSponsors := app.store.Sponsors.(*storemock.MockSponsorsStore)
 
 	validBase64 := base64.StdEncoding.EncodeToString([]byte("fake-png-data"))
 
@@ -406,7 +407,7 @@ func protectedSponsorMutationRouter(app *application) chi.Router {
 func TestSponsorMutationPermission(t *testing.T) {
 	t.Run("admin receives 403 for create when admin sponsor edits are disabled", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 		r := protectedSponsorMutationRouter(app)
 
 		mockSettings.On("GetAdminSponsorEditEnabled", mock.Anything).Return(false, nil).Once()
@@ -424,7 +425,7 @@ func TestSponsorMutationPermission(t *testing.T) {
 
 	t.Run("admin receives 403 for update when admin sponsor edits are disabled", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 		r := protectedSponsorMutationRouter(app)
 
 		mockSettings.On("GetAdminSponsorEditEnabled", mock.Anything).Return(false, nil).Once()
@@ -442,7 +443,7 @@ func TestSponsorMutationPermission(t *testing.T) {
 
 	t.Run("admin receives 403 for delete when admin sponsor edits are disabled", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 		r := protectedSponsorMutationRouter(app)
 
 		mockSettings.On("GetAdminSponsorEditEnabled", mock.Anything).Return(false, nil).Once()
@@ -458,7 +459,7 @@ func TestSponsorMutationPermission(t *testing.T) {
 
 	t.Run("admin receives 403 for logo upload when admin sponsor edits are disabled", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 		r := protectedSponsorMutationRouter(app)
 
 		mockSettings.On("GetAdminSponsorEditEnabled", mock.Anything).Return(false, nil).Once()
@@ -476,8 +477,8 @@ func TestSponsorMutationPermission(t *testing.T) {
 
 	t.Run("admin can create when admin sponsor edits are enabled", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSponsors := app.store.Sponsors.(*store.MockSponsorsStore)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSponsors := app.store.Sponsors.(*storemock.MockSponsorsStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 		r := protectedSponsorMutationRouter(app)
 
 		mockSettings.On("GetAdminSponsorEditEnabled", mock.Anything).Return(true, nil).Once()
@@ -497,7 +498,7 @@ func TestSponsorMutationPermission(t *testing.T) {
 
 	t.Run("super admin can create when admin sponsor edits are disabled", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSponsors := app.store.Sponsors.(*store.MockSponsorsStore)
+		mockSponsors := app.store.Sponsors.(*storemock.MockSponsorsStore)
 		r := protectedSponsorMutationRouter(app)
 
 		mockSponsors.On("Create", mock.Anything, mock.AnythingOfType("*store.Sponsor")).Return(nil).Once()
@@ -528,7 +529,7 @@ func TestGetSponsorEditPermission(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			app := newTestApplication(t)
-			mockSettings := app.store.Settings.(*store.MockSettingsStore)
+			mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 			if tt.readSetting {
 				mockSettings.On("GetAdminSponsorEditEnabled", mock.Anything).Return(tt.want, nil).Once()
 			}
@@ -560,7 +561,7 @@ func TestUpdateSponsorTierOrder(t *testing.T) {
 
 	t.Run("trims and saves the order", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 		mockSettings.On("SetSponsorTierOrder", mock.Anything, []string{"Gold", "Also Thanking"}).Return(nil).Once()
 
 		rr := put(app, `{"tiers":[" Gold ","Also Thanking"]}`)
@@ -591,8 +592,8 @@ func TestRenameSponsorTier(t *testing.T) {
 
 	t.Run("renames sponsors and keeps the tier's place in the order", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockSponsors := app.store.Sponsors.(*store.MockSponsorsStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockSponsors := app.store.Sponsors.(*storemock.MockSponsorsStore)
 		mockSettings.On("GetSponsorTierOrder", mock.Anything).Return([]string{"Gold", "Other Sponsors", "Also Thanking"}, nil).Once()
 		mockSponsors.On("RenameTier", mock.Anything, "Other Sponsors", "Partners").Return(nil).Once()
 		mockSettings.On("SetSponsorTierOrder", mock.Anything, []string{"Gold", "Partners", "Also Thanking"}).Return(nil).Once()
@@ -605,9 +606,9 @@ func TestRenameSponsorTier(t *testing.T) {
 
 	t.Run("allows a change of case only", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 		mockSettings.On("GetSponsorTierOrder", mock.Anything).Return([]string{"gold"}, nil).Once()
-		app.store.Sponsors.(*store.MockSponsorsStore).On("RenameTier", mock.Anything, "gold", "Gold").Return(nil).Once()
+		app.store.Sponsors.(*storemock.MockSponsorsStore).On("RenameTier", mock.Anything, "gold", "Gold").Return(nil).Once()
 		mockSettings.On("SetSponsorTierOrder", mock.Anything, []string{"Gold"}).Return(nil).Once()
 
 		rr := post(app, `{"from":"gold","to":"Gold"}`)
@@ -616,7 +617,7 @@ func TestRenameSponsorTier(t *testing.T) {
 
 	t.Run("refuses a name already in the order", func(t *testing.T) {
 		app := newTestApplication(t)
-		app.store.Settings.(*store.MockSettingsStore).On("GetSponsorTierOrder", mock.Anything).Return([]string{"Gold", "Silver"}, nil).Once()
+		app.store.Settings.(*storemock.MockSettingsStore).On("GetSponsorTierOrder", mock.Anything).Return([]string{"Gold", "Silver"}, nil).Once()
 
 		rr := post(app, `{"from":"Silver","to":"gold"}`)
 		checkResponseCode(t, http.StatusConflict, rr.Code)
@@ -624,8 +625,8 @@ func TestRenameSponsorTier(t *testing.T) {
 
 	t.Run("refuses a name a sponsor already uses", func(t *testing.T) {
 		app := newTestApplication(t)
-		app.store.Settings.(*store.MockSettingsStore).On("GetSponsorTierOrder", mock.Anything).Return([]string{"Silver"}, nil).Once()
-		app.store.Sponsors.(*store.MockSponsorsStore).On("RenameTier", mock.Anything, "Silver", "Food").Return(store.ErrConflict).Once()
+		app.store.Settings.(*storemock.MockSettingsStore).On("GetSponsorTierOrder", mock.Anything).Return([]string{"Silver"}, nil).Once()
+		app.store.Sponsors.(*storemock.MockSponsorsStore).On("RenameTier", mock.Anything, "Silver", "Food").Return(store.ErrConflict).Once()
 
 		rr := post(app, `{"from":"Silver","to":"Food"}`)
 		checkResponseCode(t, http.StatusConflict, rr.Code)

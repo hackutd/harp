@@ -54,3 +54,6 @@ lerna-debug.log*
 docs/swagger.json
 docs/swagger.yaml
 
+# Generated store mocks (task gen-mocks)
+internal/store/storemock/mock_store.go
+
