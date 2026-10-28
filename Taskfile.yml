@@ -53,10 +53,10 @@ tasks:
       - go run ./cmd/resetschema {{.CLI_ARGS}}
 
   gen-docs:
-    desc: Generate Swagger docs
+    desc: Generate the gitignored Swagger docs in docs/docs.go (swag is a go.mod tool)
     cmds:
-      - swag init -d cmd/api,internal/store -g main.go -o docs --parseDependency
-      - swag fmt
+      - go tool swag init -d cmd/api,internal/store -g main.go -o docs --outputTypes go --parseDependency
+      - go tool swag fmt
 
   gen-mocks:
     desc: Generate the gitignored store mocks in internal/store/storemock (config in .mockery.yml)

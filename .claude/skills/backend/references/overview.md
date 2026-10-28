@@ -182,7 +182,7 @@ Tags follow the route group:
 | `/superadmin/users/*` | `superadmin/users` |
 | `/superadmin/reset-hackathon` | `superadmin` |
 
-After editing handlers, run `task gen-docs` to regenerate Swagger output (this is also a pre-command for `air`).
+After editing handlers, run `task gen-docs` to regenerate Swagger output locally (this is also a pre-command for `air`). `docs/docs.go` is gitignored: the Dockerfile and CI generate it, so never commit it.
 
 ### Logging
 

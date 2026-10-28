@@ -93,7 +93,8 @@ particular red job blocks the merge.
 
 Kept under this name because the ruleset requires it. One gate:
 **`go test -race ./...`** (race detector on), after generating the gitignored
-store mocks with mockery (`v3.8.1`, same as `task gen-mocks`). The store integration tests skip
+store mocks with mockery (`v3.8.1`, same as `task gen-mocks`) and the
+gitignored Swagger docs (`go tool swag init`, same as `task gen-docs`). The store integration tests skip
 here because `HARP_TEST_DSN` is unset; they run in `db-integration`.
 
 ### `backend-lint` job (Go static checks)
@@ -117,18 +118,19 @@ same PR; step 2 fails if they disagree. Steps, in order — each is a gate:
 5. **Generate store mocks** — mockery (`v3.8.1`, same as `task gen-mocks`)
    writes the gitignored `internal/store/storemock/mock_store.go`, which vet
    and staticcheck need to type-check the tests.
-6. **go vet** — `go vet ./...`. It also type-checks the main packages that
+6. **Generate Swagger docs** — `go tool swag init` (swag is a `tool` in
+   `go.mod`, so its version is `github.com/swaggo/swag` there) writes the
+   gitignored `docs/docs.go`, then `go tool swag fmt` must leave the working
+   tree clean. Fails on a broken annotation or unformatted swag comments; fix
+   with `task gen-docs` and commit the handler changes (never `docs/docs.go`).
+7. **go vet** — `go vet ./...`. It also type-checks the main packages that
    have no tests, which is why there's no separate `go build ./...` step.
-7. **Install tools** — `staticcheck@v0.8.1`, `govulncheck@v1.8.0`,
-   `swag@v1.16.6` (keep swag in step with `github.com/swaggo/swag` in `go.mod`).
-8. **staticcheck** — `staticcheck ./...`.
-9. **govulncheck** — `govulncheck ./...`. Fails only on vulnerabilities the
-   code can reach. A newly published advisory can turn it red with no code
-   change. Fix it by bumping the named module to its "Fixed in" version
-   (`go get mod@ver && go mod tidy`).
-10. **Swagger docs drift** — runs the same commands as `task gen-docs` and fails
-    if the working tree changed. Fix by running `task gen-docs` and committing
-    `docs/`.
+8. **Install tools** — `staticcheck@v0.8.1`, `govulncheck@v1.8.0`.
+9. **staticcheck** — `staticcheck ./...`.
+10. **govulncheck** — `govulncheck ./...`. Fails only on vulnerabilities the
+    code can reach. A newly published advisory can turn it red with no code
+    change. Fix it by bumping the named module to its "Fixed in" version
+    (`go get mod@ver && go mod tidy`).
 
 ### `db-integration` job (Postgres)
 
@@ -178,7 +180,7 @@ directory `client/web`. Steps, in order:
 The fastest way to predict a green/red CI run is to run the same commands before
 pushing (or use the `/ci-audit` command). The key mirrors are
 `task migrate-check`, `gofmt -l .`, `go vet ./...`, `staticcheck ./...`,
-`govulncheck ./...`, `task gen-mocks`, `task gen-docs && git status --porcelain`,
+`govulncheck ./...`, `task gen-mocks`, `task gen-docs && git status --porcelain` (must be clean),
 `go test -race ./...` for the backend and
 `npm run format:check && npm run lint && npm run build && npm run test:reviews && npm run test:applications && npm run test:auth`
 in `client/web` for the frontend. `db-integration` needs a scratch Postgres,

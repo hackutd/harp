@@ -85,6 +85,10 @@ jobs:
       - name: Generate store mocks
         run: go run github.com/vektra/mockery/v3@v3.8.1
 
+      # docs/docs.go is gitignored too; same command as `task gen-docs`.
+      - name: Generate Swagger docs
+        run: go tool swag init -d cmd/api,internal/store -g main.go -o docs --outputTypes go --parseDependency
+
       - name: Run Tests
         run: go test -race ./...
 
@@ -161,12 +165,26 @@ jobs:
       - name: Generate store mocks
         run: go run github.com/vektra/mockery/v3@v3.8.1
 
+      # Generates the gitignored docs/docs.go so vet and staticcheck check the
+      # package the image ships, and fails on a broken swag annotation. Same
+      # commands as `task gen-docs`; swag fmt must leave the handlers unchanged.
+      - name: Generate Swagger docs
+        run: |
+          go tool swag init -d cmd/api,internal/store -g main.go -o docs --outputTypes go --parseDependency
+          go tool swag fmt
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "swag fmt changed these files. Run 'task gen-docs' and commit the result."
+            echo ""
+            git status --porcelain
+            git --no-pager diff
+            exit 1
+          fi
+
       # Also type-checks the main packages that have no tests, so it covers
       # what a separate `go build ./...` step used to.
       - name: Run go vet
         run: go vet ./...
 
-      # Keep the swag version in step with github.com/swaggo/swag in go.mod.
       # staticcheck v0.8.1 pins an x/tools too old to read Go 1.27.2 export
       # data ("export data version 5 is greater than maximum supported version
       # 4"), so build it against a newer x/tools instead of `go install`ing it.
@@ -178,7 +196,6 @@ jobs:
             && go get golang.org/x/tools@v0.51.0 \
             && go install tool)
           go install golang.org/x/vuln/cmd/govulncheck@v1.8.0
-          go install github.com/swaggo/swag/cmd/swag@v1.16.6
 
       - name: Run staticcheck
         run: staticcheck ./...
@@ -189,21 +206,6 @@ jobs:
       # the "Fixed in" version it names.
       - name: Run govulncheck
         run: govulncheck ./...
-
-      # docs/ is committed, and air regenerates it locally, so a handler change
-      # pushed without its regenerated docs leaves the served Swagger stale.
-      # Same commands as `task gen-docs`.
-      - name: Check Swagger docs are up to date
-        run: |
-          swag init -d cmd/api,internal/store -g main.go -o docs --parseDependency
-          swag fmt
-          if [ -n "$(git status --porcelain)" ]; then
-            echo "Swagger docs are out of date. Run 'task gen-docs' and commit the result."
-            echo ""
-            git status --porcelain
-            git --no-pager diff --stat
-            exit 1
-          fi
 
       - name: Save Go cache
         if: github.event_name == 'push'
