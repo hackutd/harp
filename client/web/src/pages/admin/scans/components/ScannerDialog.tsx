@@ -1,11 +1,13 @@
 import {
   IconAlertCircle,
+  IconAlertTriangle,
   IconCircleCheck,
   IconCircleMinus,
   IconCirclePlus,
   IconCircleX,
   IconScan,
   IconUser,
+  type TablerIcon,
 } from "@tabler/icons-react";
 import { useCallback } from "react";
 
@@ -20,12 +22,27 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useQrScanner } from "@/shared/hooks";
-import { scannedPersonCode } from "@/shared/lib/connect-code";
 import { cn } from "@/shared/lib/utils";
+import type { ScanTone } from "@/shared/scans/types";
 import { spendsPoints } from "@/shared/scans/utils";
 import { usePointsConfigStore } from "@/shared/stores";
 
 import { useScansStore } from "../store";
+
+// Failures say which kind they are: a repeat, a refusal about the person, or
+// trouble with the scanner's own connection or account.
+const TONES: Record<ScanTone, { Icon: TablerIcon; className: string }> = {
+  success: {
+    Icon: IconCircleCheck,
+    className: "bg-green-100/95 text-green-800",
+  },
+  already: {
+    Icon: IconAlertTriangle,
+    className: "bg-amber-100/95 text-amber-800",
+  },
+  refused: { Icon: IconCircleX, className: "bg-red-100/95 text-red-800" },
+  trouble: { Icon: IconAlertCircle, className: "bg-muted/95 text-foreground" },
+};
 
 export function ScannerDialog() {
   const {
@@ -43,19 +60,12 @@ export function ScannerDialog() {
     ? lastScanResult.scan?.person
     : undefined;
 
-  const handleScan = useCallback(
-    (decodedText: string) => {
-      const code = scannedPersonCode(decodedText);
-      if (!code.user_id) return;
-      performScan(code);
-    },
-    [performScan],
-  );
+  const tone = lastScanResult && TONES[lastScanResult.tone];
 
   const { videoRef, error, mirrored } = useQrScanner({
     enabled: !!activeScanType,
     paused: !!lastScanResult || scanning,
-    onDetect: handleScan,
+    onDetect: (text) => void performScan(text),
   });
 
   const handleResume = useCallback(() => {
@@ -137,13 +147,12 @@ export function ScannerDialog() {
             </div>
           )}
 
-          {lastScanResult && (
+          {lastScanResult && tone && (
             <div
-              className={`absolute inset-0 flex flex-col items-center justify-center gap-4 rounded-lg ${
-                lastScanResult.success
-                  ? "bg-green-100/95 text-green-800"
-                  : "bg-red-100/95 text-red-800"
-              }`}
+              className={cn(
+                "absolute inset-0 flex flex-col items-center justify-center gap-4 rounded-lg px-4 text-center",
+                tone.className,
+              )}
             >
               {person ? (
                 <>
@@ -161,10 +170,8 @@ export function ScannerDialog() {
                     {person.name}
                   </p>
                 </>
-              ) : lastScanResult.success ? (
-                <IconCircleCheck className="size-12" />
               ) : (
-                <IconCircleX className="size-12" />
+                <tone.Icon className="size-12" />
               )}
               <p className="text-lg font-medium">{lastScanResult.message}</p>
               {lastScanResult.success &&
