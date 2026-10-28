@@ -1,5 +1,6 @@
 import { create } from "zustand";
 
+import type { ScannedPersonCode } from "@/shared/lib/connect-code";
 import {
   createScan as apiCreateScan,
   fetchScanStats,
@@ -17,7 +18,7 @@ interface ScannerState {
   lastScanResult: ScanResult | null;
 
   fetchScannerData: (signal?: AbortSignal) => Promise<void>;
-  performScan: (userId: string) => Promise<void>;
+  performScan: (code: ScannedPersonCode) => Promise<void>;
   setActiveScanType: (scanType: ScanType | null) => void;
   clearLastResult: () => void;
 }
@@ -51,13 +52,13 @@ export const useScannerStore = create<ScannerState>((set, get) => ({
     });
   },
 
-  performScan: async (userId: string) => {
+  performScan: async (code: ScannedPersonCode) => {
     const { activeScanType, scanning } = get();
     if (!activeScanType || scanning) return;
 
     set({ scanning: true, lastScanResult: null });
 
-    const res = await apiCreateScan(userId, activeScanType.name);
+    const res = await apiCreateScan(code, activeScanType.name);
 
     const result = toScanResult(res, activeScanType);
     set({ scanning: false, lastScanResult: result });

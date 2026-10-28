@@ -38,11 +38,11 @@ func (g *guardedClient) check(toEmail string) error {
 	return nil
 }
 
-func (g *guardedClient) SendQREmail(toEmail, toName, userID string) error {
+func (g *guardedClient) SendQREmail(toEmail, toName, qrCode string) error {
 	if err := g.check(toEmail); err != nil {
 		return err
 	}
-	return g.Client.SendQREmail(toEmail, toName, userID)
+	return g.Client.SendQREmail(toEmail, toName, qrCode)
 }
 
 func (g *guardedClient) SendWalkInQueuedEmail(toEmail string, position int) error {

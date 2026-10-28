@@ -130,6 +130,8 @@ type authConfig struct {
 	basic           basicConfig
 	publicAPIKey    string
 	ctfSharedSecret string
+	// scanCodeKey signs person QR codes (SCAN_CODE_SECRET).
+	scanCodeKey []byte
 }
 
 type basicConfig struct {

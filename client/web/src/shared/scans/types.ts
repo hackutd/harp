@@ -27,6 +27,14 @@ export interface Scan {
   balance?: number;
   /** Hacker's meal group; assigned on check-in scans, echoed on others. */
   meal_group?: string;
+  /** Who was scanned, so staff can check the code against the face. */
+  person?: ScannedPerson;
+}
+
+export interface ScannedPerson {
+  /** Their name from the application, or their email if they never applied. */
+  name: string;
+  photo_url?: string;
 }
 
 export interface ScanStat {

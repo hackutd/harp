@@ -2,6 +2,7 @@ import { toast } from "sonner";
 import { create } from "zustand";
 
 import { errorAlert } from "@/shared/lib/api";
+import type { ScannedPersonCode } from "@/shared/lib/connect-code";
 import {
   createScan as apiCreateScan,
   fetchScanStats,
@@ -28,7 +29,7 @@ interface ScansState {
 
   fetchTypes: (signal?: AbortSignal) => Promise<void>;
   fetchStats: (signal?: AbortSignal) => Promise<void>;
-  performScan: (userId: string) => Promise<void>;
+  performScan: (code: ScannedPersonCode) => Promise<void>;
   rebalanceStats: () => Promise<void>;
   saveScanTypes: (
     scanTypes: ScanType[],
@@ -76,13 +77,13 @@ export const useScansStore = create<ScansState>((set, get) => ({
     }
   },
 
-  performScan: async (userId: string) => {
+  performScan: async (code: ScannedPersonCode) => {
     const { activeScanType, scanning } = get();
     if (!activeScanType || scanning) return;
 
     set({ scanning: true, lastScanResult: null });
 
-    const res = await apiCreateScan(userId, activeScanType.name);
+    const res = await apiCreateScan(code, activeScanType.name);
 
     const result = toScanResult(res, activeScanType);
     set({ scanning: false, lastScanResult: result });

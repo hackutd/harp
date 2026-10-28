@@ -54,8 +54,8 @@ type Attachment struct {
 
 // qrAttachment renders the hacker's check-in QR code as a PNG attachment
 // named after the configured event.
-func qrAttachment(hackathonName, userID string) (Attachment, error) {
-	png, err := qrcode.Encode(userID, qrcode.Medium, 256)
+func qrAttachment(hackathonName, code string) (Attachment, error) {
+	png, err := qrcode.Encode(code, qrcode.Medium, 256)
 	if err != nil {
 		return Attachment{}, fmt.Errorf("generating QR code: %w", err)
 	}
@@ -91,7 +91,8 @@ const (
 
 type Client interface {
 	SendMagicLinkEmail(toEmail, magicLink string, codeLifetime time.Duration) error
-	SendQREmail(toEmail, toName, userID string) error
+	// SendQREmail attaches a QR encoding qrCode, the person's signed code link.
+	SendQREmail(toEmail, toName, qrCode string) error
 	SendWalkInQueuedEmail(toEmail string, position int) error
 	SendWalkInAcceptedEmail(toEmail string) error
 	SendDecisionEmail(toEmail, toName string, decision Decision) error

@@ -118,7 +118,7 @@ export function MyCodeView({ className }: MyCodeViewProps) {
 
       {user?.id ? (
         <QrCity
-          value={personCodeURL(user.id)}
+          value={personCodeURL(user.id, user.scanKey)}
           // Phones: cap the square so the view never scrolls; the 12rem
           // floor keeps the QR readable on very short viewports.
           className="mt-8 max-w-[min(440px,max(12rem,100svh-var(--scan-chrome)))] md:max-w-[440px]"
@@ -165,7 +165,10 @@ export function MyCodeView({ className }: MyCodeViewProps) {
           <button
             type="button"
             onClick={() =>
-              void saveQrPng(personCodeURL(user.id), "my_qr_code.png")
+              void saveQrPng(
+                personCodeURL(user.id, user.scanKey),
+                "my_qr_code.png",
+              )
             }
             className={cn(
               TILE_CLASS,

@@ -56,8 +56,8 @@ func (s *sender) SendDecisionsReleasedEmail(toEmail, toName string) error {
 	return s.sendKey(KeyDecisionsReleased, toEmail, toName, TemplateData{Name: toName, Email: toEmail})
 }
 
-func (s *sender) SendQREmail(toEmail, toName, userID string) error {
-	return s.sendKey(KeyQR, toEmail, toName, TemplateData{Name: toName, Email: toEmail, UserID: userID})
+func (s *sender) SendQREmail(toEmail, toName, qrCode string) error {
+	return s.sendKey(KeyQR, toEmail, toName, TemplateData{Name: toName, Email: toEmail, QRCode: qrCode})
 }
 
 func (s *sender) SendWalkInQueuedEmail(toEmail string, position int) error {
@@ -146,10 +146,10 @@ func (s *sender) compose(t Template, toEmail, toName string, data TemplateData) 
 	msg := message{from: id, replyTo: id.ReplyTo, toEmail: toEmail, toName: toName, subject: subject, html: html,
 		attachments: append([]Attachment(nil), t.Attachments...)}
 	if t.AttachQR {
-		if data.UserID == "" {
-			return message{}, fmt.Errorf("no user to make a QR code for")
+		if data.QRCode == "" {
+			return message{}, fmt.Errorf("no QR code to attach")
 		}
-		qr, err := qrAttachment(id.HackathonName, data.UserID)
+		qr, err := qrAttachment(id.HackathonName, data.QRCode)
 		if err != nil {
 			return message{}, err
 		}

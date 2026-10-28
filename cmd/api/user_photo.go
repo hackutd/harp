@@ -81,7 +81,7 @@ func ownPhotoURL(user *store.User) *string {
 	return user.ProfilePictureURL
 }
 
-func newUserResponse(user *store.User) UserResponse {
+func (app *application) newUserResponse(user *store.User) UserResponse {
 	return UserResponse{
 		ID:                user.ID,
 		Email:             user.Email,
@@ -91,6 +91,7 @@ func newUserResponse(user *store.User) UserResponse {
 		GooglePictureUrl:  user.ProfilePictureURL,
 		AuthMethod:        user.AuthMethod,
 		Theme:             user.Theme,
+		ScanKey:           signPersonCode(app.config.auth.scanCodeKey, user.ID),
 		CreatedAt:         user.CreatedAt,
 		UpdatedAt:         user.UpdatedAt,
 	}
@@ -247,7 +248,7 @@ func (app *application) replaceUserPhoto(w http.ResponseWriter, r *http.Request,
 
 	updated := *user
 	updated.PhotoPath = photoPath
-	if err := app.jsonResponse(w, http.StatusOK, newUserResponse(&updated)); err != nil {
+	if err := app.jsonResponse(w, http.StatusOK, app.newUserResponse(&updated)); err != nil {
 		app.internalServerError(w, r, err)
 	}
 }

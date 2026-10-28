@@ -12,9 +12,15 @@ import (
 )
 
 type CreateScanPayload struct {
-	UserID   string `json:"user_id" validate:"required"`
+	UserID string `json:"user_id" validate:"required"`
+	// Key is the signature from the scanned person code's k parameter.
+	Key      string `json:"key"`
 	ScanType string `json:"scan_type" validate:"required"`
 }
+
+// errPersonCodeNotRecognized answers a scan whose code HARP didn't sign: a
+// forged code, a mistyped ID, or an image saved before codes were signed.
+var errPersonCodeNotRecognized = errors.New("QR code not recognized: ask them to open their code in HARP")
 
 type ScanTypesResponse struct {
 	ScanTypes []store.ScanType `json:"scan_types"`
@@ -37,6 +43,13 @@ type CreateScanResponse struct {
 	MealGroup *string `json:"meal_group,omitempty"`
 	// Balance is the user's remaining points; populated only for shop scans.
 	Balance *int `json:"balance,omitempty"`
+	// Person is who was scanned, so staff can match the code to the face.
+	Person *ScannedPerson `json:"person,omitempty"`
+}
+
+type ScannedPerson struct {
+	Name     string  `json:"name"`
+	PhotoURL *string `json:"photo_url,omitempty"`
 }
 
 // getScanTypesHandler returns all configured scan types
@@ -66,13 +79,13 @@ func (app *application) getScanTypesHandler(w http.ResponseWriter, r *http.Reque
 // createScanHandler records a scan for a user
 //
 //	@Summary		Create a scan (Admin)
-//	@Description	Records a scan for a user. Validates scan type exists and is active. Check-in scans require the user to be accepted and, unless the check_in_requires_rsvp setting is off, to have confirmed their RSVP; hackers promoted from the walk-in queue are exempt from the RSVP requirement. Non-check_in scans require the user to have checked in first. Shop scans deduct the type's points from the user's balance and are repeatable.
+//	@Description	Records a scan for a user. key must be the signature from the scanned person code's k parameter, or the scan is refused before anything is looked up. Validates scan type exists and is active. Check-in scans require the user to be accepted and, unless the check_in_requires_rsvp setting is off, to have confirmed their RSVP; hackers promoted from the walk-in queue are exempt from the RSVP requirement. Non-check_in scans require the user to have checked in first. Shop scans deduct the type's points from the user's balance and are repeatable. A successful scan returns the person's name and photo when they can be looked up.
 //	@Tags			admin/scans
 //	@Accept			json
 //	@Produce		json
 //	@Param			scan	body		CreateScanPayload	true	"Scan to create"
 //	@Success		201		{object}	CreateScanResponse
-//	@Failure		400		{object}	object{error=string}
+//	@Failure		400		{object}	object{error=string}	"Invalid body or scan type, or a QR code HARP didn't sign"
 //	@Failure		401		{object}	object{error=string}
 //	@Failure		402		{object}	object{error=string}	"Insufficient points for shop scan"
 //	@Failure		403		{object}	object{error=string}	"Not accepted, RSVP not confirmed, or not yet checked in"
@@ -89,6 +102,11 @@ func (app *application) createScanHandler(w http.ResponseWriter, r *http.Request
 
 	if err := Validate.Struct(req); err != nil {
 		app.badRequestResponse(w, r, err)
+		return
+	}
+
+	if !validPersonCode(app.config.auth.scanCodeKey, req.UserID, req.Key) {
+		app.badRequestResponse(w, r, errPersonCodeNotRecognized)
 		return
 	}
 
@@ -118,9 +136,12 @@ func (app *application) createScanHandler(w http.ResponseWriter, r *http.Request
 		return
 	}
 
+	// Loaded up front only for walk-ins; scannedPerson loads it otherwise.
+	var scannedUser *store.User
+
 	// Walk-in scan: skip check-in prerequisite, enqueue user, send queued email.
 	if found.Category == store.ScanCategoryWalkIn {
-		scannedUser, err := app.store.Users.GetByID(r.Context(), req.UserID)
+		scannedUser, err = app.store.Users.GetByID(r.Context(), req.UserID)
 		if err != nil {
 			if errors.Is(err, store.ErrNotFound) {
 				app.notFoundResponse(w, r, errors.New("user not found"))
@@ -270,11 +291,41 @@ func (app *application) createScanHandler(w http.ResponseWriter, r *http.Request
 		Scan:      scan,
 		MealGroup: mealGroup,
 		Balance:   balance,
+		Person:    app.scannedPerson(r, req.UserID, scannedUser),
 	}
 
 	if err := app.jsonResponse(w, http.StatusCreated, response); err != nil {
 		app.internalServerError(w, r, err)
 	}
+}
+
+// scannedPerson names who a recorded scan was for, from their application
+// (their email when they never applied, like most walk-ins). The scan already
+// stands, so a failed lookup only leaves the person off the response.
+func (app *application) scannedPerson(r *http.Request, userID string, user *store.User) *ScannedPerson {
+	ctx := r.Context()
+	if user == nil {
+		var err error
+		if user, err = app.store.Users.GetByID(ctx, userID); err != nil {
+			app.requestLogger(r).Warnw("failed to load scanned user", "user_id", userID, "error", err)
+			return nil
+		}
+	}
+
+	person := &ScannedPerson{
+		Name:     user.Email,
+		PhotoURL: app.photoThumbURL(ctx, user.PhotoPath, user.ProfilePictureURL),
+	}
+	application, err := app.store.Application.GetByUserID(ctx, userID)
+	switch {
+	case err == nil:
+		if name := hackerName(application); name != "" {
+			person.Name = name
+		}
+	case !errors.Is(err, store.ErrNotFound):
+		app.requestLogger(r).Warnw("failed to load scanned user's name", "user_id", userID, "error", err)
+	}
+	return person
 }
 
 func (app *application) assignMealGroup(ctx context.Context, userID string) *string {

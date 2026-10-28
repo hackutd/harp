@@ -114,6 +114,8 @@ func emailTemplateResponse(key string, saved *store.EmailTemplate) EmailTemplate
 // signed-in super admin's application, keeping "Alex" when there is none.
 func (app *application) emailSampleData(ctx context.Context, user *store.User) mailer.TemplateData {
 	data := mailer.SampleData(user.ID, user.Email)
+	// Your own code, so a test send's QR scans like a real one.
+	data.QRCode = app.personCode(user.ID)
 	if a, err := app.store.Application.GetByUserID(ctx, user.ID); err == nil {
 		var responses map[string]any
 		_ = json.Unmarshal(a.Responses, &responses)

@@ -5,9 +5,11 @@ import {
   IconCirclePlus,
   IconCircleX,
   IconScan,
+  IconUser,
 } from "@tabler/icons-react";
 import { useCallback } from "react";
 
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -18,7 +20,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useQrScanner } from "@/shared/hooks";
-import { scannedUserId } from "@/shared/lib/connect-code";
+import { scannedPersonCode } from "@/shared/lib/connect-code";
 import { cn } from "@/shared/lib/utils";
 import { spendsPoints } from "@/shared/scans/utils";
 import { usePointsConfigStore } from "@/shared/stores";
@@ -36,12 +38,16 @@ export function ScannerDialog() {
   } = useScansStore();
   const pointsName = usePointsConfigStore((s) => s.pointsName);
   const spends = !!activeScanType && spendsPoints(activeScanType.category);
+  // Shown big so staff can check the code against the face in front of them.
+  const person = lastScanResult?.success
+    ? lastScanResult.scan?.person
+    : undefined;
 
   const handleScan = useCallback(
     (decodedText: string) => {
-      const userId = scannedUserId(decodedText);
-      if (!userId) return;
-      performScan(userId);
+      const code = scannedPersonCode(decodedText);
+      if (!code.user_id) return;
+      performScan(code);
     },
     [performScan],
   );
@@ -139,7 +145,23 @@ export function ScannerDialog() {
                   : "bg-red-100/95 text-red-800"
               }`}
             >
-              {lastScanResult.success ? (
+              {person ? (
+                <>
+                  <Avatar className="size-20 rounded-full ring-4 ring-green-600">
+                    <AvatarImage
+                      src={person.photo_url}
+                      alt=""
+                      className="object-cover"
+                    />
+                    <AvatarFallback className="rounded-full bg-white/70">
+                      <IconUser aria-hidden className="size-9" />
+                    </AvatarFallback>
+                  </Avatar>
+                  <p className="max-w-full px-4 text-center text-xl font-semibold break-words">
+                    {person.name}
+                  </p>
+                </>
+              ) : lastScanResult.success ? (
                 <IconCircleCheck className="size-12" />
               ) : (
                 <IconCircleX className="size-12" />

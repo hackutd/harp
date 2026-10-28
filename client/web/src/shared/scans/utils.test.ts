@@ -37,6 +37,15 @@ describe("toScanResult", () => {
       "rsvp declined",
     ],
     ["no points", { status: 402 }, shop, "Insufficient points"],
+    [
+      "unsigned code",
+      {
+        status: 400,
+        error: "QR code not recognized: ask them to open their code in HARP",
+      },
+      meal,
+      "QR code not recognized: ask them to open their code in HARP",
+    ],
     ["other", { status: 500, error: "boom" }, meal, "boom"],
   ])("%s", (_, res, scanType, message) => {
     const result = toScanResult(res, scanType);

@@ -359,6 +359,7 @@ func (app *application) dispatchEmailSend(sendID string, t mailer.Template, reci
 			}
 			if rec.UserID != nil {
 				data.UserID = *rec.UserID
+				data.QRCode = app.personCode(*rec.UserID)
 			}
 
 			sendErr := app.mailer.SendTemplate(rec.Email, deref(rec.FirstName), t, data)
