@@ -4,7 +4,7 @@ description: >-
   Authoritative reference for HARP's CI/CD pipeline — what GitHub Actions run and
   when, PR title validation, the release-please release flow and how the version
   in version.txt is bumped, how merges deploy staging and release tags deploy
-  prod through Cloud Build → Cloud Run,
+  prod through Cloud Build → Cloud Run, and the opt-in Actions staging deploy,
   and the local git hooks (pre-commit gofmt + commit-msg Conventional Commits). Use this skill whenever
   someone asks how CI works, what checks run on a PR or push, why a workflow
   exists, how releases or versioning happen, how deploys are triggered, what the
@@ -21,8 +21,9 @@ This skill explains how HARP's continuous integration, release, and deployment
 machinery actually works. It is a **reference** — answer questions accurately and
 cite the concrete file/step the behavior comes from, so the user can verify.
 
-The source of truth is the three workflow files in `.github/workflows/`
-(`audit.yaml`, `conventional-commits.yaml`, `release-please.yaml`), the git hooks
+The source of truth is the workflow files in `.github/workflows/`
+(including `audit.yaml`, `deploy-cloudrun.yaml`, `conventional-commits.yaml`,
+`release-please.yaml`), the git hooks
 in `.github/hooks/`, `scripts/check-migrations.sh`, and `Taskfile.yml`. If a question
 goes beyond what's described here, read those files directly rather than
 inventing an answer — pipelines drift, and a wrong answer about CI wastes a push
@@ -38,7 +39,7 @@ Four pipelines, triggered by different events:
 | **Commits**         | `conventional-commits.yaml`         | PR opened/edited/synced   | PR **title** must be a Conventional Commit                     |
 | **Migrations**      | `migration-reminder.yaml`           | PR touching `cmd/migrate/migrations/` | Comments a reminder to apply the migration to staging before merging and prod before releasing (never fails) |
 | **release-please**  | `release-please.yaml`               | push to `main`, **`hackutd/harp` only** | Maintain release PR → on merge: tag, GitHub Release, `version.txt`, `CHANGELOG.md`, snapshot branch |
-| **Deploy staging**  | Google Cloud Build (not in repo)    | push to `main`            | Build `Dockerfile` → Cloud Run `harp-staging`                  |
+| **Deploy staging**  | Actions after cutover; Cloud Build until then | push to `main` | CI-built digest → Cloud Run `harp-staging` when enabled |
 | **Deploy prod**     | Google Cloud Build (not in repo)    | tag `vX.Y.Z` (release PR merged) | Build `Dockerfile` → Cloud Run `harp`                   |
 
 And two **local** git hooks (they run on your machine, not in CI) keep commits
@@ -61,7 +62,9 @@ repo never cut their own releases.
 Workflow name: **CI**. Runs on `push` to `main` and on `pull_request` targeting
 `main`. Jobs on `ubuntu-latest`: `changes`, then `backend-audit`,
 `backend-lint`, `db-integration` and `frontend-audit` in parallel after it, and
-`docker-build`, which doesn't wait for `changes`.
+`docker-build`, which doesn't wait for `changes`. The opt-in `deploy-staging`
+caller waits for explicit success from all six jobs, then invokes the reusable
+`deploy-cloudrun.yaml` workflow.
 
 The `protect-main` ruleset (GitHub settings, not in repo) lists the required
 checks, and the branch must be up to date. Check the ruleset before saying a
@@ -145,10 +148,38 @@ use a scratch database (the tests `TRUNCATE` tables). See the header comment in
 
 ### `docker-build` job
 
-Builds the production `Dockerfile` with Buildx (GitHub Actions layer cache) and
-**does not push**. It exists because the Cloud Build deploy is the only other
-thing that builds the image, so a broken `COPY` path or base-image problem would
-otherwise first show up at deploy time.
+Builds the production `Dockerfile` with Buildx (GitHub Actions layer cache) on
+every PR. No PR or fork authenticates to GCP or pushes an image. When the
+repository variable `DEPLOY_STAGING_FROM_ACTIONS` is exactly `true`, an upstream
+main push also publishes this same build to the configured Artifact Registry
+repository. Tags include `staging-<sha>-<run-id>-<attempt>`; the output passed to
+deployment is the immutable digest, not a tag.
+
+Repository variables `STAGING_IMAGE_REPOSITORY`,
+`STAGING_VITE_GOOGLE_AUTH_ENABLED`, `STAGING_GCP_WIF_PROVIDER`, and
+`STAGING_GCP_PUBLISH_SA` configure publication. The frontend flag must be
+explicitly `true` or `false`, matching the verified staging trigger. The publisher
+uses a WIF access token without creating a credentials file. Only build/deploy
+jobs receive OIDC capability, and cloud trust independently restricts the repo,
+main ref, event, and accepted subjects.
+
+### `deploy-staging` caller and reusable deployment
+
+All six CI jobs must report `success`; failure, cancellation, or an unexpected
+skip prevents deployment. The reusable workflow obtains `GCP_PROJECT_ID`,
+`GCP_REGION`, `GCP_WIF_PROVIDER`, and `GCP_DEPLOY_SA` from the `staging` environment.
+It holds a per-environment/service lock with `queue: max` and no in-progress
+cancellation, then skips any candidate that is no longer remote main HEAD before
+authenticating. This prevents old reruns or slow old builds from moving staging
+backward; it is not strict merge-order delivery. A failing latest commit leaves
+the existing staging deployment in place.
+
+The workflow updates the existing service by digest without changing runtime
+settings, verifies a uniquely named ready revision, then directs and verifies
+100% traffic to it. It does not build, run migrations, or automatically roll back.
+The staging switch defaults off. Follow
+`docs/deployment-actions-staging.md` to configure trust, drain and disable the
+old staging trigger, enable Actions, verify deployment, and back out safely.
 
 ### `frontend-audit` job (React, in `client/web`)
 
@@ -243,8 +274,8 @@ annotation in `main.go` is the API doc version and is unrelated.)
 
 ## Deploy (CD) — Cloud Build → Cloud Run
 
-Two **Google Cloud Build** triggers build the `Dockerfile` and deploy it to
-**Cloud Run**:
+Until cutover, two **Google Cloud Build** triggers build the `Dockerfile` and
+deploy it to **Cloud Run**:
 
 - **Push to `main`** → `harp-staging` (`https://harp-staging.hackutd.co`).
 - **Push of a tag matching `^v\d+\.\d+\.\d+$`** → `harp`, prod
@@ -252,7 +283,10 @@ Two **Google Cloud Build** triggers build the `Dockerfile` and deploy it to
   PR merges, so nothing reaches prod until a release.
 
 The triggers live in the GCP console — there is no `cloudbuild.yaml` — and they
-are independent of GitHub Actions. Cloud Build never checks CI. What keeps red
+are independent of GitHub Actions. After the reviewed staging cutover, only the
+production trigger remains active: staging uses the CI-gated Actions deployment
+above. Never enable both staging delivery mechanisms simultaneously. Production
+and release-please are unchanged. Cloud Build never checks CI. What keeps red
 code out is the `protect-main` ruleset: PRs need the required checks green
 before they can merge. Members of the bypass team (`director-lead`, bypass mode
 "always") can still push or merge red, and that deploys to staging, then to prod
@@ -313,8 +347,10 @@ Valid: `feat(auth): add Google OAuth login`, `fix: resolve pagination bug`,
   **Migrations** if the PR touches migrations. Release and deploy are `main`-only.
 - **"Why was a job skipped on my PR?"** → the `changes` path filter decided the
   PR doesn't touch that side. Skipped counts as passed.
-- **"What happens when something merges to `main`?"** → CI runs again, Cloud
-  Build deploys it to **staging** (`harp-staging`), and release-please updates
+- **"What happens when something merges to `main`?"** → CI runs again. After
+  cutover, Actions deploys the current commit to **staging** (`harp-staging`)
+  only after every check passes; before cutover Cloud Build deploys it independently.
+  release-please updates
   or creates the release PR. Prod doesn't change.
 - **"When does my change reach prod?"** → when the release-please PR merges.
   Its tag triggers the prod deploy.
