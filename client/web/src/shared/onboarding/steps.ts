@@ -4,17 +4,13 @@ import { isPushSupported } from "@/shared/push/client";
 import { wasPrompted } from "./storage";
 import type { OnboardingStepId } from "./types";
 
-export const STEP_ORDER: OnboardingStepId[] = [
-  "install",
-  "push",
-  "schedule-tip",
-];
+const STEP_ORDER: OnboardingStepId[] = ["install", "push", "schedule-tip"];
 
 // Every platform gets this step — desktop included, where it points the user at
 // their phone instead (iPhone push needs the app on a home screen, and the
 // hackathon itself is run off a phone). There is nothing left to ask once
 // the app is already running standalone.
-export function isInstallApplicable(): boolean {
+function isInstallApplicable(): boolean {
   return !isStandalone();
 }
 
@@ -50,7 +46,7 @@ export function isStepApplicable(id: OnboardingStepId): boolean {
 // device. Treating "not applicable" as settled is what stops the chain
 // stalling — otherwise a desktop user, or anyone who never installs the PWA,
 // blocks every step behind them forever.
-export function isStepSettled(id: OnboardingStepId): boolean {
+function isStepSettled(id: OnboardingStepId): boolean {
   return wasPrompted(id) || !isStepApplicable(id);
 }
 

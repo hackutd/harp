@@ -1,7 +1,7 @@
-export type Point = [x: number, y: number];
+type Point = [x: number, y: number];
 export type Module = [row: number, col: number];
 
-export interface Outline {
+interface Outline {
   /** Counter-clockwise ring in (col, row) module space. */
   outer: Point[];
   holes: Point[][];

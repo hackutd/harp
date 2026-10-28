@@ -11,7 +11,7 @@ export interface AcceptanceTicket {
 
 // The acceptance ticket animation. The hacker layout renders it once; the
 // first look at an accepted decision and Profile > Replay acceptance play it.
-export interface AcceptanceTicketState {
+interface AcceptanceTicketState {
   ticket: AcceptanceTicket | null;
   play: (ticket: AcceptanceTicket) => void;
   close: () => void;

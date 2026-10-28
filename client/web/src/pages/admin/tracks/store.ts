@@ -19,7 +19,7 @@ function sortByOrder(tracks: Track[]): Track[] {
   return [...tracks].sort((a, b) => a.display_order - b.display_order);
 }
 
-export interface TracksState {
+interface TracksState {
   tracks: Track[];
   canEdit: boolean;
   loading: boolean;

@@ -18,7 +18,7 @@ export type HackerLinkIconComponent =
   | TablerIcon
   | ComponentType<BrandIconProps>;
 
-export const HACKER_LINK_ICONS: Record<string, HackerLinkIconComponent> = {
+const HACKER_LINK_ICONS: Record<string, HackerLinkIconComponent> = {
   devpost: DevpostIcon,
   discord: DiscordIcon,
   github: GitHubIcon,

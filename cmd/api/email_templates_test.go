@@ -162,6 +162,7 @@ func TestDeleteEmailTemplate(t *testing.T) {
 func TestPreviewEmail(t *testing.T) {
 	app := newTestApplication(t)
 	previewWith(app)
+	app.store.Application.(*store.MockApplicationStore).On("GetByUserID", mock.Anything, "superadmin-1").Return(nil, store.ErrNotFound)
 
 	decode := func(t *testing.T, body string) EmailPreviewResponse {
 		rr := executeRequest(emailTemplateRequest(http.MethodPost, "", body), http.HandlerFunc(app.previewEmailHandler))
@@ -190,8 +191,10 @@ func TestPreviewEmail(t *testing.T) {
 func TestSendTestEmail(t *testing.T) {
 	app := newTestApplication(t)
 	m := previewWith(app)
-	m.On("SendTemplate", "superadmin@test.com", "Alex", mock.AnythingOfType("mailer.Template"),
-		mock.MatchedBy(func(d mailer.TemplateData) bool { return d.UserID == "superadmin-1" })).Return(nil).Once()
+	app.store.Application.(*store.MockApplicationStore).On("GetByUserID", mock.Anything, "superadmin-1").
+		Return(&store.Application{Responses: json.RawMessage(`{"first_name":" Ada "}`)}, nil)
+	m.On("SendTemplate", "superadmin@test.com", "Ada", mock.AnythingOfType("mailer.Template"),
+		mock.MatchedBy(func(d mailer.TemplateData) bool { return d.UserID == "superadmin-1" && d.Name == "Ada" })).Return(nil).Once()
 
 	rr := executeRequest(emailTemplateRequest(http.MethodPost, "", `{"key":"campaign-1","subject":"s","html":"<p>{{.Name}}</p>"}`), http.HandlerFunc(app.sendTestEmailHandler))
 	checkResponseCode(t, http.StatusOK, rr.Code)

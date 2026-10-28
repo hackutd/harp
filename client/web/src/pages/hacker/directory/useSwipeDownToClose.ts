@@ -7,7 +7,7 @@ export const CLOSE_DISTANCE = 80;
  * Touch handlers that let a bottom panel be pulled down to close. The panel
  * follows the finger, then closes past CLOSE_DISTANCE or springs back. A pull
  * that starts in a text field, or on a panel scrolled away from its top, is
- * left alone. The offset is set on the element directly, so a drag never
+ * (or on a scroller inside it) left alone. The offset is set on the element directly, so a drag never
  * re-renders, and it is kept on close so the exit slides on from there (the
  * exit animates `translate`, which stacks with this `transform`).
  */
@@ -25,10 +25,14 @@ export function useSwipeDownToClose(onClose: () => void) {
       const el = e.currentTarget;
       const inField = (e.target as Element).closest("input, textarea, select");
       const touch = e.touches[0];
+      // The panel or any scroller inside it, from the touched element up.
+      let scrolled = false;
+      for (let n = e.target as Element | null; n; n = n.parentElement) {
+        if (n.scrollTop > 0) scrolled = true;
+        if (n === el) break;
+      }
       start.current =
-        inField || el.scrollTop > 0
-          ? null
-          : { x: touch.clientX, y: touch.clientY };
+        inField || scrolled ? null : { x: touch.clientX, y: touch.clientY };
       offset.current = 0;
       el.style.transition = "none";
     },

@@ -2,7 +2,7 @@ import { create } from "zustand";
 
 // The account Settings dialog (delete account). Both portal layouts render it once; the
 // sidebar's account menu and the Profile page's gear button open it.
-export interface SettingsDialogState {
+interface SettingsDialogState {
   open: boolean;
   setOpen: (open: boolean) => void;
 }

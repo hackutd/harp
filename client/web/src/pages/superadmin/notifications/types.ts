@@ -6,6 +6,8 @@ export interface ScheduledNotification {
   body: string;
   url: string | null;
   target_role: UserRole | null;
+  /** Set when only hackers in this meal group get it; target_role is then "hacker". */
+  target_meal_group: string | null;
   scheduled_at: string;
   sent_at: string | null;
   recipient_count: number;
@@ -27,6 +29,7 @@ export interface ScheduledNotificationPayload {
   body: string;
   url: string | null;
   target_role: UserRole | null;
+  target_meal_group: string | null;
   scheduled_at: string;
 }
 
@@ -56,4 +59,18 @@ export interface ScheduleEventItem {
 
 export interface ScheduleListResponse {
   schedule: ScheduleEventItem[];
+}
+
+export interface MealGroupsResponse {
+  groups: string[];
+}
+
+export interface MealGroupStatsResponse {
+  stats: Record<string, number>;
+}
+
+/** A configured meal group and how many hackers are assigned to it. */
+export interface MealGroupOption {
+  name: string;
+  count: number;
 }

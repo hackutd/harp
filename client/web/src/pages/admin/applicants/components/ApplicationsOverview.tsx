@@ -1,13 +1,7 @@
-import { memo, useMemo, useState } from "react";
-import { Area, AreaChart, CartesianGrid, XAxis } from "recharts";
+import { lazy, memo, Suspense, useMemo, useState } from "react";
 
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import {
-  type ChartConfig,
-  ChartContainer,
-  ChartTooltip,
-  ChartTooltipContent,
-} from "@/components/ui/chart";
+import type { ChartConfig } from "@/components/ui/chart";
 import {
   Select,
   SelectContent,
@@ -53,6 +47,11 @@ const RANGE_OPTIONS: { value: TimelineRange; label: string }[] = [
   { value: "30d", label: "Last 30 days" },
   { value: "7d", label: "Last 7 days" },
 ];
+
+// recharts is heavy; load it after the stats so the page paints first.
+const TimelineAreaChart = lazy(() =>
+  import("./TimelineAreaChart").then((m) => ({ default: m.TimelineAreaChart })),
+);
 
 const CHART_HEIGHT = "h-[170px]";
 
@@ -244,65 +243,17 @@ export const ApplicationsOverview = memo(function ApplicationsOverview({
                 </li>
               ))}
             </ul>
-            <ChartContainer
-              config={chart.config}
-              className={`aspect-auto ${CHART_HEIGHT} w-full`}
+            <Suspense
+              fallback={<Skeleton className={`${CHART_HEIGHT} w-full`} />}
             >
-              <AreaChart data={chart.series}>
-                <defs>
-                  {seriesKeys.map((key) => (
-                    <linearGradient
-                      key={key}
-                      id={`fill-${key}`}
-                      x1="0"
-                      y1="0"
-                      x2="0"
-                      y2="1"
-                    >
-                      <stop
-                        offset="5%"
-                        stopColor={`var(--color-${key})`}
-                        stopOpacity={0.8}
-                      />
-                      <stop
-                        offset="95%"
-                        stopColor={`var(--color-${key})`}
-                        stopOpacity={0.1}
-                      />
-                    </linearGradient>
-                  ))}
-                </defs>
-                <CartesianGrid vertical={false} />
-                <XAxis
-                  dataKey={chart.xKey}
-                  tickLine={false}
-                  axisLine={false}
-                  tickMargin={8}
-                  minTickGap={32}
-                  tickFormatter={chart.formatX}
-                />
-                <ChartTooltip
-                  cursor={false}
-                  content={
-                    <ChartTooltipContent
-                      labelFormatter={(value) => chart.formatX(String(value))}
-                      indicator="dot"
-                    />
-                  }
-                />
-                {/* Not stacked: the two series count different events, so a
-                  stacked total would mean nothing. */}
-                {seriesKeys.map((key) => (
-                  <Area
-                    key={key}
-                    dataKey={key}
-                    type="monotone"
-                    fill={`url(#fill-${key})`}
-                    stroke={`var(--color-${key})`}
-                  />
-                ))}
-              </AreaChart>
-            </ChartContainer>
+              <TimelineAreaChart
+                config={chart.config}
+                series={chart.series}
+                xKey={chart.xKey}
+                formatX={chart.formatX}
+                className={`aspect-auto ${CHART_HEIGHT} w-full`}
+              />
+            </Suspense>
           </div>
         )}
       </CardContent>

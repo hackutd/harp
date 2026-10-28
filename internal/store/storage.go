@@ -277,6 +277,7 @@ type PushSubscriptionsRepository interface {
 	DeleteByEndpoint(ctx context.Context, userID, endpoint string) error
 	DeleteByEndpointAdmin(ctx context.Context, endpoint string) error
 	ListByRole(ctx context.Context, role *UserRole) ([]PushSubscription, error)
+	ListByMealGroup(ctx context.Context, group string) ([]PushSubscription, error)
 	ListByUserIDs(ctx context.Context, userIDs []string) ([]PushSubscription, error)
 }
 
@@ -284,7 +285,8 @@ type ScheduledNotificationsRepository interface {
 	Create(ctx context.Context, n *ScheduledNotification) error
 	GetByID(ctx context.Context, id string) (*ScheduledNotification, error)
 	List(ctx context.Context) ([]ScheduledNotification, error)
-	ListSentForRole(ctx context.Context, role UserRole, limit int) ([]ScheduledNotification, error)
+	ListSentForUser(ctx context.Context, role UserRole, mealGroup *string, limit int) ([]ScheduledNotification, error)
+	PendingMealGroups(ctx context.Context) ([]string, error)
 	Update(ctx context.Context, n *ScheduledNotification) error
 	Delete(ctx context.Context, id string) error
 	ClaimDue(ctx context.Context, now time.Time, lease time.Duration, maxAttempts, limit int) ([]ScheduledNotification, error)

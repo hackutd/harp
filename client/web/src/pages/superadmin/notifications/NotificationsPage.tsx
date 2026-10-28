@@ -9,9 +9,11 @@ import { useNotificationsStore } from "./store";
 export default function NotificationsPage() {
   const {
     notifications,
+    mealGroups,
     loading,
     saving,
     fetch: fetchNotifications,
+    fetchMealGroups,
     create,
     update,
     remove,
@@ -21,13 +23,16 @@ export default function NotificationsPage() {
   useEffect(() => {
     const controller = new AbortController();
     fetchNotifications({ signal: controller.signal });
+    fetchMealGroups(controller.signal);
     return () => controller.abort();
-  }, [fetchNotifications]);
+  }, [fetchNotifications, fetchMealGroups]);
 
   useEffect(() => {
+    // Group counts climb during check-in, so they refresh alongside the list.
     const refreshSilently = () => {
       if (document.visibilityState === "visible") {
         void fetchNotifications({ silent: true });
+        void fetchMealGroups();
       }
     };
 
@@ -40,7 +45,7 @@ export default function NotificationsPage() {
       window.removeEventListener("focus", refreshSilently);
       document.removeEventListener("visibilitychange", refreshSilently);
     };
-  }, [fetchNotifications]);
+  }, [fetchNotifications, fetchMealGroups]);
 
   if (loading && notifications.length === 0) {
     return (
@@ -70,6 +75,7 @@ export default function NotificationsPage() {
     <div className="flex flex-col gap-3 h-full min-h-0">
       <NotificationsTable
         notifications={notifications}
+        mealGroups={mealGroups}
         saving={saving}
         onCreate={create}
         onUpdate={update}

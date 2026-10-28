@@ -6696,7 +6696,7 @@ const docTemplate = `{
                         "CookieAuth": []
                     }
                 ],
-                "description": "Returns sent notifications targeted at the current user's role (or all roles), newest first",
+                "description": "Returns sent notifications targeted at the current user's role (or all roles), newest first. Notifications for a meal group are only included for hackers in that group.",
                 "produces": [
                     "application/json"
                 ],
@@ -10355,7 +10355,7 @@ const docTemplate = `{
                         "CookieAuth": []
                     }
                 ],
-                "description": "Renders the template as it would be sent, addressed to a sample hacker named Alex at the signed-in super admin's email. A template that doesn't render, or breaks a rule of its email, still returns 200 with the reason in problem, since previews run while the template is being typed.",
+                "description": "Renders the template as it would be sent, addressed to the signed-in super admin by the first name on their application (Alex when there is none) at their email. A template that doesn't render, or breaks a rule of its email, still returns 200 with the reason in problem, since previews run while the template is being typed.",
                 "consumes": [
                     "application/json"
                 ],
@@ -11130,7 +11130,7 @@ const docTemplate = `{
                         "CookieAuth": []
                     }
                 ],
-                "description": "Sends the template, filled with sample data, to the signed-in super admin's own email. Refused when the template doesn't render or breaks a rule of its email.",
+                "description": "Sends the template, filled with sample data and the first name on their application (Alex when there is none), to the signed-in super admin's own email. Refused when the template doesn't render or breaks a rule of its email.",
                 "consumes": [
                     "application/json"
                 ],
@@ -11636,7 +11636,7 @@ const docTemplate = `{
                         "CookieAuth": []
                     }
                 ],
-                "description": "Schedules a push notification for delivery at the specified time",
+                "description": "Schedules a push notification for delivery at the specified time. With target_meal_group it goes only to hackers in that meal group; the group must exist and target_role must be empty or hacker.",
                 "consumes": [
                     "application/json"
                 ],
@@ -14306,7 +14306,7 @@ const docTemplate = `{
                         "CookieAuth": []
                     }
                 ],
-                "description": "Replaces the available meal group names with the provided array",
+                "description": "Replaces the available meal group names with the provided array. Returns 409 if a group targeted by a pending notification would be renamed or removed.",
                 "consumes": [
                     "application/json"
                 ],
@@ -14359,6 +14359,17 @@ const docTemplate = `{
                     },
                     "403": {
                         "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "error": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
                         "schema": {
                             "type": "object",
                             "properties": {
@@ -19469,6 +19480,11 @@ const docTemplate = `{
                 "scheduled_at": {
                     "type": "string"
                 },
+                "target_meal_group": {
+                    "description": "TargetMealGroup sends only to hackers in this meal group. It must name a\nconfigured group, and target_role must then be empty or hacker.",
+                    "type": "string",
+                    "maxLength": 50
+                },
                 "target_role": {
                     "type": "string",
                     "enum": [
@@ -22555,6 +22571,10 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "sent_at": {
+                    "type": "string"
+                },
+                "target_meal_group": {
+                    "description": "TargetMealGroup narrows a hacker notification to one meal group. When set,\nTargetRole is always hacker.",
                     "type": "string"
                 },
                 "target_role": {

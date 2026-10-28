@@ -9,9 +9,9 @@ import {
   enablePushSubscription,
 } from "./subscription";
 
-export type PushPermission = NotificationPermission | "unsupported";
+type PushPermission = NotificationPermission | "unsupported";
 
-export interface UsePushSubscriptionResult {
+interface UsePushSubscriptionResult {
   /** Whether the browser supports Web Push at all. */
   supported: boolean;
   /** Current notification permission, or "unsupported". */

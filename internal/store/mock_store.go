@@ -11268,6 +11268,74 @@ func (_c *MockPushSubscriptionsStore_DeleteByEndpointAdmin_Call) RunAndReturn(ru
 	return _c
 }
 
+// ListByMealGroup provides a mock function for the type MockPushSubscriptionsStore
+func (_mock *MockPushSubscriptionsStore) ListByMealGroup(ctx context.Context, group string) ([]PushSubscription, error) {
+	ret := _mock.Called(ctx, group)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListByMealGroup")
+	}
+
+	var r0 []PushSubscription
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) ([]PushSubscription, error)); ok {
+		return returnFunc(ctx, group)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) []PushSubscription); ok {
+		r0 = returnFunc(ctx, group)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]PushSubscription)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = returnFunc(ctx, group)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockPushSubscriptionsStore_ListByMealGroup_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListByMealGroup'
+type MockPushSubscriptionsStore_ListByMealGroup_Call struct {
+	*mock.Call
+}
+
+// ListByMealGroup is a helper method to define mock.On call
+//   - ctx context.Context
+//   - group string
+func (_e *MockPushSubscriptionsStore_Expecter) ListByMealGroup(ctx any, group any) *MockPushSubscriptionsStore_ListByMealGroup_Call {
+	return &MockPushSubscriptionsStore_ListByMealGroup_Call{Call: _e.mock.On("ListByMealGroup", ctx, group)}
+}
+
+func (_c *MockPushSubscriptionsStore_ListByMealGroup_Call) Run(run func(ctx context.Context, group string)) *MockPushSubscriptionsStore_ListByMealGroup_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockPushSubscriptionsStore_ListByMealGroup_Call) Return(pushSubscriptions []PushSubscription, err error) *MockPushSubscriptionsStore_ListByMealGroup_Call {
+	_c.Call.Return(pushSubscriptions, err)
+	return _c
+}
+
+func (_c *MockPushSubscriptionsStore_ListByMealGroup_Call) RunAndReturn(run func(ctx context.Context, group string) ([]PushSubscription, error)) *MockPushSubscriptionsStore_ListByMealGroup_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ListByRole provides a mock function for the type MockPushSubscriptionsStore
 func (_mock *MockPushSubscriptionsStore) ListByRole(ctx context.Context, role *UserRole) ([]PushSubscription, error) {
 	ret := _mock.Called(ctx, role)
@@ -11913,48 +11981,49 @@ func (_c *MockScheduledNotificationsStore_List_Call) RunAndReturn(run func(ctx c
 	return _c
 }
 
-// ListSentForRole provides a mock function for the type MockScheduledNotificationsStore
-func (_mock *MockScheduledNotificationsStore) ListSentForRole(ctx context.Context, role UserRole, limit int) ([]ScheduledNotification, error) {
-	ret := _mock.Called(ctx, role, limit)
+// ListSentForUser provides a mock function for the type MockScheduledNotificationsStore
+func (_mock *MockScheduledNotificationsStore) ListSentForUser(ctx context.Context, role UserRole, mealGroup *string, limit int) ([]ScheduledNotification, error) {
+	ret := _mock.Called(ctx, role, mealGroup, limit)
 
 	if len(ret) == 0 {
-		panic("no return value specified for ListSentForRole")
+		panic("no return value specified for ListSentForUser")
 	}
 
 	var r0 []ScheduledNotification
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, UserRole, int) ([]ScheduledNotification, error)); ok {
-		return returnFunc(ctx, role, limit)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, UserRole, *string, int) ([]ScheduledNotification, error)); ok {
+		return returnFunc(ctx, role, mealGroup, limit)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, UserRole, int) []ScheduledNotification); ok {
-		r0 = returnFunc(ctx, role, limit)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, UserRole, *string, int) []ScheduledNotification); ok {
+		r0 = returnFunc(ctx, role, mealGroup, limit)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).([]ScheduledNotification)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, UserRole, int) error); ok {
-		r1 = returnFunc(ctx, role, limit)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, UserRole, *string, int) error); ok {
+		r1 = returnFunc(ctx, role, mealGroup, limit)
 	} else {
 		r1 = ret.Error(1)
 	}
 	return r0, r1
 }
 
-// MockScheduledNotificationsStore_ListSentForRole_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListSentForRole'
-type MockScheduledNotificationsStore_ListSentForRole_Call struct {
+// MockScheduledNotificationsStore_ListSentForUser_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListSentForUser'
+type MockScheduledNotificationsStore_ListSentForUser_Call struct {
 	*mock.Call
 }
 
-// ListSentForRole is a helper method to define mock.On call
+// ListSentForUser is a helper method to define mock.On call
 //   - ctx context.Context
 //   - role UserRole
+//   - mealGroup *string
 //   - limit int
-func (_e *MockScheduledNotificationsStore_Expecter) ListSentForRole(ctx any, role any, limit any) *MockScheduledNotificationsStore_ListSentForRole_Call {
-	return &MockScheduledNotificationsStore_ListSentForRole_Call{Call: _e.mock.On("ListSentForRole", ctx, role, limit)}
+func (_e *MockScheduledNotificationsStore_Expecter) ListSentForUser(ctx any, role any, mealGroup any, limit any) *MockScheduledNotificationsStore_ListSentForUser_Call {
+	return &MockScheduledNotificationsStore_ListSentForUser_Call{Call: _e.mock.On("ListSentForUser", ctx, role, mealGroup, limit)}
 }
 
-func (_c *MockScheduledNotificationsStore_ListSentForRole_Call) Run(run func(ctx context.Context, role UserRole, limit int)) *MockScheduledNotificationsStore_ListSentForRole_Call {
+func (_c *MockScheduledNotificationsStore_ListSentForUser_Call) Run(run func(ctx context.Context, role UserRole, mealGroup *string, limit int)) *MockScheduledNotificationsStore_ListSentForUser_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -11964,25 +12033,30 @@ func (_c *MockScheduledNotificationsStore_ListSentForRole_Call) Run(run func(ctx
 		if args[1] != nil {
 			arg1 = args[1].(UserRole)
 		}
-		var arg2 int
+		var arg2 *string
 		if args[2] != nil {
-			arg2 = args[2].(int)
+			arg2 = args[2].(*string)
+		}
+		var arg3 int
+		if args[3] != nil {
+			arg3 = args[3].(int)
 		}
 		run(
 			arg0,
 			arg1,
 			arg2,
+			arg3,
 		)
 	})
 	return _c
 }
 
-func (_c *MockScheduledNotificationsStore_ListSentForRole_Call) Return(scheduledNotifications []ScheduledNotification, err error) *MockScheduledNotificationsStore_ListSentForRole_Call {
+func (_c *MockScheduledNotificationsStore_ListSentForUser_Call) Return(scheduledNotifications []ScheduledNotification, err error) *MockScheduledNotificationsStore_ListSentForUser_Call {
 	_c.Call.Return(scheduledNotifications, err)
 	return _c
 }
 
-func (_c *MockScheduledNotificationsStore_ListSentForRole_Call) RunAndReturn(run func(ctx context.Context, role UserRole, limit int) ([]ScheduledNotification, error)) *MockScheduledNotificationsStore_ListSentForRole_Call {
+func (_c *MockScheduledNotificationsStore_ListSentForUser_Call) RunAndReturn(run func(ctx context.Context, role UserRole, mealGroup *string, limit int) ([]ScheduledNotification, error)) *MockScheduledNotificationsStore_ListSentForUser_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -12109,6 +12183,68 @@ func (_c *MockScheduledNotificationsStore_MarkSent_Call) Return(err error) *Mock
 }
 
 func (_c *MockScheduledNotificationsStore_MarkSent_Call) RunAndReturn(run func(ctx context.Context, id string, recipientCount int) error) *MockScheduledNotificationsStore_MarkSent_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// PendingMealGroups provides a mock function for the type MockScheduledNotificationsStore
+func (_mock *MockScheduledNotificationsStore) PendingMealGroups(ctx context.Context) ([]string, error) {
+	ret := _mock.Called(ctx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for PendingMealGroups")
+	}
+
+	var r0 []string
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context) ([]string, error)); ok {
+		return returnFunc(ctx)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context) []string); ok {
+		r0 = returnFunc(ctx)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]string)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context) error); ok {
+		r1 = returnFunc(ctx)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockScheduledNotificationsStore_PendingMealGroups_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'PendingMealGroups'
+type MockScheduledNotificationsStore_PendingMealGroups_Call struct {
+	*mock.Call
+}
+
+// PendingMealGroups is a helper method to define mock.On call
+//   - ctx context.Context
+func (_e *MockScheduledNotificationsStore_Expecter) PendingMealGroups(ctx any) *MockScheduledNotificationsStore_PendingMealGroups_Call {
+	return &MockScheduledNotificationsStore_PendingMealGroups_Call{Call: _e.mock.On("PendingMealGroups", ctx)}
+}
+
+func (_c *MockScheduledNotificationsStore_PendingMealGroups_Call) Run(run func(ctx context.Context)) *MockScheduledNotificationsStore_PendingMealGroups_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *MockScheduledNotificationsStore_PendingMealGroups_Call) Return(strings []string, err error) *MockScheduledNotificationsStore_PendingMealGroups_Call {
+	_c.Call.Return(strings, err)
+	return _c
+}
+
+func (_c *MockScheduledNotificationsStore_PendingMealGroups_Call) RunAndReturn(run func(ctx context.Context) ([]string, error)) *MockScheduledNotificationsStore_PendingMealGroups_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -2,7 +2,7 @@
 // card frame; round avatars show its centre square, so one crop serves both.
 
 /** Width over height of the stored photo. */
-export const CARD_PHOTO_ASPECT = 4 / 5;
+const CARD_PHOTO_ASPECT = 4 / 5;
 
 export const MAX_PHOTO_ZOOM = 4;
 

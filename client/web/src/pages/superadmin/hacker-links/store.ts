@@ -14,7 +14,7 @@ function sortByOrder(links: HackerLink[]): HackerLink[] {
   return [...links].sort((a, b) => a.display_order - b.display_order);
 }
 
-export interface HackerLinksState {
+interface HackerLinksState {
   links: HackerLink[];
   loading: boolean;
   saving: boolean;

@@ -15,7 +15,7 @@ function sortByOrder(faqs: FAQ[]): FAQ[] {
   return [...faqs].sort((a, b) => a.display_order - b.display_order);
 }
 
-export interface FAQState {
+interface FAQState {
   faqs: FAQ[];
   canEdit: boolean;
   loading: boolean;

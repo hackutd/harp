@@ -1,5 +1,65 @@
 # Changelog
 
+## [0.24.0](https://github.com/hackutd/harp/compare/v0.23.1...v0.24.0) (2026-10-24)
+
+
+### Features
+
+* add CTF check-in verification API ([#301](https://github.com/hackutd/harp/issues/301)) ([51c7af7](https://github.com/hackutd/harp/commit/51c7af713d3aa0fcd518b8f829403ad1ab348a3c))
+* **admin:** fold super admin reviews into the applicants page ([#302](https://github.com/hackutd/harp/issues/302)) ([25d1eb2](https://github.com/hackutd/harp/commit/25d1eb2702f309ae7f0c10fec03bfc4e3681f862))
+* android install flow, mobile UI polish, user auth method ([#280](https://github.com/hackutd/harp/issues/280)) ([ec68067](https://github.com/hackutd/harp/commit/ec680671e7c5795517aed6acda0c5f63fa7d6e64))
+* **directory:** notify sponsors and organizers when a connect request is accepted ([#288](https://github.com/hackutd/harp/issues/288)) ([77bf6af](https://github.com/hackutd/harp/commit/77bf6af2eade06a83f6e71200aabdcddc29d2ba5))
+* **directory:** replay the welcome and confirm hiding your card ([#297](https://github.com/hackutd/harp/issues/297)) ([e73d532](https://github.com/hackutd/harp/commit/e73d532147f7808ef470f2e1cb8e9849ac9df028))
+* **emails:** edit every email from a super admin Emails page ([#303](https://github.com/hackutd/harp/issues/303)) ([5edcf44](https://github.com/hackutd/harp/commit/5edcf448e08823e9b5596b55bc88ab339fb729c3))
+* **emails:** send emails to filtered lists from the Emails page ([#312](https://github.com/hackutd/harp/issues/312)) ([85ee02f](https://github.com/hackutd/harp/commit/85ee02fbf0f07efb47614933e7be6e9d2611fafd))
+* **emails:** upload images and attach PDFs to emails ([#313](https://github.com/hackutd/harp/issues/313)) ([b03c191](https://github.com/hackutd/harp/commit/b03c1917187a3dfce63cd978e0b38e8ddd9f66be))
+* **hacker:** add attendee directory with connections ([#267](https://github.com/hackutd/harp/issues/267)) ([52c9695](https://github.com/hackutd/harp/commit/52c969573e79b5935bb058f717cb242b3268637d))
+* **hacker:** connect by QR scan and share profile at sponsor booths ([#268](https://github.com/hackutd/harp/issues/268)) ([d8ca3a5](https://github.com/hackutd/harp/commit/d8ca3a5a5338e58463b501e4e7465c99e469de79))
+* **hacker:** prompt for push notifications in browser tabs ([#265](https://github.com/hackutd/harp/issues/265)) ([9404d26](https://github.com/hackutd/harp/commit/9404d266629d48300ef3cfa0d059fa5bd802a40c))
+* **hacker:** swipeable Explore card deck on phones ([#273](https://github.com/hackutd/harp/issues/273)) ([1f184a8](https://github.com/hackutd/harp/commit/1f184a831915e06c84f5541f5e9fce7c5a026a0c))
+* **mailer:** only mail organizers on staging ([ecc2d0e](https://github.com/hackutd/harp/commit/ecc2d0e6ab09748b89c014f90f49f311f21fa6ab))
+* **schedule:** admin timeline on hacker desktop schedule ([#309](https://github.com/hackutd/harp/issues/309)) ([b986ecb](https://github.com/hackutd/harp/commit/b986ecbd75048a97f5943324082ea4960b489411))
+* **schedule:** swipe one day at a time on phones ([#321](https://github.com/hackutd/harp/issues/321)) ([2df62aa](https://github.com/hackutd/harp/commit/2df62aac945b772df20a60fa8394d68232ae96a2))
+* **schedule:** timeline admin schedule with tags and calendar sidebar ([#308](https://github.com/hackutd/harp/issues/308)) ([0bf2b5a](https://github.com/hackutd/harp/commit/0bf2b5a361c0f5343cffb3f513b216b06fe42d73))
+* **sponsor:** custom sponsor tiers with order and rename ([#270](https://github.com/hackutd/harp/issues/270)) ([138d5d1](https://github.com/hackutd/harp/commit/138d5d1a57737161ac4aeaca608e201e40dcb359))
+* **sponsor:** mobile portal, team tree, scan tab and booth visitors ([#284](https://github.com/hackutd/harp/issues/284)) ([05d6c68](https://github.com/hackutd/harp/commit/05d6c68bd4c5281f2d4b92ade4f44b0df59f73e9))
+* **walk-ins:** point promoted walk-ins at their Harp QR, show walk-in status in the portal ([#272](https://github.com/hackutd/harp/issues/272)) ([85cce37](https://github.com/hackutd/harp/commit/85cce37844e38dd5bdeb20fc4aeee74189955dc2))
+
+
+### Bug Fixes
+
+* **api:** honor CLIENT_IP_HEADER only from a trusted edge peer ([#292](https://github.com/hackutd/harp/issues/292)) ([26b5777](https://github.com/hackutd/harp/commit/26b57772569eda199bb2afd431491213c936f209))
+* **deps:** bump zod to 4.6.7 for GHSA-mrhx-c7xc-m3w5 ([#322](https://github.com/hackutd/harp/issues/322)) ([d66327a](https://github.com/hackutd/harp/commit/d66327a496fc7880094ba89c25d52ad32fb107e7))
+* **deps:** drop eslint-plugin-boundaries to clear braces alert ([#293](https://github.com/hackutd/harp/issues/293)) ([6f2a6dc](https://github.com/hackutd/harp/commit/6f2a6dc01a99151ad9ef3b40e483e0e7d5d9740b))
+* **deps:** patch handlebars and grpc Dependabot alerts ([#283](https://github.com/hackutd/harp/issues/283)) ([df7da3f](https://github.com/hackutd/harp/commit/df7da3f015ea5b6cb48d81513fd5481c76b199c4))
+* **directory:** keep the phone profile card from squishing ([#320](https://github.com/hackutd/harp/issues/320)) ([de186fd](https://github.com/hackutd/harp/commit/de186fd6d7d56f354fe63e6ca28dbdb948cabda0))
+* **directory:** show organizers the same welcome and confetti ([#299](https://github.com/hackutd/harp/issues/299)) ([7634a0a](https://github.com/hackutd/harp/commit/7634a0aea2dbc1caaae4890cc00059750cce3f15))
+* **hacker:** download the acceptance ticket as a transparent PNG ([#269](https://github.com/hackutd/harp/issues/269)) ([89c0665](https://github.com/hackutd/harp/commit/89c066531f31158b2776b8807b267387a19d809d))
+* **hacker:** keep the note box unfocused when a card opens, no extra button ([051a49a](https://github.com/hackutd/harp/commit/051a49ace78f7ebc315d33fc3cc2c12c8d3cc14f))
+* **hacker:** open the Explore note box only when asked, pull the page up ([8fa9eed](https://github.com/hackutd/harp/commit/8fa9eedac009623dc5fac181ef0587f8e7dae687))
+* **hacker:** render label links on every apply field ([#264](https://github.com/hackutd/harp/issues/264)) ([aab7dbf](https://github.com/hackutd/harp/commit/aab7dbf6800ae8fc8a82d936ebed002410601ba6))
+* **hacker:** stop tab flashes and link decision alerts to the application ([#275](https://github.com/hackutd/harp/issues/275)) ([ac1c434](https://github.com/hackutd/harp/commit/ac1c4345e86ccfc333931cf48e017f90a399c1da))
+* **mailer:** let magic links through the staging guard ([e51352d](https://github.com/hackutd/harp/commit/e51352d32237c461af7a77043c906582d3e66003))
+* **notifications:** reach higher roles and open tapped URLs on iOS ([#278](https://github.com/hackutd/harp/issues/278)) ([8d872e1](https://github.com/hackutd/harp/commit/8d872e1e27863d882a65043a6a96ac1dfcd55114))
+* **notifications:** start bookkeeping deadline after delivery ([#277](https://github.com/hackutd/harp/issues/277)) ([d080712](https://github.com/hackutd/harp/commit/d0807127b5ffa73a43521668bce4581c1f17677e))
+* **push:** cap record size so Firefox on Android accepts pushes ([#298](https://github.com/hackutd/harp/issues/298)) ([6ba3751](https://github.com/hackutd/harp/commit/6ba3751f30020d7ea5e06b69c58b02d0b0441d05))
+* **push:** report enable failures and survive cold starts ([#295](https://github.com/hackutd/harp/issues/295)) ([7ffd884](https://github.com/hackutd/harp/commit/7ffd8845e581eeadacdf2fcc011869df02e20c1b))
+* **pwa:** reload a resumed app when a new build is deployed ([#285](https://github.com/hackutd/harp/issues/285)) ([f55e114](https://github.com/hackutd/harp/commit/f55e114bbc711b17048f0beb3bec8cfe751c01c9))
+* reroute to app instead of browser on qr code connect ([e4d2843](https://github.com/hackutd/harp/commit/e4d2843c506a6cbd9147850a5755561fc143555a))
+* **scan:** mirror the scanner preview only for front cameras ([#286](https://github.com/hackutd/harp/issues/286)) ([c6d014a](https://github.com/hackutd/harp/commit/c6d014a74aa62e6325935371d2c7cc68cf96c783))
+* **schedule:** match tag rename and delete ignoring case ([#310](https://github.com/hackutd/harp/issues/310)) ([be30272](https://github.com/hackutd/harp/commit/be3027276812c0e1d8264d5878b8846bb8180712))
+* **security:** link applicant URLs only when they are http(s) ([#296](https://github.com/hackutd/harp/issues/296)) ([8b11eee](https://github.com/hackutd/harp/commit/8b11eee5dc72cf09c24125706b99d0eba9910337))
+* **security:** only accept http(s) links for sponsor websites and hacker links ([#290](https://github.com/hackutd/harp/issues/290)) ([884f9d8](https://github.com/hackutd/harp/commit/884f9d8393099c3bf5071a6c0373f5f7257033fa))
+* **share-ticket:** serve ticket images with nosniff and refuse non-JPEG uploads ([#289](https://github.com/hackutd/harp/issues/289)) ([6793df7](https://github.com/hackutd/harp/commit/6793df7c25f9976931dbf535a67e7891881bf521))
+* **sponsor:** drop extra padding around shared hacker pages ([#311](https://github.com/hackutd/harp/issues/311)) ([878188b](https://github.com/hackutd/harp/commit/878188ba0c893970a01bc31b8f8a31312c872014))
+* **sponsor:** light logo tile and full-height applicants table on phones ([#287](https://github.com/hackutd/harp/issues/287)) ([8fba8f0](https://github.com/hackutd/harp/commit/8fba8f009409f05d754d4461644e6729d0b8df9e))
+* **ui:** steady scan tabs and tidy the sponsor table on phones ([#300](https://github.com/hackutd/harp/issues/300)) ([774e945](https://github.com/hackutd/harp/commit/774e945f591fb511d3f46bf64131759583b5fb24))
+
+
+### Performance Improvements
+
+* lighter first load, auth, directory photos and queries ([#276](https://github.com/hackutd/harp/issues/276)) ([64e6c81](https://github.com/hackutd/harp/commit/64e6c81e4040ed43106a00a53703368d202b2c27))
+
 ## [0.23.1](https://github.com/hackutd/harp/compare/v0.23.0...v0.23.1) (2026-10-12)
 
 

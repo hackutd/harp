@@ -242,7 +242,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { LoadingSpinner } from "@/components";
+import { PageLoader } from "@/components/PageLoader";
 
 import type { FeatureItem } from "../types";
 
@@ -257,7 +257,7 @@ export const FeatureTable = memo(function FeatureTable({
   loading,
   onSelect,
 }: FeatureTableProps) {
-  if (loading) return <LoadingSpinner />;
+  if (loading) return <PageLoader />;
 
   if (items.length === 0) {
     return <p className="p-6 text-center text-muted-foreground">No items found.</p>;

@@ -125,7 +125,7 @@ interface AttachmentUploadResponse {
 
 export const EMAIL_IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif"];
 // Must match what the backend signs: images up to 2 MB, PDFs up to 5 MB.
-export const MAX_EMAIL_PDF_BYTES = 5 * 1024 * 1024;
+const MAX_EMAIL_PDF_BYTES = 5 * 1024 * 1024;
 
 /** Uploads an image for an email and returns the URL it is served from. */
 export async function uploadEmailImage(

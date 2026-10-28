@@ -79,7 +79,7 @@ export interface SidebarNavSection {
   items: SidebarNavItem[];
 }
 
-export type Portal = "hacker" | "admin" | "sponsor";
+type Portal = "hacker" | "admin" | "sponsor";
 
 interface PortalConfig {
   name: string;

@@ -1267,7 +1267,7 @@ func (app *application) getMealGroups(w http.ResponseWriter, r *http.Request) {
 // updateMealGroups replaces all meal group names
 //
 //	@Summary		Update meal groups (Super Admin)
-//	@Description	Replaces the available meal group names with the provided array
+//	@Description	Replaces the available meal group names with the provided array. Returns 409 if a group targeted by a pending notification would be renamed or removed.
 //	@Tags			superadmin/settings
 //	@Accept			json
 //	@Produce		json
@@ -1276,6 +1276,7 @@ func (app *application) getMealGroups(w http.ResponseWriter, r *http.Request) {
 //	@Failure		400		{object}	object{error=string}
 //	@Failure		401		{object}	object{error=string}
 //	@Failure		403		{object}	object{error=string}
+//	@Failure		409		{object}	object{error=string}
 //	@Failure		500		{object}	object{error=string}
 //	@Security		CookieAuth
 //	@Router			/superadmin/settings/meal-groups [put]
@@ -1303,6 +1304,20 @@ func (app *application) updateMealGroups(w http.ResponseWriter, r *http.Request)
 			return
 		}
 		nameMap[name] = true
+	}
+
+	// A pending notification for a group that no longer exists would reach nobody,
+	// so renaming or removing a group it targets is refused until it is edited or deleted.
+	inUse, err := app.store.ScheduledNotifications.PendingMealGroups(r.Context())
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
+	for _, name := range inUse {
+		if !nameMap[name] {
+			app.conflictResponse(w, r, errors.New("meal group "+name+" is targeted by a pending notification; edit or delete that notification first"))
+			return
+		}
 	}
 
 	if err := app.store.Settings.SetMealGroups(r.Context(), req.Groups); err != nil {

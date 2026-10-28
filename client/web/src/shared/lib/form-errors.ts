@@ -47,11 +47,6 @@ export function collectIncompleteSections(
   return incomplete;
 }
 
-/** Total number of questions flagged across the sections. */
-export function countIncompleteFields(sections: IncompleteSection[]): number {
-  return sections.reduce((total, s) => total + s.fieldLabels.length, 0);
-}
-
 /** Join names into a readable list: "A", "A and B", "A, B, and C". */
 export function joinNames(names: string[]): string {
   if (names.length === 0) return "";

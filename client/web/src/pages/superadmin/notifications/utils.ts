@@ -1,7 +1,64 @@
-import type { ScheduledNotification } from "./types";
+import type { UserRole } from "@/types";
+
+import type {
+  MealGroupOption,
+  ScheduledNotification,
+  ScheduledNotificationPayload,
+} from "./types";
 
 export const DEFAULT_SCHEDULE_LEAD_MS = 5 * 60 * 1000;
 export const MIN_SCHEDULE_LEAD_MS = 60 * 1000;
+
+/** Select value for "everyone". Meal groups are encoded as `meal:<name>`. */
+export const TARGET_ALL = "__all";
+const MEAL_TARGET_PREFIX = "meal:";
+
+type NotificationTarget = Pick<
+  ScheduledNotificationPayload,
+  "target_role" | "target_meal_group"
+>;
+
+/** Encodes a notification's audience as one target-select value. */
+export function encodeNotificationTarget(
+  target: NotificationTarget | null,
+): string {
+  if (target?.target_meal_group) {
+    return MEAL_TARGET_PREFIX + target.target_meal_group;
+  }
+  return target?.target_role ?? TARGET_ALL;
+}
+
+/** Splits a target-select value back into the payload's audience fields. */
+export function decodeNotificationTarget(value: string): NotificationTarget {
+  if (value.startsWith(MEAL_TARGET_PREFIX)) {
+    return {
+      target_role: "hacker",
+      target_meal_group: value.slice(MEAL_TARGET_PREFIX.length),
+    };
+  }
+  return {
+    target_role: value === TARGET_ALL ? null : (value as UserRole),
+    target_meal_group: null,
+  };
+}
+
+export function formatNotificationTarget(target: NotificationTarget): string {
+  if (target.target_meal_group) {
+    return `Meal group ${target.target_meal_group}`;
+  }
+  const role = target.target_role;
+  if (!role) return "All users";
+  if (role === "super_admin") return "Super Admins";
+  return role.charAt(0).toUpperCase() + role.slice(1) + "s";
+}
+
+/** Pairs each configured group, in its configured order, with its member count. */
+export function buildMealGroupOptions(
+  groups: string[],
+  stats: Record<string, number>,
+): MealGroupOption[] {
+  return groups.map((name) => ({ name, count: stats[name] ?? 0 }));
+}
 
 export function sortScheduledNotifications(
   notifications: ScheduledNotification[],

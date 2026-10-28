@@ -167,6 +167,7 @@ func TestSendTestEmailWithAttachments(t *testing.T) {
 	storage := app.gcsClient.(*gcs.MockClient)
 	storage.On("ObjectExists", mock.Anything, mock.Anything).Return(true, nil)
 	storage.On("OpenObject", mock.Anything, mock.Anything).Return(io.NopCloser(strings.NewReader("%PDF")), nil)
+	app.store.Application.(*store.MockApplicationStore).On("GetByUserID", mock.Anything, "superadmin-1").Return(nil, store.ErrNotFound)
 	m.On("SendTemplate", "superadmin@test.com", "Alex", mock.MatchedBy(func(tmpl mailer.Template) bool {
 		return len(tmpl.Attachments) == 1 && string(tmpl.Attachments[0].Content) == "%PDF"
 	}), mock.Anything).Return(nil).Once()

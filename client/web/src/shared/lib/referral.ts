@@ -84,7 +84,7 @@ export function getReferralCode(now = Date.now()): string | null {
   }
 }
 
-export function clearReferral(): void {
+function clearReferral(): void {
   try {
     localStorage.removeItem(STORAGE_KEY);
   } catch {

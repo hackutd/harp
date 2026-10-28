@@ -7,9 +7,7 @@ const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const PATH_PATTERN = new RegExp(`^/(u|s)/(${UUID})/?$`, "i");
 const BARE_PATTERN = new RegExp(`^${UUID}$`, "i");
 
-export type ScannedCode =
-  | { kind: "user"; id: string }
-  | { kind: "booth"; id: string };
+type ScannedCode = { kind: "user"; id: string } | { kind: "booth"; id: string };
 
 export function personCodeURL(
   userId: string,

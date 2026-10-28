@@ -17,7 +17,7 @@ interface SchemaApiResponse {
   warnings?: string[];
 }
 
-export interface SchemaStoreConfig {
+interface SchemaStoreConfig {
   fetchSchema: (
     signal?: AbortSignal,
   ) => Promise<ApiResponse<SchemaApiResponse>>;
