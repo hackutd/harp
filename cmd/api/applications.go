@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/hackutd/harp/internal/store"
@@ -19,14 +20,73 @@ type UpdateApplicationPayload struct {
 	ResumePath *string         `json:"resume_path"`
 }
 
+// HackerApplication is the hacker's own application. It leaves out the review
+// internals of store.Application (votes, review counts and the AI assessment),
+// which hackers never see.
+type HackerApplication struct {
+	ID         string                  `json:"id"`
+	UserID     string                  `json:"user_id"`
+	Status     store.ApplicationStatus `json:"status"`
+	Responses  json.RawMessage         `json:"responses" swaggertype:"object"`
+	ResumePath *string                 `json:"resume_path"`
+
+	SubmittedAt *time.Time `json:"submitted_at"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
+	MealGroup   *string    `json:"meal_group"`
+
+	RSVPStatus      store.RSVPStatus `json:"rsvp_status"`
+	RSVPResponses   json.RawMessage  `json:"rsvp_responses" swaggertype:"object"`
+	RSVPSubmittedAt *time.Time       `json:"rsvp_submitted_at"`
+
+	TravelStatus              store.TravelStatus `json:"travel_status"`
+	TravelApprovedAmountCents *int64             `json:"travel_approved_amount_cents"`
+
+	TravelRSVPStatus      store.RSVPStatus  `json:"travel_rsvp_status"`
+	TravelRSVPResponses   json.RawMessage   `json:"travel_rsvp_responses" swaggertype:"object"`
+	TravelRSVPSubmittedAt *time.Time        `json:"travel_rsvp_submitted_at"`
+	TravelReceiptPaths    store.StringArray `json:"travel_receipt_paths" swaggertype:"array,string"`
+}
+
+func hackerApplication(a *store.Application) HackerApplication {
+	return HackerApplication{
+		ID:                        a.ID,
+		UserID:                    a.UserID,
+		Status:                    a.Status,
+		Responses:                 a.Responses,
+		ResumePath:                a.ResumePath,
+		SubmittedAt:               a.SubmittedAt,
+		CreatedAt:                 a.CreatedAt,
+		UpdatedAt:                 a.UpdatedAt,
+		MealGroup:                 a.MealGroup,
+		RSVPStatus:                a.RSVPStatus,
+		RSVPResponses:             a.RSVPResponses,
+		RSVPSubmittedAt:           a.RSVPSubmittedAt,
+		TravelStatus:              a.TravelStatus,
+		TravelApprovedAmountCents: a.TravelApprovedAmountCents,
+		TravelRSVPStatus:          a.TravelRSVPStatus,
+		TravelRSVPResponses:       a.TravelRSVPResponses,
+		TravelRSVPSubmittedAt:     a.TravelRSVPSubmittedAt,
+		TravelReceiptPaths:        a.TravelReceiptPaths,
+	}
+}
+
 // ApplicationWithSchema embeds the schema in the response for the hacker
 type ApplicationWithSchema struct {
-	*store.Application
+	HackerApplication
 	ApplicationSchema []store.ApplicationSchemaField `json:"application_schema"`
 	// Points is the user's total scan points; populated on read endpoints only.
 	Points         int          `json:"points"`
 	PromotedWalkIn bool         `json:"promoted_walk_in"`
 	WalkInQueue    *WalkInQueue `json:"walk_in_queue"`
+}
+
+// AdminApplicationWithSchema is the full application with its schema, for
+// admins.
+type AdminApplicationWithSchema struct {
+	*store.Application
+	ApplicationSchema []store.ApplicationSchemaField `json:"application_schema"`
+	Points            int                            `json:"points"`
 }
 
 // WalkInQueue is the user's live position in the walk-in queue.
@@ -45,16 +105,12 @@ func isDecided(status store.ApplicationStatus) bool {
 
 // showReleasedDecision rewrites the application to what its hacker may see:
 // the decision and travel decision the last decision release published, never
-// one set since. A decision no release has covered reads as submitted, an
-// undecided or unreleased travel decision as pending, and review votes are
-// always withheld. A draft shows as is, since reopening is meant for the
+// one set since. A decision no release has covered reads as submitted and an
+// undecided or unreleased travel decision as pending. A draft shows as is, since reopening is meant for the
 // hacker to act on. It mutates the in-memory copy only: callers must not
 // persist an application after this. Status gates that run afterwards (RSVP,
 // travel RSVP) see the released decision.
 func showReleasedDecision(a *store.Application) {
-	a.AcceptVotes, a.RejectVotes, a.WaitlistVotes = 0, 0, 0
-	a.TravelYesVotes, a.TravelNoVotes = 0, 0
-
 	if a.Status != store.StatusDraft {
 		switch {
 		case a.ReleasedStatus != nil:
@@ -185,7 +241,7 @@ func (app *application) getOrCreateApplicationHandler(w http.ResponseWriter, r *
 	}
 
 	response := ApplicationWithSchema{
-		Application:       application,
+		HackerApplication: hackerApplication(application),
 		ApplicationSchema: schema,
 		Points:            app.userPoints(r, user.ID),
 		PromotedWalkIn:    walkInState == store.WalkInPromoted,
@@ -278,7 +334,7 @@ func (app *application) updateApplicationHandler(w http.ResponseWriter, r *http.
 	}
 
 	response := ApplicationWithSchema{
-		Application:       application,
+		HackerApplication: hackerApplication(application),
 		ApplicationSchema: schema,
 		Points:            app.userPoints(r, user.ID),
 	}
@@ -294,7 +350,7 @@ func (app *application) updateApplicationHandler(w http.ResponseWriter, r *http.
 //	@Description	Submits the authenticated user's application for review. All required schema fields must be filled and acknowledgments must be accepted. Application must be in draft status.
 //	@Tags			hackers
 //	@Produce		json
-//	@Success		200	{object}	store.Application
+//	@Success		200	{object}	HackerApplication
 //	@Failure		400	{object}	object{error=string,fields=[]string}	"Missing required fields; fields lists the offending schema field ids"
 //	@Failure		401	{object}	object{error=string}
 //	@Failure		404	{object}	object{error=string}
@@ -380,7 +436,7 @@ func (app *application) submitApplicationHandler(w http.ResponseWriter, r *http.
 		return
 	}
 
-	if err := app.jsonResponse(w, http.StatusOK, application); err != nil {
+	if err := app.jsonResponse(w, http.StatusOK, hackerApplication(application)); err != nil {
 		app.internalServerError(w, r, err)
 	}
 }
@@ -1027,7 +1083,7 @@ func (app *application) setApplicationTravelStatus(w http.ResponseWriter, r *htt
 //	@Tags			admin/applications
 //	@Produce		json
 //	@Param			applicationID	path		string	true	"Application ID"
-//	@Success		200				{object}	ApplicationWithSchema
+//	@Success		200				{object}	AdminApplicationWithSchema
 //	@Failure		400				{object}	object{error=string}
 //	@Failure		401				{object}	object{error=string}
 //	@Failure		403				{object}	object{error=string}
@@ -1058,7 +1114,7 @@ func (app *application) getApplication(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	response := ApplicationWithSchema{
+	response := AdminApplicationWithSchema{
 		Application:       application,
 		ApplicationSchema: schema,
 		Points:            app.userPoints(r, application.UserID),
