@@ -338,6 +338,8 @@ func (app *application) mount() http.Handler {
 					r.Use(app.RSVPEnabledMiddleware)
 					r.Post("/me/rsvp", app.submitMyRSVPHandler)
 				})
+				// Giving a spot back stays open after RSVPs close
+				r.Post("/me/rsvp/withdraw", app.withdrawMyRSVPHandler)
 
 				// Travel RSVP (proof of travel) mirrors the RSVP gating with its own toggle
 				r.Get("/me/travel-rsvp", app.getMyTravelRSVPHandler)
@@ -574,6 +576,7 @@ func (app *application) mount() http.Handler {
 						r.Post("/{applicationID}/resume-upload-url", app.adminResumeUploadURLHandler)
 						r.Delete("/{applicationID}/resume", app.adminDeleteResumeHandler)
 						// Repair hatches for the one-shot hacker RSVPs
+						r.Post("/rsvp/forfeit", app.forfeitRSVPsHandler)
 						r.Post("/{applicationID}/rsvp/reset", app.resetApplicationRSVPHandler)
 						r.Post("/{applicationID}/travel-rsvp/reset", app.resetApplicationTravelRSVPHandler)
 					})

@@ -20,6 +20,16 @@ type RSVPResponse struct {
 	RSVPEnabled     bool                           `json:"rsvp_enabled"`
 }
 
+type ForfeitRSVPsPayload struct {
+	ApplicationIDs []string `json:"application_ids" validate:"required,min=1,max=500,dive,uuid"`
+}
+
+type ForfeitRSVPsResponse struct {
+	Forfeited int64 `json:"forfeited"`
+	// Skipped were not forfeited: already RSVP'd, or their acceptance is not released.
+	Skipped int64 `json:"skipped"`
+}
+
 type SubmitRSVPPayload struct {
 	Status    store.RSVPStatus `json:"status" validate:"required,oneof=confirmed declined"`
 	Responses json.RawMessage  `json:"responses" swaggertype:"object"`
@@ -128,6 +138,10 @@ func (app *application) submitMyRSVPHandler(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
+	if application.RSVPStatus == store.RSVPForfeited {
+		app.conflictResponse(w, r, errors.New("rsvp has expired"))
+		return
+	}
 	if application.RSVPStatus != store.RSVPPending {
 		app.conflictResponse(w, r, errors.New("rsvp already submitted"))
 		return
@@ -200,6 +214,140 @@ func (app *application) submitMyRSVPHandler(w http.ResponseWriter, r *http.Reque
 	}
 
 	if err := app.jsonResponse(w, http.StatusOK, response); err != nil {
+		app.internalServerError(w, r, err)
+	}
+}
+
+// withdrawMyRSVPHandler gives back the authenticated user's confirmed spot
+//
+//	@Summary		Withdraw RSVP
+//	@Description	Gives back the authenticated user's confirmed spot. Afterwards they can no longer RSVP or check in; only a super admin's RSVP reset reopens it. Allowed while RSVPs are closed, refused once checked in.
+//	@Tags			hackers
+//	@Produce		json
+//	@Success		200	{object}	RSVPResponse
+//	@Failure		401	{object}	object{error=string}
+//	@Failure		403	{object}	object{error=string}	"Application not accepted"
+//	@Failure		404	{object}	object{error=string}
+//	@Failure		409	{object}	object{error=string}	"RSVP not confirmed or already checked in"
+//	@Failure		500	{object}	object{error=string}
+//	@Security		CookieAuth
+//	@Router			/applications/me/rsvp/withdraw [post]
+func (app *application) withdrawMyRSVPHandler(w http.ResponseWriter, r *http.Request) {
+	user := getUserFromContext(r.Context())
+	if user == nil {
+		app.unauthorizedErrorResponse(w, r, nil)
+		return
+	}
+
+	application, err := app.store.Application.GetByUserID(r.Context(), user.ID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			app.notFoundResponse(w, r, errors.New("application not found"))
+			return
+		}
+		app.internalServerError(w, r, err)
+		return
+	}
+
+	showReleasedDecision(application)
+
+	if application.Status != store.StatusAccepted {
+		app.forbiddenResponse(w, r, errors.New("application is not accepted"))
+		return
+	}
+
+	if application.RSVPStatus != store.RSVPConfirmed {
+		app.conflictResponse(w, r, errors.New("only a confirmed rsvp can be withdrawn"))
+		return
+	}
+
+	if err := app.store.Application.WithdrawRSVP(r.Context(), application); err != nil {
+		if errors.Is(err, store.ErrConflict) {
+			app.conflictResponse(w, r, errors.New("rsvp can no longer be withdrawn: you are already checked in"))
+			return
+		}
+		app.internalServerError(w, r, err)
+		return
+	}
+
+	app.requestLogger(r).Infow("rsvp withdrawn by hacker",
+		"user_id", user.ID,
+		"application_id", application.ID,
+	)
+
+	fullSchema, err := app.store.Settings.GetRSVPSchema(r.Context())
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
+	schema, _ := applicantFields(fullSchema)
+
+	enabled, err := app.store.Settings.GetRSVPEnabled(r.Context())
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
+
+	response := RSVPResponse{
+		RSVPStatus:      application.RSVPStatus,
+		RSVPResponses:   application.RSVPResponses,
+		RSVPSubmittedAt: application.RSVPSubmittedAt,
+		RSVPSchema:      schema,
+		RSVPEnabled:     enabled,
+	}
+
+	if err := app.jsonResponse(w, http.StatusOK, response); err != nil {
+		app.internalServerError(w, r, err)
+	}
+}
+
+// forfeitRSVPsHandler gives up the spots of accepted hackers who never RSVP'd
+//
+//	@Summary		Forfeit pending RSVPs (Super Admin)
+//	@Description	Marks the listed applications' pending RSVPs as forfeited so the hackers can no longer RSVP or check in. The application and its answers are kept, and a reset of the RSVP reopens it. Only released acceptances with a pending RSVP change; the rest are counted as skipped.
+//	@Tags			superadmin/applications
+//	@Accept			json
+//	@Produce		json
+//	@Param			body	body		ForfeitRSVPsPayload	true	"Applications to forfeit (at most 500)"
+//	@Success		200		{object}	ForfeitRSVPsResponse
+//	@Failure		400		{object}	object{error=string}
+//	@Failure		401		{object}	object{error=string}
+//	@Failure		403		{object}	object{error=string}
+//	@Failure		500		{object}	object{error=string}
+//	@Security		CookieAuth
+//	@Router			/superadmin/applications/rsvp/forfeit [post]
+func (app *application) forfeitRSVPsHandler(w http.ResponseWriter, r *http.Request) {
+	var req ForfeitRSVPsPayload
+	if err := readJSON(w, r, &req); err != nil {
+		app.badRequestResponse(w, r, err)
+		return
+	}
+
+	if err := Validate.Struct(req); err != nil {
+		app.badRequestResponse(w, r, err)
+		return
+	}
+
+	forfeited, err := app.store.Application.ForfeitPendingRSVPs(r.Context(), req.ApplicationIDs)
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
+
+	var actorID string
+	if actor := getUserFromContext(r.Context()); actor != nil {
+		actorID = actor.ID
+	}
+	app.requestLogger(r).Infow("pending rsvps forfeited by super admin",
+		"actor_id", actorID,
+		"requested", len(req.ApplicationIDs),
+		"forfeited", forfeited,
+	)
+
+	if err := app.jsonResponse(w, http.StatusOK, ForfeitRSVPsResponse{
+		Forfeited: forfeited,
+		Skipped:   int64(len(req.ApplicationIDs)) - forfeited,
+	}); err != nil {
 		app.internalServerError(w, r, err)
 	}
 }

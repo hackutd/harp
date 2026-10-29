@@ -33,27 +33,36 @@ import type { RSVPStatus } from "@/types";
 
 import { ApplicationSummary } from "../apply/components/ApplicationSummary";
 import { SchemaStepRenderer } from "../apply/steps/SchemaStepRenderer";
+import { GIVEN_UP_RSVP } from "../components/applicationStatus";
 import { StatusDetailSkeleton } from "../components/StatusDetailSkeleton";
 import { pillClass } from "../components/tones";
+import { useDirectoryStore } from "../directory/store";
 import { fetchMyRSVP, submitMyRSVP } from "./api";
+import { WithdrawRSVPDialog } from "./components/WithdrawRSVPDialog";
 import type { RSVPInfo } from "./types";
 
 function RSVPResult({ status }: { status: Exclude<RSVPStatus, "pending"> }) {
-  const confirmed = status === "confirmed";
+  const result =
+    status === "confirmed"
+      ? {
+          pill: "Spot claimed",
+          title: "You're in!",
+          message:
+            "Your RSVP is confirmed. We can't wait to see you at the event!",
+        }
+      : GIVEN_UP_RSVP[status];
 
   return (
     <div className="hacker-card-surfaces hacker-application-card rounded-xl bg-surface p-5">
-      <span className={pillClass(confirmed ? "success" : "neutral")}>
-        {confirmed ? "Spot claimed" : "Spot declined"}
+      <span
+        className={pillClass(status === "confirmed" ? "success" : "neutral")}
+      >
+        {result.pill}
       </span>
       <h1 className="mt-3 text-xl font-light tracking-tight text-ink">
-        {confirmed ? "You're in!" : "RSVP received"}
+        {result.title}
       </h1>
-      <p className="mt-2 text-sm font-light text-ink/65">
-        {confirmed
-          ? "Your RSVP is confirmed. We can't wait to see you at the event!"
-          : "You've declined your spot. Sorry you can't make it — we hope to see you next time!"}
-      </p>
+      <p className="mt-2 text-sm font-light text-ink/65">{result.message}</p>
     </div>
   );
 }
@@ -63,6 +72,7 @@ export default function RSVPPage() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [rsvp, setRSVP] = useState<RSVPInfo | null>(null);
+  const fetchDirectoryStatus = useDirectoryStore((s) => s.fetchStatus);
 
   const schema = useMemo(() => rsvp?.rsvp_schema ?? [], [rsvp]);
   const sections = useMemo(() => deriveSections(schema), [schema]);
@@ -127,6 +137,13 @@ export default function RSVPPage() {
     setSubmitting(false);
   };
 
+  const handleWithdrawn = (info: RSVPInfo) => {
+    setRSVP(info);
+    toast.success("Your RSVP has been withdrawn.");
+    // Withdrawing leaves the directory, so its nav item must go too.
+    void fetchDirectoryStatus();
+  };
+
   const handleConfirm = form.handleSubmit(
     (values) => {
       const fieldIds = new Set(schema.map((f) => f.id));
@@ -179,6 +196,11 @@ export default function RSVPPage() {
                   cardClassName="border-0 bg-admin-panel"
                 />
               </section>
+            )}
+            {rsvp.rsvp_status === "confirmed" && (
+              <div className="mt-5">
+                <WithdrawRSVPDialog onWithdrawn={handleWithdrawn} />
+              </div>
             )}
           </>
         ) : !rsvp.rsvp_enabled ? (

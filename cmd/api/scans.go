@@ -277,6 +277,17 @@ func (app *application) createScanHandler(w http.ResponseWriter, r *http.Request
 			return
 		}
 
+		// A spot given up, by the hacker or a super admin, went to someone else,
+		// so it blocks check-in even when check-in doesn't require an RSVP.
+		switch eligibility.RSVPStatus {
+		case store.RSVPWithdrawn:
+			app.forbiddenMessageResponse(w, r, fmt.Errorf("%s withdrew their RSVP", name))
+			return
+		case store.RSVPForfeited:
+			app.forbiddenMessageResponse(w, r, fmt.Errorf("%s's RSVP expired", name))
+			return
+		}
+
 		// A promoted walk-in never answers the RSVP form — being promoted at the
 		// door is their claim on a spot.
 		if eligibility.RSVPStatus != store.RSVPConfirmed && !eligibility.PromotedWalkIn {

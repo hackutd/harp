@@ -692,6 +692,43 @@ func TestCreateScan(t *testing.T) {
 		rsvpRejection(t, store.RSVPDeclined, "Ada declined their spot")
 	})
 
+	// A spot given up went to someone else, so the RSVP requirement toggle is
+	// never consulted: the scan fails even with it off.
+	for _, tc := range []struct {
+		rsvp        store.RSVPStatus
+		wantMessage string
+	}{
+		{store.RSVPWithdrawn, "Ada withdrew their RSVP"},
+		{store.RSVPForfeited, "Ada's RSVP expired"},
+	} {
+		t.Run("check-in of accepted user with "+string(tc.rsvp)+" rsvp returns 403 regardless of the requirement", func(t *testing.T) {
+			app := newTestApplication(t)
+			mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+			mockScans := app.store.Scans.(*storemock.MockScansStore)
+			mockApp := app.store.Application.(*storemock.MockApplicationStore)
+
+			mockSettings.On("GetScanTypes", mock.Anything).Return(walkInScanTypes, nil).Once()
+			mockScans.On("HasCheckIn", mock.Anything, "user-1", []string{"check_in"}).Return(false, nil).Once()
+			mockApp.On("GetCheckInEligibility", mock.Anything, "user-1").
+				Return(&store.CheckInEligibility{Status: store.StatusAccepted, RSVPStatus: tc.rsvp}, nil).Once()
+			expectScannedPerson(app, "user-1")
+
+			req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(scanBody(app, "user-1", "check_in")))
+			require.NoError(t, err)
+			req.Header.Set("Content-Type", "application/json")
+			req = setUserContext(req, newAdminUser())
+
+			rr := executeRequest(req, http.HandlerFunc(app.createScanHandler))
+			checkResponseCode(t, http.StatusForbidden, rr.Code)
+			assert.Contains(t, rr.Body.String(), tc.wantMessage)
+
+			mockSettings.AssertNotCalled(t, "GetCheckInRequiresRSVP", mock.Anything)
+			mockScans.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
+			mockScans.AssertExpectations(t)
+			mockApp.AssertExpectations(t)
+		})
+	}
+
 	t.Run("check-in of promoted walk-in with pending rsvp succeeds", func(t *testing.T) {
 		app := newTestApplication(t)
 		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)

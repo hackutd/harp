@@ -66,6 +66,8 @@ const RSVP_STATUS_LABELS: Record<RSVPStatus, string> = {
   pending: "Not answered",
   confirmed: "Spot claimed",
   declined: "Spot declined",
+  forfeited: "RSVP expired",
+  withdrawn: "Withdrawn",
 };
 
 /** Full-bleed row of figures, ruled above and below and between columns. */

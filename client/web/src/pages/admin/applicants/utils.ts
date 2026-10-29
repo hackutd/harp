@@ -19,6 +19,9 @@ export function getStatusColor(status: string): string {
       return BADGE_COLORS.green;
     case "declined":
       return BADGE_COLORS.orange;
+    case "forfeited":
+    case "withdrawn":
+      return BADGE_COLORS.red;
     case "pending":
       return BADGE_COLORS.neutral;
     case "approved":
@@ -89,14 +92,26 @@ export const ATTENDANCE_VIEW_FILTERS: Record<
     rsvp_status: "declined",
     checked_in: null,
   },
+  rsvp_forfeited: {
+    status: "accepted",
+    rsvp_status: "forfeited",
+    checked_in: null,
+  },
+  rsvp_withdrawn: {
+    status: "accepted",
+    rsvp_status: "withdrawn",
+    checked_in: null,
+  },
   checked_in: { status: null, rsvp_status: null, checked_in: true },
   no_show: { status: "accepted", rsvp_status: "confirmed", checked_in: false },
 };
 
 export const ATTENDANCE_VIEW_LABELS: Record<AttendanceView, string> = {
-  rsvp_pending: "RSVP pending",
-  rsvp_confirmed: "RSVP confirmed",
-  rsvp_declined: "RSVP declined",
+  rsvp_pending: "Pending",
+  rsvp_confirmed: "Confirmed",
+  rsvp_declined: "Declined",
+  rsvp_forfeited: "Expired",
+  rsvp_withdrawn: "Withdrawn",
   checked_in: "Checked in",
   no_show: "No-show",
 };
@@ -122,12 +137,6 @@ export function attendanceViewOf(
     return checkedIn === true ? "checked_in" : null;
   }
   if (status !== "accepted") return null;
-  if (checkedIn === null) {
-    return rsvpStatus === "pending"
-      ? "rsvp_pending"
-      : rsvpStatus === "confirmed"
-        ? "rsvp_confirmed"
-        : "rsvp_declined";
-  }
+  if (checkedIn === null) return `rsvp_${rsvpStatus}`;
   return rsvpStatus === "confirmed" && checkedIn === false ? "no_show" : null;
 }

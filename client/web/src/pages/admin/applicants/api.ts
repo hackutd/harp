@@ -1,4 +1,4 @@
-import { getRequest } from "@/shared/lib/api";
+import { getRequest, postRequest } from "@/shared/lib/api";
 import type { ApiResponse, Application } from "@/types";
 
 import type {
@@ -8,6 +8,26 @@ import type {
   EventTimeline,
   FetchParams,
 } from "./types";
+
+export interface ForfeitRSVPsResult {
+  forfeited: number;
+  /** Already RSVP'd, or their acceptance is not released yet. */
+  skipped: number;
+}
+
+/**
+ * Gives up the spots of accepted hackers who never RSVP'd (super admin). They
+ * can no longer RSVP or check in until an RSVP reset reopens the spot.
+ */
+export async function forfeitRSVPs(
+  applicationIds: string[],
+): Promise<ApiResponse<ForfeitRSVPsResult>> {
+  return postRequest<ForfeitRSVPsResult>(
+    "/superadmin/applications/rsvp/forfeit",
+    { application_ids: applicationIds },
+    "RSVP spots",
+  );
+}
 
 interface ResumeDownloadURLResponse {
   download_url: string;
