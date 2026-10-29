@@ -1,9 +1,21 @@
-import { IconSearch } from "@tabler/icons-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { IconAdjustmentsHorizontal, IconSearch } from "@tabler/icons-react";
+import {
+  createElement,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 
 import { Input } from "@/components/ui/input";
+import {
+  Popover,
+  PopoverAnchor,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorAlert } from "@/shared/lib/api";
 import {
@@ -32,13 +44,25 @@ import {
 const ITEM_GRID = "grid gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4";
 const REQUEST_GRID = "grid gap-3 md:grid-cols-2 xl:grid-cols-3";
 
+// Same chips as the directory's filters: a picked one is solid tide.
+const CHIP_BASE =
+  "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-light transition-colors";
+const chipClass = (selected: boolean) =>
+  cn(
+    CHIP_BASE,
+    selected
+      ? "border-transparent bg-tide text-white hover:bg-tide-hover"
+      : "border-ink/10 text-ink/65 hover:text-ink",
+  );
+
 export default function HardwarePage() {
   const navigate = useNavigate();
   const userEmail = useUserStore((s) => s.user?.email ?? "");
   const [data, setData] = useState<HardwarePageData | null>(null);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
-  const [category, setCategory] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [cart, setCart] = useState<Cart>({});
   const [sheetOpen, setSheetOpen] = useState(false);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
@@ -94,14 +118,14 @@ export default function HardwarePage() {
     [items],
   );
   const groups = useMemo(
-    () => groupByCategory(filterItems(items, query, category)),
-    [items, query, category],
+    () => groupByCategory(filterItems(items, query, picked)),
+    [items, query, picked],
   );
   const requests = data?.requests ?? [];
   const active = requests.filter(isActiveRequest);
   const past = requests.filter((r) => !isActiveRequest(r));
   const canRequest = !!data?.requests_open && !!data.checked_in;
-  const picked = cartCount(cart);
+  const cartUnits = cartCount(cart);
 
   const handleQuantity = useCallback((item: HardwareItem, quantity: number) => {
     setCart((c) => setCartQuantity(c, item, quantity));
@@ -174,45 +198,87 @@ export default function HardwarePage() {
             )}
 
             <section className="mt-8">
-              <div className="relative md:max-w-md">
-                <IconSearch
-                  className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink/55"
-                  strokeWidth={1.75}
-                />
-                <Input
-                  type="search"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search hardware"
-                  aria-label="Search hardware"
-                  className="h-11 rounded-full pl-10"
-                />
-              </div>
-
-              {categories.length > 1 && (
-                <div
-                  className="-mx-5 mt-3 flex gap-2 overflow-x-auto px-5 pb-1 md:mx-0 md:flex-wrap md:px-0"
-                  role="group"
-                  aria-label="Categories"
+              <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
+                <PopoverAnchor className="flex gap-2 md:max-w-xl">
+                  <div className="relative flex-1">
+                    <IconSearch
+                      className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink/55"
+                      strokeWidth={1.5}
+                    />
+                    <Input
+                      type="search"
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      placeholder="Search hardware"
+                      aria-label="Search hardware"
+                      className="h-11 rounded-full pl-10 shadow-none focus-visible:border-ink/40 focus-visible:ring-0"
+                    />
+                  </div>
+                  {categories.length > 1 && (
+                    <PopoverTrigger asChild>
+                      <button
+                        type="button"
+                        className={cn(
+                          chipClass(filtersOpen || picked.length > 0),
+                          "h-11",
+                        )}
+                      >
+                        <IconAdjustmentsHorizontal
+                          className="size-4"
+                          strokeWidth={1.5}
+                        />
+                        <span className="hidden sm:inline">Filters</span>
+                        {picked.length > 0 && <span>{picked.length}</span>}
+                      </button>
+                    </PopoverTrigger>
+                  )}
+                </PopoverAnchor>
+                {/* Floats over the catalog, solid so the cards don't show
+                    through, and doesn't push them down. */}
+                <PopoverContent
+                  align="start"
+                  side="bottom"
+                  sideOffset={12}
+                  avoidCollisions={false}
+                  className="max-h-(--radix-popover-content-available-height) w-(--radix-popover-trigger-width) space-y-3 overflow-y-auto rounded-xl border-ink/10 bg-surface p-4 text-ink shadow-xl"
                 >
-                  {[null, ...categories].map((c) => (
+                  <div>
+                    <p className="text-xs text-ink">Category</p>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {categories.map((c) => (
+                        <button
+                          key={c}
+                          type="button"
+                          aria-pressed={picked.includes(c)}
+                          onClick={() =>
+                            setPicked((list) =>
+                              list.includes(c)
+                                ? list.filter((v) => v !== c)
+                                : [...list, c],
+                            )
+                          }
+                          className={chipClass(picked.includes(c))}
+                        >
+                          {createElement(categoryIcon(c), {
+                            className: "size-4",
+                            strokeWidth: 1.5,
+                          })}
+                          {c}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  {picked.length > 0 && (
                     <button
-                      key={c ?? "all"}
                       type="button"
-                      aria-pressed={category === c}
-                      onClick={() => setCategory(c)}
-                      className={cn(
-                        "h-11 shrink-0 rounded-full border px-4 text-sm font-light transition-colors",
-                        category === c
-                          ? "border-ice/30 bg-ice/10 text-ice"
-                          : "border-ink/10 text-ink/65 hover:text-ink",
-                      )}
+                      onClick={() => setPicked([])}
+                      className="text-sm font-light text-ink/65 hover:text-ink"
                     >
-                      {c ?? "All"}
+                      Clear filters
                     </button>
-                  ))}
-                </div>
-              )}
+                  )}
+                </PopoverContent>
+              </Popover>
 
               {items.length === 0 ? (
                 <p className="pt-12 text-center text-sm font-light text-ink/65">
@@ -266,14 +332,14 @@ export default function HardwarePage() {
               </section>
             )}
 
-            {picked > 0 && (
+            {cartUnits > 0 && (
               <div className="sticky bottom-[calc(6rem+env(safe-area-inset-bottom))] z-20 mt-6 md:bottom-6">
                 <button
                   type="button"
                   onClick={() => setSheetOpen(true)}
                   className="h-12 w-full rounded-full bg-tide text-sm font-normal text-white transition-colors hover:bg-tide-hover active:scale-[0.98]"
                 >
-                  Request {picked} {picked === 1 ? "item" : "items"}
+                  Request {cartUnits} {cartUnits === 1 ? "item" : "items"}
                 </button>
               </div>
             )}

@@ -47,14 +47,15 @@ describe("filterItems", () => {
   ];
 
   it.each([
-    ["", null, ["pi", "uno"]],
-    ["arduino", null, ["uno"]],
-    ["sc1111", null, ["pi"]],
-    ["computers", null, ["pi"]],
-    ["", "Microcontrollers", ["uno"]],
-    ["pi", "Microcontrollers", []],
-  ])("query %j in %j", (query, category, ids) => {
-    expect(filterItems(items, query, category).map((i) => i.id)).toEqual(ids);
+    ["", [], ["pi", "uno"]],
+    ["arduino", [], ["uno"]],
+    ["sc1111", [], ["pi"]],
+    ["computers", [], ["pi"]],
+    ["", ["Microcontrollers"], ["uno"]],
+    ["", ["Microcontrollers", "Single-board computers"], ["pi", "uno"]],
+    ["pi", ["Microcontrollers"], []],
+  ])("query %j in %j", (query, categories, ids) => {
+    expect(filterItems(items, query, categories).map((i) => i.id)).toEqual(ids);
   });
 });
 

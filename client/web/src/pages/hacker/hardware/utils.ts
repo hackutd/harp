@@ -2,16 +2,19 @@ import type { HardwareItem, HardwareRequest } from "@/shared/lib/hardware";
 
 import type { Cart } from "./types";
 
-/** Items matching a search over name, description, category and part number. */
+/**
+ * Items in any of the picked categories (all when none are picked) that match
+ * a search over name, description, category and part number.
+ */
 export function filterItems(
   items: HardwareItem[],
   query: string,
-  category: string | null,
+  categories: string[],
 ): HardwareItem[] {
   const q = query.trim().toLowerCase();
   return items.filter(
     (item) =>
-      (!category || item.category === category) &&
+      (categories.length === 0 || categories.includes(item.category)) &&
       (!q ||
         [item.name, item.description, item.category, item.part_number].some(
           (text) => text.toLowerCase().includes(q),
