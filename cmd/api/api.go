@@ -317,6 +317,15 @@ func (app *application) mount() http.Handler {
 
 			// Hacker-only: sponsors sit outside the role hierarchy, so this
 			// keeps them from creating an application or a wallet pass.
+			// Hardware lending: browsing follows the directory's RSVP gate,
+			// checked in the handlers; photos load for any signed-in user.
+			r.Route("/hardware", func(r chi.Router) {
+				r.Get("/", app.getHardwarePageHandler)
+				r.Post("/requests", app.createHardwareRequestHandler)
+				r.Post("/requests/{requestID}/cancel", app.cancelHardwareRequestHandler)
+				r.Get("/items/{itemID}/photo", app.getHardwarePhotoHandler)
+			})
+
 			r.Group(func(r chi.Router) {
 				r.Use(app.RequireRoleMiddleware(store.RoleHacker))
 				r.Get("/wallet/apple-pass/status", app.getAppleWalletStatusHandler)
@@ -465,6 +474,20 @@ func (app *application) mount() http.Handler {
 					})
 
 					// Challenge tracks
+					r.Route("/hardware", func(r chi.Router) {
+						r.Get("/items", app.listHardwareItemsAdminHandler)
+						r.Post("/items", app.createHardwareItemHandler)
+						r.Put("/items/{itemID}", app.updateHardwareItemHandler)
+						r.Delete("/items/{itemID}", app.deleteHardwareItemHandler)
+						r.Put("/items/{itemID}/photo", app.uploadHardwarePhotoHandler)
+						r.Delete("/items/{itemID}/photo", app.deleteHardwarePhotoHandler)
+						r.Get("/requests", app.listHardwareRequestsHandler)
+						r.Post("/requests/{requestID}/approve", app.approveHardwareRequestHandler)
+						r.Post("/requests/{requestID}/reject", app.rejectHardwareRequestHandler)
+						r.Post("/requests/{requestID}/checkout", app.checkoutHardwareRequestHandler)
+						r.Post("/requests/{requestID}/return", app.returnHardwareRequestHandler)
+					})
+
 					r.Route("/tracks", func(r chi.Router) {
 						r.Get("/", app.listTracksHandler)
 						r.Get("/edit-permission", app.getTrackEditPermissionHandler)
@@ -510,6 +533,10 @@ func (app *application) mount() http.Handler {
 						r.Put("/check-in-requires-rsvp", app.setCheckInRequiresRSVP)
 						r.Get("/travel-rsvp-schema", app.getTravelRSVPSchema)
 						r.Put("/travel-rsvp-schema", app.updateTravelRSVPSchema)
+						r.Get("/hardware-request-schema", app.getHardwareRequestSchema)
+						r.Put("/hardware-request-schema", app.updateHardwareRequestSchema)
+						r.Get("/hardware-requests-enabled", app.getHardwareRequestsEnabled)
+						r.Put("/hardware-requests-enabled", app.setHardwareRequestsEnabled)
 						r.Get("/travel-rsvp-enabled", app.getTravelRSVPEnabled)
 						r.Put("/travel-rsvp-enabled", app.setTravelRSVPEnabled)
 						r.Get("/reviews-per-app", app.getReviewsPerApp)

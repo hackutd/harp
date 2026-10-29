@@ -74,6 +74,15 @@ func (s *sender) SendWalkInAcceptedEmail(toEmail string) error {
 	return nil
 }
 
+func (s *sender) SendHardwareDecisionEmail(toEmail, toName string, approved bool, data TemplateData) error {
+	key := KeyHardwareRejected
+	if approved {
+		key = KeyHardwareApproved
+	}
+	data.Name, data.Email = toName, toEmail
+	return s.sendKey(key, toEmail, toName, data)
+}
+
 func (s *sender) SendTemplate(toEmail, toName string, t Template, data TemplateData) error {
 	msg, err := s.compose(t, toEmail, toName, data)
 	if err != nil {

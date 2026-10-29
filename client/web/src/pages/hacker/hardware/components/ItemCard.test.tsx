@@ -1,0 +1,76 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+
+import type { HardwareItem } from "@/shared/lib/hardware";
+
+import { ItemCard } from "./ItemCard";
+
+function makeItem(overrides: Partial<HardwareItem> = {}): HardwareItem {
+  return {
+    id: "pi",
+    name: "Raspberry Pi 5",
+    category: "Single-board computers",
+    description: "4GB, for CV and local servers",
+    part_number: "",
+    quantity: 5,
+    consumable: false,
+    hidden: false,
+    held: 0,
+    out: 0,
+    given: 0,
+    missing: 0,
+    available: 5,
+    photo_url: "",
+    created_at: "",
+    updated_at: "",
+    ...overrides,
+  };
+}
+
+describe("ItemCard", () => {
+  it("adds one with a tap", async () => {
+    const onChange = vi.fn();
+    const item = makeItem();
+    render(
+      <ItemCard item={item} quantity={0} canRequest onChange={onChange} />,
+    );
+    expect(screen.getByText("5 available")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(onChange).toHaveBeenCalledWith(item, 1);
+  });
+
+  it("can't step past what's left", async () => {
+    const onChange = vi.fn();
+    render(
+      <ItemCard
+        item={makeItem({ available: 2 })}
+        quantity={2}
+        canRequest
+        onChange={onChange}
+      />,
+    );
+    expect(screen.getByText("Only 2 left")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "One more Raspberry Pi 5" }),
+    ).toBeDisabled();
+    await userEvent.click(
+      screen.getByRole("button", { name: "One fewer Raspberry Pi 5" }),
+    );
+    expect(onChange).toHaveBeenCalledWith(expect.anything(), 1);
+  });
+
+  it("is browse-only before requests open, and marks sold-out items", () => {
+    render(
+      <ItemCard
+        item={makeItem({ available: 0, consumable: true })}
+        quantity={0}
+        canRequest={false}
+        onChange={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("Out")).toBeInTheDocument();
+    expect(screen.getByText(/Yours to keep/)).toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+});

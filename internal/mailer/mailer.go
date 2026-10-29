@@ -97,6 +97,9 @@ type Client interface {
 	SendWalkInAcceptedEmail(toEmail string) error
 	SendDecisionEmail(toEmail, toName string, decision Decision) error
 	SendDecisionsReleasedEmail(toEmail, toName string) error
+	// SendHardwareDecisionEmail tells one teammate their hardware request was
+	// approved or turned down.
+	SendHardwareDecisionEmail(toEmail, toName string, approved bool, data TemplateData) error
 	// SendTemplate sends t rendered with data, for test sends and campaigns.
 	SendTemplate(toEmail, toName string, t Template, data TemplateData) error
 	// Preview renders t with data exactly as a send would.

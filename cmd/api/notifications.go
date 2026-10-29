@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"sort"
@@ -252,4 +253,39 @@ func mergeNotificationFeed(feed []store.ScheduledNotification, personal []store.
 		feed = feed[:limit]
 	}
 	return feed
+}
+
+// userPushTimeout bounds one background push to a single user's devices.
+const userPushTimeout = 30 * time.Second
+
+// notifyUser puts a notification in one user's feed and pushes it to their
+// devices. Both are best effort: whatever prompted it already happened. ttl is
+// how long a push service may hold the message for an offline device.
+func (app *application) notifyUser(ctx context.Context, userID, title, body, url string, ttl time.Duration) {
+	n := &store.UserNotification{UserID: userID, Title: title, Body: body, URL: &url}
+	if err := app.store.UserNotifications.Create(ctx, n); err != nil {
+		app.logger.Warnw("failed to record user notification", "user_id", userID, "error", err)
+		return
+	}
+	if !app.pushConfigured() {
+		return
+	}
+	subs, err := app.store.PushSubscriptions.ListByUserIDs(ctx, []string{userID})
+	if err != nil || len(subs) == 0 {
+		if err != nil {
+			app.logger.Warnw("failed to load push subscriptions", "user_id", userID, "error", err)
+		}
+		return
+	}
+
+	app.backgroundJobs.Add(1)
+	go func() {
+		defer app.backgroundJobs.Done()
+		ctx, cancel := context.WithTimeout(context.Background(), userPushTimeout)
+		defer cancel()
+		payload := pushPayload{ID: "user-" + n.ID, Title: title, Body: body, URL: &url}
+		if _, err := app.sendPushToSubscriptions(ctx, subs, payload, app.webpushOptions(ttl)); err != nil {
+			app.logger.Warnw("user push failed", "user_id", userID, "error", err)
+		}
+	}()
 }

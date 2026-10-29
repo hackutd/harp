@@ -25,7 +25,6 @@ import (
 const (
 	// directoryMaxPendingRequests caps a hacker's unanswered connect requests.
 	directoryMaxPendingRequests = 50
-	directoryPushTimeout        = 30 * time.Second
 	// directoryPushTTL: a connect request is still worth delivering a day late.
 	directoryPushTTL  = 24 * time.Hour
 	directoryPageSize = 40
@@ -925,35 +924,7 @@ func directoryURL(recipient *store.DirectoryMember, query string) string {
 
 // notifyDirectoryMember puts a notification in a member's feed and pushes it
 // to their devices, whatever their role: a sponsor or organizer who sent a
-// request wants to hear it was accepted as much as a hacker does. Both are
-// best effort: the connection itself already happened.
+// request wants to hear it was accepted as much as a hacker does.
 func (app *application) notifyDirectoryMember(ctx context.Context, recipient *store.DirectoryMember, title, body, query string) {
-	url := directoryURL(recipient, query)
-	userID := recipient.UserID
-	n := &store.UserNotification{UserID: userID, Title: title, Body: body, URL: &url}
-	if err := app.store.UserNotifications.Create(ctx, n); err != nil {
-		app.logger.Warnw("failed to record directory notification", "user_id", userID, "error", err)
-		return
-	}
-	if !app.pushConfigured() {
-		return
-	}
-	subs, err := app.store.PushSubscriptions.ListByUserIDs(ctx, []string{userID})
-	if err != nil || len(subs) == 0 {
-		if err != nil {
-			app.logger.Warnw("failed to load push subscriptions", "user_id", userID, "error", err)
-		}
-		return
-	}
-
-	app.backgroundJobs.Add(1)
-	go func() {
-		defer app.backgroundJobs.Done()
-		ctx, cancel := context.WithTimeout(context.Background(), directoryPushTimeout)
-		defer cancel()
-		payload := pushPayload{ID: "directory-" + n.ID, Title: title, Body: body, URL: &url}
-		if _, err := app.sendPushToSubscriptions(ctx, subs, payload, app.webpushOptions(directoryPushTTL)); err != nil {
-			app.logger.Warnw("directory push failed", "user_id", userID, "error", err)
-		}
-	}()
+	app.notifyUser(ctx, recipient.UserID, title, body, directoryURL(recipient, query), directoryPushTTL)
 }
