@@ -15,6 +15,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { CreatableCombobox } from "@/pages/admin/_shared";
 import type { HardwareItem } from "@/shared/lib/hardware";
 
 import { ALLOWED_PHOTO_TYPES, MAX_PHOTO_SOURCE_BYTES } from "../constants";
@@ -146,19 +147,15 @@ function ItemForm({
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-2">
           <Label htmlFor="hw-category">Category</Label>
-          <Input
+          <CreatableCombobox
             id="hw-category"
-            list="hw-categories"
-            maxLength={60}
             value={form.category}
-            onChange={(e) => update("category", e.target.value)}
-            placeholder="Microcontrollers"
+            options={categories}
+            onChange={(c) => update("category", c)}
+            placeholder="Pick a category"
+            searchPlaceholder="Search or add a category"
+            maxLength={60}
           />
-          <datalist id="hw-categories">
-            {categories.map((c) => (
-              <option key={c} value={c} />
-            ))}
-          </datalist>
         </div>
         <div className="space-y-2">
           <Label htmlFor="hw-part">Part number</Label>

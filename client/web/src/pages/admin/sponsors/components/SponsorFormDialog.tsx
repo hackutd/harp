@@ -1,21 +1,8 @@
-import {
-  IconCheck,
-  IconPhotoPlus,
-  IconPlus,
-  IconSelector,
-  IconX,
-} from "@tabler/icons-react";
+import { IconPhotoPlus, IconX } from "@tabler/icons-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import {
-  Command,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
 import {
   Dialog,
   DialogContent,
@@ -25,101 +12,13 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
-import { cn } from "@/shared/lib/utils";
+import { CreatableCombobox } from "@/pages/admin/_shared";
 
 import { ALLOWED_LOGO_TYPES, MAX_LOGO_SOURCE_BYTES } from "../constants";
 import { onsiteWarning } from "../tiers";
 import type { Sponsor, SponsorPayload } from "../types";
 import { OnsiteWarning } from "./TierOrderDialog";
-
-/** Pick a tier, or type a name no tier has yet to create one. */
-function TierCombobox({
-  value,
-  tiers,
-  onChange,
-}: {
-  value: string;
-  tiers: string[];
-  onChange: (tier: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const typed = query.trim();
-  const isNew =
-    typed !== "" && !tiers.some((t) => t.toLowerCase() === typed.toLowerCase());
-
-  const pick = (tier: string) => {
-    onChange(tier);
-    setOpen(false);
-    setQuery("");
-  };
-
-  return (
-    // modal: the list must scroll while it sits inside the sponsor dialog.
-    <Popover open={open} onOpenChange={setOpen} modal>
-      <PopoverTrigger asChild>
-        <Button
-          id="sponsor-tier"
-          type="button"
-          variant="outline"
-          role="combobox"
-          aria-expanded={open}
-          className="w-full cursor-pointer justify-between font-normal"
-        >
-          {value || "Select tier"}
-          <IconSelector className="size-4 opacity-50" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent
-        align="start"
-        className="w-(--radix-popover-trigger-width) p-0"
-      >
-        <Command>
-          <CommandInput
-            placeholder="Search or add a tier"
-            value={query}
-            onValueChange={setQuery}
-            maxLength={50}
-          />
-          <CommandList>
-            <CommandGroup>
-              {tiers.map((tier) => (
-                <CommandItem
-                  key={tier}
-                  value={tier}
-                  onSelect={() => pick(tier)}
-                >
-                  <IconCheck
-                    className={cn(
-                      "size-4",
-                      tier === value ? "opacity-100" : "opacity-0",
-                    )}
-                  />
-                  {tier}
-                </CommandItem>
-              ))}
-              {isNew && (
-                <CommandItem
-                  value={`create ${typed}`}
-                  onSelect={() => pick(typed)}
-                >
-                  <IconPlus className="size-4" />
-                  Create &quot;{typed}&quot;
-                </CommandItem>
-              )}
-            </CommandGroup>
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
-  );
-}
 
 interface SponsorFormDialogProps {
   open: boolean;
@@ -294,7 +193,15 @@ function SponsorForm({
       </div>
       <div className="space-y-2">
         <Label htmlFor="sponsor-tier">Tier</Label>
-        <TierCombobox value={tier} tiers={tiers} onChange={setTier} />
+        <CreatableCombobox
+          id="sponsor-tier"
+          value={tier}
+          options={tiers}
+          onChange={setTier}
+          placeholder="Select tier"
+          searchPlaceholder="Search or add a tier"
+          maxLength={50}
+        />
         {sponsor && (
           <OnsiteWarning message={onsiteWarning(sponsor.tier, tier)} />
         )}
