@@ -132,8 +132,11 @@ export default function HardwarePage() {
     [items, query, picked],
   );
   const requests = data?.requests ?? [];
-  const active = requests.filter(isActiveRequest);
-  const past = requests.filter((r) => !isActiveRequest(r));
+  // Every request the team is on, the ones still in motion first.
+  const teamRequests = [
+    ...requests.filter(isActiveRequest),
+    ...requests.filter((r) => !isActiveRequest(r)),
+  ];
   const canRequest = !!data?.requests_open && !!data.checked_in;
   const cartUnits = cartCount(cart);
   const blockedReason = !data
@@ -214,13 +217,13 @@ export default function HardwarePage() {
               </p>
             )}
 
-            {active.length > 0 && (
+            {teamRequests.length > 0 && (
               <section className="mt-6">
                 <h2 className="mb-3 text-sm font-medium text-ink/65">
                   Your team&apos;s requests
                 </h2>
                 <div className={REQUEST_GRID}>
-                  {active.map((r) => (
+                  {teamRequests.map((r) => (
                     <RequestCard
                       key={r.id}
                       request={r}
@@ -349,24 +352,6 @@ export default function HardwarePage() {
                 })
               )}
             </section>
-
-            {past.length > 0 && (
-              <section className="mt-10">
-                <h2 className="mb-3 text-sm font-medium text-ink/65">
-                  Earlier requests
-                </h2>
-                <div className={REQUEST_GRID}>
-                  {past.map((r) => (
-                    <RequestCard
-                      key={r.id}
-                      request={r}
-                      cancelling={false}
-                      onCancel={handleCancel}
-                    />
-                  ))}
-                </div>
-              </section>
-            )}
 
             <ItemDialog
               item={openItem}
