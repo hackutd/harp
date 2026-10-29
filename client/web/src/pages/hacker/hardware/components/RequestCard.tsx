@@ -2,6 +2,7 @@ import { IconId } from "@tabler/icons-react";
 import { memo, useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { BADGE_COLORS } from "@/shared/lib/badge-colors";
 import {
   formatClock,
   type HardwareRequest,
@@ -13,17 +14,19 @@ import {
   STAGE_LABELS,
 } from "@/shared/lib/hardware";
 
-import { pillClass, type Tone } from "../../components/tones";
+import { PILL_BASE, TONE_STYLES } from "../../components/tones";
 import { ConfirmDialog } from "./ConfirmDialog";
 
-const STAGE_TONES: Record<HardwareStage, Tone> = {
-  pending: "info",
-  held: "success",
-  expired: "warning",
-  out: "info",
-  returned: "neutral",
-  rejected: "danger",
-  cancelled: "neutral",
+// Solid fills throughout: the frosted "info" pill is made for the sky-backed
+// status cards and washes out on this flat card.
+const STAGE_PILLS: Record<HardwareStage, string> = {
+  pending: BADGE_COLORS.blue,
+  held: TONE_STYLES.success,
+  expired: TONE_STYLES.warning,
+  out: "bg-tide text-white",
+  returned: TONE_STYLES.neutral,
+  rejected: TONE_STYLES.danger,
+  cancelled: TONE_STYLES.neutral,
 };
 
 function StageMessage({
@@ -131,7 +134,7 @@ export const RequestCard = memo(function RequestCard({
   return (
     <article className="rounded-xl border border-ink/10 bg-surface p-5">
       <div className="flex items-center justify-between gap-2">
-        <span className={pillClass(STAGE_TONES[stage])}>
+        <span className={`${PILL_BASE} ${STAGE_PILLS[stage]}`}>
           {STAGE_LABELS[stage]}
         </span>
         <span className="text-xs font-light text-ink/55">
