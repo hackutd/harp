@@ -19,6 +19,9 @@ CREATE TABLE IF NOT EXISTS hardware_requests (
     returned_at         TIMESTAMPTZ,
     license_returned_at TIMESTAMPTZ,
     return_notes        TEXT NOT NULL DEFAULT '',
+    -- When the team was told their pickup window lapsed; NULL until the
+    -- sweep notices, and reset by a fresh approval.
+    lapse_notified_at   TIMESTAMPTZ,
     created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at          TIMESTAMPTZ NOT NULL DEFAULT now()
 );
