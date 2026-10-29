@@ -49,7 +49,10 @@ export function ItemDialog({
 
             {/* Photo on the left, everything about it on the right; stacked on phones. */}
             <div className="grid gap-6 md:grid-cols-[minmax(0,17rem)_minmax(0,1fr)] md:gap-8">
-              <div className="polaroid mx-auto w-full max-w-64 pb-[0.6rem] md:max-w-none">
+              {/* Important: .polaroid's own padding (no bottom) sits outside
+                  Tailwind's layers and would otherwise win, leaving the photo
+                  flush with the frame's bottom edge. */}
+              <div className="polaroid mx-auto w-full max-w-64 pb-[0.6rem]! md:max-w-none">
                 <ItemPhoto item={item} quantity={quantity} />
               </div>
 
