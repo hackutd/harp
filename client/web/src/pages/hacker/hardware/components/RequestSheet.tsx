@@ -253,6 +253,7 @@ export function RequestSheet({
                 sectionLabel={section.label}
                 fields={grouped[section.id] ?? []}
                 headingClassName="text-lg"
+                dense
               />
             ))}
 

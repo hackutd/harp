@@ -73,6 +73,11 @@ interface SchemaStepRendererProps {
   headingClassName?: string;
   /** Extra content rendered before the fields (e.g., read-only email). */
   header?: React.ReactNode;
+  /**
+   * For short forms in a sheet: consecutive checkboxes sit together and the
+   * required mark is red.
+   */
+  dense?: boolean;
 }
 
 export function SchemaStepRenderer({
@@ -80,6 +85,7 @@ export function SchemaStepRenderer({
   fields,
   headingClassName,
   header,
+  dense = false,
 }: SchemaStepRendererProps) {
   const form = useFormContext<ApplicationFormValues>();
 
@@ -156,7 +162,17 @@ export function SchemaStepRenderer({
       )}
 
       {visibleFields.map((field, index) => (
-        <div key={field.id} className="space-y-7">
+        <div
+          key={field.id}
+          className={cn(
+            "space-y-7",
+            // Pulls a checkbox up under the one before it: 28px - 16px.
+            dense &&
+              field.type === "checkbox" &&
+              visibleFields[index - 1]?.type === "checkbox" &&
+              "-mt-4",
+          )}
+        >
           {index === firstOptionalIndex && (
             <div className="flex items-center gap-3 pt-1">
               <span className="text-[11px] font-light tracking-[0.2em] text-ink/65">
@@ -165,7 +181,7 @@ export function SchemaStepRenderer({
               <span className="h-px flex-1 bg-surface" />
             </div>
           )}
-          <SchemaFormField field={field} form={form} />
+          <SchemaFormField field={field} form={form} dense={dense} />
         </div>
       ))}
     </div>
@@ -187,11 +203,19 @@ function FieldMessage() {
 function SchemaFormField({
   field,
   form,
+  dense,
 }: {
   field: ApplicationSchemaField;
   form: FormContext;
+  dense: boolean;
 }) {
-  const requiredMark = field.required ? " *" : "";
+  const requiredMark = !field.required ? (
+    ""
+  ) : dense ? (
+    <span className="text-destructive"> *</span>
+  ) : (
+    " *"
+  );
   const validation = field.validation ?? {};
 
   switch (field.type) {
