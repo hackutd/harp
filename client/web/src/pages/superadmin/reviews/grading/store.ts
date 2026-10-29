@@ -14,7 +14,11 @@ import type {
 import { fetchReviewNotes } from "@/pages/admin/reviews/api";
 import type { ReviewNote } from "@/pages/admin/reviews/types";
 import { uploadResumeToSignedURL } from "@/pages/hacker/apply/api";
-import type { Application, ApplicationStatus as AnyStatus } from "@/types";
+import type {
+  Application,
+  ApplicationStatus as AnyStatus,
+  RSVPStatus,
+} from "@/types";
 
 import {
   deleteApplicationResume,
@@ -38,6 +42,9 @@ const STATUS_TOASTS: Record<AnyStatus, string> = {
 interface FilterParams {
   /** null is every status (the reviews page's All tab). */
   status?: ApplicationStatus | null;
+  /** The applicants page's event views: RSVP and check-in filters. */
+  rsvp_status?: RSVPStatus | null;
+  checked_in?: boolean | null;
   sort_by?: ApplicationSortBy;
   search?: string;
 }
@@ -130,6 +137,8 @@ export const useGradingStore = create<GradingState>((set, get) => ({
         state.filterParams.status === undefined
           ? "submitted"
           : state.filterParams.status,
+      rsvp_status: state.filterParams.rsvp_status,
+      checked_in: state.filterParams.checked_in,
       sort_by: state.filterParams.sort_by ?? "accept_votes",
       search: state.filterParams.search || undefined,
       ...params,
@@ -145,6 +154,8 @@ export const useGradingStore = create<GradingState>((set, get) => ({
         loading: false,
         filterParams: {
           status: mergedParams.status ?? null,
+          rsvp_status: mergedParams.rsvp_status,
+          checked_in: mergedParams.checked_in,
           sort_by: mergedParams.sort_by,
           search: mergedParams.search,
         },

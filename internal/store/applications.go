@@ -30,6 +30,10 @@ const (
 	RSVPPending   RSVPStatus = "pending"
 	RSVPConfirmed RSVPStatus = "confirmed"
 	RSVPDeclined  RSVPStatus = "declined"
+	// RSVPForfeited is a spot a super admin gave up because the hacker never RSVP'd.
+	RSVPForfeited RSVPStatus = "forfeited"
+	// RSVPWithdrawn is a confirmed spot the hacker gave back.
+	RSVPWithdrawn RSVPStatus = "withdrawn"
 )
 
 // TravelStatus tracks the travel reimbursement review state for an application
@@ -152,6 +156,8 @@ type ApplicationStats struct {
 	RSVPPending   int64 `json:"rsvp_pending"`
 	RSVPConfirmed int64 `json:"rsvp_confirmed"`
 	RSVPDeclined  int64 `json:"rsvp_declined"`
+	RSVPForfeited int64 `json:"rsvp_forfeited"`
+	RSVPWithdrawn int64 `json:"rsvp_withdrawn"`
 	CheckedIn     int64 `json:"checked_in"`
 	NoShows       int64 `json:"no_shows"`
 }
@@ -502,6 +508,54 @@ func (s *ApplicationsStore) SubmitRSVP(ctx context.Context, app *Application) er
 		return err
 	}
 	return nil
+}
+
+// WithdrawRSVP gives back a confirmed spot. The answers and submitted time
+// stay for the record; only a hacker who has not checked in can withdraw.
+func (s *ApplicationsStore) WithdrawRSVP(ctx context.Context, app *Application) error {
+	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
+	defer cancel()
+
+	query := `
+		UPDATE applications
+		SET rsvp_status = 'withdrawn', updated_at = NOW()
+		WHERE id = $1 AND status = 'accepted' AND rsvp_status = 'confirmed'
+		  AND NOT EXISTS (
+			SELECT 1 FROM scans
+			WHERE user_id = applications.user_id AND scan_type IN (` + checkInScanTypesSQL + `)
+		  )
+		RETURNING rsvp_status, updated_at
+	`
+
+	err := s.db.QueryRowContext(ctx, query, app.ID).Scan(&app.RSVPStatus, &app.UpdatedAt)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrConflict // Not confirmed, or already checked in
+		}
+		return err
+	}
+	return nil
+}
+
+// ForfeitPendingRSVPs gives up the spots of the listed hackers who never
+// RSVP'd. Only released acceptances with a pending RSVP change, so a hacker
+// who RSVPs at the same moment keeps their spot. Returns how many changed.
+func (s *ApplicationsStore) ForfeitPendingRSVPs(ctx context.Context, ids []string) (int64, error) {
+	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
+	defer cancel()
+
+	query := `
+		UPDATE applications
+		SET rsvp_status = 'forfeited', updated_at = NOW()
+		WHERE id = ANY($1::uuid[]) AND status = 'accepted' AND released_status = 'accepted'
+		  AND rsvp_status = 'pending'
+	`
+
+	res, err := s.db.ExecContext(ctx, query, ids)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
 }
 
 // SubmitTravelRSVP records the hacker's one-shot travel RSVP (proof of travel).
@@ -1033,6 +1087,8 @@ func (s *ApplicationsStore) GetStats(ctx context.Context) (*ApplicationStats, er
 			COUNT(*) FILTER (WHERE status = 'accepted' AND rsvp_status = 'pending') AS rsvp_pending,
 			COUNT(*) FILTER (WHERE status = 'accepted' AND rsvp_status = 'confirmed') AS rsvp_confirmed,
 			COUNT(*) FILTER (WHERE status = 'accepted' AND rsvp_status = 'declined') AS rsvp_declined,
+			COUNT(*) FILTER (WHERE status = 'accepted' AND rsvp_status = 'forfeited') AS rsvp_forfeited,
+			COUNT(*) FILTER (WHERE status = 'accepted' AND rsvp_status = 'withdrawn') AS rsvp_withdrawn,
 			COUNT(c.user_id) AS checked_in,
 			COUNT(*) FILTER (WHERE status = 'accepted' AND rsvp_status = 'confirmed' AND c.user_id IS NULL) AS no_shows
 		FROM applications a
@@ -1053,6 +1109,8 @@ func (s *ApplicationsStore) GetStats(ctx context.Context) (*ApplicationStats, er
 		&stats.RSVPPending,
 		&stats.RSVPConfirmed,
 		&stats.RSVPDeclined,
+		&stats.RSVPForfeited,
+		&stats.RSVPWithdrawn,
 		&stats.CheckedIn,
 		&stats.NoShows,
 	)

@@ -1,7 +1,8 @@
-import { IconArrowsMaximize } from "@tabler/icons-react";
+import { IconArrowsMaximize, IconClipboardText } from "@tabler/icons-react";
 import { memo } from "react";
 
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Table,
   TableBody,
@@ -10,6 +11,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { PriorityBadge, UnreleasedBadge } from "@/pages/admin/_shared";
 import { useRedactApplicants } from "@/shared/hooks";
 import { aiOnlyScore, formatAIScore } from "@/shared/lib/ai-assessment";
@@ -24,6 +30,19 @@ interface ApplicationsTableProps {
   loading: boolean;
   selectedId: string | null;
   onSelectApplication: (id: string) => void;
+  /**
+   * Rows ticked to give up their spot; null hides the checkbox column. Only
+   * released acceptances still pending an RSVP get a checkbox.
+   */
+  checkedIds?: ReadonlySet<string> | null;
+  onCheckedChange?: (ids: string[], checked: boolean) => void;
+  /** Opens the grading page at this application; omitted hides the shortcut. */
+  onGrade?: (id: string) => void;
+}
+
+// Only a released acceptance can be given up: the hacker never saw the rest.
+function isForfeitable(app: ApplicationListItem): boolean {
+  return app.released_status === "accepted" && app.rsvp_status === "pending";
 }
 
 export const ApplicationsTable = memo(function ApplicationsTable({
@@ -31,9 +50,16 @@ export const ApplicationsTable = memo(function ApplicationsTable({
   loading,
   selectedId,
   onSelectApplication,
+  checkedIds = null,
+  onCheckedChange,
+  onGrade,
 }: ApplicationsTableProps) {
   const pointsName = usePointsConfigStore((s) => s.pointsName);
   const redact = useRedactApplicants();
+  const pageIds = applications.filter(isForfeitable).map((a) => a.id);
+  const checkedOnPage = checkedIds
+    ? pageIds.filter((id) => checkedIds.has(id)).length
+    : 0;
 
   return (
     <div className="relative overflow-auto h-full p-6 pt-0">
@@ -43,6 +69,24 @@ export const ApplicationsTable = memo(function ApplicationsTable({
       <Table className="border-collapse table-fixed min-w-[1760px] [&_th]:border-r [&_th]:border-border [&_td]:border-r [&_td]:border-border [&_th:last-child]:border-r-0 [&_td:last-child]:border-r-0 [&_th]:overflow-hidden [&_th]:text-ellipsis [&_td]:overflow-hidden [&_td]:text-ellipsis">
         <TableHeader className="sticky top-0 bg-card z-10">
           <TableRow>
+            {checkedIds && (
+              <TableHead className="w-10">
+                <Checkbox
+                  aria-label="Select everyone on this page"
+                  disabled={pageIds.length === 0}
+                  checked={
+                    checkedOnPage === 0
+                      ? false
+                      : checkedOnPage === pageIds.length
+                        ? true
+                        : "indeterminate"
+                  }
+                  onCheckedChange={(checked) =>
+                    onCheckedChange?.(pageIds, checked === true)
+                  }
+                />
+              </TableHead>
+            )}
             <TableHead className="w-46">Status</TableHead>
             <TableHead className="w-28">RSVP</TableHead>
             <TableHead className="w-36">Checked in</TableHead>
@@ -70,7 +114,7 @@ export const ApplicationsTable = memo(function ApplicationsTable({
           {applications.length === 0 ? (
             <TableRow>
               <TableCell
-                colSpan={19}
+                colSpan={checkedIds ? 20 : 19}
                 className="text-center text-muted-foreground"
               >
                 No applications found
@@ -93,6 +137,20 @@ export const ApplicationsTable = memo(function ApplicationsTable({
                   onClick={() => onSelectApplication(app.id)}
                   className="group cursor-pointer hover:bg-muted [&>td]:py-3"
                 >
+                  {checkedIds && (
+                    // stopPropagation: ticking must not open the row
+                    <TableCell onClick={(e) => e.stopPropagation()}>
+                      {isForfeitable(app) && (
+                        <Checkbox
+                          aria-label={`Select ${name}`}
+                          checked={checkedIds.has(app.id)}
+                          onCheckedChange={(checked) =>
+                            onCheckedChange?.([app.id], checked === true)
+                          }
+                        />
+                      )}
+                    </TableCell>
+                  )}
                   <TableCell className="relative">
                     <div className="flex items-center gap-1.5">
                       <Badge className={getStatusColor(app.status)}>
@@ -141,7 +199,30 @@ export const ApplicationsTable = memo(function ApplicationsTable({
                       </Badge>
                     )}
                   </TableCell>
-                  <TableCell title={name}>{name}</TableCell>
+                  <TableCell className="relative" title={name}>
+                    {name}
+                    {/* The row opens the side panel; this shortcut, shown on
+                        hover at the right of the name, jumps straight to
+                        grading them (as in the reviews table). */}
+                    {onGrade && (
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <button
+                            type="button"
+                            aria-label={`Grade ${name}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onGrade(app.id);
+                            }}
+                            className="absolute right-2 top-1/2 z-10 -translate-y-1/2 rounded-md border border-border/60 bg-background/70 p-1.5 text-foreground opacity-0 shadow-sm backdrop-blur-md backdrop-saturate-150 transition-[opacity,color,background-color] hover:bg-background/90 hover:text-primary focus-visible:opacity-100 group-hover:opacity-100"
+                          >
+                            <IconClipboardText className="h-4 w-4" />
+                          </button>
+                        </TooltipTrigger>
+                        <TooltipContent>Grade</TooltipContent>
+                      </Tooltip>
+                    )}
+                  </TableCell>
                   <TableCell title={email}>{email}</TableCell>
                   <TableCell title={redact ? undefined : phone}>
                     {phone}

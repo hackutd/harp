@@ -1185,3 +1185,75 @@ func TestIntegrationUserTheme(t *testing.T) {
 		t.Error("an unknown theme should violate users_theme_check")
 	}
 }
+
+func TestIntegrationWithdrawAndForfeitRSVP(t *testing.T) {
+	db := integrationDB(t)
+	defer db.Close()
+	seedIntegration(t, db)
+	seedCheckIns(t, db) // Alice checked in; Bob accepted and confirmed but not checked in
+	s := &ApplicationsStore{db: db}
+	ctx := context.Background()
+	const (
+		alice = "aaaaaaaa-0000-0000-0000-000000000001"
+		bob   = "aaaaaaaa-0000-0000-0000-000000000002"
+		carol = "aaaaaaaa-0000-0000-0000-000000000003"
+	)
+
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, query, args...); err != nil {
+			t.Fatalf("%v\n%s", err, query)
+		}
+	}
+	rsvpOf := func(id string) RSVPStatus {
+		t.Helper()
+		var status RSVPStatus
+		if err := db.QueryRowContext(ctx, `SELECT rsvp_status FROM applications WHERE id = $1`, id).Scan(&status); err != nil {
+			t.Fatal(err)
+		}
+		return status
+	}
+
+	exec(`UPDATE applications SET rsvp_responses = '{"shirt":"M"}' WHERE id = $1`, bob)
+
+	withdrawn := &Application{ID: bob}
+	if err := s.WithdrawRSVP(ctx, withdrawn); err != nil {
+		t.Fatalf("withdraw confirmed: %v", err)
+	}
+	if withdrawn.RSVPStatus != RSVPWithdrawn {
+		t.Errorf("withdraw returned %q, want withdrawn", withdrawn.RSVPStatus)
+	}
+	var kept bool
+	if err := db.QueryRowContext(ctx,
+		`SELECT rsvp_responses = '{"shirt":"M"}'::jsonb FROM applications WHERE id = $1`, bob,
+	).Scan(&kept); err != nil || !kept {
+		t.Errorf("withdraw dropped the rsvp answers (err %v)", err)
+	}
+	if err := s.WithdrawRSVP(ctx, &Application{ID: bob}); !errors.Is(err, ErrConflict) {
+		t.Errorf("withdraw twice: got %v, want ErrConflict", err)
+	}
+	if err := s.WithdrawRSVP(ctx, &Application{ID: alice}); !errors.Is(err, ErrConflict) {
+		t.Errorf("withdraw after check-in: got %v, want ErrConflict", err)
+	}
+	if got := rsvpOf(alice); got != RSVPConfirmed {
+		t.Errorf("checked-in alice is %q, want confirmed", got)
+	}
+
+	// Bob is released and pending; Carol is accepted but not yet released;
+	// Alice already confirmed. Only Bob may be forfeited.
+	exec(`UPDATE applications SET rsvp_status = 'pending', released_status = 'accepted' WHERE id = $1`, bob)
+	exec(`UPDATE applications SET status = 'accepted', released_status = NULL WHERE id = $1`, carol)
+
+	n, err := s.ForfeitPendingRSVPs(ctx, []string{alice, bob, carol})
+	if err != nil {
+		t.Fatalf("forfeit: %v", err)
+	}
+	if n != 1 {
+		t.Errorf("forfeited %d, want 1", n)
+	}
+	for id, want := range map[string]RSVPStatus{alice: RSVPConfirmed, bob: RSVPForfeited, carol: RSVPPending} {
+		if got := rsvpOf(id); got != want {
+			t.Errorf("%s is %q, want %q", id, got, want)
+		}
+	}
+}

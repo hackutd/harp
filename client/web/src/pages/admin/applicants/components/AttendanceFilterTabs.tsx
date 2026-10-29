@@ -9,6 +9,8 @@ const VIEW_COUNTS: Record<AttendanceView, keyof ApplicationStats> = {
   rsvp_pending: "rsvp_pending",
   rsvp_confirmed: "rsvp_confirmed",
   rsvp_declined: "rsvp_declined",
+  rsvp_forfeited: "rsvp_forfeited",
+  rsvp_withdrawn: "rsvp_withdrawn",
   checked_in: "checked_in",
   no_show: "no_shows",
 };

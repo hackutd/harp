@@ -26,6 +26,7 @@ import type {
 } from "@/pages/admin/applicants/types";
 import { formatName, getStatusColor } from "@/pages/admin/applicants/utils";
 import { aiOnlyScore, formatAIScore } from "@/shared/lib/ai-assessment";
+import type { RSVPStatus } from "@/types";
 
 import { EditApplicationDialog } from "./components/EditApplicationDialog";
 import { GradingPanel } from "./components/GradingPanel";
@@ -84,17 +85,23 @@ export default function GradingPage() {
       (searchParams.get("sort_by") as ApplicationSortBy) || "accept_votes";
     const search = searchParams.get("search") || "";
     const targetAppId = searchParams.get("app");
-
-    reset();
-    useGradingStore.setState({
-      filterParams: { status, sort_by, search: search || undefined },
-    });
-
-    fetchApplications({
+    // Set when grading starts from an event view on the applicants page.
+    const rsvp_status = (searchParams.get("rsvp_status") as RSVPStatus) || null;
+    const checkedInParam = searchParams.get("checked_in");
+    const checked_in =
+      checkedInParam === null ? null : checkedInParam === "true";
+    const filters = {
       status,
+      rsvp_status,
+      checked_in,
       sort_by,
       search: search || undefined,
-    }).then(() => {
+    };
+
+    reset();
+    useGradingStore.setState({ filterParams: filters });
+
+    fetchApplications(filters).then(() => {
       const apps = useGradingStore.getState().applications;
       if (apps.length > 0) {
         const targetIndex = targetAppId

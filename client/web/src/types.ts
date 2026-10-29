@@ -31,7 +31,12 @@ export type ApplicationStatus =
   | "rejected"
   | "waitlisted";
 
-export type RSVPStatus = "pending" | "confirmed" | "declined";
+export type RSVPStatus =
+  | "pending"
+  | "confirmed"
+  | "declined"
+  | "forfeited"
+  | "withdrawn";
 
 export type TravelStatus =
   | "not_requested"

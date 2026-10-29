@@ -92,6 +92,52 @@ describe("travel card", () => {
       expect(screen.queryByText(/^Travel/)).not.toBeInTheDocument();
     },
   );
+
+  // A withdrawn hacker may already have sent travel details; the spot is gone,
+  // so the card must not promise a reimbursement follow-up.
+  it.each([
+    ["declined", "pending", "you declined your spot"],
+    ["forfeited", "pending", "your RSVP expired"],
+    ["withdrawn", "confirmed", "you withdrew your RSVP"],
+  ] as const)(
+    "says there is nothing to reimburse once the RSVP is %s",
+    (rsvp_status, travel_rsvp_status, reason) => {
+      renderCards(
+        application({
+          rsvp_status,
+          travel_status: "approved",
+          travel_rsvp_status,
+        }),
+      );
+      expect(
+        screen.getByText(
+          `Your travel reimbursement was approved, but ${reason}, so there's nothing left to reimburse. If this was a mistake, reach out to the organizing team.`,
+        ),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText("Travel details submitted"),
+      ).not.toBeInTheDocument();
+    },
+  );
+});
+
+describe("rsvp card", () => {
+  it.each([
+    ["declined", "Spot declined"],
+    ["forfeited", "RSVP expired"],
+    ["withdrawn", "RSVP withdrawn"],
+  ] as const)(
+    "shows a final %s spot with no way to RSVP",
+    (rsvp_status, pill) => {
+      renderCards(application({ rsvp_status, travel_status: "not_requested" }));
+
+      expect(screen.getByText(pill)).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "RSVP to claim your spot" }),
+      ).not.toBeInTheDocument();
+      expect(screen.queryByText("Spot claimed")).not.toBeInTheDocument();
+    },
+  );
 });
 
 describe("status card", () => {

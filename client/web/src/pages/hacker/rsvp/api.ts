@@ -9,6 +9,11 @@ export async function fetchMyRSVP(
   return getRequest<RSVPInfo>("/applications/me/rsvp", "RSVP", signal);
 }
 
+/** Gives back a confirmed spot; only a super admin can reopen it. */
+export async function withdrawMyRSVP(): Promise<ApiResponse<RSVPInfo>> {
+  return postRequest<RSVPInfo>("/applications/me/rsvp/withdraw", {}, "RSVP");
+}
+
 export async function submitMyRSVP(
   payload: SubmitRSVPPayload,
 ): Promise<ApiResponse<RSVPInfo>> {

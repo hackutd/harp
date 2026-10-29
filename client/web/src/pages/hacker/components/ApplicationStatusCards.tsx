@@ -12,6 +12,8 @@ import { useAcceptanceTicketStore } from "@/shared/stores";
 import type { Application } from "@/types";
 
 import {
+  GIVEN_UP_RSVP,
+  isGivenUpRSVP,
   STATUS_LABELS,
   STATUS_MESSAGES,
   STATUS_PILL_CLASSES,
@@ -74,6 +76,16 @@ function travelCardContent(application: Application): TravelCard | null {
       break;
   }
 
+  // A spot given up is final, so there is no "claim it now" path left and
+  // nothing to reimburse, even if travel details were already submitted —
+  // say so instead of pointing at an RSVP the hacker can no longer submit.
+  if (isGivenUpRSVP(application.rsvp_status)) {
+    return {
+      pill: "Travel approved",
+      tone: "neutral",
+      message: `Your travel reimbursement was approved, but ${GIVEN_UP_RSVP[application.rsvp_status].travel}, so there's nothing left to reimburse. If this was a mistake, reach out to the organizing team.`,
+    };
+  }
   // Approved: the next step is the travel RSVP form.
   if (application.travel_rsvp_status === "confirmed") {
     return {
@@ -91,16 +103,6 @@ function travelCardContent(application: Application): TravelCard | null {
       tone: "neutral",
       message:
         "You've declined the travel reimbursement. See you at the event!",
-    };
-  }
-  // Declining the spot is one-shot, so there is no "claim it now" path left —
-  // say so instead of pointing at an RSVP the hacker can no longer submit.
-  if (application.rsvp_status === "declined") {
-    return {
-      pill: "Travel approved",
-      tone: "neutral",
-      message:
-        "Your travel reimbursement was approved, but you declined your spot, so there's nothing left to reimburse. If you declined by mistake, reach out to the organizing team.",
     };
   }
   if (application.rsvp_status !== "confirmed") {
@@ -326,12 +328,13 @@ export function ApplicationStatusCards({
                 />
               </button>
             )}
-            {application.rsvp_status === "declined" && (
+            {isGivenUpRSVP(application.rsvp_status) && (
               <div className={`mt-4 ${statusCardShell}`}>
-                <span className={pillClass("neutral")}>Spot declined</span>
+                <span className={pillClass("neutral")}>
+                  {GIVEN_UP_RSVP[application.rsvp_status].pill}
+                </span>
                 <p className="mt-3 text-sm font-light text-ink/65">
-                  You&apos;ve declined your spot. Sorry you can&apos;t make it —
-                  we hope to see you next time!
+                  {GIVEN_UP_RSVP[application.rsvp_status].message}
                 </p>
               </div>
             )}

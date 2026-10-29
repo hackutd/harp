@@ -68,6 +68,8 @@ export interface ApplicationStats {
   rsvp_pending: number;
   rsvp_confirmed: number;
   rsvp_declined: number;
+  rsvp_forfeited: number;
+  rsvp_withdrawn: number;
   /** Everyone with a check-in scan, promoted walk-ins included. */
   checked_in: number;
   /** Accepted, RSVP confirmed, and never checked in. */
@@ -115,6 +117,8 @@ export type AttendanceView =
   | "rsvp_pending"
   | "rsvp_confirmed"
   | "rsvp_declined"
+  | "rsvp_forfeited"
+  | "rsvp_withdrawn"
   | "checked_in"
   | "no_show";
 

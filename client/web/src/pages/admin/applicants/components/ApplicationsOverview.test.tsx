@@ -15,6 +15,8 @@ const stats: ApplicationStats = {
   rsvp_pending: 0,
   rsvp_confirmed: 0,
   rsvp_declined: 0,
+  rsvp_forfeited: 0,
+  rsvp_withdrawn: 0,
   checked_in: 0,
   no_shows: 0,
 };

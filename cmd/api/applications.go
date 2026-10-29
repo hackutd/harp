@@ -807,7 +807,7 @@ func (app *application) getEventTimelineHandler(w http.ResponseWriter, r *http.R
 //	@Param			cursor				query		string	false	"Pagination cursor"
 //	@Param			status				query		string	false	"Filter by status (draft, submitted, accepted, rejected, waitlisted)"
 //	@Param			travel_status		query		string	false	"Filter by travel status (not_requested, pending, approved, rejected)"
-//	@Param			rsvp_status			query		string	false	"Filter by RSVP status (pending, confirmed, declined)"
+//	@Param			rsvp_status			query		string	false	"Filter by RSVP status (pending, confirmed, declined, forfeited, withdrawn)"
 //	@Param			travel_rsvp_status	query		string	false	"Filter by travel form status (pending, confirmed, declined)"
 //	@Param			has_receipts		query		boolean	false	"Filter by whether at least one receipt was submitted"
 //	@Param			travel_requested	query		boolean	false	"Filter by whether travel reimbursement was requested"
@@ -866,7 +866,8 @@ func (app *application) listApplicationsHandler(w http.ResponseWriter, r *http.R
 	parseRSVPStatus := func(value string) (*store.RSVPStatus, bool) {
 		status := store.RSVPStatus(value)
 		switch status {
-		case store.RSVPPending, store.RSVPConfirmed, store.RSVPDeclined:
+		case store.RSVPPending, store.RSVPConfirmed, store.RSVPDeclined,
+			store.RSVPForfeited, store.RSVPWithdrawn:
 			return &status, true
 		default:
 			return nil, false

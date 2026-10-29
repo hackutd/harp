@@ -151,6 +151,36 @@ describe("grading store: stale-response guarding on loadDetail", () => {
   });
 });
 
+describe("grading store: event-view filters", () => {
+  it("keeps the RSVP and check-in filters when paging", async () => {
+    useGradingStore.setState({
+      filterParams: {
+        status: "accepted",
+        rsvp_status: "pending",
+        checked_in: false,
+        sort_by: "created_at",
+      },
+    });
+    adminApi.fetchApplications.mockResolvedValue(listResponse([app("1")]));
+
+    await useGradingStore.getState().fetchApplications({ cursor: "next" });
+
+    expect(adminApi.fetchApplications).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: "accepted",
+        rsvp_status: "pending",
+        checked_in: false,
+        sort_by: "created_at",
+        cursor: "next",
+      }),
+    );
+    expect(useGradingStore.getState().filterParams).toMatchObject({
+      rsvp_status: "pending",
+      checked_in: false,
+    });
+  });
+});
+
 describe("grading store: navigation is bounded at first and last", () => {
   beforeEach(async () => {
     adminApi.fetchApplications.mockResolvedValueOnce(

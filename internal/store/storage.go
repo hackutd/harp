@@ -86,6 +86,8 @@ type ApplicationRepository interface {
 	Update(ctx context.Context, app *Application) error
 	Submit(ctx context.Context, app *Application, travelOptInFieldID string) error
 	SubmitRSVP(ctx context.Context, app *Application) error
+	WithdrawRSVP(ctx context.Context, app *Application) error
+	ForfeitPendingRSVPs(ctx context.Context, ids []string) (int64, error)
 	SubmitTravelRSVP(ctx context.Context, app *Application) error
 	List(ctx context.Context, filters ApplicationListFilters, cursor *ApplicationCursor, direction PaginationDirection, limit int) (*ApplicationListResult, error)
 	GetStats(ctx context.Context) (*ApplicationStats, error)
