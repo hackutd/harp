@@ -81,12 +81,9 @@ export function ItemDialog({
                     label="Available now"
                     value={`${item.available} of ${item.quantity}`}
                   />
-                  <Stat
-                    label={item.consumable ? "Consumable" : "Borrowed"}
-                    value={
-                      item.consumable ? "Yours to keep" : "Return after judging"
-                    }
-                  />
+                  {/* Never tell a hacker something's theirs to keep: every
+                      item reads as borrowed, so it comes back. */}
+                  <Stat label="Borrowed" value="Return after judging" />
                   {item.part_number && (
                     <Stat label="Part number" value={item.part_number} />
                   )}

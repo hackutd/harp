@@ -79,7 +79,8 @@ describe("ItemCard", () => {
       />,
     );
     expect(screen.getByText("Out")).toBeInTheDocument();
-    expect(screen.getByText(/Yours to keep/)).toBeInTheDocument();
+    // Nothing hints that a hacker can keep it, consumable or not.
+    expect(screen.queryByText(/Yours to keep/)).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Add to cart" }),
     ).not.toBeInTheDocument();

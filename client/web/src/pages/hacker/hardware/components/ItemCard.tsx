@@ -1,7 +1,6 @@
 import { IconMinus, IconPlus } from "@tabler/icons-react";
 import { createElement, memo } from "react";
 
-import { Badge } from "@/components/ui/badge";
 import { categoryIcon, type HardwareItem } from "@/shared/lib/hardware";
 import { cn } from "@/shared/lib/utils";
 
@@ -104,11 +103,6 @@ export function ItemPhoto({ item, quantity, short = false }: ItemPhotoProps) {
         <span className="absolute top-2 right-2 rounded-full bg-tide px-2.5 py-1 text-[11px] font-medium text-white tabular-nums">
           {quantity} in cart
         </span>
-      )}
-      {item.consumable && (
-        <Badge className="absolute bottom-2 left-2 border-transparent bg-zinc-800/80 text-white">
-          Yours to keep
-        </Badge>
       )}
     </div>
   );
