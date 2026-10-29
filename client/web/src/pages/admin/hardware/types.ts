@@ -53,3 +53,10 @@ export interface ReturnPayload {
   close: boolean;
   notes: string;
 }
+
+/**
+ * How a request action ended: done, or refused because the request moved on
+ * under the dialog (so the dialog should close), or refused for a reason the
+ * desk can fix in place (stock, input).
+ */
+export type HardwareActionResult = "done" | "moved" | "failed";

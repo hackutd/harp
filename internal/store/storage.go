@@ -370,13 +370,17 @@ type HardwareRepository interface {
 	CreateRequest(ctx context.Context, requesterID string, memberIDs []string, lines []HardwareLineQuantity, responses json.RawMessage) (*HardwareRequest, error)
 	GetRequest(ctx context.Context, id string) (*HardwareRequest, error)
 	ListForUser(ctx context.Context, userID string) ([]HardwareRequest, error)
+	CountOpenForUser(ctx context.Context, userID string) (int, error)
 	List(ctx context.Context, filter, q string) ([]HardwareRequest, error)
 	Counts(ctx context.Context) (HardwareRequestCounts, error)
-	Approve(ctx context.Context, id, adminID string, lines []HardwareLineQuantity, note string) (*HardwareRequest, error)
+	// Approve also reports whether it replaced a live hold rather than
+	// granting a first or lapsed one.
+	Approve(ctx context.Context, id, adminID string, lines []HardwareLineQuantity, note string) (*HardwareRequest, bool, error)
 	Reject(ctx context.Context, id, adminID, note string) (*HardwareRequest, error)
 	Cancel(ctx context.Context, id, userID string) (*HardwareRequest, error)
 	Checkout(ctx context.Context, id, adminID string, checkout HardwareCheckout) (*HardwareRequest, error)
 	Return(ctx context.Context, id string, ret HardwareReturn) (*HardwareRequest, error)
+	ClaimLapsedHolds(ctx context.Context) ([]HardwareRequest, error)
 }
 
 type WalkInsRepository interface {

@@ -4,6 +4,7 @@ import type { HardwareItem } from "@/shared/lib/hardware";
 
 import {
   cartCount,
+  describeCartChanges,
   filterItems,
   isEmail,
   parseEmails,
@@ -90,6 +91,19 @@ describe("cart", () => {
       makeItem({ id: "gone", available: 0 }),
     ];
     expect(pruneCart({ pi: 3, gone: 1, deleted: 1 }, items)).toEqual({ pi: 1 });
+  });
+
+  it("describes what a refresh took out of the cart", () => {
+    const items = [
+      makeItem({ available: 1 }),
+      makeItem({ id: "gone", name: "Jumper wires", available: 0 }),
+    ];
+    const before = { pi: 3, gone: 1, deleted: 2 };
+    expect(describeCartChanges(before, pruneCart(before, items), items)).toBe(
+      "Jumper wires, An item are out of stock and left your cart. Your cart was trimmed: Raspberry Pi 5 (only 1 left).",
+    );
+    expect(describeCartChanges({ pi: 1 }, { pi: 1 }, items)).toBeNull();
+    expect(describeCartChanges({}, {}, items)).toBeNull();
   });
 });
 

@@ -341,7 +341,7 @@ type ApproveHardwareRequestPayload struct {
 // approveHardwareRequestHandler holds hardware for a team for an hour.
 //
 //	@Summary		Approve a hardware request (Admin)
-//	@Description	Holds the given quantities of the requested items for one hour and tells every teammate by notification and email. Also re-approves an approved request, restarting a lapsed hold. 409 when an item no longer has enough free.
+//	@Description	Holds the given quantities of the requested items for one hour and tells every teammate by notification and email. Also re-approves an approved request, restarting a lapsed hold; changing a hold that is still live only sends a notification, not another email. 409 when an item no longer has enough free.
 //	@Tags			admin/hardware
 //	@Accept			json
 //	@Produce		json
@@ -377,13 +377,17 @@ func (app *application) approveHardwareRequestHandler(w http.ResponseWriter, r *
 		return
 	}
 
-	approved, err := app.store.Hardware.Approve(r.Context(), chi.URLParam(r, "requestID"), admin.ID, lines,
+	approved, changedLiveHold, err := app.store.Hardware.Approve(r.Context(), chi.URLParam(r, "requestID"), admin.ID, lines,
 		strings.TrimSpace(payload.Note))
 	if err != nil {
 		app.hardwareStoreError(w, r, err)
 		return
 	}
-	app.notifyHardwareDecision(r.Context(), approved, true, payload.UTCOffsetMinutes)
+	if changedLiveHold {
+		app.notifyHardwareHoldChanged(r.Context(), approved, payload.UTCOffsetMinutes)
+	} else {
+		app.notifyHardwareDecision(r.Context(), approved, true, payload.UTCOffsetMinutes)
+	}
 	app.respondHardwareRequest(w, r, approved)
 }
 

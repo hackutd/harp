@@ -161,25 +161,60 @@ describe("request actions", () => {
       .getState()
       .approve("a", [{ item_id: "pi", quantity: 1 }], "");
 
-    expect(ok).toBe(true);
+    expect(ok).toBe("done");
     expect(api.fetchHardwareRequests).toHaveBeenCalled();
     expect(api.fetchHardwareItems).toHaveBeenCalled();
     expect(useHardwareStore.getState().saving).toBe(false);
   });
 
-  it("reports a conflict and shows where the request is now", async () => {
+  it("reports a conflict and reloads the queue and stock", async () => {
     api.rejectHardwareRequest.mockResolvedValue({
       status: 409,
       error: "this request has already moved on",
     });
-    const ok = await useHardwareStore.getState().reject("a", "");
+    const result = await useHardwareStore.getState().reject("a", "");
 
-    expect(ok).toBe(false);
+    expect(result).toBe("moved");
     expect(toast.error).toHaveBeenCalledWith(
       "this request has already moved on",
     );
     expect(api.fetchHardwareRequests).toHaveBeenCalled();
-    expect(api.fetchHardwareItems).not.toHaveBeenCalled();
+    expect(api.fetchHardwareItems).toHaveBeenCalled();
+  });
+
+  it("keeps the dialog open when only the stock moved", async () => {
+    useHardwareStore.setState({ requests: [request("a")] });
+    api.approveHardwareRequest.mockResolvedValue({
+      status: 409,
+      error: "only 0 Raspberry Pi 5 left",
+    });
+    api.fetchHardwareRequests.mockResolvedValue(list(["a"]));
+    const result = await useHardwareStore
+      .getState()
+      .approve("a", [{ item_id: "pi", quantity: 1 }], "");
+
+    expect(result).toBe("failed");
+    expect(api.fetchHardwareItems).toHaveBeenCalled();
+  });
+
+  it("closes the dialog when the request itself moved on", async () => {
+    useHardwareStore.setState({ requests: [request("a")] });
+    api.approveHardwareRequest.mockResolvedValue({
+      status: 409,
+      error: "this request has already moved on",
+    });
+    api.fetchHardwareRequests.mockResolvedValue({
+      ...list(["a"]),
+      data: {
+        ...list(["a"]).data,
+        requests: [{ ...request("a"), updated_at: "2026-11-07T20:00:00Z" }],
+      },
+    });
+    const result = await useHardwareStore
+      .getState()
+      .approve("a", [{ item_id: "pi", quantity: 1 }], "");
+
+    expect(result).toBe("moved");
   });
 });
 

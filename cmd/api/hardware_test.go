@@ -79,6 +79,7 @@ func TestGetHardwarePage(t *testing.T) {
 
 		rr := executeRequest(hardwareRequest(t, newTestUser(), http.MethodGet, "/hardware", nil), hardwareRouter(app))
 		checkResponseCode(t, http.StatusForbidden, rr.Code)
+		assert.Contains(t, rr.Body.String(), "RSVP is confirmed")
 		hw.AssertExpectations(t)
 	})
 
@@ -137,6 +138,7 @@ func TestCreateHardwareRequest(t *testing.T) {
 		settings := app.store.Settings.(*storemock.MockSettingsStore)
 		hw.On("Eligibility", mock.Anything, "user-1").Return(store.HardwareEligibility{Member: true, CheckedIn: true}, nil).Once()
 		settings.On("GetHardwareRequestsEnabled", mock.Anything).Return(true, nil).Once()
+		hw.On("CountOpenForUser", mock.Anything, "user-1").Return(0, nil).Once()
 		return app, hw, settings
 	}
 	post := func(app *application, body any) int {
@@ -151,7 +153,25 @@ func TestCreateHardwareRequest(t *testing.T) {
 		hw.On("Eligibility", mock.Anything, "user-1").Return(store.HardwareEligibility{Member: true, CheckedIn: true}, nil).Once()
 		settings.On("GetHardwareRequestsEnabled", mock.Anything).Return(false, nil).Once()
 
-		checkResponseCode(t, http.StatusForbidden, post(app, payload()))
+		req := hardwareRequest(t, newTestUser(), http.MethodPost, "/hardware/requests", payload())
+		rr := executeRequest(req, hardwareRouter(app))
+		checkResponseCode(t, http.StatusForbidden, rr.Code)
+		assert.Contains(t, rr.Body.String(), "aren't open right now")
+		hw.AssertNotCalled(t, "CreateRequest", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+	})
+
+	t.Run("one over the open-request cap is a conflict", func(t *testing.T) {
+		app := newTestApplication(t)
+		hw := app.store.Hardware.(*storemock.MockHardwareStore)
+		settings := app.store.Settings.(*storemock.MockSettingsStore)
+		hw.On("Eligibility", mock.Anything, "user-1").Return(store.HardwareEligibility{Member: true, CheckedIn: true}, nil).Once()
+		settings.On("GetHardwareRequestsEnabled", mock.Anything).Return(true, nil).Once()
+		hw.On("CountOpenForUser", mock.Anything, "user-1").Return(hardwareMaxOpenRequests, nil).Once()
+
+		req := hardwareRequest(t, newTestUser(), http.MethodPost, "/hardware/requests", payload())
+		rr := executeRequest(req, hardwareRouter(app))
+		checkResponseCode(t, http.StatusConflict, rr.Code)
+		assert.Contains(t, rr.Body.String(), "cancel one or wait")
 		hw.AssertNotCalled(t, "CreateRequest", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 	})
 
@@ -162,7 +182,10 @@ func TestCreateHardwareRequest(t *testing.T) {
 		hw.On("Eligibility", mock.Anything, "user-1").Return(store.HardwareEligibility{Member: true}, nil).Once()
 		settings.On("GetHardwareRequestsEnabled", mock.Anything).Return(true, nil).Once()
 
-		checkResponseCode(t, http.StatusForbidden, post(app, payload()))
+		req := hardwareRequest(t, newTestUser(), http.MethodPost, "/hardware/requests", payload())
+		rr := executeRequest(req, hardwareRouter(app))
+		checkResponseCode(t, http.StatusForbidden, rr.Code)
+		assert.Contains(t, rr.Body.String(), "check in at the event")
 	})
 
 	t.Run("a teammate without an account is named", func(t *testing.T) {
@@ -227,7 +250,7 @@ func TestApproveHardwareRequest(t *testing.T) {
 		app := newTestApplication(t)
 		hw := app.store.Hardware.(*storemock.MockHardwareStore)
 		hw.On("Approve", mock.Anything, "req-1", "admin-1", []store.HardwareLineQuantity{{ItemID: piID, Quantity: 1}}, "").
-			Return(nil, &store.HardwareStockError{Item: "Raspberry Pi 5", Available: 0}).Once()
+			Return(nil, false, &store.HardwareStockError{Item: "Raspberry Pi 5", Available: 0}).Once()
 
 		rr := executeRequest(approve(app), hardwareRouter(app))
 		checkResponseCode(t, http.StatusConflict, rr.Code)
@@ -253,7 +276,7 @@ func TestApproveHardwareRequest(t *testing.T) {
 				{ItemID: wireID, Name: "Jumper wires", Requested: 1, Approved: 0},
 			},
 		}
-		hw.On("Approve", mock.Anything, "req-1", "admin-1", mock.Anything, "").Return(approved, nil).Once()
+		hw.On("Approve", mock.Anything, "req-1", "admin-1", mock.Anything, "").Return(approved, false, nil).Once()
 		notifs.On("Create", mock.Anything, mock.MatchedBy(func(n *store.UserNotification) bool {
 			return strings.Contains(n.Body, "3:42 PM") && *n.URL == hardwarePageURL
 		})).Return(nil).Twice()
@@ -269,6 +292,45 @@ func TestApproveHardwareRequest(t *testing.T) {
 		notifs.AssertExpectations(t)
 		mail.AssertExpectations(t)
 	})
+
+	t.Run("changing a live hold notifies the team without another email", func(t *testing.T) {
+		app := newTestApplication(t)
+		hw := app.store.Hardware.(*storemock.MockHardwareStore)
+		notifs := app.store.UserNotifications.(*storemock.MockUserNotificationsStore)
+		mail := app.mailer.(*mailer.MockClient)
+
+		pickup := time.Date(2026, 11, 7, 20, 42, 0, 0, time.UTC)
+		changed := &store.HardwareRequest{
+			ID: "req-1", Status: store.HardwareRequestApproved, PickupBy: &pickup,
+			Members: []store.HardwareRequestMember{{UserID: "user-1", Email: "ada@test.com"}},
+		}
+		hw.On("Approve", mock.Anything, "req-1", "admin-1", mock.Anything, "").Return(changed, true, nil).Once()
+		notifs.On("Create", mock.Anything, mock.MatchedBy(func(n *store.UserNotification) bool {
+			return n.Title == "Your hardware hold changed" && strings.Contains(n.Body, "3:42 PM")
+		})).Return(nil).Once()
+
+		rr := executeRequest(approve(app), hardwareRouter(app))
+		app.backgroundJobs.Wait()
+		checkResponseCode(t, http.StatusOK, rr.Code)
+		notifs.AssertExpectations(t)
+		mail.AssertNotCalled(t, "SendHardwareDecisionEmail", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+	})
+}
+
+func TestSweepLapsedHardwareHolds(t *testing.T) {
+	app := newTestApplication(t)
+	hw := app.store.Hardware.(*storemock.MockHardwareStore)
+	notifs := app.store.UserNotifications.(*storemock.MockUserNotificationsStore)
+	hw.On("ClaimLapsedHolds", mock.Anything).Return([]store.HardwareRequest{{
+		ID: "req-1", Status: store.HardwareRequestApproved, Expired: true,
+		Members: []store.HardwareRequestMember{{UserID: "user-1"}, {UserID: "user-2"}},
+	}}, nil).Once()
+	notifs.On("Create", mock.Anything, mock.MatchedBy(func(n *store.UserNotification) bool {
+		return n.Title == "Your hardware hold lapsed" && *n.URL == hardwarePageURL
+	})).Return(nil).Twice()
+
+	app.sweepLapsedHardwareHolds(t.Context())
+	notifs.AssertExpectations(t)
 }
 
 func TestRejectHardwareRequestEmailsTheTeam(t *testing.T) {

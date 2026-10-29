@@ -322,6 +322,7 @@ func main() {
 	app.dispatcherCancel = cancelDispatcher
 	app.pushClient = newPushHTTPClient()
 	go app.runNotificationDispatcher(dispatcherCtx)
+	go app.runHardwareLapseSweeper(dispatcherCtx)
 
 	if err := app.run(mux); err != nil {
 		logger.Fatalw("server exited with error", "error", err)

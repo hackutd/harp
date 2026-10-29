@@ -43,11 +43,16 @@ import { RequestSheet } from "./components/RequestSheet";
 import type { Cart, HardwarePageData } from "./types";
 import {
   cartCount,
+  describeCartChanges,
   filterItems,
   isActiveRequest,
   pruneCart,
   setCartQuantity,
 } from "./utils";
+
+// Stock and the team's requests move while the page sits open: approvals,
+// lapsing holds and checkouts all happen at the desk, not here.
+const PAGE_POLL_MS = 30_000;
 
 // The directory's columns and one step past, for a short card.
 const ITEM_GRID =
@@ -93,7 +98,12 @@ export default function HardwarePage() {
             ? { ...page, schema: prev.schema }
             : page,
         );
-        setCart((c) => pruneCart(c, page.items));
+        setCart((c) => {
+          const pruned = pruneCart(c, page.items);
+          const change = describeCartChanges(c, pruned, page.items);
+          if (change) toast.info(change);
+          return pruned;
+        });
       } else if (res.status === 403) {
         // Not RSVPed: the tab isn't theirs yet.
         navigate("/app", { replace: true });
@@ -118,13 +128,19 @@ export default function HardwarePage() {
     return () => controller.abort();
   }, [applyPage]);
 
-  // Stock and holds move while the phone is in a pocket; catch up on return.
+  // Catch up when the tab comes back, and keep up while it stays open.
   useEffect(() => {
     const onVisible = () => {
       if (document.visibilityState === "visible") void load();
     };
     document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void load();
+    }, PAGE_POLL_MS);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      clearInterval(timer);
+    };
   }, [load]);
 
   const items = useMemo(() => data?.items ?? [], [data]);
@@ -178,6 +194,8 @@ export default function HardwarePage() {
       void load();
     } else {
       errorAlert(res);
+      // The desk got there first: show the request where it is now.
+      if (res.status === 409) void load();
     }
   };
 

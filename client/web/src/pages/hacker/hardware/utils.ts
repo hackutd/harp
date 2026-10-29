@@ -59,6 +59,37 @@ export function pruneCart(cart: Cart, items: HardwareItem[]): Cart {
   return next;
 }
 
+/**
+ * What a refresh did to the cart, for a toast: items that ran out and were
+ * dropped, and items cut back to what's left. Null when nothing changed.
+ */
+export function describeCartChanges(
+  before: Cart,
+  after: Cart,
+  items: HardwareItem[],
+): string | null {
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const dropped: string[] = [];
+  const trimmed: string[] = [];
+  for (const [id, quantity] of Object.entries(before)) {
+    const left = after[id] ?? 0;
+    if (left === quantity) continue;
+    const name = byId.get(id)?.name ?? "An item";
+    if (left === 0) dropped.push(name);
+    else trimmed.push(`${name} (only ${left} left)`);
+  }
+  const parts: string[] = [];
+  if (dropped.length > 0) {
+    parts.push(
+      `${dropped.join(", ")} ${dropped.length === 1 ? "is" : "are"} out of stock and left your cart.`,
+    );
+  }
+  if (trimmed.length > 0) {
+    parts.push(`Your cart was trimmed: ${trimmed.join(", ")}.`);
+  }
+  return parts.length > 0 ? parts.join(" ") : null;
+}
+
 /** Splits pasted teammate emails on commas, spaces and new lines. */
 export function parseEmails(text: string): string[] {
   return [

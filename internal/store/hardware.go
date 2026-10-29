@@ -30,12 +30,23 @@ const (
 // Hardware request refusals. ErrHardwareRequestState is a race (someone else
 // moved the request first); the rest are bad input.
 var (
-	ErrHardwareRequestState  = errors.New("this request has already moved on; refresh to see where it is")
-	ErrHardwareUnknownItem   = errors.New("one of those items isn't available")
-	ErrHardwareNotRequested  = errors.New("only items the team asked for can be approved")
-	ErrHardwareLicenseHolder = errors.New("the license must belong to someone on the team")
-	ErrHardwareOverReturn    = errors.New("more came back than went out")
+	ErrHardwareRequestState     = errors.New("this request has already moved on; refresh to see where it is")
+	ErrHardwareUnknownItem      = errors.New("one of those items isn't available")
+	ErrHardwareNotRequested     = errors.New("only items the team asked for can be approved")
+	ErrHardwareLicenseHolder    = errors.New("the license must belong to someone on the team")
+	ErrHardwareNotOnRequest     = errors.New("that item isn't on this request")
+	ErrHardwareConsumableReturn = errors.New("consumables are handed out, not returned")
 )
+
+// HardwareOverReturnError refuses a return of more units than are still out.
+type HardwareOverReturnError struct {
+	Item        string
+	Outstanding int
+}
+
+func (e *HardwareOverReturnError) Error() string {
+	return fmt.Sprintf("only %d %s still out", e.Outstanding, e.Item)
+}
 
 // HardwareStockError refuses a hold or checkout that wants more units of an
 // item than are free. It is a conflict: someone else got there first.
@@ -571,6 +582,46 @@ func (s *HardwareStore) ListForUser(ctx context.Context, userID string) ([]Hardw
 	return requests, s.attachTeamsAndLines(ctx, requests)
 }
 
+// CountOpenForUser is how many undecided or held requests userID is on. It
+// bounds how many a hacker can file.
+func (s *HardwareStore) CountOpenForUser(ctx context.Context, userID string) (int, error) {
+	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
+	defer cancel()
+
+	var n int
+	err := s.db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM hardware_requests r
+		WHERE r.status IN ('pending', 'approved')
+		  AND r.id IN (SELECT request_id FROM hardware_request_members WHERE user_id = $1)
+	`, userID).Scan(&n)
+	return n, err
+}
+
+// ClaimLapsedHolds marks every approved request whose pickup window has
+// passed and whose team hasn't been told yet, and returns them. Marking and
+// reading happen in one statement, so two instances sweeping at once can't
+// both tell the same team.
+func (s *HardwareStore) ClaimLapsedHolds(ctx context.Context) ([]HardwareRequest, error) {
+	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
+	defer cancel()
+
+	rows, err := s.db.QueryContext(ctx, `
+		WITH lapsed AS (
+			UPDATE hardware_requests SET lapse_notified_at = now()
+			WHERE status = 'approved' AND pickup_by <= now() AND lapse_notified_at IS NULL
+			RETURNING id
+		)`+hardwareRequestSelect+`
+		JOIN lapsed ON lapsed.id = r.id`)
+	if err != nil {
+		return nil, err
+	}
+	requests, err := scanHardwareRequests(rows)
+	if err != nil {
+		return nil, err
+	}
+	return requests, s.attachTeamsAndLines(ctx, requests)
+}
+
 // hardwareListLimit bounds the organizer queue.
 // shortcut: no pagination, a hackathon files a few hundred requests at most; page it if a tab ever nears this.
 const hardwareListLimit = 500
@@ -680,25 +731,32 @@ func reserveStock(ctx context.Context, tx *sql.Tx, id string, lines []HardwareLi
 
 // Approve holds hardware for a pending request, or replaces the hold on an
 // approved one (which also restarts a lapsed pickup window). Only lines the
-// team asked for can be approved; lines left out are approved at zero.
-func (s *HardwareStore) Approve(ctx context.Context, id, adminID string, lines []HardwareLineQuantity, note string) (*HardwareRequest, error) {
+// team asked for can be approved; lines left out are approved at zero. The
+// bool reports that a live hold was replaced, as opposed to a first approval
+// or one of a lapsed hold.
+func (s *HardwareStore) Approve(ctx context.Context, id, adminID string, lines []HardwareLineQuantity, note string) (*HardwareRequest, bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer tx.Rollback()
 
 	if err := lockRequest(ctx, tx, id, HardwareRequestPending, HardwareRequestApproved); err != nil {
-		return nil, err
+		return nil, false, err
+	}
+	var live bool
+	if err := tx.QueryRowContext(ctx,
+		`SELECT status = 'approved' AND pickup_by > now() FROM hardware_requests WHERE id = $1`, id).Scan(&live); err != nil {
+		return nil, false, err
 	}
 	if err := reserveStock(ctx, tx, id, lines); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE hardware_request_lines SET approved = 0 WHERE request_id = $1`, id); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	for _, l := range lines {
 		result, err := tx.ExecContext(ctx, `
@@ -706,25 +764,27 @@ func (s *HardwareStore) Approve(ctx context.Context, id, adminID string, lines [
 			WHERE request_id = $1 AND item_id = $2 AND requested > 0
 		`, id, l.ItemID, l.Quantity)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		if n, err := result.RowsAffected(); err != nil {
-			return nil, err
+			return nil, false, err
 		} else if n == 0 {
-			return nil, ErrHardwareNotRequested
+			return nil, false, ErrHardwareNotRequested
 		}
 	}
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE hardware_requests
-		SET status = 'approved', decided_by = $2, decided_at = now(), pickup_by = now() + $3::interval, decision_note = $4
+		SET status = 'approved', decided_by = $2, decided_at = now(), pickup_by = now() + $3::interval,
+		    decision_note = $4, lapse_notified_at = NULL
 		WHERE id = $1
 	`, id, adminID, fmt.Sprintf("%d seconds", int(HardwarePickupWindow.Seconds())), note); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if err := tx.Commit(); err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return s.GetRequest(ctx, id)
+	req, err := s.GetRequest(ctx, id)
+	return req, live, err
 }
 
 // Reject turns down a pending request, or releases an approved hold.
@@ -871,18 +931,33 @@ func (s *HardwareStore) Return(ctx context.Context, id string, ret HardwareRetur
 	if err := lockRequest(ctx, tx, id, HardwareRequestCheckedOut); err != nil {
 		return nil, err
 	}
+	// The request row is locked above, so reading a line and then adding to
+	// it can't interleave with another return of the same request.
 	for _, l := range ret.Lines {
-		result, err := tx.ExecContext(ctx, `
-			UPDATE hardware_request_lines SET returned = returned + $3
-			WHERE request_id = $1 AND item_id = $2 AND returned + $3 <= checked_out
-		`, id, l.ItemID, l.Quantity)
-		if err != nil {
+		var name string
+		var consumable bool
+		var outstanding int
+		err := tx.QueryRowContext(ctx, `
+			SELECT i.name, i.consumable, l.checked_out - l.returned
+			FROM hardware_request_lines l
+			JOIN hardware_items i ON i.id = l.item_id
+			WHERE l.request_id = $1 AND l.item_id = $2 AND l.checked_out > 0
+		`, id, l.ItemID).Scan(&name, &consumable, &outstanding)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			return nil, ErrHardwareNotOnRequest
+		case err != nil:
 			return nil, err
+		case consumable:
+			return nil, ErrHardwareConsumableReturn
+		case l.Quantity > outstanding:
+			return nil, &HardwareOverReturnError{Item: name, Outstanding: outstanding}
 		}
-		if n, err := result.RowsAffected(); err != nil {
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE hardware_request_lines SET returned = returned + $3
+			WHERE request_id = $1 AND item_id = $2
+		`, id, l.ItemID, l.Quantity); err != nil {
 			return nil, err
-		} else if n == 0 {
-			return nil, ErrHardwareOverReturn
 		}
 	}
 	if _, err := tx.ExecContext(ctx, `

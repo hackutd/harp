@@ -22,7 +22,12 @@ import (
 const (
 	// hardwareMaxTeamSize counts the requester.
 	hardwareMaxTeamSize = 4
-	hardwarePageURL     = "/app/hardware"
+	// hardwareMaxOpenRequests caps the pending or held requests a hacker can
+	// be on at once, so one team can't flood the desk's queue.
+	hardwareMaxOpenRequests = 3
+	hardwarePageURL         = "/app/hardware"
+	// hardwareLapseSweepInterval is how often lapsed holds are looked for.
+	hardwareLapseSweepInterval = time.Minute
 )
 
 // HardwareItemView is an item as the portal shows it.
@@ -109,11 +114,13 @@ func hardwareLines(in []HardwareLinePayload) []store.HardwareLineQuantity {
 // hardwareStoreError maps the hardware store's refusals onto responses.
 func (app *application) hardwareStoreError(w http.ResponseWriter, r *http.Request, err error) {
 	var stock *store.HardwareStockError
+	var overReturn *store.HardwareOverReturnError
 	switch {
 	case errors.As(err, &stock), errors.Is(err, store.ErrHardwareRequestState):
 		app.conflictResponse(w, r, err)
-	case errors.Is(err, store.ErrHardwareUnknownItem), errors.Is(err, store.ErrHardwareNotRequested),
-		errors.Is(err, store.ErrHardwareLicenseHolder), errors.Is(err, store.ErrHardwareOverReturn):
+	case errors.As(err, &overReturn), errors.Is(err, store.ErrHardwareUnknownItem), errors.Is(err, store.ErrHardwareNotRequested),
+		errors.Is(err, store.ErrHardwareLicenseHolder), errors.Is(err, store.ErrHardwareNotOnRequest),
+		errors.Is(err, store.ErrHardwareConsumableReturn):
 		app.badRequestResponse(w, r, err)
 	case errors.Is(err, store.ErrNotFound):
 		app.notFoundResponse(w, r, err)
@@ -123,7 +130,9 @@ func (app *application) hardwareStoreError(w http.ResponseWriter, r *http.Reques
 }
 
 // requireHardwareAccess admits organizers and hackers who pass the directory's
-// RSVP rule, returning the caller's standing. Everyone else gets 403.
+// RSVP rule, returning the caller's standing. Everyone else gets 403 with the
+// reason: the RSVP rule is already shown to the hacker on their dashboard, so
+// naming it here gives nothing away and spares them a guess.
 func (app *application) requireHardwareAccess(w http.ResponseWriter, r *http.Request) (*store.User, store.HardwareEligibility, bool) {
 	user := getUserFromContext(r.Context())
 	if user == nil {
@@ -136,7 +145,7 @@ func (app *application) requireHardwareAccess(w http.ResponseWriter, r *http.Req
 		return nil, elig, false
 	}
 	if !isOrganizer(user) && (user.Role != store.RoleHacker || !elig.Member) {
-		app.forbiddenResponse(w, r, errors.New("hardware opens once you RSVP"))
+		app.forbiddenMessageResponse(w, r, errors.New("hardware opens once your RSVP is confirmed"))
 		return nil, elig, false
 	}
 	return user, elig, true
@@ -226,7 +235,8 @@ type HardwareRequestResponse struct {
 //	@Success		201		{object}	HardwareRequestResponse
 //	@Failure		400		{object}	object{error=string}
 //	@Failure		401		{object}	object{error=string}
-//	@Failure		403		{object}	object{error=string}	"Requests closed or not checked in"
+//	@Failure		403		{object}	object{error=string}	"Requests closed, or the caller isn't checked in; the message says which"
+//	@Failure		409		{object}	object{error=string}	"The caller already has the most open requests allowed"
 //	@Failure		500		{object}	object{error=string}
 //	@Security		CookieAuth
 //	@Router			/hardware/requests [post]
@@ -240,8 +250,23 @@ func (app *application) createHardwareRequestHandler(w http.ResponseWriter, r *h
 		app.internalServerError(w, r, err)
 		return
 	}
-	if !open || !elig.CheckedIn {
-		app.forbiddenResponse(w, r, errors.New("hardware requests are closed or the caller isn't checked in"))
+	// Each refusal names its reason: the page's own banner may be stale by
+	// the time the team sends, and "forbidden" would leave them guessing.
+	if !open {
+		app.forbiddenMessageResponse(w, r, errors.New("hardware requests aren't open right now"))
+		return
+	}
+	if !elig.CheckedIn {
+		app.forbiddenMessageResponse(w, r, errors.New("check in at the event before requesting hardware"))
+		return
+	}
+	openCount, err := app.store.Hardware.CountOpenForUser(r.Context(), user.ID)
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
+	if openCount >= hardwareMaxOpenRequests {
+		app.conflictResponse(w, r, fmt.Errorf("you're already on %d requests waiting on the desk; cancel one or wait for a decision", openCount))
 		return
 	}
 
@@ -398,6 +423,25 @@ func (app *application) getHardwarePhotoHandler(w http.ResponseWriter, r *http.R
 // hardwarePushTTL: a pickup notice is moot once the hold lapses.
 const hardwarePushTTL = store.HardwarePickupWindow
 
+// hardwareLocalClock formats t in the organizer's local time; offsetMinutes is
+// their UTC offset, so the pickup time reads in the venue's time.
+func hardwareLocalClock(t time.Time, offsetMinutes int) string {
+	return t.In(time.FixedZone("", offsetMinutes*60)).Format("3:04 PM")
+}
+
+// notifyHardwareHoldChanged tells every teammate, in their feed and by push
+// only, that a hold they already heard about was adjusted. No email: the team
+// is at the event and a changed quantity doesn't warrant another one.
+func (app *application) notifyHardwareHoldChanged(ctx context.Context, req *store.HardwareRequest, offsetMinutes int) {
+	body := "The desk changed what's held for you. Open Harp to see the new list."
+	if req.PickupBy != nil {
+		body += " Pick it up by " + hardwareLocalClock(*req.PickupBy, offsetMinutes) + "."
+	}
+	for _, m := range req.Members {
+		app.notifyUser(ctx, m.UserID, "Your hardware hold changed", body, hardwarePageURL, hardwarePushTTL)
+	}
+}
+
 // notifyHardwareDecision tells every teammate, in their feed, by push and by
 // email. offsetMinutes is the deciding organizer's UTC offset, so the pickup
 // time reads in the venue's local time.
@@ -408,7 +452,7 @@ func (app *application) notifyHardwareDecision(ctx context.Context, req *store.H
 		body = req.DecisionNote
 	}
 	if approved && req.PickupBy != nil {
-		data.PickupBy = req.PickupBy.In(time.FixedZone("", offsetMinutes*60)).Format("3:04 PM")
+		data.PickupBy = hardwareLocalClock(*req.PickupBy, offsetMinutes)
 		for _, l := range req.Lines {
 			if l.Approved > 0 {
 				data.Hardware = append(data.Hardware, mailer.HardwareLine{Name: l.Name, Quantity: l.Approved})
@@ -431,5 +475,37 @@ func (app *application) notifyHardwareDecision(ctx context.Context, req *store.H
 				app.logger.Errorw("failed to send hardware decision email", "error", err, "user_id", m.UserID)
 			}
 		}()
+	}
+}
+
+// runHardwareLapseSweeper tells teams when their pickup window has passed.
+// Expiry is computed at read time, so without this nobody would hear about it
+// until they next opened the page. Runs on every instance; the claim is one
+// statement, so they can't tell the same team twice.
+func (app *application) runHardwareLapseSweeper(ctx context.Context) {
+	ticker := time.NewTicker(hardwareLapseSweepInterval)
+	defer ticker.Stop()
+	app.sweepLapsedHardwareHolds(ctx)
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			app.sweepLapsedHardwareHolds(ctx)
+		}
+	}
+}
+
+func (app *application) sweepLapsedHardwareHolds(ctx context.Context) {
+	lapsed, err := app.store.Hardware.ClaimLapsedHolds(ctx)
+	if err != nil {
+		app.logger.Errorw("failed to claim lapsed hardware holds", "error", err)
+		return
+	}
+	for _, req := range lapsed {
+		body := "Nobody picked it up in time, so the hold lapsed. Ask at the hardware desk; it may still be there."
+		for _, m := range req.Members {
+			app.notifyUser(ctx, m.UserID, "Your hardware hold lapsed", body, hardwarePageURL, hardwarePushTTL)
+		}
 	}
 }

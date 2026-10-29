@@ -47,6 +47,16 @@ describe("hardwareStage", () => {
   ] as const)("%o is %s", (overrides, stage) => {
     expect(hardwareStage(makeRequest(overrides))).toBe(stage);
   });
+
+  it("lapses a hold on the viewer's clock once pickup_by passes", () => {
+    const pickup = "2026-11-07T21:00:00Z";
+    const held = makeRequest({ status: "approved", pickup_by: pickup });
+    const before = new Date("2026-11-07T20:59:00Z").getTime();
+    const at = new Date(pickup).getTime();
+    expect(hardwareStage(held, before)).toBe("held");
+    expect(hardwareStage(held, at)).toBe("expired");
+    expect(hardwareStage(held)).toBe("held");
+  });
 });
 
 describe("categoryIcon", () => {

@@ -23,6 +23,7 @@ import {
 import { MAX_PHOTO_BYTES } from "./constants";
 import type {
   CheckoutPayload,
+  HardwareActionResult,
   HardwareFilter,
   HardwareItemPayload,
   HardwareLine,
@@ -70,34 +71,50 @@ interface HardwareState {
     id: string,
     items: HardwareLine[],
     note: string,
-  ) => Promise<boolean>;
-  reject: (id: string, note: string) => Promise<boolean>;
-  checkout: (id: string, payload: CheckoutPayload) => Promise<boolean>;
-  returnItems: (id: string, payload: ReturnPayload) => Promise<boolean>;
+  ) => Promise<HardwareActionResult>;
+  reject: (id: string, note: string) => Promise<HardwareActionResult>;
+  checkout: (
+    id: string,
+    payload: CheckoutPayload,
+  ) => Promise<HardwareActionResult>;
+  returnItems: (
+    id: string,
+    payload: ReturnPayload,
+  ) => Promise<HardwareActionResult>;
   setRequestsOpen: (open: boolean) => Promise<void>;
 }
 
 export const useHardwareStore = create<HardwareState>((set, get) => {
   // A request action answers with the request as it now stands; the list and
   // stock both moved, so both are re-read.
+  const refresh = () =>
+    Promise.all([get().fetchRequests(undefined, true), get().fetchItems()]);
+
   const afterRequestAction = async (
+    id: string,
+    before: HardwareRequest | undefined,
     res: ApiResponse<{ request: HardwareRequest }>,
     success: string,
-  ): Promise<boolean> => {
+  ): Promise<HardwareActionResult> => {
     set({ saving: false });
     if (res.status !== 200 || !res.data) {
       errorAlert(res);
-      // A conflict means someone else moved it: show them where it is now.
-      if (res.status === 409) void get().fetchRequests(undefined, true);
-      return false;
+      if (res.status !== 409) return "failed";
+      // A conflict is either stock another desk took (the dialog can be
+      // fixed in place against fresh counts) or the request itself moving
+      // on (the dialog is about a stale request and should close). Reload
+      // both and tell them apart by whether the request changed.
+      await refresh();
+      const after = get().requests.find((r) => r.id === id);
+      const unchanged =
+        !!before && !!after && after.updated_at === before.updated_at;
+      return unchanged ? "failed" : "moved";
     }
     toast.success(success);
-    await Promise.all([
-      get().fetchRequests(undefined, true),
-      get().fetchItems(),
-    ]);
-    return true;
+    await refresh();
+    return "done";
   };
+  const current = (id: string) => get().requests.find((r) => r.id === id);
 
   return {
     items: [],
@@ -228,29 +245,41 @@ export const useHardwareStore = create<HardwareState>((set, get) => {
     },
 
     approve: async (id, items, note) => {
+      const before = current(id);
       set({ saving: true });
       return afterRequestAction(
+        id,
+        before,
         await approveHardwareRequest(id, items, note),
         "Approved. The team has been notified.",
       );
     },
     reject: async (id, note) => {
+      const before = current(id);
       set({ saving: true });
       return afterRequestAction(
+        id,
+        before,
         await rejectHardwareRequest(id, note),
         "Rejected. The team has been notified.",
       );
     },
     checkout: async (id, payload) => {
+      const before = current(id);
       set({ saving: true });
       return afterRequestAction(
+        id,
+        before,
         await checkoutHardwareRequest(id, payload),
         "Checked out",
       );
     },
     returnItems: async (id, payload) => {
+      const before = current(id);
       set({ saving: true });
       return afterRequestAction(
+        id,
+        before,
         await returnHardwareRequest(id, payload),
         payload.close ? "Request closed" : "Return recorded",
       );

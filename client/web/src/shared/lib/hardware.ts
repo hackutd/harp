@@ -103,10 +103,23 @@ export type HardwareStage =
   | "rejected"
   | "cancelled";
 
-export function hardwareStage(req: HardwareRequest): HardwareStage {
+/**
+ * Where a request is. `now` lets a card that has sat open flip to expired on
+ * its own once pickup_by passes, ahead of the server saying so.
+ */
+export function hardwareStage(
+  req: HardwareRequest,
+  now?: number,
+): HardwareStage {
   switch (req.status) {
-    case "approved":
-      return req.expired ? "expired" : "held";
+    case "approved": {
+      const lapsed =
+        req.expired ||
+        (now !== undefined &&
+          req.pickup_by !== null &&
+          new Date(req.pickup_by).getTime() <= now);
+      return lapsed ? "expired" : "held";
+    }
     case "checked_out":
       return "out";
     default:

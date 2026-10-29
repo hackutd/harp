@@ -32,17 +32,12 @@ const STAGE_PILLS: Record<HardwareStage, string> = {
 function StageMessage({
   req,
   stage,
+  now,
 }: {
   req: HardwareRequest;
   stage: HardwareStage;
+  now: number;
 }) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (stage !== "held") return;
-    const timer = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(timer);
-  }, [stage]);
-
   const minutes = req.pickup_by ? minutesUntil(req.pickup_by, now) : 0;
   const licenseHolder = req.members.find(
     (m) => m.user_id === req.license_user_id,
@@ -127,7 +122,16 @@ export const RequestCard = memo(function RequestCard({
   cancelling,
   onCancel,
 }: RequestCardProps) {
-  const stage = hardwareStage(request);
+  // The clock drives both the countdown and the flip to "Hold expired" once
+  // it runs out, so the card never shows 0 minutes left and a Cancel button.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (request.status !== "approved") return;
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, [request.status]);
+
+  const stage = hardwareStage(request, now);
   const lines = request.lines.filter((l) => lineQuantity(l, stage) > 0);
   const canCancel = stage === "pending" || stage === "held";
 
@@ -143,7 +147,7 @@ export const RequestCard = memo(function RequestCard({
       </div>
 
       <div className="mt-4">
-        <StageMessage req={request} stage={stage} />
+        <StageMessage req={request} stage={stage} now={now} />
       </div>
 
       {request.decision_note && (

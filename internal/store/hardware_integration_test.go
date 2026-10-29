@@ -110,24 +110,35 @@ func TestIntegrationHardwareLifecycle(t *testing.T) {
 		t.Fatalf("pending: %d Pis available, want 3", got)
 	}
 
-	if _, err := s.Approve(ctx, req.ID, hwAdmin, []HardwareLineQuantity{{pi.ID, 4}}, ""); err == nil {
+	if _, _, err := s.Approve(ctx, req.ID, hwAdmin, []HardwareLineQuantity{{pi.ID, 4}}, ""); err == nil {
 		t.Fatal("approving 4 of 3 Pis succeeded")
 	}
-	if _, err := s.Approve(ctx, req.ID, hwAdmin, []HardwareLineQuantity{{hidden.ID, 1}}, ""); !errors.Is(err, ErrHardwareNotRequested) {
+	if _, _, err := s.Approve(ctx, req.ID, hwAdmin, []HardwareLineQuantity{{hidden.ID, 1}}, ""); !errors.Is(err, ErrHardwareNotRequested) {
 		t.Fatalf("approving an unrequested item: err = %v, want ErrHardwareNotRequested", err)
 	}
-	approved, err := s.Approve(ctx, req.ID, hwAdmin, []HardwareLineQuantity{{pi.ID, 1}, {wires.ID, 4}}, "one Pi each")
+	approved, changedLive, err := s.Approve(ctx, req.ID, hwAdmin, []HardwareLineQuantity{{pi.ID, 1}, {wires.ID, 4}}, "one Pi each")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if approved.Status != HardwareRequestApproved || approved.PickupBy == nil || approved.Expired {
-		t.Fatalf("approved = %+v", approved)
+	if approved.Status != HardwareRequestApproved || approved.PickupBy == nil || approved.Expired || changedLive {
+		t.Fatalf("approved = %+v, changedLive = %v", approved, changedLive)
 	}
 	if got := itemByName(t, s, "Raspberry Pi 5"); got.Held != 1 || got.Available() != 2 {
 		t.Fatalf("held: %+v, want 1 held, 2 available", got)
 	}
+	if n, err := s.CountOpenForUser(ctx, hwCarol); err != nil || n != 1 {
+		t.Fatalf("Carol's open requests = %d, %v; want 1", n, err)
+	}
+	// Changing a live hold is reported as such, so the team isn't emailed again.
+	if _, changedLive, err := s.Approve(ctx, req.ID, hwAdmin, []HardwareLineQuantity{{pi.ID, 2}, {wires.ID, 4}}, "two Pis"); err != nil || !changedLive {
+		t.Fatalf("changing a live hold: changedLive = %v, err = %v", changedLive, err)
+	}
+	if lapsed, err := s.ClaimLapsedHolds(ctx); err != nil || len(lapsed) != 0 {
+		t.Fatalf("live hold claimed as lapsed: %+v, %v", lapsed, err)
+	}
 
-	// A lapsed hold stops counting, and the request reads as expired.
+	// A lapsed hold stops counting, the request reads as expired, and the
+	// sweep claims it exactly once.
 	if _, err := s.db.ExecContext(ctx, `UPDATE hardware_requests SET pickup_by = now() - interval '1 minute' WHERE id = $1`, req.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -136,6 +147,22 @@ func TestIntegrationHardwareLifecycle(t *testing.T) {
 	}
 	if expired, err := s.List(ctx, HardwareFilterExpired, ""); err != nil || len(expired) != 1 || !expired[0].Expired {
 		t.Fatalf("expired tab = %+v, %v", expired, err)
+	}
+	if lapsed, err := s.ClaimLapsedHolds(ctx); err != nil || len(lapsed) != 1 || len(lapsed[0].Members) != 2 {
+		t.Fatalf("lapsed claim = %+v, %v; want the request with its team", lapsed, err)
+	}
+	if lapsed, err := s.ClaimLapsedHolds(ctx); err != nil || len(lapsed) != 0 {
+		t.Fatalf("second lapsed claim = %+v, %v; want nothing", lapsed, err)
+	}
+	// Approving again after a lapse is a fresh decision and re-arms the sweep.
+	if _, changedLive, err := s.Approve(ctx, req.ID, hwAdmin, []HardwareLineQuantity{{pi.ID, 1}, {wires.ID, 4}}, ""); err != nil || changedLive {
+		t.Fatalf("re-approving a lapsed hold: changedLive = %v, err = %v", changedLive, err)
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE hardware_requests SET pickup_by = now() - interval '1 minute' WHERE id = $1`, req.ID); err != nil {
+		t.Fatal(err)
+	}
+	if lapsed, err := s.ClaimLapsedHolds(ctx); err != nil || len(lapsed) != 1 {
+		t.Fatalf("lapsed claim after re-approval = %+v, %v; want one", lapsed, err)
 	}
 
 	if _, err := s.Checkout(ctx, req.ID, hwAdmin, HardwareCheckout{Lines: []HardwareLineQuantity{{pi.ID, 1}}, LicenseUserID: hwBob}); !errors.Is(err, ErrHardwareLicenseHolder) {
@@ -158,8 +185,15 @@ func TestIntegrationHardwareLifecycle(t *testing.T) {
 		t.Fatalf("given: %+v, want 4 given, 6 available", got)
 	}
 
-	if _, err := s.Return(ctx, req.ID, HardwareReturn{Lines: []HardwareLineQuantity{{pi.ID, 3}}}); !errors.Is(err, ErrHardwareOverReturn) {
-		t.Fatalf("returning 3 of 2: err = %v, want ErrHardwareOverReturn", err)
+	var overReturn *HardwareOverReturnError
+	if _, err := s.Return(ctx, req.ID, HardwareReturn{Lines: []HardwareLineQuantity{{pi.ID, 3}}}); !errors.As(err, &overReturn) || overReturn.Outstanding != 2 {
+		t.Fatalf("returning 3 of 2: err = %v, want HardwareOverReturnError with 2 outstanding", err)
+	}
+	if _, err := s.Return(ctx, req.ID, HardwareReturn{Lines: []HardwareLineQuantity{{wires.ID, 1}}}); !errors.Is(err, ErrHardwareConsumableReturn) {
+		t.Fatalf("returning wires: err = %v, want ErrHardwareConsumableReturn", err)
+	}
+	if _, err := s.Return(ctx, req.ID, HardwareReturn{Lines: []HardwareLineQuantity{{hidden.ID, 1}}}); !errors.Is(err, ErrHardwareNotOnRequest) {
+		t.Fatalf("returning an item never lent: err = %v, want ErrHardwareNotOnRequest", err)
 	}
 	partial, err := s.Return(ctx, req.ID, HardwareReturn{Lines: []HardwareLineQuantity{{pi.ID, 1}}})
 	if err != nil || partial.Status != HardwareRequestCheckedOut {
@@ -217,7 +251,7 @@ func TestIntegrationHardwareApproveRace(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, errs[i] = s.Approve(ctx, id, hwAdmin, []HardwareLineQuantity{{pi.ID, 1}}, "")
+			_, _, errs[i] = s.Approve(ctx, id, hwAdmin, []HardwareLineQuantity{{pi.ID, 1}}, "")
 		}()
 	}
 	wg.Wait()

@@ -130,7 +130,9 @@ function ApproveForm({ request, items, onDone }: FormProps) {
       className="space-y-4"
       onSubmit={async (e) => {
         e.preventDefault();
-        if (await approve(request.id, toLines(qty), note)) onDone();
+        if ((await approve(request.id, toLines(qty), note)) !== "failed") {
+          onDone();
+        }
       }}
     >
       <div className="divide-y">
@@ -184,7 +186,7 @@ function RejectForm({ request, onDone }: FormProps) {
       className="space-y-4"
       onSubmit={async (e) => {
         e.preventDefault();
-        if (await reject(request.id, note)) onDone();
+        if ((await reject(request.id, note)) !== "failed") onDone();
       }}
     >
       <div className="space-y-2">
@@ -232,14 +234,14 @@ function CheckoutForm({ request, items, onDone }: FormProps) {
       className="space-y-4"
       onSubmit={async (e) => {
         e.preventDefault();
-        const ok = await checkout(request.id, {
+        const result = await checkout(request.id, {
           items: toLines(qty),
           license_collected: license,
           license_user_id: holder,
           license_slot: slot,
           notes,
         });
-        if (ok) onDone();
+        if (result !== "failed") onDone();
       }}
     >
       {request.expired && request.pickup_by && (
@@ -390,13 +392,13 @@ function ReturnForm({ request, onDone }: FormProps) {
       className="space-y-4"
       onSubmit={async (e) => {
         e.preventDefault();
-        const ok = await returnItems(request.id, {
+        const result = await returnItems(request.id, {
           items: toLines(qty),
           license_returned: licenseBack,
           close,
           notes,
         });
-        if (ok) onDone();
+        if (result !== "failed") onDone();
       }}
     >
       <div className="divide-y">

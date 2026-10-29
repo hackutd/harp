@@ -124,12 +124,9 @@ export function RequestSheet({
         setTeammates([]);
         form.reset(buildDefaultValues(schema));
         onSubmitted(res.data.request);
-      } else if (res.status === 403) {
-        errorAlert(
-          res,
-          "Hardware requests are closed, or you haven't checked in yet.",
-        );
       } else {
+        // The server names the reason: closed, not checked in, a teammate
+        // without an RSVP, too many open requests.
         errorAlert(res);
       }
     },

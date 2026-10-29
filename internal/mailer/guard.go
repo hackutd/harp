@@ -73,6 +73,13 @@ func (g *guardedClient) SendDecisionsReleasedEmail(toEmail, toName string) error
 	return g.Client.SendDecisionsReleasedEmail(toEmail, toName)
 }
 
+func (g *guardedClient) SendHardwareDecisionEmail(toEmail, toName string, approved bool, data TemplateData) error {
+	if err := g.check(toEmail); err != nil {
+		return err
+	}
+	return g.Client.SendHardwareDecisionEmail(toEmail, toName, approved, data)
+}
+
 func (g *guardedClient) SendTemplate(toEmail, toName string, t Template, data TemplateData) error {
 	if err := g.check(toEmail); err != nil {
 		return err

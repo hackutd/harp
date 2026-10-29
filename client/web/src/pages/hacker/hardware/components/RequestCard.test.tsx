@@ -66,6 +66,24 @@ describe("RequestCard", () => {
     expect(screen.getByText("× 1")).toBeInTheDocument();
   });
 
+  it("flips a hold to expired on its own once the window passes", () => {
+    render(
+      <RequestCard
+        request={makeRequest({
+          status: "approved",
+          pickup_by: new Date(Date.now() - 1_000).toISOString(),
+        })}
+        cancelling={false}
+        onCancel={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("Hold expired")).toBeInTheDocument();
+    expect(screen.queryByText("minutes left")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /cancel request/i }),
+    ).not.toBeInTheDocument();
+  });
+
   it("shows a rejection's note once, under its label", () => {
     render(
       <RequestCard
