@@ -143,6 +143,28 @@ describe("status card", () => {
     ).toBeInTheDocument();
   });
 
+  it.each([false, true])(
+    "shows Checked in and drops the RSVP and check-in prompts (promoted walk-in: %s)",
+    (promoted_walk_in) => {
+      renderCards(
+        application({
+          checked_in: true,
+          promoted_walk_in,
+          rsvp_status: "confirmed",
+          meal_group: "B",
+        }),
+      );
+
+      expect(screen.getByText("Checked in")).toBeInTheDocument();
+      expect(screen.queryByText("Accepted")).not.toBeInTheDocument();
+      expect(
+        screen.getByText(/Your meal group is B\./, { exact: false }),
+      ).toBeInTheDocument();
+      expect(screen.queryByText("Spot claimed")).not.toBeInTheDocument();
+      expect(screen.queryByText("Head to check-in")).not.toBeInTheDocument();
+    },
+  );
+
   it("shows a queued walk-in badge and live queue position", () => {
     renderCards(
       application({

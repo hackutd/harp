@@ -79,6 +79,9 @@ type ApplicationWithSchema struct {
 	Points         int          `json:"points"`
 	PromotedWalkIn bool         `json:"promoted_walk_in"`
 	WalkInQueue    *WalkInQueue `json:"walk_in_queue"`
+	// CheckedIn is whether the hacker has a check-in scan; set by
+	// GET /applications/me only.
+	CheckedIn bool `json:"checked_in"`
 }
 
 // AdminApplicationWithSchema is the full application with its schema, for
@@ -171,6 +174,29 @@ func (app *application) userPoints(r *http.Request, userID string) int {
 	return points
 }
 
+// userCheckedIn reports whether the user has a scan of any check-in type,
+// inactive types included as in the scanner's own gate. It only changes the
+// status card, so a lookup failure is logged and reported as not checked in.
+func (app *application) userCheckedIn(r *http.Request, userID string) bool {
+	scanTypes, err := app.store.Settings.GetScanTypes(r.Context())
+	if err != nil {
+		app.requestLogger(r).Warnw("failed to fetch scan types for check-in status", "user_id", userID, "error", err)
+		return false
+	}
+	var checkInTypes []string
+	for _, st := range scanTypes {
+		if st.Category == store.ScanCategoryCheckIn {
+			checkInTypes = append(checkInTypes, st.Name)
+		}
+	}
+	checkedIn, err := app.store.Scans.HasCheckIn(r.Context(), userID, checkInTypes)
+	if err != nil {
+		app.requestLogger(r).Warnw("failed to fetch check-in status", "user_id", userID, "error", err)
+		return false
+	}
+	return checkedIn
+}
+
 // getOrCreateApplicationHandler returns or creates the user's hackathon application
 //
 //	@Summary		Get or create application
@@ -246,6 +272,8 @@ func (app *application) getOrCreateApplicationHandler(w http.ResponseWriter, r *
 		Points:            app.userPoints(r, user.ID),
 		PromotedWalkIn:    walkInState == store.WalkInPromoted,
 		WalkInQueue:       walkInQueue,
+		// Only an accepted hacker can check in, so no one else needs the lookup.
+		CheckedIn: application.Status == store.StatusAccepted && app.userCheckedIn(r, user.ID),
 	}
 
 	if err := app.jsonResponse(w, http.StatusOK, response); err != nil {

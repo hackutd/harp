@@ -146,6 +146,8 @@ export function ApplicationStatusCards({
   const travelLink = travelCard?.linkTo;
   const walkInQueue =
     application.status === "waitlisted" ? application.walk_in_queue : null;
+  const checkedIn =
+    application.status === "accepted" && !!application.checked_in;
   // Drafts have nothing submitted to review yet — the card stays static.
   const canViewSubmission = application.status !== "draft";
 
@@ -179,7 +181,11 @@ export function ApplicationStatusCards({
           />
           <div>
             <span className={STATUS_PILL_CLASSES[application.status]}>
-              {walkInQueue ? "Walk-in" : STATUS_LABELS[application.status]}
+              {walkInQueue
+                ? "Walk-in"
+                : checkedIn
+                  ? "Checked in"
+                  : STATUS_LABELS[application.status]}
             </span>
             <h2 className="mt-3 text-xl font-light tracking-tight">
               {walkInQueue ? "Walk-in queue" : "Application status"}
@@ -189,6 +195,12 @@ export function ApplicationStatusCards({
                 <>
                   Stay within 10 minutes of check-in. We&apos;ll email you when
                   it&apos;s your turn.
+                </>
+              ) : checkedIn ? (
+                <>
+                  You&apos;re checked in. Welcome, and happy hacking!
+                  {application.meal_group &&
+                    ` Your meal group is ${application.meal_group}.`}
                 </>
               ) : (
                 STATUS_MESSAGES[application.status]
@@ -262,8 +274,10 @@ export function ApplicationStatusCards({
         </div>
       )}
 
-      {/* Promoted walk-ins skip the RSVP and go straight to check-in. */}
+      {/* Promoted walk-ins skip the RSVP and go straight to check-in. Once
+          checked in, neither prompt has anything left to ask. */}
       {application.status === "accepted" &&
+        !checkedIn &&
         (application.promoted_walk_in ? (
           <div className={`mt-4 ${statusCardShell}`}>
             <p className="text-sm font-normal text-ink">Head to check-in</p>

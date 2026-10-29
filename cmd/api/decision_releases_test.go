@@ -154,6 +154,9 @@ func TestDecisionGateOnHackerEndpoints(t *testing.T) {
 		mockApps.On("GetByUserID", mock.Anything, application.UserID).Return(application, nil).Once()
 		mockSettings.On("GetApplicationSchema", mock.Anything).Return([]store.ApplicationSchemaField{}, nil).Once()
 		mockScans.On("GetTotalPointsByUserID", mock.Anything, application.UserID).Return(0, nil).Once()
+		// Only a released acceptance looks up check-in.
+		mockSettings.On("GetScanTypes", mock.Anything).Return([]store.ScanType{}, nil).Maybe()
+		mockScans.On("HasCheckIn", mock.Anything, application.UserID, mock.Anything).Return(false, nil).Maybe()
 		app.store.WalkIns.(*storemock.MockWalkInsStore).
 			On("State", mock.Anything, application.UserID).Return(store.WalkInNone, nil).Once()
 
