@@ -5,6 +5,7 @@ import {
   IconCalendar,
   IconChevronLeft,
   IconClipboardList,
+  IconCpu,
   IconDoorEnter,
   IconHeartHandshake,
   IconLink,
@@ -55,6 +56,7 @@ const EVENT_NAV: SidebarNavItem[] = [
   },
   { label: "FAQ", to: "/admin/faq", icon: IconMessage, end: false },
   { label: "Tracks", to: "/admin/tracks", icon: IconTrophy, end: false },
+  { label: "Hardware", to: "/admin/hardware", icon: IconCpu, end: false },
 ];
 
 const SUPER_ADMIN_NAV: SidebarNavItem[] = [

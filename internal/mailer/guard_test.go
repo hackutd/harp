@@ -2,6 +2,8 @@ package mailer
 
 import (
 	"errors"
+	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -36,7 +38,44 @@ func TestRecipientGuard(t *testing.T) {
 	if err := guarded.SendTemplate("hacker@example.com", "Hal", Template{}, TemplateData{}); !errors.Is(err, ErrRecipientNotAllowed) {
 		t.Fatalf("template sends are guarded: got %v", err)
 	}
+	if err := guarded.SendHardwareDecisionEmail("hacker@example.com", "Hal", true, TemplateData{}); !errors.Is(err, ErrRecipientNotAllowed) {
+		t.Fatalf("hardware decision sends are guarded: got %v", err)
+	}
 	inner.AssertNumberOfCalls(t, "SendDecisionEmail", 1)
 	inner.AssertNotCalled(t, "SendWalkInAcceptedEmail")
 	inner.AssertNotCalled(t, "SendTemplate")
+	inner.AssertNotCalled(t, "SendHardwareDecisionEmail")
+}
+
+// TestRecipientGuardCoversEverySend keeps the hand-written wrappers in step
+// with the Client interface: a Send method added without one is promoted from
+// the embedded client and reaches it unguarded. Every Send method is called
+// on a guard that refuses everyone, with an inner client that has no
+// expectations and so panics if reached.
+func TestRecipientGuardCoversEverySend(t *testing.T) {
+	guarded := reflect.ValueOf(WithRecipientGuard(&MockClient{}, func(string) (bool, error) { return false, nil }))
+	clientType := reflect.TypeOf((*Client)(nil)).Elem()
+	for i := 0; i < clientType.NumMethod(); i++ {
+		name := clientType.Method(i).Name
+		if !strings.HasPrefix(name, "Send") || name == "SendMagicLinkEmail" {
+			continue
+		}
+		method := guarded.MethodByName(name)
+		args := make([]reflect.Value, method.Type().NumIn())
+		for j := range args {
+			args[j] = reflect.Zero(method.Type().In(j))
+		}
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					t.Errorf("%s reached the inner client: not wrapped by the recipient guard", name)
+				}
+			}()
+			out := method.Call(args)
+			err, _ := out[len(out)-1].Interface().(error)
+			if !errors.Is(err, ErrRecipientNotAllowed) {
+				t.Errorf("%s: got %v, want ErrRecipientNotAllowed", name, err)
+			}
+		}()
+	}
 }

@@ -34,7 +34,7 @@ const RESET_ITEMS: {
   {
     id: "reset_applications",
     label: "Applications",
-    desc: "Closes applications and deletes all hacker applications, reviews, walk-in queue entries, and resume files.",
+    desc: "Closes applications and deletes all hacker applications, reviews, walk-in queue entries, hardware requests, and resume files. The hardware inventory stays.",
   },
   {
     id: "reset_scans",

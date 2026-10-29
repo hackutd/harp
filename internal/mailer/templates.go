@@ -20,6 +20,8 @@ const (
 	KeyQR                 = "qr_email"
 	KeyWalkInQueued       = "walk_in_queued"
 	KeyWalkInAccepted     = "walk_in_accepted"
+	KeyHardwareApproved   = "hardware_approved"
+	KeyHardwareRejected   = "hardware_rejected"
 )
 
 // Template is an editable email. Subject and HTML are Go templates executed
@@ -55,6 +57,17 @@ type TemplateData struct {
 	Expires   string
 	// Position is only set on the walk-in queued email.
 	Position int
+	// Hardware, PickupBy and Note are only set on the hardware decision
+	// emails: what was approved, when the hold lapses, and the desk's note.
+	Hardware []HardwareLine
+	PickupBy string
+	Note     string
+}
+
+// HardwareLine is one item on a hardware decision email.
+type HardwareLine struct {
+	Name     string
+	Quantity int
 }
 
 // TemplateFunc returns the saved template for key, or nil when the built-in
@@ -104,6 +117,10 @@ var Builtins = []Builtin{
 		Default: builtinTemplate(KeyWalkInQueued, "You're #{{.Position}} in the {{.HackathonName}} walk-in queue"), qr: qrNever},
 	{Key: KeyWalkInAccepted, Name: "Walk-in admitted", Kind: KindAutomatic, Description: "Sent when a walk-in is let in from the queue.",
 		Default: builtinTemplate(KeyWalkInAccepted, "You're in for {{.HackathonName}}"), qr: qrNever},
+	{Key: KeyHardwareApproved, Name: "Hardware approved", Kind: KindAutomatic, Description: "Sent to every teammate when a hardware request is approved: pick up within the hour with a driver's license.",
+		Default: builtinTemplate(KeyHardwareApproved, "Your hardware is ready to pick up")},
+	{Key: KeyHardwareRejected, Name: "Hardware not approved", Kind: KindAutomatic, Description: "Sent to every teammate when a hardware request is turned down.",
+		Default: builtinTemplate(KeyHardwareRejected, "Your {{.HackathonName}} hardware request")},
 }
 
 // CampaignStarter is the content a new custom email starts from.
@@ -174,6 +191,9 @@ func SampleData(userID, email string) TemplateData {
 		MagicLink: "https://example.com/auth/verify?token=sample-sign-in-token",
 		Expires:   "15 minutes",
 		Position:  7,
+		Hardware:  []HardwareLine{{Name: "Raspberry Pi 5", Quantity: 1}, {Name: "830-point breadboard", Quantity: 2}},
+		PickupBy:  "3:42 PM",
+		Note:      "Questions? Find us at the hardware desk.",
 	}
 }
 

@@ -77,6 +77,9 @@ func TestAllTemplatesShareFrame(t *testing.T) {
 		"qr_email":            TemplateData{Name: "Ada", HackathonName: "HackUTD 2026", From: "HackUTD"},
 		"walk_in_queued":      TemplateData{Email: "hacker@example.com", Position: 7, HackathonName: "HackUTD 2026", From: "HackUTD"},
 		"walk_in_accepted":    TemplateData{Email: "hacker@example.com", HackathonName: "HackUTD 2026", PortalURL: "https://portal.test", From: "HackUTD"},
+		"hardware_approved": TemplateData{Name: "Ada", HackathonName: "HackUTD 2026", PortalURL: "https://portal.test", From: "HackUTD",
+			Hardware: []HardwareLine{{Name: "Raspberry Pi 5", Quantity: 1}}, PickupBy: "3:42 PM"},
+		"hardware_rejected": TemplateData{Name: "Ada", HackathonName: "HackUTD 2026", From: "HackUTD", Note: "We're out of Pis."},
 	}
 
 	for name, data := range templates {

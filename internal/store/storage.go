@@ -58,6 +58,7 @@ type Storage struct {
 	EmailSends             EmailSendsRepository
 	UserNotifications      UserNotificationsRepository
 	WalkIns                WalkInsRepository
+	Hardware               HardwareRepository
 }
 
 type UsersRepository interface {
@@ -127,6 +128,10 @@ type SettingsRepository interface {
 	SetCheckInRequiresRSVP(ctx context.Context, enabled bool) error
 	GetTravelRSVPSchema(ctx context.Context) ([]ApplicationSchemaField, error)
 	UpdateTravelRSVPSchema(ctx context.Context, fields []ApplicationSchemaField) error
+	GetHardwareRequestSchema(ctx context.Context) ([]ApplicationSchemaField, error)
+	UpdateHardwareRequestSchema(ctx context.Context, fields []ApplicationSchemaField) error
+	GetHardwareRequestsEnabled(ctx context.Context) (bool, error)
+	SetHardwareRequestsEnabled(ctx context.Context, enabled bool) error
 	// RestoreDefaultFormSchema overwrites one of the editable form
 	// schemas with the default HARP ships with.
 	RestoreDefaultFormSchema(ctx context.Context, key string) error
@@ -353,6 +358,31 @@ type UserNotificationsRepository interface {
 	ListForUser(ctx context.Context, userID string, limit int) ([]UserNotification, error)
 }
 
+type HardwareRepository interface {
+	ListItems(ctx context.Context, includeHidden bool) ([]HardwareItem, error)
+	GetItem(ctx context.Context, id string) (*HardwareItem, error)
+	CreateItem(ctx context.Context, item *HardwareItem) error
+	UpdateItem(ctx context.Context, item *HardwareItem) error
+	DeleteItem(ctx context.Context, id string) error
+	UpdatePhoto(ctx context.Context, id, data, contentType string) error
+	Eligibility(ctx context.Context, userID string) (HardwareEligibility, error)
+	ResolveTeam(ctx context.Context, emails []string) ([]HardwareTeamMember, error)
+	CreateRequest(ctx context.Context, requesterID string, memberIDs []string, lines []HardwareLineQuantity, responses json.RawMessage) (*HardwareRequest, error)
+	GetRequest(ctx context.Context, id string) (*HardwareRequest, error)
+	ListForUser(ctx context.Context, userID string) ([]HardwareRequest, error)
+	CountOpenForUser(ctx context.Context, userID string) (int, error)
+	List(ctx context.Context, filter, q string) ([]HardwareRequest, error)
+	Counts(ctx context.Context) (HardwareRequestCounts, error)
+	// Approve also reports whether it replaced a live hold rather than
+	// granting a first or lapsed one.
+	Approve(ctx context.Context, id, adminID string, lines []HardwareLineQuantity, note string) (*HardwareRequest, bool, error)
+	Reject(ctx context.Context, id, adminID, note string) (*HardwareRequest, error)
+	Cancel(ctx context.Context, id, userID string) (*HardwareRequest, error)
+	Checkout(ctx context.Context, id, adminID string, checkout HardwareCheckout) (*HardwareRequest, error)
+	Return(ctx context.Context, id string, ret HardwareReturn) (*HardwareRequest, error)
+	ClaimLapsedHolds(ctx context.Context) ([]HardwareRequest, error)
+}
+
 type WalkInsRepository interface {
 	State(ctx context.Context, userID string) (WalkInState, error)
 	// Position returns a queued user's live FIFO spot and the number of people
@@ -391,5 +421,6 @@ func NewStorage(db *sql.DB) Storage {
 		UserNotifications:      &UserNotificationsStore{db: db},
 		EmailTemplates:         &EmailTemplatesStore{db: db},
 		EmailSends:             &EmailSendsStore{db: db},
+		Hardware:               &HardwareStore{db: db},
 	}
 }

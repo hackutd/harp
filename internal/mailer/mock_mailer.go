@@ -30,6 +30,11 @@ func (m *MockClient) SendWalkInAcceptedEmail(toEmail string) error {
 	return args.Error(0)
 }
 
+func (m *MockClient) SendHardwareDecisionEmail(toEmail, toName string, approved bool, data TemplateData) error {
+	args := m.Called(toEmail, toName, approved, data)
+	return args.Error(0)
+}
+
 func (m *MockClient) SetIdentityResolver(fn IdentityFunc) {}
 
 func (m *MockClient) SendDecisionEmail(toEmail, toName string, decision Decision) error {

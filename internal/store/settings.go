@@ -153,6 +153,8 @@ const SettingsKeyCheckInRequiresRSVP = "check_in_requires_rsvp"
 const SettingsKeyTravelRSVPSchema = "travel_rsvp_schema"
 const SettingsKeyTravelRSVPEnabled = "travel_rsvp_enabled"
 const SettingsKeyTravelApplicationsEnabled = "travel_applications_enabled"
+const SettingsKeyHardwareRequestSchema = "hardware_request_schema"
+const SettingsKeyHardwareRequestsEnabled = "hardware_requests_enabled"
 const SettingsKeyReviewsPerApplication = "reviews_per_application"
 const SettingsKeyReviewAssignmentToggle = "review_assignment_toggle"
 const SettingsKeyScanTypes = "scan_types"
@@ -334,6 +336,59 @@ func (s *SettingsStore) UpdateTravelRSVPSchema(ctx context.Context, fields []App
 
 	s.invalidate(SettingsKeyTravelRSVPSchema)
 	return nil
+}
+
+// GetHardwareRequestSchema returns the questions on the hardware request form.
+func (s *SettingsStore) GetHardwareRequestSchema(ctx context.Context) ([]ApplicationSchemaField, error) {
+	value, found, err := s.getCachedRaw(ctx, SettingsKeyHardwareRequestSchema)
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		return []ApplicationSchemaField{}, nil
+	}
+
+	var fields []ApplicationSchemaField
+	if err := json.Unmarshal(value, &fields); err != nil {
+		return nil, err
+	}
+
+	return fields, nil
+}
+
+// UpdateHardwareRequestSchema replaces the questions on the hardware request form.
+func (s *SettingsStore) UpdateHardwareRequestSchema(ctx context.Context, fields []ApplicationSchemaField) error {
+	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
+	defer cancel()
+
+	value, err := json.Marshal(fields)
+	if err != nil {
+		return err
+	}
+
+	query := `
+		INSERT INTO settings (key, value)
+		VALUES ($1, $2)
+		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
+	`
+
+	if _, err := s.db.ExecContext(ctx, query, SettingsKeyHardwareRequestSchema, string(value)); err != nil {
+		return err
+	}
+
+	s.invalidate(SettingsKeyHardwareRequestSchema)
+	return nil
+}
+
+// GetHardwareRequestsEnabled returns whether checked-in hackers can ask to
+// borrow hardware. Defaults to false: the desk opens when a super admin says so.
+func (s *SettingsStore) GetHardwareRequestsEnabled(ctx context.Context) (bool, error) {
+	return s.getBoolSetting(ctx, SettingsKeyHardwareRequestsEnabled, false)
+}
+
+// SetHardwareRequestsEnabled opens or closes hardware requests.
+func (s *SettingsStore) SetHardwareRequestsEnabled(ctx context.Context, enabled bool) error {
+	return s.setSetting(ctx, SettingsKeyHardwareRequestsEnabled, enabled)
 }
 
 // GetReviewsPerApplication returns the configured number of reviews per application

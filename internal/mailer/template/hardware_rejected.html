@@ -1,0 +1,15 @@
+{{define "title"}}Your hardware request{{end}}
+{{define "preheader"}}An update on your team's hardware request.{{end}}
+{{define "heading"}}An update on your hardware request{{end}}
+{{define "content"}}
+<p style="{{template "p-style"}}">Hi {{if .Name}}{{.Name}}{{else}}there{{end}},</p>
+<p style="{{template "p-style"}}">
+  We can't lend your team the hardware you asked for at
+  <strong>{{.HackathonName}}</strong> this time. Stock is
+  limited and goes quickly over the weekend.
+</p>
+{{if .Note}}<p style="{{template "p-style"}}"><strong>From the hardware desk:</strong> {{.Note}}</p>{{end}}
+<p style="margin: 0; color: #1f1f1f; font-size: 16px; line-height: 1.6">
+  Check Harp for what's still available, or come talk to us at the hardware desk.
+</p>
+{{end}}

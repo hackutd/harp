@@ -1,3 +1,4 @@
+export { CreatableCombobox } from "./CreatableCombobox";
 export { FilterTabs } from "./FilterTabs";
 export { JsonPreviewPopover } from "./JsonPreviewPopover";
 export {

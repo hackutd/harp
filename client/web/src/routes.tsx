@@ -80,6 +80,9 @@ const HackerLayout = lazy(() =>
   }),
 );
 const HackerFAQPage = lazy(() => import("@/pages/hacker/faq/FAQPage"));
+const HackerHardwarePage = lazy(
+  () => import("@/pages/hacker/hardware/HardwarePage"),
+);
 const HackerNotionPage = lazy(() => import("@/pages/hacker/notion/NotionPage"));
 const SuperAdminUserManagementPage = lazy(
   () => import("@/pages/superadmin/user-management/UserManagementPage"),
@@ -130,6 +133,9 @@ const AdminGradingPage = lazy(
 const SponsorsPage = lazy(() => import("@/pages/admin/sponsors/SponsorsPage"));
 const FAQAdminPage = lazy(() => import("@/pages/admin/faq/FAQPage"));
 const TracksPage = lazy(() => import("@/pages/admin/tracks/TracksPage"));
+const HardwareAdminPage = lazy(
+  () => import("@/pages/admin/hardware/HardwarePage"),
+);
 
 export const router = createBrowserRouter([
   {
@@ -238,6 +244,14 @@ export const router = createBrowserRouter([
             element: (
               <Suspense fallback={<HackerPageLoader />}>
                 <HackerDirectoryPage />
+              </Suspense>
+            ),
+          },
+          {
+            path: "hardware",
+            element: (
+              <Suspense fallback={<HackerPageLoader />}>
+                <HackerHardwarePage />
               </Suspense>
             ),
           },
@@ -397,6 +411,14 @@ export const router = createBrowserRouter([
             element: (
               <Suspense fallback={<PageLoader />}>
                 <TracksPage />
+              </Suspense>
+            ),
+          },
+          {
+            path: "hardware",
+            element: (
+              <Suspense fallback={<PageLoader />}>
+                <HardwareAdminPage />
               </Suspense>
             ),
           },

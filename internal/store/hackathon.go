@@ -90,6 +90,12 @@ func (s *HackathonStore) Reset(ctx context.Context, opts ResetOptions) (*ResetPa
 			return nil, err
 		}
 
+		// Hardware requests are this cycle's teams borrowing; the inventory
+		// itself carries over to the next hackathon.
+		if _, err := tx.ExecContext(ctx, "TRUNCATE TABLE hardware_requests CASCADE"); err != nil {
+			return nil, err
+		}
+
 		// Do not leave the public form open against an empty application table.
 		// A full reset also closes it through resetHackathonConfig below, but the
 		// applications option is independently callable.
