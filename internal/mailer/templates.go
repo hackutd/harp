@@ -40,9 +40,12 @@ type Template struct {
 // TemplateData is what every template can reference. Fields a send has no
 // value for are left empty.
 type TemplateData struct {
-	Name          string
-	Email         string
-	UserID        string
+	Name   string
+	Email  string
+	UserID string
+	// QRCode is what an attached QR encodes: the person's signed code link.
+	// Emails that attach one are refused without it.
+	QRCode        string
 	HackathonName string
 	PortalURL     string
 	// From is the sender name the email goes out under.

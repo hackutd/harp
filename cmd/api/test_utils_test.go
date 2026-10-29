@@ -75,6 +75,7 @@ func newTestApplication(t *testing.T) *application {
 					pass: "testpass",
 				},
 				publicAPIKey: "test-api-key",
+				scanCodeKey:  []byte("test-scan-code-key"),
 			},
 			rateLimiter: ratelimiter.Config{
 				RequestPerTimeFrame:   20,

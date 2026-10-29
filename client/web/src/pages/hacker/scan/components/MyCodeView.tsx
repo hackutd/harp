@@ -1,4 +1,4 @@
-import { IconDownload, IconWallet } from "@tabler/icons-react";
+import { IconDownload, IconRefresh, IconWallet } from "@tabler/icons-react";
 import {
   type CSSProperties,
   type MouseEvent,
@@ -44,6 +44,7 @@ export function MyCodeView({ className }: MyCodeViewProps) {
   >(null);
   const [application, setApplication] = useState<Application | null>(null);
   const [applicationLoaded, setApplicationLoaded] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   const pointsName = usePointsConfigStore((s) => s.pointsName);
   const pointsEnabled = usePointsConfigStore((s) => s.pointsEnabled);
@@ -95,6 +96,15 @@ export function MyCodeView({ className }: MyCodeViewProps) {
     }
   };
 
+  // Scans don't push to this page, so a hacker refetches to see new points.
+  const refreshPoints = async () => {
+    setRefreshing(true);
+    const res = await getRequest<Application>("/applications/me", "points");
+    if (res.status === 200 && res.data) setApplication(res.data);
+    else toast.error("Couldn't refresh your points. Please try again.");
+    setRefreshing(false);
+  };
+
   const showWallet = walletAvailableForUser === user?.id;
 
   return (
@@ -118,7 +128,7 @@ export function MyCodeView({ className }: MyCodeViewProps) {
 
       {user?.id ? (
         <QrCity
-          value={personCodeURL(user.id)}
+          value={personCodeURL(user.id, user.scanKey)}
           // Phones: cap the square so the view never scrolls; the 12rem
           // floor keeps the QR readable on very short viewports.
           className="mt-8 max-w-[min(440px,max(12rem,100svh-var(--scan-chrome)))] md:max-w-[440px]"
@@ -143,10 +153,28 @@ export function MyCodeView({ className }: MyCodeViewProps) {
       >
         {/* Hidden entirely when super admins turn the points system off */}
         {!sponsor && pointsEnabled && (
-          <div className={TILE_CLASS}>
+          <button
+            type="button"
+            onClick={() => void refreshPoints()}
+            disabled={refreshing}
+            aria-label={`${application?.points ?? 0} ${pointsName}, refresh`}
+            className={cn(
+              TILE_CLASS,
+              // Not rounded: divide-x draws this tile's right border, and a radius curves it.
+              "relative transition-colors hover:bg-ink/5",
+            )}
+          >
+            <IconRefresh
+              aria-hidden="true"
+              className={cn(
+                "absolute top-1 right-6 size-3.5 text-ink/50",
+                refreshing && "animate-spin",
+              )}
+              strokeWidth={1.5}
+            />
             <span className={TILE_VALUE_CLASS}>{application?.points ?? 0}</span>
             <span className={TILE_LABEL_CLASS}>{pointsName}</span>
-          </div>
+          </button>
         )}
         {/* Assigned at check-in, so a dash until then */}
         {!sponsor && (
@@ -165,7 +193,10 @@ export function MyCodeView({ className }: MyCodeViewProps) {
           <button
             type="button"
             onClick={() =>
-              void saveQrPng(personCodeURL(user.id), "my_qr_code.png")
+              void saveQrPng(
+                personCodeURL(user.id, user.scanKey),
+                "my_qr_code.png",
+              )
             }
             className={cn(
               TILE_CLASS,

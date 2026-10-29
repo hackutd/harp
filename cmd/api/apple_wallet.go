@@ -41,11 +41,10 @@ type appleWalletConfig struct {
 	privateKeyBase64      string
 	wwdrCertificateBase64 string
 	iconPath              string
-	portalURL             string
 }
 
 type appleWalletPassGenerator interface {
-	Generate(userID, email string) ([]byte, error)
+	Generate(userID, email, code string) ([]byte, error)
 }
 
 type appleWalletStatusResponse struct {
@@ -93,7 +92,6 @@ func newAppleWalletPassGenerator(config appleWalletConfig) (appleWalletPassGener
 		PrivateKey:         privateKey,
 		WWDRCertificate:    wwdrCertificate,
 		Icon:               icon,
-		PortalURL:          config.portalURL,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("configure Apple Wallet passes: %w", err)
@@ -148,7 +146,7 @@ func (app *application) getAppleWalletPassHandler(w http.ResponseWriter, r *http
 		return
 	}
 
-	pass, err := app.appleWalletPasses.Generate(user.ID, user.Email)
+	pass, err := app.appleWalletPasses.Generate(user.ID, user.Email, app.personCode(user.ID))
 	if err != nil {
 		app.internalServerError(w, r, fmt.Errorf("generate Apple Wallet pass: %w", err))
 		return

@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   parseScanned,
+  personCodeURL,
   rememberConnectPath,
-  scannedUserId,
+  scannedPersonCode,
   takeConnectPath,
 } from "./connect-code";
 
@@ -17,6 +18,7 @@ describe("parseScanned", () => {
     [`https://harp-staging.hackutd.co/u/${ID}/`, { kind: "user", id: ID }],
     [`https://harp.hackutd.co/s/${ID}`, { kind: "booth", id: ID }],
     [`http://localhost:3000/s/${ID}?utm=x`, { kind: "booth", id: ID }],
+    [`https://harp.hackutd.co/u/${ID}?k=abc-_123`, { kind: "user", id: ID }],
   ])("reads %s", (text, want) => {
     expect(parseScanned(text)).toEqual(want);
   });
@@ -34,11 +36,44 @@ describe("parseScanned", () => {
   });
 });
 
-describe("scannedUserId", () => {
-  it("takes the ID from a person link and passes anything else through", () => {
-    expect(scannedUserId(`https://harp.hackutd.co/u/${ID}`)).toBe(ID);
-    expect(scannedUserId(` ${ID} `)).toBe(ID);
-    expect(scannedUserId(" legacy-code ")).toBe("legacy-code");
+describe("personCodeURL", () => {
+  it("adds the key when there is one", () => {
+    expect(personCodeURL(ID, "abc-_123", "https://harp.hackutd.co")).toBe(
+      `https://harp.hackutd.co/u/${ID}?k=abc-_123`,
+    );
+    expect(personCodeURL(ID, undefined, "https://harp.hackutd.co")).toBe(
+      `https://harp.hackutd.co/u/${ID}`,
+    );
+  });
+});
+
+describe("scannedPersonCode", () => {
+  it.each([
+    [
+      `https://harp.hackutd.co/u/${ID}?k=abc-_123`,
+      { user_id: ID, key: "abc-_123" },
+    ],
+    [
+      ` https://harp.hackutd.co/u/${ID}?k=abc&x=1 `,
+      { user_id: ID, key: "abc" },
+    ],
+    [`https://harp.hackutd.co/u/${ID}`, { user_id: ID, key: "" }],
+    [` ${ID} `, { user_id: ID, key: "" }],
+    [
+      `https://harp.hackutd.co/s/${ID}?k=abc`,
+      { user_id: `https://harp.hackutd.co/s/${ID}?k=abc`, key: "" },
+    ],
+    [" legacy-code ", { user_id: "legacy-code", key: "" }],
+  ])("reads %j", (text, want) => {
+    expect(scannedPersonCode(text)).toEqual(want);
+  });
+
+  it("round-trips the code a person shows", () => {
+    expect(
+      scannedPersonCode(
+        personCodeURL(ID, "abc-_123", "https://harp.hackutd.co"),
+      ),
+    ).toEqual({ user_id: ID, key: "abc-_123" });
   });
 });
 

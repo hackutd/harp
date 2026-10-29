@@ -16,6 +16,22 @@ interface UseQrScannerReturn {
 
 const DETECTION_INTERVAL_MS = 100; // ~10 FPS
 
+// After a pause, the code last read is ignored until it has been out of view
+// this long: "Scan next" with the same QR still held up would read it again,
+// and a shop scan would charge twice.
+export const REREAD_GAP_MS = 1000;
+
+export interface LastRead {
+  value: string | null;
+  /** When it was last in view, on the requestAnimationFrame clock. */
+  seenAt: number;
+}
+
+/** True while `value` is the last code read and hasn't left view since. */
+export function isReread(last: LastRead, value: string, now: number): boolean {
+  return value === last.value && now - last.seenAt < REREAD_GAP_MS;
+}
+
 export function useQrScanner({
   enabled,
   paused,
@@ -25,6 +41,7 @@ export function useQrScanner({
   const streamRef = useRef<MediaStream | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const onDetectRef = useRef(onDetect);
+  const lastReadRef = useRef<LastRead>({ value: null, seenAt: 0 });
   const [error, setError] = useState<string | null>(null);
   const [mirrored, setMirrored] = useState(false);
 
@@ -92,6 +109,9 @@ export function useQrScanner({
     let rafId: number;
     let lastTime = 0;
     let detected = false;
+    // Resuming counts as just having seen the last code, so it must leave view first.
+    const lastRead = lastReadRef.current;
+    lastRead.seenAt = performance.now();
     // Loaded on demand: a static import kept the decoder in the main bundle
     // through the @/shared/hooks barrel.
     let jsQR: typeof jsQRDecoder | undefined;
@@ -124,10 +144,15 @@ export function useQrScanner({
       const imageData = ctx.getImageData(0, 0, videoWidth, videoHeight);
       const result = jsQR(imageData.data, videoWidth, videoHeight);
 
-      if (result) {
-        detected = true;
-        onDetectRef.current(result.data);
+      if (!result) return;
+      if (isReread(lastRead, result.data, timestamp)) {
+        lastRead.seenAt = timestamp;
+        return;
       }
+      detected = true;
+      lastRead.value = result.data;
+      lastRead.seenAt = timestamp;
+      onDetectRef.current(result.data);
     }
 
     rafId = requestAnimationFrame(tick);

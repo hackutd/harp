@@ -213,6 +213,11 @@ list and defaults are in `.env.example` and `cmd/api/main.go`. A missing
 - a reachable database at `DB_ADDR`. The default points at localhost, so prod
   must override it.
 - valid Apple Wallet material, but only if `APPLE_WALLET_ENABLED=true`
+- `SCAN_CODE_SECRET`, outside `ENV=development` (which falls back to a fixed
+  dev key). It signs every person QR code, and staff scanners refuse a code
+  without a valid signature. Give staging and prod different values.
+  Changing it invalidates every code already out, including emailed QR images
+  and Wallet passes, so set it once before QR codes go out.
 
 **Must be right, or sign-in breaks.** `APP_URL` must be the public origin.
 `FRONTEND_URL` defaults to `APP_URL`, which is correct in prod because the SPA
@@ -248,7 +253,8 @@ the code would crash without it.
 
 Secrets are Secret Manager references, not plain values: prod uses `DB_ADDR`,
 `AUTH_BASIC_PASS`, `SUPERTOKENS_API_KEY`, `GOOGLE_CLIENT_SECRET`,
-`VAPID_PRIVATE_KEY`, `SENDGRID_API_KEY` and `PUBLIC_API_KEY`. Prod runs as the
+`VAPID_PRIVATE_KEY`, `SENDGRID_API_KEY` and `PUBLIC_API_KEY`; add
+`SCAN_CODE_SECRET` the same way. Prod runs as the
 default compute service account.
 
 ## Staging

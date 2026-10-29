@@ -78,12 +78,13 @@ export function useScheduleEventCard(readOnly: boolean) {
   const selectEvent = useCallback(
     (item: ScheduleItem) => {
       clearHoverTimer();
-      // Pinning the event already previewed keeps the same card mounted.
-      setComposerSession((current) =>
-        current?.mode === "edit" && current.itemID === item.id
-          ? { ...current, pinned: true }
-          : buildEditSession(item, true),
-      );
+      // Pinning the event already previewed keeps the same card mounted, and
+      // clicking the selected event again closes its card.
+      setComposerSession((current) => {
+        if (current?.mode !== "edit" || current.itemID !== item.id)
+          return buildEditSession(item, true);
+        return current.pinned ? null : { ...current, pinned: true };
+      });
     },
     [buildEditSession, clearHoverTimer],
   );

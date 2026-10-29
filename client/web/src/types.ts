@@ -58,6 +58,8 @@ export interface User {
    * signed up: the sponsor portal they can switch to. Absent for everyone else.
    */
   sponsorAccess?: SponsorAccessOffer;
+  /** Signs this user's QR code (its k parameter); staff scanners need it. */
+  scanKey?: string;
   createdAt: string;
   updatedAt: string;
 }

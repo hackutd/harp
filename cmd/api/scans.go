@@ -12,9 +12,15 @@ import (
 )
 
 type CreateScanPayload struct {
-	UserID   string `json:"user_id" validate:"required"`
+	UserID string `json:"user_id" validate:"required"`
+	// Key is the signature from the scanned person code's k parameter.
+	Key      string `json:"key"`
 	ScanType string `json:"scan_type" validate:"required"`
 }
+
+// errPersonCodeNotRecognized answers a scan whose code HARP didn't sign: a
+// forged code, a mistyped ID, or an image saved before codes were signed.
+var errPersonCodeNotRecognized = errors.New("QR code not recognized: ask them to open their code in HARP")
 
 type ScanTypesResponse struct {
 	ScanTypes []store.ScanType `json:"scan_types"`
@@ -37,6 +43,16 @@ type CreateScanResponse struct {
 	MealGroup *string `json:"meal_group,omitempty"`
 	// Balance is the user's remaining points; populated only for shop scans.
 	Balance *int `json:"balance,omitempty"`
+	// Person is who was scanned, so staff can match the code to the face.
+	Person *ScannedPerson `json:"person,omitempty"`
+	// QueuePosition is their spot in the walk-in queue; set only when a
+	// walk-in scan adds them.
+	QueuePosition *int `json:"queue_position,omitempty"`
+}
+
+type ScannedPerson struct {
+	Name     string  `json:"name"`
+	PhotoURL *string `json:"photo_url,omitempty"`
 }
 
 // getScanTypesHandler returns all configured scan types
@@ -66,17 +82,18 @@ func (app *application) getScanTypesHandler(w http.ResponseWriter, r *http.Reque
 // createScanHandler records a scan for a user
 //
 //	@Summary		Create a scan (Admin)
-//	@Description	Records a scan for a user. Validates scan type exists and is active. Check-in scans require the user to be accepted and, unless the check_in_requires_rsvp setting is off, to have confirmed their RSVP; hackers promoted from the walk-in queue are exempt from the RSVP requirement. Non-check_in scans require the user to have checked in first. Shop scans deduct the type's points from the user's balance and are repeatable.
+//	@Description	Records a scan for a user. key must be the signature from the scanned person code's k parameter, or the scan is refused before anything is looked up. Validates scan type exists and is active. Only hackers can be scanned: a sponsor's or organizer's code is refused for every type. Check-in scans require the user to be accepted and, unless the check_in_requires_rsvp setting is off, to have confirmed their RSVP; hackers promoted from the walk-in queue are exempt from the RSVP requirement. Walk-in scans refuse anyone already checked in, accepted or waiting in the queue, and return the queue position when they add someone. Other scans require the user to have checked in and still be accepted. Shop scans deduct the type's points from the user's balance and are repeatable. Every refusal names the person, and a successful scan returns their name and photo.
 //	@Tags			admin/scans
 //	@Accept			json
 //	@Produce		json
 //	@Param			scan	body		CreateScanPayload	true	"Scan to create"
 //	@Success		201		{object}	CreateScanResponse
-//	@Failure		400		{object}	object{error=string}
+//	@Failure		400		{object}	object{error=string}	"Invalid body or scan type, or a QR code HARP didn't sign"
 //	@Failure		401		{object}	object{error=string}
 //	@Failure		402		{object}	object{error=string}	"Insufficient points for shop scan"
-//	@Failure		403		{object}	object{error=string}	"Not accepted, RSVP not confirmed, or not yet checked in"
-//	@Failure		409		{object}	object{error=string}	"Already scanned for this type"
+//	@Failure		403		{object}	object{error=string}	"Not a hacker, not accepted, RSVP not confirmed, or not yet checked in"
+//	@Failure		404		{object}	object{error=string}	"The account no longer exists"
+//	@Failure		409		{object}	object{error=string}	"Already scanned for this type, or a walk-in already checked in, accepted or queued"
 //	@Failure		500		{object}	object{error=string}
 //	@Security		CookieAuth
 //	@Router			/admin/scans [post]
@@ -89,6 +106,11 @@ func (app *application) createScanHandler(w http.ResponseWriter, r *http.Request
 
 	if err := Validate.Struct(req); err != nil {
 		app.badRequestResponse(w, r, err)
+		return
+	}
+
+	if !validPersonCode(app.config.auth.scanCodeKey, req.UserID, req.Key) {
+		app.badRequestResponse(w, r, errPersonCodeNotRecognized)
 		return
 	}
 
@@ -109,24 +131,77 @@ func (app *application) createScanHandler(w http.ResponseWriter, r *http.Request
 	}
 
 	if found == nil {
-		app.badRequestResponse(w, r, errors.New("invalid scan type: "+req.ScanType))
+		app.badRequestResponse(w, r, errors.New("this scan type no longer exists: pick another"))
 		return
 	}
 
 	if !found.IsActive {
-		app.badRequestResponse(w, r, errors.New("scan type is not active: "+req.ScanType))
+		app.badRequestResponse(w, r, fmt.Errorf("%s was turned off: pick another scan type", found.DisplayName))
 		return
 	}
 
+	scannedUser, err := app.store.Users.GetByID(r.Context(), req.UserID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			app.notFoundResponse(w, r, errors.New("user not found"))
+			return
+		}
+		app.internalServerError(w, r, err)
+		return
+	}
+	hackerApp, err := app.store.Application.GetByUserID(r.Context(), req.UserID)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		app.internalServerError(w, r, err)
+		return
+	}
+	person := app.scannedPerson(r.Context(), scannedUser, hackerApp)
+	// Every refusal names who was scanned, so staff can tell a wrong person
+	// from a wrong code.
+	name := person.Name
+
+	// Sponsors and organizers carry a code only to connect; they never check
+	// in, eat or spend points.
+	if scannedUser.Role != store.RoleHacker {
+		what := "an organizer"
+		if scannedUser.Role == store.RoleSponsor {
+			what = "a sponsor"
+		}
+		app.forbiddenMessageResponse(w, r, fmt.Errorf("%s is %s, not a hacker", name, what))
+		return
+	}
+
+	var checkInTypes []string
+	for _, st := range scanTypes {
+		if st.Category == store.ScanCategoryCheckIn {
+			checkInTypes = append(checkInTypes, st.Name)
+		}
+	}
+
+	var queuePosition *int
+
 	// Walk-in scan: skip check-in prerequisite, enqueue user, send queued email.
 	if found.Category == store.ScanCategoryWalkIn {
-		scannedUser, err := app.store.Users.GetByID(r.Context(), req.UserID)
+		// The queue is only for people who aren't in yet.
+		checkedIn, err := app.store.Scans.HasCheckIn(r.Context(), req.UserID, checkInTypes)
 		if err != nil {
-			if errors.Is(err, store.ErrNotFound) {
-				app.notFoundResponse(w, r, errors.New("user not found"))
-				return
-			}
 			app.internalServerError(w, r, err)
+			return
+		}
+		if checkedIn {
+			app.conflictResponse(w, r, fmt.Errorf("%s is already checked in", name))
+			return
+		}
+		if hackerApp != nil && hackerApp.Status == store.StatusAccepted {
+			app.conflictResponse(w, r, fmt.Errorf("%s is already accepted: scan them at check-in", name))
+			return
+		}
+		queued, _, err := app.store.WalkIns.Position(r.Context(), req.UserID)
+		if err != nil {
+			app.internalServerError(w, r, err)
+			return
+		}
+		if queued > 0 {
+			app.conflictResponse(w, r, fmt.Errorf("%s is already in the walk-in queue (#%d)", name, queued))
 			return
 		}
 
@@ -136,6 +211,7 @@ func (app *application) createScanHandler(w http.ResponseWriter, r *http.Request
 			return
 		}
 		if inserted {
+			queuePosition = &position
 			go func() {
 				if err := app.mailer.SendWalkInQueuedEmail(scannedUser.Email, position); err != nil {
 					app.requestLogger(r).Errorw("failed to send walk-in queued email", "error", err)
@@ -144,13 +220,6 @@ func (app *application) createScanHandler(w http.ResponseWriter, r *http.Request
 		}
 	} else if found.Category != store.ScanCategoryCheckIn {
 		// Non-walk-in, non-check-in scans require the user to have checked in first.
-		var checkInTypes []string
-		for _, st := range scanTypes {
-			if st.Category == store.ScanCategoryCheckIn {
-				checkInTypes = append(checkInTypes, st.Name)
-			}
-		}
-
 		hasCheckIn, err := app.store.Scans.HasCheckIn(r.Context(), req.UserID, checkInTypes)
 		if err != nil {
 			app.internalServerError(w, r, err)
@@ -158,7 +227,14 @@ func (app *application) createScanHandler(w http.ResponseWriter, r *http.Request
 		}
 
 		if !hasCheckIn {
-			app.forbiddenMessageResponse(w, r, errors.New("user must check in before claiming items"))
+			app.forbiddenMessageResponse(w, r, fmt.Errorf("%s hasn't checked in yet: send them to check-in", name))
+			return
+		}
+
+		// A super admin can change someone's status after they check in, which
+		// ends their meals, swag and shop scans.
+		if hackerApp != nil && hackerApp.Status != store.StatusAccepted {
+			app.forbiddenMessageResponse(w, r, fmt.Errorf("%s is no longer accepted", name))
 			return
 		}
 	} else {
@@ -175,14 +251,14 @@ func (app *application) createScanHandler(w http.ResponseWriter, r *http.Request
 			return
 		}
 		if alreadyCheckedIn {
-			app.conflictResponse(w, r, errors.New("user already checked in"))
+			app.conflictResponse(w, r, fmt.Errorf("%s is already checked in", name))
 			return
 		}
 
 		eligibility, err := app.store.Application.GetCheckInEligibility(r.Context(), req.UserID)
 		if err != nil {
 			if errors.Is(err, store.ErrNotFound) {
-				app.forbiddenMessageResponse(w, r, errors.New("no application on file — this hacker never applied"))
+				app.forbiddenMessageResponse(w, r, fmt.Errorf("%s never applied: scan them as a walk-in to join the queue", name))
 				return
 			}
 			app.internalServerError(w, r, err)
@@ -190,7 +266,14 @@ func (app *application) createScanHandler(w http.ResponseWriter, r *http.Request
 		}
 
 		if eligibility.Status != store.StatusAccepted {
-			app.forbiddenMessageResponse(w, r, fmt.Errorf("not accepted (status: %s)", eligibility.Status))
+			var queued int
+			if eligibility.Status == store.StatusWaitlisted {
+				if queued, _, err = app.store.WalkIns.Position(r.Context(), req.UserID); err != nil {
+					app.internalServerError(w, r, err)
+					return
+				}
+			}
+			app.forbiddenMessageResponse(w, r, notAcceptedError(name, eligibility.Status, queued))
 			return
 		}
 
@@ -204,9 +287,9 @@ func (app *application) createScanHandler(w http.ResponseWriter, r *http.Request
 			}
 			if requiresRSVP {
 				if eligibility.RSVPStatus == store.RSVPDeclined {
-					app.forbiddenMessageResponse(w, r, errors.New("rsvp declined — hacker gave up their spot"))
+					app.forbiddenMessageResponse(w, r, fmt.Errorf("%s declined their spot", name))
 				} else {
-					app.forbiddenMessageResponse(w, r, errors.New("rsvp not confirmed — hacker never claimed their spot"))
+					app.forbiddenMessageResponse(w, r, fmt.Errorf("%s hasn't confirmed their RSVP", name))
 				}
 				return
 			}
@@ -231,8 +314,12 @@ func (app *application) createScanHandler(w http.ResponseWriter, r *http.Request
 		newBalance, err := app.store.Scans.CreatePurchase(r.Context(), scan)
 		if err != nil {
 			if errors.Is(err, store.ErrInsufficientPoints) {
+				pointsName, err := app.store.Settings.GetPointsName(r.Context())
+				if err != nil {
+					pointsName = "points"
+				}
 				writeJSONError(w, http.StatusPaymentRequired,
-					fmt.Sprintf("insufficient points: balance is %d, %s costs %d", newBalance, found.DisplayName, found.Points))
+					fmt.Sprintf("%s has %d %s: %s costs %d", name, newBalance, pointsName, found.DisplayName, found.Points))
 				return
 			}
 			if errors.Is(err, store.ErrNotFound) {
@@ -245,7 +332,7 @@ func (app *application) createScanHandler(w http.ResponseWriter, r *http.Request
 		balance = &newBalance
 	} else if err := app.store.Scans.Create(r.Context(), scan); err != nil {
 		if errors.Is(err, store.ErrConflict) {
-			app.conflictResponse(w, r, errors.New("user already scanned for: "+req.ScanType))
+			app.conflictResponse(w, r, fmt.Errorf("%s was already scanned for %s", name, found.DisplayName))
 			return
 		}
 		if errors.Is(err, store.ErrNotFound) {
@@ -267,13 +354,47 @@ func (app *application) createScanHandler(w http.ResponseWriter, r *http.Request
 	}
 
 	response := CreateScanResponse{
-		Scan:      scan,
-		MealGroup: mealGroup,
-		Balance:   balance,
+		Scan:          scan,
+		MealGroup:     mealGroup,
+		Balance:       balance,
+		Person:        person,
+		QueuePosition: queuePosition,
 	}
 
 	if err := app.jsonResponse(w, http.StatusCreated, response); err != nil {
 		app.internalServerError(w, r, err)
+	}
+}
+
+// scannedPerson names who was scanned, from their application (their email
+// when they never applied, like most walk-ins).
+func (app *application) scannedPerson(ctx context.Context, user *store.User, application *store.Application) *ScannedPerson {
+	person := &ScannedPerson{
+		Name:     user.Email,
+		PhotoURL: app.photoThumbURL(ctx, user.PhotoPath, user.ProfilePictureURL),
+	}
+	if application != nil {
+		if name := hackerName(application); name != "" {
+			person.Name = name
+		}
+	}
+	return person
+}
+
+// notAcceptedError says why someone who isn't accepted can't check in;
+// queued is their walk-in queue spot, 0 when they aren't waiting in it.
+func notAcceptedError(name string, status store.ApplicationStatus, queued int) error {
+	switch {
+	case queued > 0:
+		return fmt.Errorf("%s is #%d in the walk-in queue and hasn't been let in yet", name, queued)
+	case status == store.StatusDraft:
+		return fmt.Errorf("%s never submitted their application", name)
+	case status == store.StatusSubmitted:
+		return fmt.Errorf("%s's application is still under review", name)
+	case status == store.StatusRejected:
+		return fmt.Errorf("%s wasn't accepted", name)
+	default:
+		return fmt.Errorf("%s is %s, not accepted", name, status)
 	}
 }
 

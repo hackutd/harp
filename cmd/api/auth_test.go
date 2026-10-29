@@ -110,6 +110,8 @@ func TestGetCurrentUser(t *testing.T) {
 		assert.Equal(t, user.Role, body.Data.Role)
 		assert.Equal(t, store.ThemeDark, body.Data.Theme)
 		assert.Nil(t, body.Data.SponsorAccess)
+		assert.True(t, validPersonCode(app.config.auth.scanCodeKey, user.ID, body.Data.ScanKey),
+			"scanKey must sign the user's QR code")
 		mockAccess.AssertExpectations(t)
 	})
 

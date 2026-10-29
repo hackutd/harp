@@ -1208,6 +1208,13 @@ body.theme-dark [data-slot="tooltip-content"] {
   color: var(--color-ink);
 }
 
+/* The shortcut chip (⌘B) defaults to background-coloured text for the
+   inverted chip, which vanishes on this dark one. */
+body.theme-dark [data-slot="tooltip-content"] [data-slot="kbd"] {
+  background-color: rgb(255 255 255 / 10%);
+  color: var(--color-ink);
+}
+
 body.theme-dark [data-slot="tooltip-content"] .fill-foreground {
   fill: var(--color-surface-2);
 }

@@ -2,13 +2,14 @@ import { toast } from "sonner";
 import { create } from "zustand";
 
 import { errorAlert } from "@/shared/lib/api";
+import { scannedPersonCode } from "@/shared/lib/connect-code";
 import {
   createScan as apiCreateScan,
   fetchScanStats,
   fetchScanTypes,
 } from "@/shared/scans/api";
 import type { ScanResult, ScanStat, ScanType } from "@/shared/scans/types";
-import { toScanResult } from "@/shared/scans/utils";
+import { toScanResult, unsentScanResult } from "@/shared/scans/utils";
 
 import {
   rebalanceScanStats as apiRebalanceScanStats,
@@ -28,7 +29,8 @@ interface ScansState {
 
   fetchTypes: (signal?: AbortSignal) => Promise<void>;
   fetchStats: (signal?: AbortSignal) => Promise<void>;
-  performScan: (userId: string) => Promise<void>;
+  /** Scans a decoded QR's text for the active scan type. */
+  performScan: (text: string) => Promise<void>;
   rebalanceStats: () => Promise<void>;
   saveScanTypes: (
     scanTypes: ScanType[],
@@ -76,19 +78,39 @@ export const useScansStore = create<ScansState>((set, get) => ({
     }
   },
 
-  performScan: async (userId: string) => {
+  performScan: async (text: string) => {
     const { activeScanType, scanning } = get();
     if (!activeScanType || scanning) return;
 
+    const unsent = unsentScanResult(text);
+    if (unsent) {
+      set({ lastScanResult: unsent });
+      return;
+    }
+
     set({ scanning: true, lastScanResult: null });
 
-    const res = await apiCreateScan(userId, activeScanType.name);
+    const res = await apiCreateScan(
+      scannedPersonCode(text),
+      activeScanType.name,
+    );
 
     const result = toScanResult(res, activeScanType);
     set({ scanning: false, lastScanResult: result });
     if (result.success) {
       // Refresh stats after successful scan
       get().fetchStats();
+    } else if (res.status === 400) {
+      // The type may have been turned off mid-shift: reload, and leave it if so.
+      await get().fetchTypes();
+      const { scanTypes, activeScanType: current } = get();
+      const stillActive = scanTypes.some(
+        (st) => st.name === activeScanType.name && st.is_active,
+      );
+      if (!stillActive && current?.name === activeScanType.name) {
+        set({ activeScanType: null, lastScanResult: null });
+        toast.error(result.message);
+      }
     }
   },
 

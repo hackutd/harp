@@ -25,7 +25,7 @@ import (
 func TestGenerateCreatesSignedPassWithUserQRCode(t *testing.T) {
 	generator := newTestGenerator(t)
 
-	pass, err := generator.Generate("user-123", "hacker@example.com")
+	pass, err := generator.Generate("user-123", "hacker@example.com", "https://harp.example.com/u/user-123?k=sig")
 	if err != nil {
 		t.Fatalf("Generate() error = %v", err)
 	}
@@ -69,7 +69,7 @@ func TestGenerateCreatesSignedPassWithUserQRCode(t *testing.T) {
 	if definition.SerialNumber != "user-123" {
 		t.Errorf("serialNumber = %q, want user-123", definition.SerialNumber)
 	}
-	if len(definition.Barcodes) != 1 || definition.Barcodes[0].Message != "https://harp.example.com/u/user-123" {
+	if len(definition.Barcodes) != 1 || definition.Barcodes[0].Message != "https://harp.example.com/u/user-123?k=sig" {
 		t.Errorf("QR barcode does not link to the user's card: %#v", definition.Barcodes)
 	}
 	if len(definition.Generic.SecondaryFields) != 1 || definition.Generic.SecondaryFields[0].Value != "hacker@example.com" {
@@ -100,7 +100,7 @@ func TestGenerateCreatesSignedPassWithUserQRCode(t *testing.T) {
 func TestGenerateRequiresUserID(t *testing.T) {
 	generator := newTestGenerator(t)
 
-	if _, err := generator.Generate("", "hacker@example.com"); err == nil {
+	if _, err := generator.Generate("", "hacker@example.com", "https://harp.example.com/u/?k=sig"); err == nil {
 		t.Fatal("Generate() error = nil, want an error")
 	}
 }
@@ -161,7 +161,6 @@ func newTestGenerator(t *testing.T) *Generator {
 		PrivateKey:         privateKey,
 		WWDRCertificate:    wwdrDER,
 		Icon:               testIcon(t),
-		PortalURL:          "https://harp.example.com/",
 	})
 	if err != nil {
 		t.Fatalf("New() error = %v", err)

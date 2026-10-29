@@ -144,7 +144,7 @@ func (app *application) updateMyThemeHandler(w http.ResponseWriter, r *http.Requ
 
 	updated := *user
 	updated.Theme = req.Theme
-	if err := app.jsonResponse(w, http.StatusOK, newUserResponse(&updated)); err != nil {
+	if err := app.jsonResponse(w, http.StatusOK, app.newUserResponse(&updated)); err != nil {
 		app.internalServerError(w, r, err)
 	}
 }
@@ -195,7 +195,7 @@ func (app *application) switchToSponsorHandler(w http.ResponseWriter, r *http.Re
 	}
 	app.requestLogger(r).Infow("hacker switched to sponsor role", "user_id", user.ID)
 
-	if err := app.jsonResponse(w, http.StatusOK, newUserResponse(updated)); err != nil {
+	if err := app.jsonResponse(w, http.StatusOK, app.newUserResponse(updated)); err != nil {
 		app.internalServerError(w, r, err)
 	}
 }

@@ -225,6 +225,9 @@ describe("MemberDialog", () => {
     await userEvent.click(
       screen.getByRole("button", { name: "Withdraw request" }),
     );
+    // Asked first, so a stray tap never withdraws it.
+    expect(api.removeConnection).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Withdraw" }));
 
     expect(api.removeConnection).toHaveBeenCalledWith("c1");
     // It leaves as it was, not as a connect form asking for a note.

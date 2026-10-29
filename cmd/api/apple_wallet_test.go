@@ -16,11 +16,13 @@ type fakeAppleWalletPassGenerator struct {
 	err       error
 	userID    string
 	userEmail string
+	code      string
 }
 
-func (f *fakeAppleWalletPassGenerator) Generate(userID, email string) ([]byte, error) {
+func (f *fakeAppleWalletPassGenerator) Generate(userID, email, code string) ([]byte, error) {
 	f.userID = userID
 	f.userEmail = email
+	f.code = code
 	return f.pass, f.err
 }
 
@@ -88,6 +90,9 @@ func TestGetAppleWalletPassHandler(t *testing.T) {
 	}
 	if generator.userID != "user-1" || generator.userEmail != "hacker@test.com" {
 		t.Errorf("Generate() called with %q, %q", generator.userID, generator.userEmail)
+	}
+	if generator.code != app.personCode("user-1") {
+		t.Errorf("Generate() QR = %q, want the signed person code %q", generator.code, app.personCode("user-1"))
 	}
 	mockSettings.AssertExpectations(t)
 }

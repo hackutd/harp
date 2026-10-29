@@ -25,8 +25,12 @@ type UserResponse struct {
 	// sponsor side. Nil for everyone else, including admins, who are never
 	// moved out of their role by a grant.
 	SponsorAccess *SponsorAccessOffer `json:"sponsorAccess,omitempty"`
-	CreatedAt     time.Time           `json:"createdAt"`
-	UpdatedAt     time.Time           `json:"updatedAt"`
+	// ScanKey is the k parameter of the user's QR code, which staff scanners
+	// require. Every user response carries it, since the portal replaces its
+	// user with whichever one came back last.
+	ScanKey   string    `json:"scanKey"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
 }
 
 // SponsorAccessOffer is the sponsor access a hacker could switch to.
@@ -54,7 +58,7 @@ func (app *application) getCurrentUserHandler(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	resp := newUserResponse(user)
+	resp := app.newUserResponse(user)
 	if user.Role == store.RoleHacker {
 		access, err := app.store.SponsorAccess.FindActive(r.Context(), user.Email)
 		if err != nil && !errors.Is(err, store.ErrNotFound) {

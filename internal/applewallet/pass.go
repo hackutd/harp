@@ -36,9 +36,6 @@ type Config struct {
 	PrivateKey         []byte
 	WWDRCertificate    []byte
 	Icon               []byte
-	// PortalURL makes the QR a link to the holder's directory card, which the
-	// check-in scanners also read. Empty keeps the bare user ID.
-	PortalURL string
 }
 
 type Generator struct {
@@ -133,12 +130,17 @@ func New(config Config) (*Generator, error) {
 	}, nil
 }
 
-func (g *Generator) Generate(userID, email string) ([]byte, error) {
+// Generate builds a signed pass whose QR encodes code, the holder's signed
+// person-code link that the check-in scanners read.
+func (g *Generator) Generate(userID, email, code string) ([]byte, error) {
 	if strings.TrimSpace(userID) == "" {
 		return nil, errors.New("user ID is required")
 	}
+	if strings.TrimSpace(code) == "" {
+		return nil, errors.New("QR code is required")
+	}
 
-	passJSON, err := json.Marshal(g.passDefinition(userID, email))
+	passJSON, err := json.Marshal(g.passDefinition(userID, email, code))
 	if err != nil {
 		return nil, fmt.Errorf("marshal pass definition: %w", err)
 	}
@@ -194,11 +196,7 @@ func (g *Generator) Generate(userID, email string) ([]byte, error) {
 	return output.Bytes(), nil
 }
 
-func (g *Generator) passDefinition(userID, email string) passDefinition {
-	message := userID
-	if g.config.PortalURL != "" {
-		message = strings.TrimRight(g.config.PortalURL, "/") + "/u/" + userID
-	}
+func (g *Generator) passDefinition(userID, email, message string) passDefinition {
 	code := barcode{
 		Format:          "PKBarcodeFormatQR",
 		Message:         message,

@@ -54,12 +54,13 @@ func TestUserPhotoObjectOwner(t *testing.T) {
 }
 
 func TestOwnPhotoURL(t *testing.T) {
+	app := newTestApplication(t)
 	google := "https://lh3.googleusercontent.com/a/photo"
 
 	t.Run("uses the Google picture without an upload", func(t *testing.T) {
 		user := newTestUser()
 		user.ProfilePictureURL = &google
-		resp := newUserResponse(user)
+		resp := app.newUserResponse(user)
 		assert.Equal(t, &google, resp.ProfilePictureUrl)
 		assert.False(t, resp.CustomPhoto)
 	})
@@ -69,7 +70,7 @@ func TestOwnPhotoURL(t *testing.T) {
 		user.ProfilePictureURL = &google
 		path := testPhotoPath
 		user.PhotoPath = &path
-		resp := newUserResponse(user)
+		resp := app.newUserResponse(user)
 		require.NotNil(t, resp.ProfilePictureUrl)
 		assert.True(t, strings.HasPrefix(*resp.ProfilePictureUrl, "/v1/users/me/photo?v="))
 		assert.True(t, resp.CustomPhoto)
@@ -77,7 +78,7 @@ func TestOwnPhotoURL(t *testing.T) {
 
 		other := "profile-photos/user-1/fedcba9876543210fedcba9876543210.png"
 		user.PhotoPath = &other
-		assert.NotEqual(t, *resp.ProfilePictureUrl, *newUserResponse(user).ProfilePictureUrl)
+		assert.NotEqual(t, *resp.ProfilePictureUrl, *app.newUserResponse(user).ProfilePictureUrl)
 	})
 }
 
