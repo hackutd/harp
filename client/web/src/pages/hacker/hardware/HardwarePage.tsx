@@ -1,7 +1,9 @@
 import {
   IconAdjustmentsHorizontal,
+  IconClipboardList,
   IconSearch,
   IconShoppingCart,
+  IconX,
 } from "@tabler/icons-react";
 import {
   createElement,
@@ -51,6 +53,8 @@ import {
 const ITEM_GRID =
   "grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 min-[1800px]:grid-cols-7";
 const REQUEST_GRID = "grid gap-3 md:grid-cols-2 xl:grid-cols-3";
+const CORNER_BUTTON =
+  "relative flex size-10 shrink-0 items-center justify-center rounded-full border border-ink/15 bg-ink/5 text-ink shadow-[inset_0_1px_0_rgb(255_255_255/0.18)] backdrop-blur-md backdrop-saturate-150 transition-colors hover:bg-ink/10 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/40 disabled:opacity-40 data-[state=open]:bg-ink/10";
 
 // Same chips as the directory's filters: a picked one is solid tide.
 const CHIP_BASE =
@@ -71,6 +75,7 @@ export default function HardwarePage() {
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [requestsOpen, setRequestsOpen] = useState(false);
   const [cart, setCart] = useState<Cart>({});
   const [cartOpen, setCartOpen] = useState(false);
   const [openItemId, setOpenItemId] = useState<string | null>(null);
@@ -162,7 +167,6 @@ export default function HardwarePage() {
     setSheetOpen(false);
     setCart({});
     setData((d) => (d ? { ...d, requests: [request, ...d.requests] } : d));
-    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const handleCancel = async (id: string) => {
@@ -181,26 +185,103 @@ export default function HardwarePage() {
     // Full width on desktop, like the directory: a catalog wants columns.
     <div className="mx-auto max-w-2xl px-5 pt-4 pb-8 md:max-w-none md:px-8 md:pt-6">
       <div className="min-w-0">
-        {/* pr leaves room for the cart button pinned over the corner. */}
-        <div className="flex items-center justify-between gap-4 pr-12">
+        {/* Leave room for the requests and cart controls pinned to the corner. */}
+        <div className="pr-24">
           <h1 className="text-2xl font-light tracking-tight text-ink">
             Request and Rent Hardware
           </h1>
-          <button
-            type="button"
-            onClick={() => setCartOpen(true)}
-            aria-label={`Cart, ${cartUnits} ${cartUnits === 1 ? "item" : "items"}`}
-            // Pinned to the corner so the cart is a click away anywhere in
-            // the catalog; clear glass so it sits lightly over the cards.
-            className="fixed top-4 right-5 z-30 flex size-10 items-center justify-center rounded-full border border-ink/15 bg-ink/5 text-ink shadow-[inset_0_1px_0_rgb(255_255_255/0.18)] backdrop-blur-md backdrop-saturate-150 transition-colors hover:bg-ink/10 active:scale-[0.98] md:top-6 md:right-8"
-          >
-            <IconShoppingCart className="size-[1.125rem]" strokeWidth={1.5} />
-            {cartUnits > 0 && (
-              <span className="absolute -top-1 -right-1 min-w-5 rounded-full bg-tide px-1.5 text-center text-[11px] leading-5 text-white tabular-nums">
-                {cartUnits}
-              </span>
-            )}
-          </button>
+          <Popover open={requestsOpen} onOpenChange={setRequestsOpen}>
+            <div className="fixed top-4 right-5 z-30 flex items-center gap-2 md:top-6 md:right-8">
+              <PopoverTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="Your team's requests"
+                  title="Your team's requests"
+                  disabled={loading || !data}
+                  className={cn(CORNER_BUTTON, "data-[state=open]:invisible")}
+                >
+                  <IconClipboardList
+                    className="size-[1.125rem]"
+                    strokeWidth={1.5}
+                  />
+                  {teamRequests.length > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute -top-1 -right-1 min-w-5 rounded-full bg-tide px-1.5 text-center text-[11px] leading-5 text-white tabular-nums"
+                    >
+                      {teamRequests.length}
+                    </span>
+                  )}
+                </button>
+              </PopoverTrigger>
+              <button
+                type="button"
+                onClick={() => {
+                  setRequestsOpen(false);
+                  setCartOpen(true);
+                }}
+                aria-label={`Cart, ${cartUnits} ${cartUnits === 1 ? "item" : "items"}`}
+                disabled={loading || !data}
+                className={CORNER_BUTTON}
+              >
+                <IconShoppingCart
+                  className="size-[1.125rem]"
+                  strokeWidth={1.5}
+                />
+                {cartUnits > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-5 rounded-full bg-tide px-1.5 text-center text-[11px] leading-5 text-white tabular-nums">
+                    {cartUnits}
+                  </span>
+                )}
+              </button>
+            </div>
+            {/* Overlap the trigger: the 40px close button sits at the same
+                coordinates, inset 8px from the panel's top and right edges. */}
+            <PopoverContent
+              align="end"
+              alignOffset={-8}
+              side="bottom"
+              sideOffset={-48}
+              avoidCollisions={false}
+              aria-labelledby="hardware-requests-title"
+              className="flex max-h-[calc(100dvh-1rem)] w-[72rem] max-w-[calc(100vw-5rem)] origin-top-right flex-col overflow-hidden rounded-xl border-ink/10 bg-surface/60! p-0 text-ink shadow-xl backdrop-blur-xl md:max-h-[calc(100dvh-2rem)] md:max-w-[calc(100vw-6.5rem)]"
+            >
+              <div className="flex shrink-0 items-center justify-between gap-3 pt-[7px] pr-[7px] pb-3 pl-4">
+                <h2
+                  id="hardware-requests-title"
+                  className="text-lg font-light tracking-tight"
+                >
+                  Your team&apos;s requests
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setRequestsOpen(false)}
+                  aria-label="Close requests"
+                  className={CORNER_BUTTON}
+                >
+                  <IconX className="size-[1.125rem]" strokeWidth={1.5} />
+                </button>
+              </div>
+              <div className="min-h-0 overflow-y-auto overscroll-contain px-4 pb-4">
+                {teamRequests.length > 0 ? (
+                  <div className={REQUEST_GRID}>
+                    {teamRequests.map((r) => (
+                      <RequestCard
+                        key={r.id}
+                        request={r}
+                        cancelling={cancellingId === r.id}
+                        onCancel={handleCancel}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <p className="py-4 text-sm font-light text-ink/65">
+                    No requests yet. Add hardware to your cart to get started.
+                  </p>
+                )}
+              </div>
+            </PopoverContent>
+          </Popover>
         </div>
 
         {loading ? (
@@ -215,24 +296,6 @@ export default function HardwarePage() {
               <p className="mt-5 rounded-xl border border-ink/10 p-4 text-sm font-light text-ink/85">
                 {blockedReason}
               </p>
-            )}
-
-            {teamRequests.length > 0 && (
-              <section className="mt-6">
-                <h2 className="mb-3 text-sm font-medium text-ink/65">
-                  Your team&apos;s requests
-                </h2>
-                <div className={REQUEST_GRID}>
-                  {teamRequests.map((r) => (
-                    <RequestCard
-                      key={r.id}
-                      request={r}
-                      cancelling={cancellingId === r.id}
-                      onCancel={handleCancel}
-                    />
-                  ))}
-                </div>
-              </section>
             )}
 
             <section className="mt-6">

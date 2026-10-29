@@ -132,7 +132,7 @@ export const RequestCard = memo(function RequestCard({
   const canCancel = stage === "pending" || stage === "held";
 
   return (
-    <article className="rounded-xl border border-ink/10 bg-surface p-5">
+    <article className="min-w-0 rounded-xl border border-ink/10 bg-surface/40 p-5">
       <div className="flex items-center justify-between gap-2">
         <span className={`${PILL_BASE} ${STAGE_PILLS[stage]}`}>
           {STAGE_LABELS[stage]}
