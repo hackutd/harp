@@ -101,6 +101,8 @@ export interface Application extends AIAssessment {
   promoted_walk_in?: boolean;
   /** Live spot while waiting in the walk-in queue. Only on /applications/me. */
   walk_in_queue?: { position: number; length: number } | null;
+  /** Has a check-in scan; only ever true while accepted. Only on GET /applications/me. */
+  checked_in?: boolean;
   responses: Record<string, unknown>;
   /** Embedded on application GET/PATCH and resume DELETE responses. */
   application_schema?: ApplicationSchemaField[];

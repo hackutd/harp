@@ -120,6 +120,76 @@ func TestGetOrCreateApplication(t *testing.T) {
 	})
 }
 
+func TestGetOrCreateApplicationCheckedIn(t *testing.T) {
+	accepted := store.StatusAccepted
+	getCheckedIn := func(t *testing.T, application *store.Application, setup func(*storemock.MockSettingsStore, *storemock.MockScansStore)) bool {
+		t.Helper()
+
+		app := newTestApplication(t)
+		user := &store.User{ID: application.UserID, Role: store.RoleHacker}
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockScans := app.store.Scans.(*storemock.MockScansStore)
+
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(application, nil).Once()
+		mockSettings.On("GetApplicationSchema", mock.Anything).Return([]store.ApplicationSchemaField{}, nil).Once()
+		mockScans.On("GetTotalPointsByUserID", mock.Anything, user.ID).Return(0, nil).Once()
+		setup(mockSettings, mockScans)
+
+		req, err := http.NewRequest(http.MethodGet, "/", nil)
+		require.NoError(t, err)
+		req = setUserContext(req, user)
+
+		rr := executeRequest(req, http.HandlerFunc(app.getOrCreateApplicationHandler))
+		checkResponseCode(t, http.StatusOK, rr.Code)
+
+		var envelope struct {
+			Data struct {
+				CheckedIn bool `json:"checked_in"`
+			} `json:"data"`
+		}
+		require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &envelope))
+
+		mockApps.AssertExpectations(t)
+		mockSettings.AssertExpectations(t)
+		mockScans.AssertExpectations(t)
+		return envelope.Data.CheckedIn
+	}
+
+	t.Run("reports a check-in scan of any check-in type", func(t *testing.T) {
+		application := &store.Application{ID: "app-1", UserID: "user-1", Status: store.StatusAccepted, ReleasedStatus: &accepted}
+
+		checkedIn := getCheckedIn(t, application, func(settings *storemock.MockSettingsStore, scans *storemock.MockScansStore) {
+			settings.On("GetScanTypes", mock.Anything).Return([]store.ScanType{
+				{Name: "check_in", Category: store.ScanCategoryCheckIn},
+				{Name: "late_check_in", Category: store.ScanCategoryCheckIn, IsActive: false},
+				{Name: "lunch", Category: store.ScanCategoryMeal},
+			}, nil).Once()
+			scans.On("HasCheckIn", mock.Anything, "user-1", []string{"check_in", "late_check_in"}).Return(true, nil).Once()
+		})
+
+		assert.True(t, checkedIn)
+	})
+
+	t.Run("reports not checked in when the lookup fails", func(t *testing.T) {
+		application := &store.Application{ID: "app-1", UserID: "user-1", Status: store.StatusAccepted, ReleasedStatus: &accepted}
+
+		checkedIn := getCheckedIn(t, application, func(settings *storemock.MockSettingsStore, _ *storemock.MockScansStore) {
+			settings.On("GetScanTypes", mock.Anything).Return(nil, errors.New("db down")).Once()
+		})
+
+		assert.False(t, checkedIn)
+	})
+
+	t.Run("skips the lookup unless accepted", func(t *testing.T) {
+		application := &store.Application{ID: "app-1", UserID: "user-1", Status: store.StatusSubmitted}
+
+		checkedIn := getCheckedIn(t, application, func(*storemock.MockSettingsStore, *storemock.MockScansStore) {})
+
+		assert.False(t, checkedIn)
+	})
+}
+
 func TestGetOrCreateApplicationShowsQueuedWaitlist(t *testing.T) {
 	getApplication := func(t *testing.T, application *store.Application, state store.WalkInState, position, length int) (store.ApplicationStatus, bool, *WalkInQueue, *storemock.MockWalkInsStore) {
 		t.Helper()
@@ -134,6 +204,9 @@ func TestGetOrCreateApplicationShowsQueuedWaitlist(t *testing.T) {
 		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(application, nil).Once()
 		mockSettings.On("GetApplicationSchema", mock.Anything).Return([]store.ApplicationSchemaField{}, nil).Once()
 		mockScans.On("GetTotalPointsByUserID", mock.Anything, user.ID).Return(0, nil).Once()
+		// Only a case shown as accepted looks up check-in.
+		mockSettings.On("GetScanTypes", mock.Anything).Return([]store.ScanType{}, nil).Maybe()
+		mockScans.On("HasCheckIn", mock.Anything, user.ID, mock.Anything).Return(false, nil).Maybe()
 		mockWalkIns.On("State", mock.Anything, user.ID).Return(state, nil).Once()
 		if state == store.WalkInQueued {
 			mockWalkIns.On("Position", mock.Anything, user.ID).Return(position, length, nil).Once()
