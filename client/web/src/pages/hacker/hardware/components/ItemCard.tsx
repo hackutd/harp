@@ -1,10 +1,10 @@
 import { IconMinus, IconPlus } from "@tabler/icons-react";
 import { createElement, memo } from "react";
 
+import { Badge } from "@/components/ui/badge";
 import { categoryIcon, type HardwareItem } from "@/shared/lib/hardware";
 import { cn } from "@/shared/lib/utils";
 
-import { pillClass } from "../../components/tones";
 import { stockLevel } from "../utils";
 
 interface QuantityStepperProps {
@@ -52,88 +52,158 @@ export function QuantityStepper({
   );
 }
 
+interface ItemPhotoProps {
+  item: HardwareItem;
+  /** Units of it in the cart, tagged on the photo. */
+  quantity: number;
+  /** The card's short photo; the details dialog shows the full 4:5. */
+  short?: boolean;
+}
+
+/** An item's photo (or category icon) with its stock and cart tags. */
+export function ItemPhoto({ item, quantity, short = false }: ItemPhotoProps) {
+  const level = stockLevel(item);
+  return (
+    <div
+      className={cn(
+        "polaroid-photo relative w-full overflow-hidden",
+        short && "polaroid-photo-short",
+      )}
+    >
+      {item.photo_url ? (
+        <img
+          src={item.photo_url}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          className={cn(
+            "size-full object-cover",
+            level === "out" && "opacity-40 grayscale",
+          )}
+        />
+      ) : (
+        <span
+          aria-hidden
+          className={cn(
+            "flex size-full items-center justify-center",
+            level === "out" ? "opacity-25" : "opacity-60",
+          )}
+        >
+          {createElement(categoryIcon(item.category), {
+            className: short ? "size-12" : "size-20",
+            strokeWidth: 1.25,
+          })}
+        </span>
+      )}
+      {level !== "ok" && (
+        <span className="absolute top-2 left-2 rounded-full bg-black/75 px-2.5 py-1 text-[11px] font-medium text-white">
+          {level === "out" ? "Out" : `Only ${item.available} left`}
+        </span>
+      )}
+      {quantity > 0 && (
+        <span className="absolute top-2 right-2 rounded-full bg-tide px-2.5 py-1 text-[11px] font-medium text-white tabular-nums">
+          {quantity} in cart
+        </span>
+      )}
+      {item.consumable && (
+        <Badge className="absolute bottom-2 left-2 border-transparent bg-zinc-800/80 text-white">
+          Yours to keep
+        </Badge>
+      )}
+    </div>
+  );
+}
+
+interface CartControlsProps {
+  item: HardwareItem;
+  quantity: number;
+  onChange: (item: HardwareItem, quantity: number) => void;
+  className?: string;
+}
+
+/** "Add to cart", then a stepper once it's in. */
+export function CartControls({
+  item,
+  quantity,
+  onChange,
+  className,
+}: CartControlsProps) {
+  return quantity === 0 ? (
+    <button
+      type="button"
+      onClick={() => onChange(item, 1)}
+      className={cn(
+        "h-11 w-full rounded-full border border-current/15 text-sm font-light transition-colors hover:bg-current/5 active:scale-[0.98]",
+        className,
+      )}
+    >
+      Add to cart
+    </button>
+  ) : (
+    <div className={cn("flex justify-center", className)}>
+      <QuantityStepper
+        name={item.name}
+        quantity={quantity}
+        max={item.available}
+        onChange={(q) => onChange(item, q)}
+      />
+    </div>
+  );
+}
+
 interface ItemCardProps {
   item: HardwareItem;
   quantity: number;
   canRequest: boolean;
   onChange: (item: HardwareItem, quantity: number) => void;
+  onOpen: (item: HardwareItem) => void;
 }
 
+/**
+ * One item as a print, like the directory's polaroids but with a shorter
+ * photo. The print opens the item's details; the cart controls sit below it.
+ */
 export const ItemCard = memo(function ItemCard({
   item,
   quantity,
   canRequest,
   onChange,
+  onOpen,
 }: ItemCardProps) {
   const level = stockLevel(item);
 
   return (
-    <article
-      className={cn(
-        "flex gap-4 rounded-xl border bg-surface p-4 transition-colors",
-        quantity > 0 ? "border-ice/30" : "border-ink/10",
+    <article className="polaroid flex flex-col">
+      <button
+        type="button"
+        onClick={() => onOpen(item)}
+        aria-label={`${item.name}, details`}
+        className="flex flex-1 flex-col text-left outline-none focus-visible:ring-2 focus-visible:ring-ice/50"
+      >
+        <ItemPhoto item={item} quantity={quantity} short />
+        <span className="block w-full px-0.5 py-3">
+          <span className="block truncate text-sm leading-tight font-medium">
+            {item.name}
+          </span>
+          <span className="mt-1 line-clamp-2 text-xs opacity-70">
+            {item.description || "\u00a0"}
+          </span>
+          <span className="mt-1 block text-xs opacity-70">
+            {level === "out"
+              ? "All taken for now"
+              : `${item.available} available`}
+          </span>
+        </span>
+      </button>
+
+      {canRequest && level !== "out" && (
+        <CartControls
+          item={item}
+          quantity={quantity}
+          onChange={onChange}
+          className="mb-3"
+        />
       )}
-    >
-      <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-ink/5">
-        {item.photo_url ? (
-          <img
-            src={item.photo_url}
-            alt=""
-            loading="lazy"
-            className="size-full object-cover"
-          />
-        ) : (
-          createElement(categoryIcon(item.category), {
-            className: "size-7 text-ink/65",
-            strokeWidth: 1.5,
-          })
-        )}
-      </div>
-
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex items-start justify-between gap-2">
-          <h3 className="text-base font-normal text-ink">{item.name}</h3>
-          {level === "out" && (
-            <span className={cn(pillClass("neutral"), "shrink-0")}>Out</span>
-          )}
-        </div>
-        {item.description && (
-          <p className="mt-1 text-sm font-light text-ink/65">
-            {item.description}
-          </p>
-        )}
-
-        <div className="mt-auto flex items-center justify-between gap-2 pt-3">
-          <p className="text-xs font-light text-ink/55">
-            {level === "low" ? (
-              <span className="text-ice">Only {item.available} left</span>
-            ) : level === "ok" ? (
-              `${item.available} available`
-            ) : (
-              "All taken for now"
-            )}
-            {item.consumable && " · Yours to keep"}
-          </p>
-          {canRequest &&
-            level !== "out" &&
-            (quantity === 0 ? (
-              <button
-                type="button"
-                onClick={() => onChange(item, 1)}
-                className="h-11 rounded-full border border-ink/15 px-5 text-sm font-light text-ink transition-colors hover:bg-surface-2 active:scale-[0.98]"
-              >
-                Add
-              </button>
-            ) : (
-              <QuantityStepper
-                name={item.name}
-                quantity={quantity}
-                max={item.available}
-                onChange={(q) => onChange(item, q)}
-              />
-            ))}
-        </div>
-      </div>
     </article>
   );
 });

@@ -33,10 +33,16 @@ describe("ItemCard", () => {
     const onChange = vi.fn();
     const item = makeItem();
     render(
-      <ItemCard item={item} quantity={0} canRequest onChange={onChange} />,
+      <ItemCard
+        item={item}
+        quantity={0}
+        canRequest
+        onChange={onChange}
+        onOpen={vi.fn()}
+      />,
     );
     expect(screen.getByText("5 available")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add to cart" }));
     expect(onChange).toHaveBeenCalledWith(item, 1);
   });
 
@@ -48,9 +54,11 @@ describe("ItemCard", () => {
         quantity={2}
         canRequest
         onChange={onChange}
+        onOpen={vi.fn()}
       />,
     );
     expect(screen.getByText("Only 2 left")).toBeInTheDocument();
+    expect(screen.getByText("2 in cart")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "One more Raspberry Pi 5" }),
     ).toBeDisabled();
@@ -67,10 +75,31 @@ describe("ItemCard", () => {
         quantity={0}
         canRequest={false}
         onChange={vi.fn()}
+        onOpen={vi.fn()}
       />,
     );
     expect(screen.getByText("Out")).toBeInTheDocument();
     expect(screen.getByText(/Yours to keep/)).toBeInTheDocument();
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Add to cart" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("opens the item's details from the card", async () => {
+    const onOpen = vi.fn();
+    const item = makeItem();
+    render(
+      <ItemCard
+        item={item}
+        quantity={0}
+        canRequest
+        onChange={vi.fn()}
+        onOpen={onOpen}
+      />,
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: "Raspberry Pi 5, details" }),
+    );
+    expect(onOpen).toHaveBeenCalledWith(item);
   });
 });

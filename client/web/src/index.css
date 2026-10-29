@@ -1710,6 +1710,11 @@ body.theme-dark
   background: var(--paper-photo, #d9d6cf);
 }
 
+/* Hardware cards: the same print with a shorter photo. */
+.polaroid-photo.polaroid-photo-short {
+  aspect-ratio: 4 / 3;
+}
+
 /* Dark mode: a night-sky print, near-black paper with a hairline edge. */
 .theme-dark .polaroid {
   --paper: #171719;

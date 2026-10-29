@@ -1,4 +1,8 @@
-import { IconAdjustmentsHorizontal, IconSearch } from "@tabler/icons-react";
+import {
+  IconAdjustmentsHorizontal,
+  IconSearch,
+  IconShoppingCart,
+} from "@tabler/icons-react";
 import {
   createElement,
   useCallback,
@@ -29,7 +33,9 @@ import { useUserStore } from "@/shared/stores";
 import type { ApiResponse } from "@/types";
 
 import { cancelHardwareRequest, fetchHardwarePage } from "./api";
+import { CartSheet } from "./components/CartSheet";
 import { ItemCard } from "./components/ItemCard";
+import { ItemDialog } from "./components/ItemDialog";
 import { RequestCard } from "./components/RequestCard";
 import { RequestSheet } from "./components/RequestSheet";
 import type { Cart, HardwarePageData } from "./types";
@@ -41,7 +47,9 @@ import {
   setCartQuantity,
 } from "./utils";
 
-const ITEM_GRID = "grid gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4";
+// The directory's columns and one step past, for a short card.
+const ITEM_GRID =
+  "grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 min-[1800px]:grid-cols-7";
 const REQUEST_GRID = "grid gap-3 md:grid-cols-2 xl:grid-cols-3";
 
 // Same chips as the directory's filters: a picked one is solid tide.
@@ -64,6 +72,8 @@ export default function HardwarePage() {
   const [picked, setPicked] = useState<string[]>([]);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [cart, setCart] = useState<Cart>({});
+  const [cartOpen, setCartOpen] = useState(false);
+  const [openItemId, setOpenItemId] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
 
@@ -126,6 +136,20 @@ export default function HardwarePage() {
   const past = requests.filter((r) => !isActiveRequest(r));
   const canRequest = !!data?.requests_open && !!data.checked_in;
   const cartUnits = cartCount(cart);
+  const blockedReason = !data
+    ? null
+    : !data.requests_open
+      ? "Hardware requests open during hacking. Look around in the meantime."
+      : !data.checked_in
+        ? "Check in at the event to request hardware."
+        : null;
+
+  const handleOpenItem = useCallback(
+    (item: HardwareItem) => setOpenItemId(item.id),
+    [],
+  );
+  // Looked up live, so the dialog follows stock as the page refreshes.
+  const openItem = items.find((i) => i.id === openItemId) ?? null;
 
   const handleQuantity = useCallback((item: HardwareItem, quantity: number) => {
     setCart((c) => setCartQuantity(c, item, quantity));
@@ -154,28 +178,39 @@ export default function HardwarePage() {
     // Full width on desktop, like the directory: a catalog wants columns.
     <div className="mx-auto max-w-2xl px-5 pt-4 pb-8 md:max-w-none md:px-8 md:pt-6">
       <div className="min-w-0">
-        <h1 className="text-2xl font-light tracking-tight text-ink">
-          Hardware
-        </h1>
-        <p className="mt-1 max-w-2xl text-sm font-light text-ink/65">
-          Borrow parts for your project. Approved requests are held for an hour
-          at the hardware desk, and one teammate leaves a driver&apos;s license
-          while you have them.
-        </p>
+        {/* pr leaves room for the cart button pinned over the corner. */}
+        <div className="flex items-center justify-between gap-4 pr-12">
+          <h1 className="text-2xl font-light tracking-tight text-ink">
+            Request and Rent Hardware
+          </h1>
+          <button
+            type="button"
+            onClick={() => setCartOpen(true)}
+            aria-label={`Cart, ${cartUnits} ${cartUnits === 1 ? "item" : "items"}`}
+            // Pinned to the corner so the cart is a click away anywhere in
+            // the catalog; clear glass so it sits lightly over the cards.
+            className="fixed top-4 right-5 z-30 flex size-10 items-center justify-center rounded-full border border-ink/15 bg-ink/5 text-ink shadow-[inset_0_1px_0_rgb(255_255_255/0.18)] backdrop-blur-md backdrop-saturate-150 transition-colors hover:bg-ink/10 active:scale-[0.98] md:top-6 md:right-8"
+          >
+            <IconShoppingCart className="size-[1.125rem]" strokeWidth={1.5} />
+            {cartUnits > 0 && (
+              <span className="absolute -top-1 -right-1 min-w-5 rounded-full bg-tide px-1.5 text-center text-[11px] leading-5 text-white tabular-nums">
+                {cartUnits}
+              </span>
+            )}
+          </button>
+        </div>
 
         {loading ? (
           <div className={cn("mt-6", ITEM_GRID)}>
             {[...Array(6)].map((_, i) => (
-              <Skeleton key={i} className="h-28 w-full rounded-xl" />
+              <Skeleton key={i} className="h-60 w-full rounded-[3px]" />
             ))}
           </div>
         ) : !data ? null : (
           <>
-            {!canRequest && (
+            {blockedReason && (
               <p className="mt-5 rounded-xl border border-ink/10 p-4 text-sm font-light text-ink/85">
-                {!data.requests_open
-                  ? "Hardware requests open during hacking. Look around in the meantime."
-                  : "Check in at the event to request hardware."}
+                {blockedReason}
               </p>
             )}
 
@@ -197,9 +232,9 @@ export default function HardwarePage() {
               </section>
             )}
 
-            <section className="mt-8">
+            <section className="mt-6">
               <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
-                <PopoverAnchor className="flex gap-2 md:max-w-xl">
+                <PopoverAnchor className="flex gap-2">
                   <div className="relative flex-1">
                     <IconSearch
                       className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink/55"
@@ -233,14 +268,14 @@ export default function HardwarePage() {
                     </PopoverTrigger>
                   )}
                 </PopoverAnchor>
-                {/* Floats over the catalog, solid so the cards don't show
-                    through, and doesn't push them down. */}
+                {/* Floats over the catalog under the Filters button, solid so
+                    the cards don't show through. */}
                 <PopoverContent
-                  align="start"
+                  align="end"
                   side="bottom"
                   sideOffset={12}
                   avoidCollisions={false}
-                  className="max-h-(--radix-popover-content-available-height) w-(--radix-popover-trigger-width) space-y-3 overflow-y-auto rounded-xl border-ink/10 bg-surface p-4 text-ink shadow-xl"
+                  className="max-h-(--radix-popover-content-available-height) w-[26rem] max-w-(--radix-popover-trigger-width) space-y-3 overflow-y-auto rounded-xl border-ink/10 bg-surface p-4 text-ink shadow-xl"
                 >
                   <div>
                     <p className="text-xs text-ink">Category</p>
@@ -305,6 +340,7 @@ export default function HardwarePage() {
                             quantity={cart[item.id] ?? 0}
                             canRequest={canRequest}
                             onChange={handleQuantity}
+                            onOpen={handleOpenItem}
                           />
                         ))}
                       </div>
@@ -332,17 +368,27 @@ export default function HardwarePage() {
               </section>
             )}
 
-            {cartUnits > 0 && (
-              <div className="sticky bottom-[calc(6rem+env(safe-area-inset-bottom))] z-20 mt-6 md:bottom-6">
-                <button
-                  type="button"
-                  onClick={() => setSheetOpen(true)}
-                  className="h-12 w-full rounded-full bg-tide text-sm font-normal text-white transition-colors hover:bg-tide-hover active:scale-[0.98]"
-                >
-                  Request {cartUnits} {cartUnits === 1 ? "item" : "items"}
-                </button>
-              </div>
-            )}
+            <ItemDialog
+              item={openItem}
+              quantity={openItem ? (cart[openItem.id] ?? 0) : 0}
+              blockedReason={blockedReason}
+              onChange={handleQuantity}
+              onClose={() => setOpenItemId(null)}
+            />
+
+            <CartSheet
+              open={cartOpen}
+              onOpenChange={setCartOpen}
+              blockedReason={blockedReason}
+              items={items}
+              cart={cart}
+              onChange={handleQuantity}
+              onClear={() => setCart({})}
+              onRequest={() => {
+                setCartOpen(false);
+                setSheetOpen(true);
+              }}
+            />
 
             <RequestSheet
               open={sheetOpen}

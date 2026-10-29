@@ -1,17 +1,6 @@
 import { IconId } from "@tabler/icons-react";
 import { memo, useEffect, useState } from "react";
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
   formatClock,
@@ -25,6 +14,7 @@ import {
 } from "@/shared/lib/hardware";
 
 import { pillClass, type Tone } from "../../components/tones";
+import { ConfirmDialog } from "./ConfirmDialog";
 
 const STAGE_TONES: Record<HardwareStage, Tone> = {
   pending: "info",
@@ -167,8 +157,8 @@ export const RequestCard = memo(function RequestCard({
       </p>
 
       {canCancel && (
-        <AlertDialog>
-          <AlertDialogTrigger asChild>
+        <ConfirmDialog
+          trigger={
             <Button
               type="button"
               variant="ghost"
@@ -177,24 +167,17 @@ export const RequestCard = memo(function RequestCard({
             >
               Cancel request
             </Button>
-          </AlertDialogTrigger>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Cancel this request?</AlertDialogTitle>
-              <AlertDialogDescription>
-                {stage === "held"
-                  ? "The hardware we're holding goes back on the shelf for other teams."
-                  : "Organizers won't review it. You can request again later."}
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Keep it</AlertDialogCancel>
-              <AlertDialogAction onClick={() => onCancel(request.id)}>
-                Cancel request
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+          }
+          title="Cancel this request?"
+          description={
+            stage === "held"
+              ? "The hardware we're holding goes back on the shelf for other teams."
+              : "Organizers won't review it. You can request again later."
+          }
+          cancelLabel="Keep it"
+          confirmLabel="Cancel request"
+          onConfirm={() => onCancel(request.id)}
+        />
       )}
     </article>
   );
