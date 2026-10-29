@@ -182,7 +182,7 @@ export const RequestCard = memo(function RequestCard({
               type="button"
               variant="ghost"
               loading={cancelling}
-              className="mt-3 h-11 rounded-full px-0 text-sm font-light text-ink/65 hover:bg-transparent hover:text-ink"
+              className="mt-3 h-11 rounded-full px-0 text-sm font-light text-destructive hover:bg-transparent hover:text-destructive/80"
             >
               Cancel request
             </Button>
