@@ -82,7 +82,7 @@ function StageMessage({
     case "out":
       return (
         <p className="text-sm font-light text-ink/65">
-          Return everything before judging
+          Return everything after judging
           {licenseHolder
             ? ` to get ${memberName(licenseHolder)}'s license back.`
             : " to get your license back."}

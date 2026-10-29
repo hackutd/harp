@@ -81,7 +81,7 @@ export function ItemDialog({
                   <Stat
                     label={item.consumable ? "Consumable" : "Borrowed"}
                     value={
-                      item.consumable ? "Yours to keep" : "Return by judging"
+                      item.consumable ? "Yours to keep" : "Return after judging"
                     }
                   />
                   {item.part_number && (

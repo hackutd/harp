@@ -39,7 +39,7 @@
   {
     "id": "ack_return",
     "type": "checkbox",
-    "label": "We'll return all non-consumable hardware before judging",
+    "label": "We'll return all non-consumable hardware after judging",
     "required": true,
     "section": "hardware",
     "section_label": "Your project",
