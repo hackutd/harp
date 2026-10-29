@@ -1,7 +1,6 @@
 import {
   IconArrowUpRight,
   IconChevronRight,
-  IconCpu,
   IconMail,
   IconMessage,
   type TablerIcon,
@@ -91,7 +90,6 @@ interface QuickLink {
 
 const QUICK_LINKS: Omit<QuickLink, "href">[] = [
   { label: "FAQ", icon: IconMessage, to: "/app/faq" },
-  { label: "Hardware", icon: IconCpu, to: "/app/hardware" },
   { label: "Contact", icon: IconMail },
 ];
 
@@ -483,10 +481,7 @@ export default function DashboardPage() {
         </h2>
         <div className="grid grid-cols-3 gap-4">
           {QUICK_LINKS.filter(
-            ({ label }) =>
-              (label !== "Contact" || contactEmail) &&
-              // Hardware opens with the directory, at RSVP.
-              (label !== "Hardware" || directory?.access),
+            ({ label }) => label !== "Contact" || contactEmail,
           ).map(({ label, icon: Icon, to }) => {
             const href =
               label === "Contact" ? `mailto:${contactEmail}` : undefined;

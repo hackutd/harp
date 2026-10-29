@@ -86,9 +86,9 @@ const HARDWARE_ITEM: NavItem = {
   end: false,
 };
 
-// The mobile tab bar drops Notifications (the dashboard feed links to it) and
-// Hardware (a dashboard quick link), so the remaining tabs keep room for their
-// labels.
+// The mobile tab bar drops Notifications (the dashboard feed links to it), so
+// the remaining tabs keep room for their labels, and Hardware, which is a
+// desktop page: the desk runs from laptops and the catalog wants columns.
 const NOTIFICATIONS_PATH = "/app/notifications";
 
 export default function HackerLayout() {

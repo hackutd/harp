@@ -1,4 +1,4 @@
-import { IconChevronLeft, IconSearch } from "@tabler/icons-react";
+import { IconSearch } from "@tabler/icons-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
@@ -28,6 +28,9 @@ import {
   pruneCart,
   setCartQuantity,
 } from "./utils";
+
+const ITEM_GRID = "grid gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4";
+const REQUEST_GRID = "grid gap-3 md:grid-cols-2 xl:grid-cols-3";
 
 export default function HardwarePage() {
   const navigate = useNavigate();
@@ -124,28 +127,20 @@ export default function HardwarePage() {
   };
 
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-3 px-5 pt-4 pb-8 md:max-w-5xl md:flex-row md:items-start md:gap-2 md:px-8 md:pt-6">
-      <button
-        type="button"
-        onClick={() => navigate("/app")}
-        aria-label="Back"
-        className="-ml-3 flex size-9 shrink-0 items-center justify-center rounded-full text-ink transition-transform hover:-translate-x-1 2xl:-ml-10"
-      >
-        <IconChevronLeft className="size-5" strokeWidth={1.75} />
-      </button>
-
-      <div className="min-w-0 flex-1">
+    // Full width on desktop, like the directory: a catalog wants columns.
+    <div className="mx-auto max-w-2xl px-5 pt-4 pb-8 md:max-w-none md:px-8 md:pt-6">
+      <div className="min-w-0">
         <h1 className="text-2xl font-light tracking-tight text-ink">
           Hardware
         </h1>
-        <p className="mt-1 text-sm font-light text-ink/65">
+        <p className="mt-1 max-w-2xl text-sm font-light text-ink/65">
           Borrow parts for your project. Approved requests are held for an hour
           at the hardware desk, and one teammate leaves a driver&apos;s license
           while you have them.
         </p>
 
         {loading ? (
-          <div className="mt-6 grid gap-3 md:grid-cols-2">
+          <div className={cn("mt-6", ITEM_GRID)}>
             {[...Array(6)].map((_, i) => (
               <Skeleton key={i} className="h-28 w-full rounded-xl" />
             ))}
@@ -165,7 +160,7 @@ export default function HardwarePage() {
                 <h2 className="mb-3 text-sm font-medium text-ink/65">
                   Your team&apos;s requests
                 </h2>
-                <div className="grid gap-3 md:grid-cols-2">
+                <div className={REQUEST_GRID}>
                   {active.map((r) => (
                     <RequestCard
                       key={r.id}
@@ -179,7 +174,7 @@ export default function HardwarePage() {
             )}
 
             <section className="mt-8">
-              <div className="relative">
+              <div className="relative md:max-w-md">
                 <IconSearch
                   className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink/55"
                   strokeWidth={1.75}
@@ -236,7 +231,7 @@ export default function HardwarePage() {
                         <Icon className="size-5 text-ink" strokeWidth={1.5} />
                         {name}
                       </h2>
-                      <div className="grid gap-3 md:grid-cols-2">
+                      <div className={ITEM_GRID}>
                         {groupItems.map((item) => (
                           <ItemCard
                             key={item.id}
@@ -258,7 +253,7 @@ export default function HardwarePage() {
                 <h2 className="mb-3 text-sm font-medium text-ink/65">
                   Earlier requests
                 </h2>
-                <div className="grid gap-3 md:grid-cols-2">
+                <div className={REQUEST_GRID}>
                   {past.map((r) => (
                     <RequestCard
                       key={r.id}
