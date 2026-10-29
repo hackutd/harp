@@ -38,9 +38,17 @@ export default function HardwarePage() {
       <div className="flex shrink-0 items-center justify-between gap-3">
         <h1 className="text-xl font-light tracking-tight">Hardware</h1>
         <TabsList>
-          <TabsTrigger value="requests">Requests</TabsTrigger>
-          <TabsTrigger value="inventory">Inventory</TabsTrigger>
-          {isSuperAdmin && <TabsTrigger value="form">Request form</TabsTrigger>}
+          <TabsTrigger value="requests" className="font-light">
+            Requests
+          </TabsTrigger>
+          <TabsTrigger value="inventory" className="font-light">
+            Inventory
+          </TabsTrigger>
+          {isSuperAdmin && (
+            <TabsTrigger value="form" className="font-light">
+              Request form
+            </TabsTrigger>
+          )}
         </TabsList>
       </div>
       <TabsContent value="requests" className="flex min-h-0 flex-1 flex-col">
