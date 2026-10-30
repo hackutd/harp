@@ -57,7 +57,14 @@ const PAGE_POLL_MS = 30_000;
 // The directory's columns and one step past, for a short card.
 const ITEM_GRID =
   "grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 min-[1800px]:grid-cols-7";
-const REQUEST_GRID = "grid gap-3 md:grid-cols-2 xl:grid-cols-3";
+// The requests panel widens a column per request, up to three, so one card
+// isn't floating in a 72rem panel. Indexed by column count minus one.
+const REQUEST_PANEL_WIDTH = ["w-[24rem]", "w-[48rem]", "w-[72rem]"];
+const REQUEST_GRID = [
+  "grid gap-3",
+  "grid gap-3 md:grid-cols-2",
+  "grid gap-3 md:grid-cols-2 xl:grid-cols-3",
+];
 const CORNER_BUTTON =
   "relative flex size-10 shrink-0 items-center justify-center rounded-full border border-ink/15 bg-ink/5 text-ink shadow-[inset_0_1px_0_rgb(255_255_255/0.18)] backdrop-blur-md backdrop-saturate-150 transition-colors hover:bg-ink/10 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/40 disabled:opacity-40 data-[state=open]:bg-ink/10";
 
@@ -158,6 +165,7 @@ export default function HardwarePage() {
     ...requests.filter(isActiveRequest),
     ...requests.filter((r) => !isActiveRequest(r)),
   ];
+  const requestCols = Math.min(Math.max(teamRequests.length, 1), 3) - 1;
   const canRequest = !!data?.requests_open && !!data.checked_in;
   const cartUnits = cartCount(cart);
   const blockedReason = !data
@@ -262,7 +270,10 @@ export default function HardwarePage() {
               sideOffset={-48}
               avoidCollisions={false}
               aria-labelledby="hardware-requests-title"
-              className="flex max-h-[calc(100dvh-1rem)] w-[72rem] max-w-[calc(100vw-5rem)] origin-top-right flex-col overflow-hidden rounded-xl border-ink/10 bg-surface/60! p-0 text-ink shadow-xl backdrop-blur-xl md:max-h-[calc(100dvh-2rem)] md:max-w-[calc(100vw-6.5rem)]"
+              className={cn(
+                "flex max-h-[calc(100dvh-1rem)] max-w-[calc(100vw-5rem)] origin-top-right flex-col overflow-hidden rounded-xl border-ink/10 bg-surface/60! p-0 text-ink shadow-xl backdrop-blur-xl md:max-h-[calc(100dvh-2rem)] md:max-w-[calc(100vw-6.5rem)]",
+                REQUEST_PANEL_WIDTH[requestCols],
+              )}
             >
               <div className="flex shrink-0 items-center justify-between gap-3 pt-[7px] pr-[7px] pb-3 pl-4">
                 <h2
@@ -282,7 +293,7 @@ export default function HardwarePage() {
               </div>
               <div className="min-h-0 overflow-y-auto overscroll-contain px-4 pb-4">
                 {teamRequests.length > 0 ? (
-                  <div className={REQUEST_GRID}>
+                  <div className={REQUEST_GRID[requestCols]}>
                     {teamRequests.map((r) => (
                       <RequestCard
                         key={r.id}
