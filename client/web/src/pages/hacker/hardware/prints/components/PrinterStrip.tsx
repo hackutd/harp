@@ -51,7 +51,10 @@ export function PrinterStrip({
   if (printers.length === 0) {
     return (
       <p
-        className={cn("font-light text-ink/65", compact ? "text-xs" : "text-sm")}
+        className={cn(
+          "font-light text-ink/65",
+          compact ? "text-xs" : "text-sm",
+        )}
       >
         The print desk hasn&apos;t set up its printers yet.
       </p>
