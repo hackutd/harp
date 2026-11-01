@@ -22,6 +22,9 @@ const (
 	KeyWalkInAccepted     = "walk_in_accepted"
 	KeyHardwareApproved   = "hardware_approved"
 	KeyHardwareRejected   = "hardware_rejected"
+	KeyPrintChanges       = "print_changes_requested"
+	KeyPrintRejected      = "print_rejected"
+	KeyPrintReady         = "print_ready"
 )
 
 // Template is an editable email. Subject and HTML are Go templates executed
@@ -62,6 +65,9 @@ type TemplateData struct {
 	Hardware []HardwareLine
 	PickupBy string
 	Note     string
+	// PrintFile is only set on the 3D print emails: the STL's file name. The
+	// desk's message goes in Note.
+	PrintFile string
 }
 
 // HardwareLine is one item on a hardware decision email.
@@ -121,6 +127,12 @@ var Builtins = []Builtin{
 		Default: builtinTemplate(KeyHardwareApproved, "Your hardware is ready to pick up")},
 	{Key: KeyHardwareRejected, Name: "Hardware not approved", Kind: KindAutomatic, Description: "Sent to every teammate when a hardware request is turned down.",
 		Default: builtinTemplate(KeyHardwareRejected, "Your {{.HackathonName}} hardware request")},
+	{Key: KeyPrintChanges, Name: "3D print needs changes", Kind: KindAutomatic, Description: "Sent to every teammate when the print desk sends a file back to be fixed, with the desk's message.",
+		Default: builtinTemplate(KeyPrintChanges, "Your 3D print needs changes")},
+	{Key: KeyPrintRejected, Name: "3D print not printed", Kind: KindAutomatic, Description: "Sent to every teammate when a 3D print is turned down.",
+		Default: builtinTemplate(KeyPrintRejected, "Your {{.HackathonName}} 3D print")},
+	{Key: KeyPrintReady, Name: "3D print ready", Kind: KindAutomatic, Description: "Sent to every teammate when their 3D print is done and waiting at the desk.",
+		Default: builtinTemplate(KeyPrintReady, "Your 3D print is ready to pick up")},
 }
 
 // CampaignStarter is the content a new custom email starts from.
@@ -194,6 +206,7 @@ func SampleData(userID, email string) TemplateData {
 		Hardware:  []HardwareLine{{Name: "Raspberry Pi 5", Quantity: 1}, {Name: "830-point breadboard", Quantity: 2}},
 		PickupBy:  "3:42 PM",
 		Note:      "Questions? Find us at the hardware desk.",
+		PrintFile: "phone-mount.stl",
 	}
 }
 

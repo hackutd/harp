@@ -95,6 +95,11 @@ func (s *HackathonStore) Reset(ctx context.Context, opts ResetOptions) (*ResetPa
 		if _, err := tx.ExecContext(ctx, "TRUNCATE TABLE hardware_requests CASCADE"); err != nil {
 			return nil, err
 		}
+		// Likewise print jobs; the printers stay. Their STLs go with the
+		// prefix sweep in deleteHackathonUploads.
+		if _, err := tx.ExecContext(ctx, "TRUNCATE TABLE print_jobs CASCADE"); err != nil {
+			return nil, err
+		}
 
 		// Do not leave the public form open against an empty application table.
 		// A full reset also closes it through resetHackathonConfig below, but the

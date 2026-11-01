@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -142,12 +143,21 @@ func (app *application) resetHackathonHandler(w http.ResponseWriter, r *http.Req
 }
 
 // isHackathonUploadPath reports whether a stored object is a per-cycle hacker
-// upload — a resume, a travel receipt or a shared ticket — and so belongs to a
-// reset's cleanup.
+// upload — a resume, a travel receipt, a shared ticket or a 3D print — and so
+// belongs to a reset's cleanup.
 // Profile photos are not: they belong to the user.
 func isHackathonUploadPath(objectPath string) bool {
 	if _, ok := resumeStoragePrefixFromPath(objectPath); ok {
 		return true
+	}
+	if _, ok := printObjectOwner(objectPath); ok {
+		return true
+	}
+	// A print's picture sits beside its STL.
+	if stl, ok := strings.CutSuffix(objectPath, ".png"); ok {
+		if _, ok := printObjectOwner(stl + ".stl"); ok {
+			return true
+		}
 	}
 	return isTravelReceiptObjectPath(objectPath) || isShareTicketObjectPath(objectPath)
 }

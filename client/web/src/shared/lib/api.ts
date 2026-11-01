@@ -114,6 +114,35 @@ export async function checkDownload(url: string): Promise<ApiResponse<null>> {
   }
 }
 
+/** Fetches a file's bytes, to show in the page rather than save. */
+export async function getBuffer(
+  endpoint: string,
+  signal?: AbortSignal,
+): Promise<ApiResponse<ArrayBuffer>> {
+  try {
+    const response = await fetch(buildUrl(endpoint), {
+      credentials: "include", // cookies for SuperTokens session
+      signal,
+    });
+    if (!response.ok) {
+      const json = await response.json().catch(() => null);
+      return {
+        status: response.status,
+        error: json?.error || "The file couldn't be loaded.",
+      };
+    }
+    return { status: response.status, data: await response.arrayBuffer() };
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      return { status: 0, error: "Request aborted" };
+    }
+    return {
+      status: 500,
+      error: error instanceof Error ? error.message : "Network error",
+    };
+  }
+}
+
 /**
  * Fetches a small file whole and saves it as `fileName`, so the caller can
  * show progress until it is ready and the server's error if it fails. Large

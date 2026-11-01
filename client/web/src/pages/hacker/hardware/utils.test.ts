@@ -1,13 +1,21 @@
 import { describe, expect, it } from "vitest";
 
-import type { HardwareItem } from "@/shared/lib/hardware";
+import type { HardwareItem, HardwareRequest } from "@/shared/lib/hardware";
+import { makePrintJob } from "@/shared/lib/prints.fixtures";
 
 import {
+  activeEntries,
   cartCount,
   describeCartChanges,
+  entryId,
+  entryPhase,
   filterItems,
   isEmail,
+  isOpenRequest,
+  lastTeam,
+  matchesEntry,
   parseEmails,
+  pastEntries,
   pruneCart,
   setCartQuantity,
   stockLevel,
@@ -122,5 +130,195 @@ describe("emails", () => {
     ["ada utdallas.edu", false],
   ])("%s is an email: %s", (text, valid) => {
     expect(isEmail(text)).toBe(valid);
+  });
+});
+
+function makeRequest(
+  overrides: Partial<HardwareRequest> = {},
+): HardwareRequest {
+  return {
+    id: "req-1",
+    requester_id: "u1",
+    status: "pending",
+    expired: false,
+    responses: {},
+    decided_at: null,
+    pickup_by: null,
+    decision_note: "",
+    checked_out_at: null,
+    returned_at: null,
+    created_at: "2026-11-07T18:00:00Z",
+    updated_at: "2026-11-07T18:00:00Z",
+    members: [],
+    lines: [],
+    ...overrides,
+  };
+}
+
+function member(email: string) {
+  return {
+    user_id: email,
+    email,
+    first_name: null,
+    last_name: null,
+    checked_in: true,
+  };
+}
+
+describe("isOpenRequest", () => {
+  it.each([
+    ["pending", true],
+    ["approved", true],
+    ["checked_out", false],
+    ["returned", false],
+    ["rejected", false],
+    ["cancelled", false],
+  ] as const)("%s counts toward the cap: %s", (status, open) => {
+    expect(isOpenRequest(makeRequest({ status }))).toBe(open);
+  });
+
+  it("counts a lapsed hold, like the server", () => {
+    expect(
+      isOpenRequest(makeRequest({ status: "approved", expired: true })),
+    ).toBe(true);
+  });
+});
+
+describe("desk entries", () => {
+  const now = Date.parse("2026-11-07T20:00:00Z");
+  const requests = [
+    makeRequest({ id: "pending", created_at: "2026-11-07T19:30:00Z" }),
+    makeRequest({
+      id: "held",
+      status: "approved",
+      pickup_by: "2026-11-07T20:30:00Z",
+      created_at: "2026-11-07T18:00:00Z",
+    }),
+    makeRequest({
+      id: "lapsed",
+      status: "approved",
+      pickup_by: "2026-11-07T19:00:00Z",
+      created_at: "2026-11-07T17:00:00Z",
+    }),
+    makeRequest({
+      id: "returned",
+      status: "returned",
+      created_at: "2026-11-07T16:00:00Z",
+    }),
+  ];
+  const jobs = [
+    makePrintJob({
+      id: "queued",
+      status: "queued",
+      created_at: "2026-11-07T19:45:00.5Z",
+    }),
+    makePrintJob({
+      id: "ready",
+      status: "ready",
+      created_at: "2026-11-07T17:30:00Z",
+    }),
+    makePrintJob({
+      id: "fix",
+      status: "changes_requested",
+      created_at: "2026-11-07T17:15:00Z",
+    }),
+    makePrintJob({
+      id: "picked",
+      status: "picked_up",
+      created_at: "2026-11-07T19:59:00Z",
+    }),
+  ];
+
+  it("puts what's waiting on the team first, then the newest", () => {
+    expect(activeEntries(requests, jobs, now).map(entryId)).toEqual([
+      "held",
+      "ready",
+      "fix",
+      "lapsed",
+      "queued",
+      "pending",
+    ]);
+  });
+
+  it("lists finished ones newest first", () => {
+    expect(pastEntries(requests, jobs).map(entryId)).toEqual([
+      "picked",
+      "returned",
+    ]);
+  });
+});
+
+describe("lastTeam", () => {
+  it("takes the newest request or print's team, without you", () => {
+    const requests = [
+      makeRequest({
+        created_at: "2026-11-07T18:00:00Z",
+        members: [member("me@test.com"), member("old@test.com")],
+      }),
+    ];
+    const jobs = [
+      makePrintJob({
+        created_at: "2026-11-07T19:00:00Z",
+        members: [
+          member("Me@Test.com"),
+          member("bo@test.com"),
+          member("cy@test.com"),
+        ],
+      }),
+    ];
+    expect(lastTeam(requests, jobs, "me@test.com")).toEqual([
+      "bo@test.com",
+      "cy@test.com",
+    ]);
+  });
+
+  it("is empty before the first request", () => {
+    expect(lastTeam([], [], "me@test.com")).toEqual([]);
+  });
+});
+
+describe("entryPhase and matchesEntry", () => {
+  const now = Date.parse("2026-11-07T20:00:00Z");
+  const held = {
+    kind: "hardware" as const,
+    request: makeRequest({
+      status: "approved",
+      pickup_by: "2026-11-07T20:30:00Z",
+      members: [member("ada@test.com")],
+      lines: [
+        {
+          item_id: "pi",
+          name: "Raspberry Pi 5",
+          consumable: false,
+          requested: 1,
+          approved: 1,
+          checked_out: 0,
+          returned: 0,
+        },
+      ],
+    }),
+  };
+  const queued = {
+    kind: "print" as const,
+    job: makePrintJob({ status: "queued", file_name: "bracket.stl" }),
+  };
+  const done = {
+    kind: "print" as const,
+    job: makePrintJob({ status: "picked_up" }),
+  };
+
+  it("groups by what's waiting on the team", () => {
+    expect(entryPhase(held, now)).toBe("action");
+    expect(entryPhase(queued, now)).toBe("active");
+    expect(entryPhase(done, now)).toBe("done");
+  });
+
+  it("searches items, files, teammates and status", () => {
+    expect(matchesEntry(held, "pi 5", now)).toBe(true);
+    expect(matchesEntry(held, "ADA@", now)).toBe(true);
+    expect(matchesEntry(held, "ready to pick", now)).toBe(true);
+    expect(matchesEntry(queued, "bracket", now)).toBe(true);
+    expect(matchesEntry(queued, "raspberry", now)).toBe(false);
+    expect(matchesEntry(queued, "  ", now)).toBe(true);
   });
 });

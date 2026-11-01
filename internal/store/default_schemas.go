@@ -9,7 +9,7 @@ import (
 
 // defaultSchemaFS holds the shipped form schemas as they are seeded by
 // migrations 000006 (application, plus the hackathons_attended bound added by
-// 000027), 000035 (RSVP), 000040 (travel RSVP) and 000099 (hardware request). They are duplicated here
+// 000027), 000035 (RSVP), 000040 (travel RSVP), 000099 (hardware request) and 000104 (print request). They are duplicated here
 // because a migration only ever runs once: restoring a schema a super admin has
 // since edited needs the default available at runtime. TestDefaultSchemasMatch
 // Migrations guards the copy against drift.
@@ -23,6 +23,7 @@ var defaultSchemaFiles = map[string]string{
 	SettingsKeyRSVPSchema:            "defaults/rsvp_schema.json",
 	SettingsKeyTravelRSVPSchema:      "defaults/travel_rsvp_schema.json",
 	SettingsKeyHardwareRequestSchema: "defaults/hardware_request_schema.json",
+	SettingsKeyPrintRequestSchema:    "defaults/print_request_schema.json",
 }
 
 // FormSchemaKeys lists the settings keys that hold an editable form schema, in
@@ -32,6 +33,7 @@ var FormSchemaKeys = []string{
 	SettingsKeyRSVPSchema,
 	SettingsKeyTravelRSVPSchema,
 	SettingsKeyHardwareRequestSchema,
+	SettingsKeyPrintRequestSchema,
 }
 
 // DefaultFormSchema returns the shipped JSON for a form schema setting.

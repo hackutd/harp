@@ -325,6 +325,15 @@ func (app *application) mount() http.Handler {
 				r.Post("/requests/{requestID}/cancel", app.cancelHardwareRequestHandler)
 				r.Get("/items/{itemID}/photo", app.getHardwarePhotoHandler)
 			})
+			// 3D prints share the hardware page and its gate.
+			r.Route("/prints", func(r chi.Router) {
+				r.Get("/", app.getPrintsPageHandler)
+				r.Post("/", app.createPrintJobHandler)
+				r.Post("/upload-url", app.printUploadURLHandler)
+				r.Post("/{jobID}/file", app.replacePrintFileHandler)
+				r.Get("/{jobID}/preview", app.getPrintPreviewHandler)
+				r.Post("/{jobID}/cancel", app.cancelPrintJobHandler)
+			})
 
 			r.Group(func(r chi.Router) {
 				r.Use(app.RequireRoleMiddleware(store.RoleHacker))
@@ -487,6 +496,17 @@ func (app *application) mount() http.Handler {
 						r.Post("/requests/{requestID}/checkout", app.checkoutHardwareRequestHandler)
 						r.Post("/requests/{requestID}/return", app.returnHardwareRequestHandler)
 					})
+					r.Route("/prints", func(r chi.Router) {
+						r.Get("/", app.listPrintJobsHandler)
+						r.Get("/{jobID}/file", app.downloadPrintFileHandler)
+						r.Post("/{jobID}/{action}", app.printActionHandler)
+					})
+					r.Route("/printers", func(r chi.Router) {
+						r.Get("/", app.listPrintersHandler)
+						r.Post("/", app.createPrinterHandler)
+						r.Put("/{printerID}", app.updatePrinterHandler)
+						r.Delete("/{printerID}", app.deletePrinterHandler)
+					})
 
 					r.Route("/tracks", func(r chi.Router) {
 						r.Get("/", app.listTracksHandler)
@@ -537,6 +557,12 @@ func (app *application) mount() http.Handler {
 						r.Put("/hardware-request-schema", app.updateHardwareRequestSchema)
 						r.Get("/hardware-requests-enabled", app.getHardwareRequestsEnabled)
 						r.Put("/hardware-requests-enabled", app.setHardwareRequestsEnabled)
+						r.Get("/print-request-schema", app.getPrintRequestSchema)
+						r.Put("/print-request-schema", app.updatePrintRequestSchema)
+						r.Get("/print-requests-enabled", app.getPrintRequestsEnabled)
+						r.Put("/print-requests-enabled", app.setPrintRequestsEnabled)
+						r.Get("/print-bed-size", app.getPrintBedSize)
+						r.Put("/print-bed-size", app.setPrintBedSize)
 						r.Get("/travel-rsvp-enabled", app.getTravelRSVPEnabled)
 						r.Put("/travel-rsvp-enabled", app.setTravelRSVPEnabled)
 						r.Get("/reviews-per-app", app.getReviewsPerApp)

@@ -90,10 +90,4 @@ export function committed(item: HardwareItem): number {
   return item.held + item.out + item.given + item.missing;
 }
 
-export function formatAnswer(value: unknown): string {
-  if (value === true) return "Yes";
-  if (value === false) return "No";
-  if (Array.isArray(value)) return value.join(", ");
-  if (value === null || value === undefined || value === "") return "—";
-  return String(value);
-}
+export { formatAnswer } from "../_shared/formatAnswer";

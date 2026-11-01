@@ -137,6 +137,20 @@ export const STAGE_LABELS: Record<HardwareStage, string> = {
   cancelled: "Cancelled",
 };
 
+/** One line on where a request is, for compact lists. */
+export function hardwareStatusLine(
+  req: HardwareRequest,
+  now: number = Date.now(),
+): string {
+  const stage = hardwareStage(req, now);
+  if (stage === "held" && req.pickup_by) {
+    const minutes = minutesUntil(req.pickup_by, now);
+    return `Ready to pick up · ${minutes} ${minutes === 1 ? "minute" : "minutes"} left`;
+  }
+  if (stage === "out") return "Checked out · return after judging";
+  return STAGE_LABELS[stage];
+}
+
 // Matched against the lowercased category, first hit wins, so an organizer's
 // own category names still get a sensible picture.
 const CATEGORY_ICONS: [string[], TablerIcon][] = [

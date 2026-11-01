@@ -466,7 +466,7 @@ function NavEntry({
         </Link>
       </SidebarMenuButton>
       {!!item.badge && (
-        <SidebarMenuBadge className="rounded-full bg-tide text-white peer-data-[active=true]/menu-button:text-white">
+        <SidebarMenuBadge className="rounded-full bg-tide text-white peer-hover/menu-button:text-white peer-data-[active=true]/menu-button:text-white">
           {item.badge}
         </SidebarMenuBadge>
       )}

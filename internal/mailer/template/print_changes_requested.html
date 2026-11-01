@@ -1,0 +1,15 @@
+{{define "title"}}Your 3D print needs changes{{end}}
+{{define "preheader"}}The print desk needs a fixed file before printing {{.PrintFile}}.{{end}}
+{{define "heading"}}Your 3D print needs changes{{end}}
+{{define "content"}}
+<p style="{{template "p-style"}}">Hi {{if .Name}}{{.Name}}{{else}}there{{end}},</p>
+<p style="{{template "p-style"}}">
+  The <strong>{{.HackathonName}}</strong> print desk looked at <strong>{{.PrintFile}}</strong> and needs a fixed file
+  before it can go on a printer.
+</p>
+{{if .Note}}<p style="{{template "p-style"}}"><strong>From the print desk:</strong> {{.Note}}</p>{{end}}
+<p style="{{template "p-style"}}">
+  Upload the fixed STL from the same print in Harp. It keeps its place in line.
+</p>
+{{template "button" (button .PortalURL "Open Harp")}}
+{{end}}

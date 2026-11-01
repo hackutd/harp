@@ -204,6 +204,9 @@ export function ScheduleGrid({
       : composerSession.itemID
     : null;
   const todayKey = toDateKey(now);
+  const todayIndex = scheduleDays.findIndex(
+    (day) => toDateKey(day) === todayKey,
+  );
   const timeZone = getLocalTimeZoneLabel(now);
   const nowLeft = (now.getHours() * 60 + now.getMinutes()) * PX_PER_MINUTE;
 
@@ -248,7 +251,7 @@ export function ScheduleGrid({
 
           {scheduleDays.map((day, dayIndex) => {
             const { placed, laneCount } = rows[dayIndex];
-            const isToday = toDateKey(day) === todayKey;
+            const isToday = dayIndex === todayIndex;
             return (
               <div
                 key={day.toISOString()}
@@ -258,7 +261,7 @@ export function ScheduleGrid({
                 <div
                   className={cn(
                     "bg-background sticky left-0 z-30 shrink-0 border-r px-3 py-2 text-xs font-medium",
-                    isToday && "text-primary",
+                    isToday && "text-red-400",
                   )}
                   style={{ width: DAY_LABEL_PX }}
                 >
@@ -351,10 +354,17 @@ export function ScheduleGrid({
                     );
                   })}
 
-                  {isToday ? (
+                  {/* Now line — thick on today, thin on the days above it up
+                      to the hour row, reaching over each row's bottom border. */}
+                  {dayIndex <= todayIndex ? (
                     <div
                       aria-hidden
-                      className="pointer-events-none absolute inset-y-0 z-[25] w-[3px] -translate-x-1/2 rounded-full bg-red-400"
+                      className={cn(
+                        "pointer-events-none absolute z-[25] -translate-x-1/2 bg-red-400",
+                        isToday
+                          ? "inset-y-0 w-[3px] rounded-full"
+                          : "top-0 -bottom-px w-px opacity-55",
+                      )}
                       style={{ left: nowLeft }}
                     />
                   ) : null}

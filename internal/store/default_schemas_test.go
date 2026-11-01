@@ -61,6 +61,7 @@ func TestDefaultFormSchemasMatchMigrations(t *testing.T) {
 		{key: SettingsKeyRSVPSchema, migration: "000035_seed_rsvp_schema.up.sql"},
 		{key: SettingsKeyTravelRSVPSchema, migration: "000040_seed_travel_rsvp_schema.up.sql"},
 		{key: SettingsKeyHardwareRequestSchema, migration: "000099_seed_hardware_request_schema.up.sql"},
+		{key: SettingsKeyPrintRequestSchema, migration: "000104_seed_print_request_schema.up.sql"},
 	}
 
 	for _, tt := range tests {

@@ -1,4 +1,15 @@
-import type { HardwareItem, HardwareRequest } from "@/shared/lib/hardware";
+import {
+  type HardwareItem,
+  type HardwareRequest,
+  hardwareStage,
+  memberName,
+  STAGE_LABELS,
+} from "@/shared/lib/hardware";
+import {
+  isActivePrint,
+  PRINT_STATUS_LABELS,
+  type PrintJob,
+} from "@/shared/lib/prints";
 
 import type { Cart } from "./types";
 
@@ -115,4 +126,148 @@ export function isActiveRequest(req: HardwareRequest): boolean {
     req.status === "approved" ||
     req.status === "checked_out"
   );
+}
+
+/**
+ * Requests that count toward the open-request cap: pending or approved,
+ * lapsed holds included, the same count the server checks on submit.
+ */
+export function isOpenRequest(req: HardwareRequest): boolean {
+  return req.status === "pending" || req.status === "approved";
+}
+
+/** A hardware request or a print, in one list of what the team has going. */
+export type DeskEntry =
+  | { kind: "hardware"; request: HardwareRequest }
+  | { kind: "print"; job: PrintJob };
+
+export function entryId(entry: DeskEntry): string {
+  return entry.kind === "hardware" ? entry.request.id : entry.job.id;
+}
+
+function entryTime(entry: DeskEntry): number {
+  return Date.parse(
+    entry.kind === "hardware" ? entry.request.created_at : entry.job.created_at,
+  );
+}
+
+// Lower comes first: whatever is waiting on the team, then the rest.
+function entryRank(entry: DeskEntry, now: number): number {
+  if (entry.kind === "hardware") {
+    const stage = hardwareStage(entry.request, now);
+    return stage === "held" ? 0 : stage === "expired" ? 3 : 4;
+  }
+  return entry.job.status === "ready"
+    ? 1
+    : entry.job.status === "changes_requested"
+      ? 2
+      : 4;
+}
+
+function toEntries(requests: HardwareRequest[], jobs: PrintJob[]): DeskEntry[] {
+  return [
+    ...requests.map((request): DeskEntry => ({ kind: "hardware", request })),
+    ...jobs.map((job): DeskEntry => ({ kind: "print", job })),
+  ];
+}
+
+function isActiveEntry(entry: DeskEntry): boolean {
+  return entry.kind === "hardware"
+    ? isActiveRequest(entry.request)
+    : isActivePrint(entry.job);
+}
+
+/** Everything still in motion, what's waiting on the team first. */
+export function activeEntries(
+  requests: HardwareRequest[],
+  jobs: PrintJob[],
+  now: number = Date.now(),
+): DeskEntry[] {
+  return toEntries(requests, jobs)
+    .filter(isActiveEntry)
+    .sort(
+      (a, b) =>
+        entryRank(a, now) - entryRank(b, now) || entryTime(b) - entryTime(a),
+    );
+}
+
+/** Everything finished, newest first. */
+export function pastEntries(
+  requests: HardwareRequest[],
+  jobs: PrintJob[],
+): DeskEntry[] {
+  return toEntries(requests, jobs)
+    .filter((e) => !isActiveEntry(e))
+    .sort((a, b) => entryTime(b) - entryTime(a));
+}
+
+/** The teammates on the newest request or print, without you. */
+export function lastTeam(
+  requests: HardwareRequest[],
+  jobs: PrintJob[],
+  userEmail: string,
+): string[] {
+  const newest = toEntries(requests, jobs).sort(
+    (a, b) => entryTime(b) - entryTime(a),
+  )[0];
+  if (!newest) return [];
+  const members =
+    newest.kind === "hardware" ? newest.request.members : newest.job.members;
+  const me = userEmail.toLowerCase();
+  return members.map((m) => m.email.toLowerCase()).filter((e) => e !== me);
+}
+
+/** Where an entry stands, for the requests page's groups and filter. */
+export type EntryPhase = "action" | "active" | "done";
+
+export const PHASE_LABELS: Record<EntryPhase, string> = {
+  action: "Needs you",
+  active: "In progress",
+  done: "Done",
+};
+
+export function entryPhase(
+  entry: DeskEntry,
+  now: number = Date.now(),
+): EntryPhase {
+  if (!isActiveEntry(entry)) return "done";
+  return entryRank(entry, now) < 4 ? "action" : "active";
+}
+
+/** Whether an entry matches a search over what's in it, its team and its status. */
+export function matchesEntry(
+  entry: DeskEntry,
+  query: string,
+  now: number = Date.now(),
+): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  const texts =
+    entry.kind === "hardware"
+      ? [
+          "hardware",
+          STAGE_LABELS[hardwareStage(entry.request, now)],
+          ...entry.request.lines.map((l) => l.name),
+        ]
+      : [
+          "3d print",
+          PRINT_STATUS_LABELS[entry.job.status],
+          entry.job.file_name,
+        ];
+  const members =
+    entry.kind === "hardware" ? entry.request.members : entry.job.members;
+  for (const m of members) texts.push(m.email, memberName(m));
+  return texts.some((t) => t.toLowerCase().includes(q));
+}
+
+/** The first item's name and how many more, for a request's title. */
+export function requestTitle(req: HardwareRequest): string {
+  const [first, ...rest] = req.lines;
+  if (!first) return "Hardware request";
+  return rest.length > 0 ? `${first.name} +${rest.length} more` : first.name;
+}
+
+/** The file's name and copies, for a print's title. */
+export function printTitle(job: PrintJob): string {
+  return job.copies > 1 ? `${job.file_name} × ${job.copies}` : job.file_name;
 }

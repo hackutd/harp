@@ -1,10 +1,8 @@
-import { IconX } from "@tabler/icons-react";
 import { useEffect, useMemo, useState } from "react";
 import { FormProvider, useForm } from "react-hook-form";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Sheet,
   SheetContent,
@@ -30,8 +28,10 @@ import type { ApplicationSchemaField } from "@/types";
 import { SchemaStepRenderer } from "../../apply/steps/SchemaStepRenderer";
 import { createHardwareRequest } from "../api";
 import type { Cart } from "../types";
-import { isEmail, parseEmails, setCartQuantity } from "../utils";
+import { useTeamEmails } from "../useTeamEmails";
+import { cartCount, setCartQuantity } from "../utils";
 import { QuantityStepper } from "./ItemCard";
+import { TeamEmailsField } from "./TeamEmailsField";
 
 interface RequestSheetProps {
   open: boolean;
@@ -39,9 +39,15 @@ interface RequestSheetProps {
   items: HardwareItem[];
   cart: Cart;
   onCartChange: (cart: Cart) => void;
+  /** Why the team can't send a request right now, if it can't. */
+  blockedReason: string | null;
   schema: ApplicationSchemaField[];
   maxTeamSize: number;
+  /** Requests a hacker can be on at once, for the one-request nudge. */
+  maxOpenRequests: number;
   userEmail: string;
+  /** Teammates from the last request or print, offered as a shortcut. */
+  suggestedTeam: string[];
   onSubmitted: (request: HardwareRequest) => void;
 }
 
@@ -51,15 +57,16 @@ export function RequestSheet({
   items,
   cart,
   onCartChange,
+  blockedReason,
   schema,
   maxTeamSize,
+  maxOpenRequests,
   userEmail,
+  suggestedTeam,
   onSubmitted,
 }: RequestSheetProps) {
   const isMobile = useIsMobile();
-  const [teammates, setTeammates] = useState<string[]>([]);
-  const [draft, setDraft] = useState("");
-  const [emailError, setEmailError] = useState("");
+  const team = useTeamEmails(userEmail, maxTeamSize);
   const [submitting, setSubmitting] = useState(false);
 
   const sections = useMemo(() => deriveSections(schema), [schema]);
@@ -76,33 +83,11 @@ export function RequestSheet({
   }, [form, schema]);
 
   const chosen = items.filter((item) => cart[item.id]);
-  const roomLeft = maxTeamSize - 1 - teammates.length;
-
-  // Adds whatever is typed or pasted, keeping anything invalid in the box so
-  // it can be fixed rather than retyped.
-  const commitDraft = (): string[] => {
-    const parsed = parseEmails(draft).filter(
-      (e) => e !== userEmail.toLowerCase() && !teammates.includes(e),
-    );
-    const invalid = parsed.filter((e) => !isEmail(e));
-    const valid = parsed.filter(isEmail).slice(0, Math.max(roomLeft, 0));
-    const next = [...teammates, ...valid];
-    setTeammates(next);
-    setDraft(invalid.join(" "));
-    setEmailError(
-      invalid.length > 0
-        ? `${invalid.join(", ")} isn't an email address`
-        : parsed.filter(isEmail).length > valid.length
-          ? `A team has at most ${maxTeamSize} people`
-          : "",
-    );
-    return next;
-  };
-
+  const units = cartCount(cart);
   const submit = form.handleSubmit(
     async (values) => {
-      const team = commitDraft();
-      if (draft.trim() && parseEmails(draft).some((e) => !isEmail(e))) return;
+      const teammates = team.commit();
+      if (!teammates) return;
       const fieldIds = new Set(schema.map((f) => f.id));
       const responses: Record<string, unknown> = {};
       for (const [key, value] of Object.entries(values)) {
@@ -115,13 +100,13 @@ export function RequestSheet({
           item_id,
           quantity,
         })),
-        team_emails: team,
+        team_emails: teammates,
         responses,
       });
       setSubmitting(false);
       if (res.status === 201 && res.data) {
         toast.success("Request sent. We'll let your team know.");
-        setTeammates([]);
+        team.reset();
         form.reset(buildDefaultValues(schema));
         onSubmitted(res.data.request);
       } else {
@@ -153,8 +138,15 @@ export function RequestSheet({
           Request hardware
         </SheetTitle>
         <SheetDescription className="text-sm font-light text-ink/65">
-          Approved requests are held for one hour at the hardware desk.
+          Add everything your team needs before you send. You&apos;re only
+          allowed {maxOpenRequests} requests at the same time. Approved requests
+          are held for one hour at the hardware desk.
         </SheetDescription>
+        {blockedReason && (
+          <p className="mt-4 rounded-xl border border-ink/10 p-4 text-sm font-light text-ink/85">
+            {blockedReason}
+          </p>
+        )}
 
         <FormProvider {...form}>
           <form onSubmit={submit} className="mt-6 space-y-8">
@@ -188,61 +180,12 @@ export function RequestSheet({
               )}
             </section>
 
-            <section>
-              <h3 className="text-sm font-medium text-ink/65">Your team</h3>
-              <p className="mt-1 text-xs font-light text-ink/55">
-                Add the email each teammate signed in to Harp with. Everyone
-                listed sees this request and hears when it&apos;s decided.
-              </p>
-              <ul className="mt-3 flex flex-wrap gap-2">
-                <li className="rounded-full bg-ink/5 px-3 py-1.5 text-sm font-light text-ink">
-                  {userEmail} (you)
-                </li>
-                {teammates.map((email) => (
-                  <li
-                    key={email}
-                    className="flex items-center gap-1 rounded-full border border-ink/15 py-1 pr-1 pl-3 text-sm font-light text-ink"
-                  >
-                    {email}
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setTeammates(teammates.filter((t) => t !== email))
-                      }
-                      aria-label={`Remove ${email}`}
-                      className="flex size-7 items-center justify-center rounded-full text-ink/65 hover:bg-surface-2 hover:text-ink"
-                    >
-                      <IconX className="size-3.5" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              {roomLeft > 0 && (
-                <Input
-                  type="email"
-                  inputMode="email"
-                  value={draft}
-                  onChange={(e) => {
-                    setDraft(e.target.value);
-                    setEmailError("");
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === ",") {
-                      e.preventDefault();
-                      commitDraft();
-                    }
-                  }}
-                  onBlur={() => draft.trim() && commitDraft()}
-                  placeholder="teammate@example.com"
-                  aria-label="Teammate email"
-                  aria-invalid={!!emailError}
-                  className="mt-3 h-11"
-                />
-              )}
-              {emailError && (
-                <p className="mt-2 text-xs text-red-400">{emailError}</p>
-              )}
-            </section>
+            <TeamEmailsField
+              team={team}
+              userEmail={userEmail}
+              suggested={suggestedTeam}
+              description="Add the email each teammate signed in to Harp with. Everyone listed sees this request and hears when it's decided."
+            />
 
             {sections.map((section) => (
               <SchemaStepRenderer
@@ -257,10 +200,12 @@ export function RequestSheet({
             <Button
               type="submit"
               loading={submitting}
-              disabled={chosen.length === 0}
+              disabled={chosen.length === 0 || !!blockedReason}
               className="h-12 w-full rounded-full bg-tide text-sm font-normal text-white hover:bg-tide-hover"
             >
-              Send request
+              {units === 0
+                ? "Send request"
+                : `Request ${units} ${units === 1 ? "item" : "items"}`}
             </Button>
           </form>
         </FormProvider>

@@ -59,6 +59,7 @@ type Storage struct {
 	UserNotifications      UserNotificationsRepository
 	WalkIns                WalkInsRepository
 	Hardware               HardwareRepository
+	Prints                 PrintsRepository
 }
 
 type UsersRepository interface {
@@ -132,6 +133,12 @@ type SettingsRepository interface {
 	UpdateHardwareRequestSchema(ctx context.Context, fields []ApplicationSchemaField) error
 	GetHardwareRequestsEnabled(ctx context.Context) (bool, error)
 	SetHardwareRequestsEnabled(ctx context.Context, enabled bool) error
+	GetPrintRequestSchema(ctx context.Context) ([]ApplicationSchemaField, error)
+	UpdatePrintRequestSchema(ctx context.Context, fields []ApplicationSchemaField) error
+	GetPrintRequestsEnabled(ctx context.Context) (bool, error)
+	SetPrintRequestsEnabled(ctx context.Context, enabled bool) error
+	GetPrintBedSize(ctx context.Context) (PrintBedSize, error)
+	SetPrintBedSize(ctx context.Context, bed PrintBedSize) error
 	// RestoreDefaultFormSchema overwrites one of the editable form
 	// schemas with the default HARP ships with.
 	RestoreDefaultFormSchema(ctx context.Context, key string) error
@@ -358,6 +365,24 @@ type UserNotificationsRepository interface {
 	ListForUser(ctx context.Context, userID string, limit int) ([]UserNotification, error)
 }
 
+type PrintsRepository interface {
+	GetJob(ctx context.Context, id string) (*PrintJob, error)
+	CreateJob(ctx context.Context, requesterID string, memberIDs []string, file PrintFile, copies int, responses json.RawMessage) (*PrintJob, error)
+	ListForUser(ctx context.Context, userID string) ([]PrintJob, error)
+	ActiveCounts(ctx context.Context, userIDs []string) (map[string]int, error)
+	ReplaceFile(ctx context.Context, id, userID string, file PrintFile) (*PrintJob, error)
+	Cancel(ctx context.Context, id, userID string) (*PrintJob, error)
+	Act(ctx context.Context, id, adminID string, action PrintAction, in PrintActionInput) (*PrintJob, error)
+	List(ctx context.Context, filter, q string) ([]PrintJob, error)
+	Counts(ctx context.Context) (PrintJobCounts, error)
+	PrinterStates(ctx context.Context) ([]PrinterState, error)
+	QueueClock(ctx context.Context) (PrintQueueClock, error)
+	ListPrinters(ctx context.Context) ([]Printer, error)
+	CreatePrinter(ctx context.Context, p *Printer) error
+	UpdatePrinter(ctx context.Context, p *Printer) error
+	DeletePrinter(ctx context.Context, id string) error
+}
+
 type HardwareRepository interface {
 	ListItems(ctx context.Context, includeHidden bool) ([]HardwareItem, error)
 	GetItem(ctx context.Context, id string) (*HardwareItem, error)
@@ -422,5 +447,6 @@ func NewStorage(db *sql.DB) Storage {
 		EmailTemplates:         &EmailTemplatesStore{db: db},
 		EmailSends:             &EmailSendsStore{db: db},
 		Hardware:               &HardwareStore{db: db},
+		Prints:                 &PrintsStore{db: db},
 	}
 }

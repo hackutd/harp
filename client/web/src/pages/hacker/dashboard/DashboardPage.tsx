@@ -22,6 +22,7 @@ import { ApplicationStatusCards } from "../components/ApplicationStatusCards";
 import { SkyCardStack } from "../components/SkyCardStack";
 import { PILL_BASE, TONE_STYLES } from "../components/tones";
 import { useDirectoryStore } from "../directory/store";
+import { YourHardwareAndPrints } from "../hardware/components/YourHardwareAndPrints";
 import { getNotificationFeed } from "../notifications/api";
 import { NotificationRow } from "../notifications/components/NotificationRow";
 import { isUnseen, notificationHref } from "../notifications/utils";
@@ -448,6 +449,10 @@ export default function DashboardPage() {
           ))}
         </div>
       </section>
+
+      {/* Hardware and prints in motion; the hardware page opens with the
+          directory. */}
+      {directory?.access && <YourHardwareAndPrints />}
 
       {/* Notifications */}
       <section className="mt-5">

@@ -377,14 +377,25 @@ export default function SchedulePage() {
                   ))}
                   <div
                     ref={stripRef}
-                    className="relative col-span-full grid rounded-full bg-surface-2 p-1 [--day-on:#000] theme-light:[--day-on:var(--hacker-canvas)]"
+                    className={cn(
+                      "relative col-span-full grid rounded-full bg-surface-2 p-1",
+                      // On today the circle turns red, so its number goes white.
+                      dayIndex === todayIndex
+                        ? "[--day-on:#fff]"
+                        : "[--day-on:#000] theme-light:[--day-on:var(--hacker-canvas)]",
+                    )}
                     style={{
                       gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))`,
                     }}
                   >
                     <span
                       aria-hidden
-                      className="pointer-events-none absolute top-1/2 size-8 -translate-1/2 rounded-full bg-white theme-light:bg-ink"
+                      className={cn(
+                        "pointer-events-none absolute top-1/2 size-8 -translate-1/2 rounded-full",
+                        dayIndex === todayIndex
+                          ? "bg-red-400"
+                          : "bg-white theme-light:bg-ink",
+                      )}
                       style={{
                         left: `calc(0.25rem + (100% - 0.5rem) * (var(--day-pos, 0) + 0.5) / ${days.length})`,
                       }}
@@ -404,7 +415,7 @@ export default function SchedulePage() {
                             aria-pressed={isSelected}
                             className={cn(
                               "relative flex size-8 items-center justify-center rounded-full text-sm outline-none focus-visible:ring-2 focus-visible:ring-ink/40",
-                              isSelected ? "font-medium" : "font-light",
+                              isSelected ? "font-semibold" : "font-medium",
                             )}
                             // The number takes the on-circle colour only while
                             // the circle covers it, fading out within a quarter
@@ -448,7 +459,7 @@ export default function SchedulePage() {
                     {localTimeZone.abbrev || localTimeZone.iana}
                   </span>
                 </div>
-                <div className="min-w-0 flex-1 border-l border-ink/10 px-2 pt-1 pb-2 text-center">
+                <div className="min-w-0 flex-1 border-l border-ink/10 px-2 py-2 text-center">
                   <span className="block truncate text-xs font-semibold text-ink">
                     {format(
                       days[Math.min(dayIndex, days.length - 1)].date,

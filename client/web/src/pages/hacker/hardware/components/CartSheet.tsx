@@ -1,5 +1,5 @@
 import { IconShoppingCart, IconX } from "@tabler/icons-react";
-import { createElement } from "react";
+import { createElement, useRef } from "react";
 
 import {
   Sheet,
@@ -8,11 +8,16 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { useIsMobile } from "@/shared/hooks";
-import { categoryIcon, type HardwareItem } from "@/shared/lib/hardware";
+import {
+  categoryIcon,
+  type HardwareItem,
+  type HardwareRequest,
+} from "@/shared/lib/hardware";
 
 import type { Cart } from "../types";
-import { cartCount } from "../utils";
+import { cartCount, type DeskEntry } from "../utils";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { InProgressList } from "./InProgressList";
 import { QuantityStepper } from "./ItemCard";
 
 interface CartSheetProps {
@@ -25,6 +30,10 @@ interface CartSheetProps {
   onChange: (item: HardwareItem, quantity: number) => void;
   onClear: () => void;
   onRequest: () => void;
+  /** The team's hardware requests, listed under the cart as orders. */
+  requests?: HardwareRequest[];
+  /** Opens an order's full card. */
+  onOpenOrder?: (entry: DeskEntry) => void;
 }
 
 /** Everything the team has picked, opened from the cart icon. */
@@ -37,16 +46,29 @@ export function CartSheet({
   onChange,
   onClear,
   onRequest,
+  requests = [],
+  onOpenOrder,
 }: CartSheetProps) {
   const isMobile = useIsMobile();
   const chosen = items.filter((item) => cart[item.id]);
   const units = cartCount(cart);
+  // Opening an order hands off to the requests panel; focus going back to the
+  // cart button would close that panel the moment it opens.
+  const handingOff = useRef(false);
+  // Every request the team is on, in motion or done, newest first.
+  const orders = [...requests]
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+    .map((request): DeskEntry => ({ kind: "hardware", request }));
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side={isMobile ? "bottom" : "right"}
         onOpenAutoFocus={(e) => e.preventDefault()}
+        onCloseAutoFocus={(e) => {
+          if (handingOff.current) e.preventDefault();
+          handingOff.current = false;
+        }}
         className={
           isMobile
             ? "max-h-[90svh] overflow-y-auto rounded-t-xl p-5 pb-8"
@@ -70,9 +92,8 @@ export function CartSheet({
         </SheetDescription>
 
         {chosen.length === 0 ? (
-          <p className="mt-6 text-sm font-light text-ink/65">
-            Nothing here yet. Add hardware from the catalog and it shows up
-            here.
+          <p className="mt-4 border border-ink/15 px-3 py-6 text-center text-sm font-light text-ink/65">
+            Your cart is empty.
           </p>
         ) : (
           <ul className="mt-3 divide-y divide-ink/10">
@@ -150,6 +171,20 @@ export function CartSheet({
               : `Request ${units} ${units === 1 ? "item" : "items"}`}
           </button>
         </div>
+
+        {orders.length > 0 && (
+          <section className="mt-8">
+            <h3 className="mb-1 text-base font-medium text-ink">Past orders</h3>
+            <InProgressList
+              flat
+              entries={orders}
+              onOpen={(entry) => {
+                handingOff.current = true;
+                onOpenOrder?.(entry);
+              }}
+            />
+          </section>
+        )}
       </SheetContent>
     </Sheet>
   );
