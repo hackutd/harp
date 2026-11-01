@@ -10,6 +10,7 @@ import { cn } from "@/shared/lib/utils";
 import { useUserStore } from "@/shared/stores";
 
 import { cancelHardwareRequest } from "./api";
+import { DeskCorner } from "./components/DeskCorner";
 import { DetailSheet } from "./components/DetailSheet";
 import { RequestCard, RequestDetails } from "./components/RequestCard";
 import { SearchFilters } from "./components/SearchFilters";
@@ -17,6 +18,7 @@ import { cancelPrintJob } from "./prints/api";
 import { PrintDetails, PrintJobCard } from "./prints/components/PrintJobCard";
 import { PrintRequestSheet } from "./prints/components/PrintRequestSheet";
 import { ITEM_GRID } from "./styles";
+import { useCart } from "./useCart";
 import { useHardwareDesk } from "./useHardwareDesk";
 import {
   activeEntries,
@@ -43,8 +45,11 @@ const PHASES: EntryPhase[] = ["action", "active", "done"];
 export default function RequestsPage() {
   const [params, setParams] = useSearchParams();
   const userEmail = useUserStore((s) => s.user?.email ?? "");
+  const { cart, setCart, trimCart } = useCart();
+  const [cartOpen, setCartOpen] = useState(false);
+  const desk = useHardwareDesk(trimCart);
   const { hardware, prints, loading, setPrints, reloadHardware, reloadPrints } =
-    useHardwareDesk();
+    desk;
 
   const [query, setQuery] = useState("");
   const [types, setTypes] = useState<string[]>([]);
@@ -134,7 +139,8 @@ export default function RequestsPage() {
 
   return (
     <div className="mx-auto max-w-2xl px-5 pt-4 pb-8 md:max-w-none md:px-8 md:pt-6">
-      <div className="flex items-center gap-3">
+      {/* Leave room for the three buttons pinned to the corner. */}
+      <div className="flex items-center gap-3 pr-36">
         {/* The bare chevron the application page uses, nudging left on hover. */}
         <Link
           to="/app/hardware"
@@ -147,6 +153,13 @@ export default function RequestsPage() {
           Your requests
         </h1>
       </div>
+      <DeskCorner
+        desk={desk}
+        cart={cart}
+        onCartChange={setCart}
+        cartOpen={cartOpen}
+        onCartOpenChange={setCartOpen}
+      />
 
       <section className="mt-6">
         <SearchFilters

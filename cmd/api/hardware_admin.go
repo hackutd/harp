@@ -158,10 +158,10 @@ func (app *application) updateHardwareItemHandler(w http.ResponseWriter, r *http
 	app.respondHardwareItem(w, r, http.StatusOK, item.ID)
 }
 
-// deleteHardwareItemHandler removes an item nobody has requested.
+// deleteHardwareItemHandler removes an item no open request names.
 //
 //	@Summary		Delete a hardware item (Admin)
-//	@Description	409 once a request names the item: hide it instead, so past requests stay readable.
+//	@Description	Also removes it from closed requests, deleting any left empty. 409 while a pending, approved or checked-out request names it.
 //	@Tags			admin/hardware
 //	@Param			itemID	path	string	true	"Item ID"
 //	@Success		204
@@ -176,7 +176,7 @@ func (app *application) deleteHardwareItemHandler(w http.ResponseWriter, r *http
 	err := app.store.Hardware.DeleteItem(r.Context(), chi.URLParam(r, "itemID"))
 	switch {
 	case errors.Is(err, store.ErrConflict):
-		app.conflictResponse(w, r, errors.New("this item has been requested, so it can only be hidden"))
+		app.conflictResponse(w, r, errors.New("this item is on a request that isn't closed yet; close it first or hide the item"))
 	case errors.Is(err, store.ErrNotFound):
 		app.notFoundResponse(w, r, err)
 	case err != nil:

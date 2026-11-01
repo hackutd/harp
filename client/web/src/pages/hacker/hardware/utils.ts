@@ -11,7 +11,7 @@ import {
   type PrintJob,
 } from "@/shared/lib/prints";
 
-import type { Cart } from "./types";
+import type { Cart, HardwarePageData } from "./types";
 
 /**
  * Items in any of the picked categories (all when none are picked) that match
@@ -270,4 +270,30 @@ export function requestTitle(req: HardwareRequest): string {
 /** The file's name and copies, for a print's title. */
 export function printTitle(job: PrintJob): string {
   return job.copies > 1 ? `${job.file_name} × ${job.copies}` : job.file_name;
+}
+
+/** Why the team can't request hardware right now, or null when they can. */
+export function hardwareBlockedReason(
+  data: HardwarePageData | null,
+): string | null {
+  if (!data) return null;
+  if (!data.requests_open) {
+    return "Hardware requests open during hacking. You can look around in the meantime.";
+  }
+  if (!data.checked_in) return "Check in at the event to request hardware.";
+  return null;
+}
+
+/** Set once the team is on the most open requests allowed. */
+export function hardwareLimitReason(
+  data: HardwarePageData | null,
+): string | null {
+  // The same count the server checks on submit, lapsed holds included.
+  if (
+    !data ||
+    data.requests.filter(isOpenRequest).length < data.max_open_requests
+  ) {
+    return null;
+  }
+  return `You're on ${data.max_open_requests} requests waiting on the desk, the most at once. Cancel one or wait for a decision.`;
 }

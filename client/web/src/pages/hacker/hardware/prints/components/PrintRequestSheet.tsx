@@ -167,9 +167,14 @@ export function PrintRequestSheet({
           {fixing ? "Upload a fixed file" : "Send a 3D print"}
         </SheetTitle>
         <SheetDescription className="text-sm font-light text-ink/65">
-          {fixing
-            ? `For ${fixing.file_name}. It goes back to the desk for review and keeps its place in line.`
-            : "The ECSW Maker Space checks every file before it goes in the queue."}
+          {fixing ? (
+            `For ${fixing.file_name}. It goes back to the desk for review and keeps its place in line.`
+          ) : (
+            <>
+              The <span className="font-semibold">ECSW Maker Space</span> checks
+              every file before it goes in the queue.
+            </>
+          )}
         </SheetDescription>
 
         {blockedReason && (

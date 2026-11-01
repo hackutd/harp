@@ -199,6 +199,9 @@ func TestIntegrationHardwareLifecycle(t *testing.T) {
 	if err != nil || partial.Status != HardwareRequestCheckedOut {
 		t.Fatalf("partial return = %+v, %v", partial, err)
 	}
+	if err := s.DeleteItem(ctx, pi.ID); !errors.Is(err, ErrConflict) {
+		t.Fatalf("deleting an item still lent out: err = %v, want ErrConflict", err)
+	}
 	closed, err := s.Return(ctx, req.ID, HardwareReturn{LicenseReturned: true, Close: true, Notes: "one Pi lost"})
 	if err != nil {
 		t.Fatal(err)
@@ -210,19 +213,30 @@ func TestIntegrationHardwareLifecycle(t *testing.T) {
 		t.Fatalf("closed short: %+v, want 1 missing, 2 available", got)
 	}
 
-	if err := s.DeleteItem(ctx, pi.ID); !errors.Is(err, ErrConflict) {
-		t.Fatalf("deleting a requested item: err = %v, want ErrConflict", err)
-	}
-	if err := s.DeleteItem(ctx, hidden.ID); err != nil {
-		t.Fatalf("deleting an unrequested item: %v", err)
-	}
-
 	counts, err := s.Counts(ctx)
 	if err != nil || counts.Closed != 1 {
 		t.Fatalf("counts = %+v, %v; want one closed", counts, err)
 	}
 	if found, err := s.List(ctx, HardwareFilterAll, "carol"); err != nil || len(found) != 1 {
 		t.Fatalf("search by name = %v, %v", found, err)
+	}
+
+	if err := s.DeleteItem(ctx, hidden.ID); err != nil {
+		t.Fatalf("deleting an unrequested item: %v", err)
+	}
+	// Deleting an item only on closed requests drops its lines; the request
+	// goes with its last item.
+	if err := s.DeleteItem(ctx, pi.ID); err != nil {
+		t.Fatalf("deleting an item on a closed request: %v", err)
+	}
+	if got, err := s.GetRequest(ctx, req.ID); err != nil || len(got.Lines) != 1 || got.Lines[0].ItemID != wires.ID {
+		t.Fatalf("request after deleting the Pi = %+v, %v; want only the wires", got, err)
+	}
+	if err := s.DeleteItem(ctx, wires.ID); err != nil {
+		t.Fatalf("deleting the request's last item: %v", err)
+	}
+	if _, err := s.GetRequest(ctx, req.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("emptied request: err = %v, want ErrNotFound", err)
 	}
 }
 

@@ -264,8 +264,10 @@ export function InventoryTab() {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete {deleting?.name}?</AlertDialogTitle>
             <AlertDialogDescription>
-              Only items nobody has requested can be deleted. Once a team has
-              asked for one, hide it instead so past requests stay readable.
+              This can&apos;t be undone. The item also comes off every closed
+              request that named it, and a closed request with nothing else on
+              it is deleted. Items on a pending, held or checked-out request
+              can&apos;t be deleted until it closes; hide them instead.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

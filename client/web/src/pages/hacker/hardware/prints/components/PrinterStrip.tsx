@@ -32,35 +32,65 @@ interface PrinterStripProps {
   printers: PrinterState[];
   /** Printers running one of the team's prints, marked as theirs. */
   mine: Set<string>;
+  /** Match artwork to the surface when it differs from the page theme. */
+  artTheme?: keyof typeof ART;
+  /** Small tooltip tiles; the surrounding header provides the summary. */
+  compact?: boolean;
 }
 
 /** Every printer at the desk as a tile: printing, free or offline. */
-export function PrinterStrip({ printers, mine }: PrinterStripProps) {
-  const art = ART[useTheme()];
+export function PrinterStrip({
+  printers,
+  mine,
+  artTheme,
+  compact = false,
+}: PrinterStripProps) {
+  const theme = useTheme();
+  const art = ART[artTheme ?? theme];
 
   if (printers.length === 0) {
     return (
-      <p className="text-sm font-light text-ink/65">
+      <p
+        className={cn("font-light text-ink/65", compact ? "text-xs" : "text-sm")}
+      >
         The print desk hasn&apos;t set up its printers yet.
       </p>
     );
   }
 
   return (
-    <section aria-labelledby="printers-heading" className="min-w-0">
-      <h2 id="printers-heading" className="text-sm font-light text-ink/65">
-        {printerSummary(printers)}
-      </h2>
-      {/* Six to a row, the desk's usual count; three on a narrow phone. */}
-      <ul className="mt-3 grid grid-cols-3 gap-x-2 gap-y-4 sm:grid-cols-6">
+    <section
+      aria-label={compact ? "3D Printers" : undefined}
+      aria-labelledby={compact ? undefined : "printers-heading"}
+      className="min-w-0"
+    >
+      {!compact && (
+        <h2 id="printers-heading" className="text-sm font-light text-ink/65">
+          {printerSummary(printers)}
+        </h2>
+      )}
+      <ul
+        className={cn(
+          "grid",
+          compact
+            ? "grid-cols-6 gap-1"
+            : "mt-3 grid-cols-3 gap-x-2 gap-y-4 sm:grid-cols-6",
+        )}
+      >
         {printers.map((p) => {
           const yours = mine.has(p.id);
           return (
             <li
               key={p.id}
-              className="flex min-w-0 flex-col items-center gap-1.5 text-center"
+              className={cn(
+                "flex min-w-0 flex-col items-center text-center",
+                compact ? "gap-0.5" : "gap-1.5",
+              )}
             >
-              <span aria-hidden="true" className="rounded-xl p-1">
+              <span
+                aria-hidden="true"
+                className={cn("rounded-xl", compact ? "p-0.5" : "p-1")}
+              >
                 {p.status === "printing" ? (
                   <picture>
                     {/* A still printer for anyone who'd rather not have
@@ -72,7 +102,10 @@ export function PrinterStrip({ printers, mine }: PrinterStripProps) {
                     <img
                       src={art.printing}
                       alt=""
-                      className="aspect-square w-full max-w-14"
+                      className={cn(
+                        "aspect-square w-full",
+                        compact ? "max-w-9" : "max-w-14",
+                      )}
                     />
                   </picture>
                 ) : (
@@ -80,18 +113,24 @@ export function PrinterStrip({ printers, mine }: PrinterStripProps) {
                     src={art.idle}
                     alt=""
                     className={cn(
-                      "aspect-square w-full max-w-14",
+                      "aspect-square w-full",
+                      compact ? "max-w-9" : "max-w-14",
                       p.status === "offline" && "opacity-35 grayscale",
                     )}
                   />
                 )}
               </span>
-              <span className="w-full truncate text-xs text-ink/85">
+              <span
+                className={
+                  compact ? "sr-only" : "w-full truncate text-xs text-ink/85"
+                }
+              >
                 {p.name}
               </span>
               <span
                 className={cn(
-                  "rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap",
+                  "rounded-full py-0.5 font-medium whitespace-nowrap",
+                  compact ? "px-1 text-[10px]" : "px-2 text-[11px]",
                   STATUS_BADGES[p.status],
                 )}
               >

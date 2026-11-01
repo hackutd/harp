@@ -8,8 +8,6 @@ import (
 	"fmt"
 	"strings"
 	"time"
-
-	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // HardwarePickupWindow is how long an approval holds hardware for the team to
@@ -310,26 +308,53 @@ func (s *HardwareStore) UpdateItem(ctx context.Context, i *HardwareItem) error {
 	return err
 }
 
-// DeleteItem removes an item no request has ever named. One that has been
-// requested is a conflict: hide it instead, so the history stays readable.
+// DeleteItem removes an item and its lines on closed requests, along with any
+// closed request that named nothing else. An item still on a pending,
+// approved or checked-out request is a conflict.
 func (s *HardwareStore) DeleteItem(ctx context.Context, id string) error {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	result, err := s.db.ExecContext(ctx, `DELETE FROM hardware_items WHERE id = $1`, id)
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) && pgErr.Code == "23503" {
-			return ErrConflict
-		}
 		return err
 	}
-	if n, err := result.RowsAffected(); err != nil {
-		return err
-	} else if n == 0 {
+	defer tx.Rollback()
+
+	// The lock makes a request naming the item wait for this, then fail its foreign key.
+	err = tx.QueryRowContext(ctx, `SELECT id FROM hardware_items WHERE id = $1 FOR UPDATE`, id).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
 	}
-	return nil
+	if err != nil {
+		return err
+	}
+
+	var open bool
+	if err := tx.QueryRowContext(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM hardware_request_lines l
+			JOIN hardware_requests r ON r.id = l.request_id
+			WHERE l.item_id = $1 AND NOT (`+hardwareFilterSQL[HardwareFilterClosed]+`))
+	`, id).Scan(&open); err != nil {
+		return err
+	}
+	if open {
+		return ErrConflict
+	}
+
+	for _, q := range []string{
+		`DELETE FROM hardware_requests r
+		 WHERE EXISTS (SELECT 1 FROM hardware_request_lines l WHERE l.request_id = r.id AND l.item_id = $1)
+		   AND NOT EXISTS (SELECT 1 FROM hardware_request_lines l WHERE l.request_id = r.id AND l.item_id <> $1)`,
+		`DELETE FROM hardware_request_lines WHERE item_id = $1`,
+		`DELETE FROM hardware_items WHERE id = $1`,
+	} {
+		if _, err := tx.ExecContext(ctx, q, id); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // UpdatePhoto sets an item's photo; empty data removes it.
