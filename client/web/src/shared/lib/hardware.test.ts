@@ -8,6 +8,7 @@ import {
   groupByCategory,
   type HardwareRequest,
   hardwareStage,
+  hardwareStatusLine,
   lineQuantity,
   memberName,
   minutesUntil,
@@ -143,5 +144,30 @@ describe("lineQuantity", () => {
 describe("formatWhen", () => {
   it("names the day for a weekend-long event", () => {
     expect(formatWhen("2026-11-07T20:42:00Z")).toBe("Sat 2:42 PM");
+  });
+});
+
+describe("hardwareStatusLine", () => {
+  const now = Date.parse("2026-11-07T20:00:00Z");
+  it("counts down a live hold", () => {
+    const req = makeRequest({
+      status: "approved",
+      pickup_by: "2026-11-07T20:42:00Z",
+    });
+    expect(hardwareStatusLine(req, now)).toBe(
+      "Ready to pick up · 42 minutes left",
+    );
+  });
+  it("names a lapsed hold, a checkout and the rest by stage", () => {
+    expect(
+      hardwareStatusLine(
+        makeRequest({ status: "approved", pickup_by: "2026-11-07T19:00:00Z" }),
+        now,
+      ),
+    ).toBe("Hold expired");
+    expect(
+      hardwareStatusLine(makeRequest({ status: "checked_out" }), now),
+    ).toBe("Checked out · return after judging");
+    expect(hardwareStatusLine(makeRequest(), now)).toBe("Pending");
   });
 });

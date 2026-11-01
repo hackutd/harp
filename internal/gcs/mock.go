@@ -21,6 +21,11 @@ func (m *MockClient) GenerateImageUploadURL(ctx context.Context, objectPath stri
 	return args.String(0), args.Error(1)
 }
 
+func (m *MockClient) GenerateModelUploadURL(ctx context.Context, objectPath string) (string, error) {
+	args := m.Called(ctx, objectPath)
+	return args.String(0), args.Error(1)
+}
+
 func (m *MockClient) GenerateDownloadURL(ctx context.Context, objectPath string) (string, error) {
 	args := m.Called(ctx, objectPath)
 	return args.String(0), args.Error(1)
@@ -55,6 +60,14 @@ func (m *MockClient) OpenObject(ctx context.Context, objectPath string) (io.Read
 		return nil, args.Error(1)
 	}
 	return args.Get(0).(io.ReadCloser), args.Error(1)
+}
+
+func (m *MockClient) OpenRawObject(ctx context.Context, objectPath string) (io.ReadCloser, string, error) {
+	args := m.Called(ctx, objectPath)
+	if args.Get(0) == nil {
+		return nil, args.String(1), args.Error(2)
+	}
+	return args.Get(0).(io.ReadCloser), args.String(1), args.Error(2)
 }
 
 func (m *MockClient) DeleteObject(ctx context.Context, objectPath string) error {

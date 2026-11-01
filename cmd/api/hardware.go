@@ -25,7 +25,8 @@ const (
 	// hardwareMaxOpenRequests caps the pending or held requests a hacker can
 	// be on at once, so one team can't flood the desk's queue.
 	hardwareMaxOpenRequests = 3
-	hardwarePageURL         = "/app/hardware"
+	// hardwareRequestsURL is the team's requests page, hardware and prints.
+	hardwareRequestsURL = "/app/hardware/requests"
 	// hardwareLapseSweepInterval is how often lapsed holds are looked for.
 	hardwareLapseSweepInterval = time.Minute
 )
@@ -159,6 +160,8 @@ type HardwarePageResponse struct {
 	RequestsOpen bool `json:"requests_open"`
 	CheckedIn    bool `json:"checked_in"`
 	MaxTeamSize  int  `json:"max_team_size"`
+	// MaxOpenRequests caps the pending or approved requests a hacker can be on.
+	MaxOpenRequests int `json:"max_open_requests"`
 }
 
 // getHardwarePageHandler returns the hardware page in one call.
@@ -202,12 +205,13 @@ func (app *application) getHardwarePageHandler(w http.ResponseWriter, r *http.Re
 	}
 
 	if err := app.jsonResponse(w, http.StatusOK, HardwarePageResponse{
-		Items:        hardwareItemViews(items),
-		Requests:     app.hardwareRequestViews(r.Context(), requests, false),
-		Schema:       schema,
-		RequestsOpen: open,
-		CheckedIn:    elig.CheckedIn,
-		MaxTeamSize:  hardwareMaxTeamSize,
+		Items:           hardwareItemViews(items),
+		Requests:        app.hardwareRequestViews(r.Context(), requests, false),
+		Schema:          schema,
+		RequestsOpen:    open,
+		CheckedIn:       elig.CheckedIn,
+		MaxTeamSize:     hardwareMaxTeamSize,
+		MaxOpenRequests: hardwareMaxOpenRequests,
 	}); err != nil {
 		app.internalServerError(w, r, err)
 	}
@@ -285,42 +289,9 @@ func (app *application) createHardwareRequestHandler(w http.ResponseWriter, r *h
 		return
 	}
 
-	emails := []string{}
-	seen := map[string]bool{strings.ToLower(user.Email): true}
-	for _, e := range req.TeamEmails {
-		e = strings.ToLower(strings.TrimSpace(e))
-		if !seen[e] {
-			seen[e] = true
-			emails = append(emails, e)
-		}
-	}
-	if len(emails) > hardwareMaxTeamSize-1 {
-		app.badRequestResponse(w, r, fmt.Errorf("a team has at most %d people", hardwareMaxTeamSize))
+	memberIDs, _, ok := app.resolveTeam(w, r, user, req.TeamEmails)
+	if !ok {
 		return
-	}
-	memberIDs := []string{user.ID}
-	if len(emails) > 0 {
-		team, err := app.store.Hardware.ResolveTeam(r.Context(), emails)
-		if err != nil {
-			app.internalServerError(w, r, err)
-			return
-		}
-		byEmail := make(map[string]store.HardwareTeamMember, len(team))
-		for _, m := range team {
-			byEmail[strings.ToLower(m.Email)] = m
-		}
-		for _, e := range emails {
-			m, found := byEmail[e]
-			switch {
-			case !found:
-				app.badRequestResponse(w, r, fmt.Errorf("%s doesn't have a Harp account", e))
-				return
-			case m.Role != store.RoleHacker || !m.Member:
-				app.badRequestResponse(w, r, fmt.Errorf("%s isn't a hacker with a confirmed RSVP", e))
-				return
-			}
-			memberIDs = append(memberIDs, m.UserID)
-		}
 	}
 
 	fullSchema, err := app.store.Settings.GetHardwareRequestSchema(r.Context())
@@ -356,6 +327,53 @@ func (app *application) createHardwareRequestHandler(w http.ResponseWriter, r *h
 	}); err != nil {
 		app.internalServerError(w, r, err)
 	}
+}
+
+// resolveTeam turns the teammate emails on a hardware or print request into
+// user ids, the caller first, with each member's email alongside. Every
+// teammate must be a hacker passing the directory's RSVP rule; otherwise it
+// answers 400 naming the email at fault and reports false.
+func (app *application) resolveTeam(w http.ResponseWriter, r *http.Request, user *store.User, teamEmails []string) ([]string, []string, bool) {
+	emails := []string{}
+	seen := map[string]bool{strings.ToLower(user.Email): true}
+	for _, e := range teamEmails {
+		e = strings.ToLower(strings.TrimSpace(e))
+		if !seen[e] {
+			seen[e] = true
+			emails = append(emails, e)
+		}
+	}
+	if len(emails) > hardwareMaxTeamSize-1 {
+		app.badRequestResponse(w, r, fmt.Errorf("a team has at most %d people", hardwareMaxTeamSize))
+		return nil, nil, false
+	}
+	memberIDs, memberEmails := []string{user.ID}, []string{user.Email}
+	if len(emails) == 0 {
+		return memberIDs, memberEmails, true
+	}
+	team, err := app.store.Hardware.ResolveTeam(r.Context(), emails)
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return nil, nil, false
+	}
+	byEmail := make(map[string]store.HardwareTeamMember, len(team))
+	for _, m := range team {
+		byEmail[strings.ToLower(m.Email)] = m
+	}
+	for _, e := range emails {
+		m, found := byEmail[e]
+		switch {
+		case !found:
+			app.badRequestResponse(w, r, fmt.Errorf("%s doesn't have a Harp account", e))
+			return nil, nil, false
+		case m.Role != store.RoleHacker || !m.Member:
+			app.badRequestResponse(w, r, fmt.Errorf("%s isn't a hacker with a confirmed RSVP", e))
+			return nil, nil, false
+		}
+		memberIDs = append(memberIDs, m.UserID)
+		memberEmails = append(memberEmails, m.Email)
+	}
+	return memberIDs, memberEmails, true
 }
 
 // cancelHardwareRequestHandler withdraws a request before pickup.
@@ -423,6 +441,11 @@ func (app *application) getHardwarePhotoHandler(w http.ResponseWriter, r *http.R
 // hardwarePushTTL: a pickup notice is moot once the hold lapses.
 const hardwarePushTTL = store.HardwarePickupWindow
 
+// hardwareRequestURL opens the team's requests page on one request's card.
+func hardwareRequestURL(id string) string {
+	return hardwareRequestsURL + "?request=" + id
+}
+
 // hardwareLocalClock formats t in the organizer's local time; offsetMinutes is
 // their UTC offset, so the pickup time reads in the venue's time.
 func hardwareLocalClock(t time.Time, offsetMinutes int) string {
@@ -438,7 +461,7 @@ func (app *application) notifyHardwareHoldChanged(ctx context.Context, req *stor
 		body += " Pick it up by " + hardwareLocalClock(*req.PickupBy, offsetMinutes) + "."
 	}
 	for _, m := range req.Members {
-		app.notifyUser(ctx, m.UserID, "Your hardware hold changed", body, hardwarePageURL, hardwarePushTTL)
+		app.notifyUser(ctx, m.UserID, "Your hardware hold changed", body, hardwareRequestURL(req.ID), hardwarePushTTL)
 	}
 }
 
@@ -463,7 +486,7 @@ func (app *application) notifyHardwareDecision(ctx context.Context, req *store.H
 	}
 
 	for _, m := range req.Members {
-		app.notifyUser(ctx, m.UserID, title, body, hardwarePageURL, hardwarePushTTL)
+		app.notifyUser(ctx, m.UserID, title, body, hardwareRequestURL(req.ID), hardwarePushTTL)
 		name := ""
 		if m.FirstName != nil {
 			name = *m.FirstName
@@ -505,7 +528,7 @@ func (app *application) sweepLapsedHardwareHolds(ctx context.Context) {
 	for _, req := range lapsed {
 		body := "Nobody picked it up in time, so the hold lapsed. Ask at the hardware desk; it may still be there."
 		for _, m := range req.Members {
-			app.notifyUser(ctx, m.UserID, "Your hardware hold lapsed", body, hardwarePageURL, hardwarePushTTL)
+			app.notifyUser(ctx, m.UserID, "Your hardware hold lapsed", body, hardwareRequestURL(req.ID), hardwarePushTTL)
 		}
 	}
 }

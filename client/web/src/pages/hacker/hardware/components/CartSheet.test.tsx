@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { HardwareItem } from "@/shared/lib/hardware";
+import type { HardwareItem, HardwareRequest } from "@/shared/lib/hardware";
 
 import { CartSheet } from "./CartSheet";
 
@@ -82,9 +82,48 @@ describe("CartSheet", () => {
     expect(onClear).toHaveBeenCalledOnce();
   });
 
+  it("lists every order under the cart, newest first", async () => {
+    const onOpenOrder = vi.fn();
+    const request = (id: string, status: HardwareRequest["status"]) =>
+      ({
+        id,
+        requester_id: "u1",
+        status,
+        expired: false,
+        responses: {},
+        decided_at: null,
+        pickup_by: null,
+        decision_note: "",
+        checked_out_at: null,
+        returned_at: null,
+        created_at:
+          id === "new" ? "2026-11-07T19:00:00Z" : "2026-11-07T18:00:00Z",
+        updated_at: "2026-11-07T18:00:00Z",
+        members: [],
+        lines: [],
+      }) satisfies HardwareRequest;
+    renderCart({
+      requests: [request("old", "returned"), request("new", "pending")],
+      onOpenOrder,
+    });
+    expect(screen.getByText("Past orders")).toBeInTheDocument();
+    expect(screen.queryByText("In progress")).not.toBeInTheDocument();
+    const rows = screen
+      .getAllByRole("button")
+      .filter((b) => /Pending|Returned/.test(b.textContent ?? ""));
+    expect(rows.map((r) => r.textContent)).toEqual([
+      expect.stringContaining("Pending"),
+      expect.stringContaining("Returned"),
+    ]);
+    await userEvent.click(screen.getByRole("button", { name: /Pending/ }));
+    expect(onOpenOrder).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "hardware" }),
+    );
+  });
+
   it("shows an empty cart without a clear button", () => {
     renderCart({ cart: {} });
-    expect(screen.getByText(/Nothing here yet/)).toBeInTheDocument();
+    expect(screen.getByText("Your cart is empty.")).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Clear cart" }),
     ).not.toBeInTheDocument();

@@ -278,7 +278,7 @@ func TestApproveHardwareRequest(t *testing.T) {
 		}
 		hw.On("Approve", mock.Anything, "req-1", "admin-1", mock.Anything, "").Return(approved, false, nil).Once()
 		notifs.On("Create", mock.Anything, mock.MatchedBy(func(n *store.UserNotification) bool {
-			return strings.Contains(n.Body, "3:42 PM") && *n.URL == hardwarePageURL
+			return strings.Contains(n.Body, "3:42 PM") && *n.URL == hardwareRequestURL("req-1")
 		})).Return(nil).Twice()
 		wantData := mock.MatchedBy(func(d mailer.TemplateData) bool {
 			return d.PickupBy == "3:42 PM" && len(d.Hardware) == 1 && d.Hardware[0].Name == "Raspberry Pi 5"
@@ -326,7 +326,7 @@ func TestSweepLapsedHardwareHolds(t *testing.T) {
 		Members: []store.HardwareRequestMember{{UserID: "user-1"}, {UserID: "user-2"}},
 	}}, nil).Once()
 	notifs.On("Create", mock.Anything, mock.MatchedBy(func(n *store.UserNotification) bool {
-		return n.Title == "Your hardware hold lapsed" && *n.URL == hardwarePageURL
+		return n.Title == "Your hardware hold lapsed" && *n.URL == hardwareRequestURL("req-1")
 	})).Return(nil).Twice()
 
 	app.sweepLapsedHardwareHolds(t.Context())

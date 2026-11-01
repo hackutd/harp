@@ -22,7 +22,11 @@ const (
 	imageURLExpiry     = 24 * time.Hour
 	resumeContentType  = "application/pdf"
 	maxResumeSizeBytes = 5 * 1024 * 1024
-	maxImageSizeBytes  = 2 * 1024 * 1024
+	MaxImageSizeBytes  = 2 * 1024 * 1024
+	// ModelContentType is what a 3D print upload must be sent as, gzipped:
+	// an STL shrinks 3-12x, and storage keeps the exact file underneath.
+	ModelContentType  = "model/stl"
+	MaxModelSizeBytes = 50 * 1024 * 1024
 )
 
 var AllowedImageContentTypes = map[string]bool{
@@ -74,7 +78,7 @@ func (c *GCSClient) GenerateImageUploadURL(_ context.Context, objectPath string,
 		Expires:     time.Now().Add(signedURLExpiry),
 		ContentType: contentType,
 		Headers: []string{
-			fmt.Sprintf("x-goog-content-length-range:0,%d", maxImageSizeBytes),
+			fmt.Sprintf("x-goog-content-length-range:0,%d", MaxImageSizeBytes),
 		},
 		Scheme: storage.SigningSchemeV4,
 	})
@@ -83,6 +87,21 @@ func (c *GCSClient) GenerateImageUploadURL(_ context.Context, objectPath string,
 	}
 
 	return url, nil
+}
+
+// GenerateModelUploadURL signs a gzipped upload of an STL to 3D print. The
+// length range caps the gzipped bytes; whoever reads it back caps the rest.
+func (c *GCSClient) GenerateModelUploadURL(_ context.Context, objectPath string) (string, error) {
+	return c.bucket.SignedURL(objectPath, &storage.SignedURLOptions{
+		Method:      "PUT",
+		Expires:     time.Now().Add(signedURLExpiry),
+		ContentType: ModelContentType,
+		Headers: []string{
+			"content-encoding:gzip",
+			fmt.Sprintf("x-goog-content-length-range:0,%d", MaxModelSizeBytes),
+		},
+		Scheme: storage.SigningSchemeV4,
+	})
 }
 
 func (c *GCSClient) GenerateDownloadURL(_ context.Context, objectPath string) (string, error) {
@@ -147,6 +166,16 @@ func (c *GCSClient) DeleteObject(ctx context.Context, objectPath string) error {
 
 func (c *GCSClient) OpenObject(ctx context.Context, objectPath string) (io.ReadCloser, error) {
 	return c.bucket.Object(objectPath).NewReader(ctx)
+}
+
+// OpenRawObject reads an object as stored, leaving a gzip-encoded one
+// zipped, and returns its Content-Encoding.
+func (c *GCSClient) OpenRawObject(ctx context.Context, objectPath string) (io.ReadCloser, string, error) {
+	r, err := c.bucket.Object(objectPath).ReadCompressed(true).NewReader(ctx)
+	if err != nil {
+		return nil, "", err
+	}
+	return r, r.Attrs.ContentEncoding, nil
 }
 
 func (c *GCSClient) Close() error {

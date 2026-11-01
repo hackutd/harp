@@ -32,5 +32,6 @@ func New() store.Storage {
 		EmailTemplates:         &MockEmailTemplatesStore{},
 		EmailSends:             &MockEmailSendsStore{},
 		Hardware:               &MockHardwareStore{},
+		Prints:                 &MockPrintsStore{},
 	}
 }

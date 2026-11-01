@@ -9,6 +9,8 @@ import { stockLevel } from "../utils";
 interface QuantityStepperProps {
   name: string;
   quantity: number;
+  /** The lowest it goes; 0 by default, which takes it out of the cart. */
+  min?: number;
   max: number;
   onChange: (quantity: number) => void;
 }
@@ -16,6 +18,7 @@ interface QuantityStepperProps {
 export function QuantityStepper({
   name,
   quantity,
+  min = 0,
   max,
   onChange,
 }: QuantityStepperProps) {
@@ -27,7 +30,7 @@ export function QuantityStepper({
         type="button"
         className={button}
         onClick={() => onChange(quantity - 1)}
-        disabled={quantity <= 0}
+        disabled={quantity <= min}
         aria-label={`One fewer ${name}`}
       >
         <IconMinus className="size-4" strokeWidth={1.75} />

@@ -79,7 +79,7 @@ const DIRECTORY_ITEM: NavItem = {
 // Hardware opens with the directory (same RSVP rule), so it rides on the
 // directory status rather than fetching its own.
 const HARDWARE_ITEM: NavItem = {
-  label: "Hardware",
+  label: "Hardware & 3D prints",
   to: "/app/hardware",
   icon: IconCpu,
   activeIcon: IconCpu,

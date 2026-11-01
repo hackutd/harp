@@ -284,7 +284,11 @@ function CheckoutForm({ request, items, onDone }: FormProps) {
             <SelectTrigger className="mt-2 w-full">
               <SelectValue placeholder="Add another item" />
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent
+              position="popper"
+              align="start"
+              matchTriggerHeight={false}
+            >
               {addable.map((i) => (
                 <SelectItem key={i.id} value={i.id}>
                   {i.name} ({availableFor(i, request)} available)
@@ -311,7 +315,11 @@ function CheckoutForm({ request, items, onDone }: FormProps) {
               <SelectTrigger className="w-full">
                 <SelectValue placeholder="Pick a teammate" />
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent
+                position="popper"
+                align="start"
+                matchTriggerHeight={false}
+              >
                 {request.members.map((m) => (
                   <SelectItem key={m.user_id} value={m.user_id}>
                     {memberName(m)}
