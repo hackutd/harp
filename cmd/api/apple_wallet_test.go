@@ -1,29 +1,47 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
+	"github.com/hackutd/harp/internal/applewallet"
+	"github.com/hackutd/harp/internal/store"
 	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/stretchr/testify/mock"
 	"go.uber.org/zap"
 )
 
 type fakeAppleWalletPassGenerator struct {
-	pass      []byte
-	err       error
-	userID    string
-	userEmail string
-	code      string
+	pass   []byte
+	err    error
+	holder applewallet.Holder
 }
 
-func (f *fakeAppleWalletPassGenerator) Generate(userID, email, code string) ([]byte, error) {
-	f.userID = userID
-	f.userEmail = email
-	f.code = code
+func (f *fakeAppleWalletPassGenerator) Generate(holder applewallet.Holder) ([]byte, error) {
+	f.holder = holder
 	return f.pass, f.err
+}
+
+// expectPassDetails stubs the reads behind the pass's name, group and dates.
+func expectPassDetails(app *application, appErr, datesErr error) {
+	start, end := "2026-11-15", "2026-11-16"
+	var a *store.Application
+	if appErr == nil {
+		group := "B"
+		a = &store.Application{
+			ID:        "3f9a2c7e-1b2d-4e5f-8a9b-0c1d2e3f4a5b",
+			Responses: json.RawMessage(`{"first_name":"Ada","last_name":"Lovelace"}`),
+			MealGroup: &group,
+		}
+	}
+	app.store.Application.(*storemock.MockApplicationStore).
+		On("GetByUserID", mock.Anything, "user-1").Return(a, appErr).Once()
+	app.store.Settings.(*storemock.MockSettingsStore).
+		On("GetHackathonDateRange", mock.Anything).
+		Return(store.HackathonDateRange{StartDate: &start, EndDate: &end}, datesErr).Once()
 }
 
 func TestGetAppleWalletStatusHandler(t *testing.T) {
@@ -64,6 +82,7 @@ func TestGetAppleWalletPassHandler(t *testing.T) {
 		store:             storemock.New(),
 		appleWalletPasses: generator,
 	}
+	expectPassDetails(app, nil, nil)
 	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 	mockSettings.On("GetHackathonName", mock.Anything).Return("HackUTD 2026", nil).Once()
 
@@ -88,13 +107,81 @@ func TestGetAppleWalletPassHandler(t *testing.T) {
 	if response.Body.String() != "signed pass" {
 		t.Errorf("body = %q", response.Body.String())
 	}
-	if generator.userID != "user-1" || generator.userEmail != "hacker@test.com" {
-		t.Errorf("Generate() called with %q, %q", generator.userID, generator.userEmail)
+	want := applewallet.Holder{
+		UserID:      "user-1",
+		Email:       "hacker@test.com",
+		Code:        app.personCode("user-1"),
+		Name:        "Ada Lovelace",
+		Group:       "B",
+		Date:        "November 15-16",
+		Ticket:      "3F9A2C",
+		Venue:       passVenue,
+		Destination: passDestination,
 	}
-	if generator.code != app.personCode("user-1") {
-		t.Errorf("Generate() QR = %q, want the signed person code %q", generator.code, app.personCode("user-1"))
+	if generator.holder != want {
+		t.Errorf("Generate() holder = %#v, want %#v", generator.holder, want)
 	}
 	mockSettings.AssertExpectations(t)
+	app.store.Application.(*storemock.MockApplicationStore).AssertExpectations(t)
+}
+
+// The name, group and dates only dress the pass up: failed reads leave them
+// off and still serve it.
+func TestGetAppleWalletPassHandlerServesPassWhenDetailsFail(t *testing.T) {
+	generator := &fakeAppleWalletPassGenerator{pass: []byte("signed pass")}
+	app := &application{
+		logger:            zap.NewNop().Sugar(),
+		store:             storemock.New(),
+		appleWalletPasses: generator,
+	}
+	expectPassDetails(app, errors.New("db down"), errors.New("db down"))
+	app.store.Settings.(*storemock.MockSettingsStore).
+		On("GetHackathonName", mock.Anything).Return("HackUTD 2026", nil).Once()
+
+	response := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/wallet/apple-pass", nil)
+	request = setUserContext(request, newTestUser())
+
+	app.getAppleWalletPassHandler(response, request)
+
+	checkResponseCode(t, http.StatusOK, response.Code)
+	if h := generator.holder; h.Name != "" || h.Group != "" || h.Date != "" || h.Ticket != "" || h.Code == "" {
+		t.Errorf("Generate() holder = %#v, want the QR without details", h)
+	}
+}
+
+func TestPassDate(t *testing.T) {
+	tests := map[string]struct {
+		start, end string
+		want       string
+	}{
+		"same month":  {"2026-11-15", "2026-11-16", "November 15-16"},
+		"two months":  {"2026-11-30", "2026-12-01", "November 30 - December 1"},
+		"one day":     {"2026-11-15", "2026-11-15", "November 15"},
+		"end first":   {"2026-11-16", "2026-11-15", "November 16"},
+		"no end":      {"2026-11-15", "soon", "November 15"},
+		"unparseable": {"soon", "2026-11-16", ""},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			got := passDate(store.HackathonDateRange{StartDate: &tt.start, EndDate: &tt.end})
+			if got != tt.want {
+				t.Errorf("passDate(%q, %q) = %q, want %q", tt.start, tt.end, got, tt.want)
+			}
+		})
+	}
+	if got := passDate(store.HackathonDateRange{}); got != "" {
+		t.Errorf("passDate(unset) = %q, want empty", got)
+	}
+}
+
+func TestPassTicketCode(t *testing.T) {
+	if got := passTicketCode("3f9a2c7e-1b2d-4e5f-8a9b-0c1d2e3f4a5b"); got != "3F9A2C" {
+		t.Errorf("passTicketCode() = %q, want 3F9A2C", got)
+	}
+	if got := passTicketCode("ab"); got != "AB" {
+		t.Errorf("passTicketCode(short) = %q, want AB", got)
+	}
 }
 
 // A settings read failure must not cost the hacker their pass — the pass is
@@ -105,6 +192,7 @@ func TestGetAppleWalletPassHandlerServesPassWhenSettingsFail(t *testing.T) {
 		store:             storemock.New(),
 		appleWalletPasses: &fakeAppleWalletPassGenerator{pass: []byte("signed pass")},
 	}
+	expectPassDetails(app, nil, nil)
 	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 	mockSettings.On("GetHackathonName", mock.Anything).Return("", errors.New("db down")).Once()
 
@@ -161,10 +249,12 @@ func TestGetAppleWalletPassHandlerUnavailable(t *testing.T) {
 func TestGetAppleWalletPassHandlerGenerationFailure(t *testing.T) {
 	app := &application{
 		logger: zap.NewNop().Sugar(),
+		store:  storemock.New(),
 		appleWalletPasses: &fakeAppleWalletPassGenerator{
 			err: errors.New("signing failed"),
 		},
 	}
+	expectPassDetails(app, nil, nil)
 	response := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/wallet/apple-pass", nil)
 	request = setUserContext(request, newTestUser())

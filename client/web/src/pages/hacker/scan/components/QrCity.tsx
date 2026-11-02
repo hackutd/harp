@@ -210,6 +210,9 @@ export function QrCity({ value, className }: QrCityProps) {
 
   return (
     <div className={cn("flex w-full flex-col items-center", className)}>
+      <p className="mb-1 text-center text-xs font-light text-[#8A8A8A]">
+        {hint}
+      </p>
       <button
         type="button"
         onClick={handleToggle}
@@ -265,9 +268,6 @@ export function QrCity({ value, className }: QrCityProps) {
           <path d={svgPath} fill={ROOF_COLOR} />
         </svg>
       </button>
-      <p className="mt-3 text-center text-xs font-light text-[#8A8A8A]">
-        {hint}
-      </p>
     </div>
   );
 }
