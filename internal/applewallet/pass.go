@@ -26,11 +26,11 @@ import (
 	"go.mozilla.org/pkcs7"
 )
 
-// The acceptance ticket's look: its teal paper, white text, softer labels.
+// Black card around the acceptance ticket art, white text, softer labels.
 const (
-	defaultBackgroundColor = "rgb(11, 107, 106)"
+	defaultBackgroundColor = "rgb(0, 0, 0)"
 	defaultForegroundColor = "rgb(255, 255, 255)"
-	defaultLabelColor      = "rgb(204, 230, 229)"
+	defaultLabelColor      = "rgb(190, 190, 190)"
 )
 
 // assets holds the acceptance ticket's art at Wallet's 1x/2x/3x sizes: the
