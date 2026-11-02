@@ -752,7 +752,7 @@ func (app *application) notifyPrintJob(ctx context.Context, job *store.PrintJob,
 			body = job.StaffMessage
 		}
 	case store.PrintDone:
-		title, body, emailKey = "Your 3D print is ready", "Pick it up at the ECSW Maker Space.", mailer.KeyPrintReady
+		title, body, emailKey = "Your 3D print is ready", "Pick it up at ECSW 1.160 - Workshop.", mailer.KeyPrintReady
 	default:
 		return
 	}

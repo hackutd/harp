@@ -1,11 +1,11 @@
 {{define "title"}}Your 3D print is ready{{end}}
-{{define "preheader"}}{{.PrintFile}} is done. Pick it up at the ECSW Maker Space.{{end}}
+{{define "preheader"}}{{.PrintFile}} is done. Pick it up at ECSW 1.160 - Workshop.{{end}}
 {{define "heading"}}Your 3D print is ready to pick up{{end}}
 {{define "content"}}
 <p style="{{template "p-style"}}">Hi {{if .Name}}{{.Name}}{{else}}there{{end}}!</p>
 <p style="{{template "p-style"}}">
   <strong>{{.PrintFile}}</strong> is done printing at <strong>{{.HackathonName}}</strong>. Anyone on your team can pick
-  it up at the ECSW Maker Space.
+  it up at ECSW 1.160 - Workshop.
 </p>
 {{template "button" (button .PortalURL "Open Harp")}}
 {{end}}

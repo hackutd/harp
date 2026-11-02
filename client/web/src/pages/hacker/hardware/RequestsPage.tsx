@@ -232,7 +232,7 @@ export default function RequestsPage() {
         }
         description={
           openEntry?.kind === "print"
-            ? "3D print · picked up at the ECSW Maker Space"
+            ? "3D print · picked up at ECSW 1.160 - Workshop"
             : "Hardware · picked up and returned at the hardware desk"
         }
       >
