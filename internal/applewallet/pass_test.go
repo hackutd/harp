@@ -122,8 +122,7 @@ func TestGenerateCreatesSignedPassWithUserQRCode(t *testing.T) {
 		fields []passField
 		want   []string
 	}{
-		{"poster header", poster.HeaderFields, []string{"B"}},
-		{"poster primary", poster.PrimaryFields, []string{"Ada Lovelace"}},
+		{"poster primary", poster.PrimaryFields, []string{"Ada Lovelace", "B"}},
 		{"poster footer", poster.FooterFields, []string{"No. 3F9A2C"}},
 	} {
 		var got []string
@@ -133,6 +132,9 @@ func TestGenerateCreatesSignedPassWithUserQRCode(t *testing.T) {
 		if !slices.Equal(got, check.want) {
 			t.Errorf("%s fields = %#v, want %q", check.name, check.fields, check.want)
 		}
+	}
+	if poster.HeaderFields != nil {
+		t.Errorf("poster header fields = %#v, want none", poster.HeaderFields)
 	}
 	wantBack := append([]passField{{Key: "date", Label: "Date", Value: "November 15-16"}}, ticket.BackFields...)
 	if !slices.Equal(poster.BackFields, wantBack) {

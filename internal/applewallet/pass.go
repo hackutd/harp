@@ -116,8 +116,8 @@ type passDefinition struct {
 		BackFields      []passField `json:"backFields"`
 	} `json:"eventTicket"`
 	// posterGeneric is the iOS 27 poster layout: background.png edge to edge
-	// with the header fields on top, the QR and primary field over it, and a
-	// single footer field in a frosted strip along the bottom. Older Wallets
+	// with the QR and primary fields over it and a single footer field in a
+	// frosted strip along the bottom. Older Wallets
 	// ignore the key and render eventTicket.
 	PosterGeneric struct {
 		HeaderFields  []passField `json:"headerFields,omitempty"`
@@ -310,15 +310,17 @@ func (g *Generator) passDefinition(holder Holder) passDefinition {
 		Value: "Show this pass at check-in, meals, and events.",
 	})
 
-	// The poster face has no secondary or auxiliary rows and the header keeps
-	// only the group, so the top row stays clear of the wordmark baked into
-	// the art below it. The ticket number takes the footer; the art carries
-	// the ADMIT ONE stub, so the date and venue move to the back.
+	// The poster face has no secondary or auxiliary rows and leaves the header
+	// row empty, since the wordmark is baked into the top of the art. The
+	// group sits next to the name on the primary row, the ticket number takes
+	// the footer, and the art carries the ADMIT ONE stub, so the date and
+	// venue move to the back.
 	poster := &pass.PosterGeneric
-	if holder.Group != "" {
-		poster.HeaderFields = []passField{{Key: "group", Label: "Group", Value: holder.Group}}
-	}
 	poster.PrimaryFields = ticket.PrimaryFields
+	if holder.Group != "" {
+		poster.PrimaryFields = append(poster.PrimaryFields,
+			passField{Key: "group", Label: "Group", Value: holder.Group})
+	}
 	if holder.Ticket != "" {
 		poster.FooterFields = []passField{{Key: "ticket", Label: "Ticket", Value: "No. " + holder.Ticket}}
 	}
