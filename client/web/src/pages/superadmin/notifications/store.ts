@@ -5,6 +5,7 @@ import { errorAlert } from "@/shared/lib/api";
 
 import {
   createScheduledNotification,
+  delayScheduledNotifications,
   deleteScheduledNotification,
   fetchMealGroups,
   fetchMealGroupStats,
@@ -39,6 +40,7 @@ interface NotificationsState {
     payload: ScheduledNotificationPayload,
   ) => Promise<boolean>;
   remove: (id: string) => Promise<boolean>;
+  delay: (ids: string[], minutes: number) => Promise<boolean>;
   generateFromSchedule: (
     payload: GenerateScheduleNotificationsPayload,
   ) => Promise<boolean>;
@@ -163,6 +165,28 @@ export const useNotificationsStore = create<NotificationsState>((set, get) => ({
     if (res.status === 409) {
       await get().fetch({ silent: true });
     }
+    return false;
+  },
+
+  delay: async (ids, minutes) => {
+    set({ saving: true });
+    const res = await delayScheduledNotifications(ids, minutes);
+    if (res.status === 200 && res.data) {
+      const { delayed, skipped } = res.data;
+      await get().fetch({ silent: true });
+      set({ saving: false });
+      const note = skipped > 0 ? ` (${skipped} already sent or sending)` : "";
+      if (delayed === 0) {
+        toast.info(`Nothing pushed back${note}`);
+      } else {
+        toast.success(
+          `Pushed back ${delayed} notification${delayed === 1 ? "" : "s"} by ${minutes} min${note}`,
+        );
+      }
+      return true;
+    }
+    set({ saving: false });
+    errorAlert(res, "Failed to push back notifications");
     return false;
   },
 

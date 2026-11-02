@@ -17,6 +17,7 @@ export default function NotificationsPage() {
     create,
     update,
     remove,
+    delay,
     generateFromSchedule,
   } = useNotificationsStore();
 
@@ -80,6 +81,7 @@ export default function NotificationsPage() {
         onCreate={create}
         onUpdate={update}
         onDelete={remove}
+        onDelay={delay}
         onGenerateFromSchedule={generateFromSchedule}
       />
     </div>

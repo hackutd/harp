@@ -32,6 +32,19 @@ type GenerateScheduleNotificationsPayload struct {
 	TargetRole  *string `json:"target_role" validate:"omitempty,oneof=hacker admin super_admin"`
 }
 
+// DelayScheduledNotificationsPayload pushes several notifications back at once.
+type DelayScheduledNotificationsPayload struct {
+	IDs     []string `json:"ids" validate:"required,min=1,max=500,dive,uuid"`
+	Minutes int      `json:"minutes" validate:"required,min=1,max=1440"`
+}
+
+// DelayScheduledNotificationsResult says how many moved; skipped ones were sent,
+// failed, mid-delivery or gone by the time the request landed.
+type DelayScheduledNotificationsResult struct {
+	Delayed int `json:"delayed"`
+	Skipped int `json:"skipped"`
+}
+
 type ScheduledNotificationListResponse struct {
 	Notifications []store.ScheduledNotification `json:"notifications"`
 }
@@ -161,6 +174,49 @@ func (app *application) generateScheduleNotificationsHandler(w http.ResponseWrit
 	}
 
 	if err := app.jsonResponse(w, http.StatusCreated, result); err != nil {
+		app.internalServerError(w, r, err)
+	}
+}
+
+// delayScheduledNotificationsHandler pushes pending notifications back.
+//
+//	@Summary		Delay scheduled notifications (Super Admin)
+//	@Description	Pushes each listed notification back by the given minutes, for when events run late. Manual and schedule-generated reminders alike; only pending ones move, and the rest count as skipped. Regenerating reminders from the schedule rebuilds schedule-generated ones from the event times, so move the events too if they are late.
+//	@Tags			superadmin/notifications
+//	@Accept			json
+//	@Produce		json
+//	@Param			delay	body		DelayScheduledNotificationsPayload	true	"Notifications and minutes to delay"
+//	@Success		200		{object}	DelayScheduledNotificationsResult
+//	@Failure		400		{object}	object{error=string}
+//	@Failure		401		{object}	object{error=string}
+//	@Failure		403		{object}	object{error=string}
+//	@Failure		500		{object}	object{error=string}
+//	@Security		CookieAuth
+//	@Router			/superadmin/notifications/delay [post]
+func (app *application) delayScheduledNotificationsHandler(w http.ResponseWriter, r *http.Request) {
+	var payload DelayScheduledNotificationsPayload
+	if err := readJSON(w, r, &payload); err != nil {
+		app.badRequestResponse(w, r, err)
+		return
+	}
+
+	if err := Validate.Struct(payload); err != nil {
+		app.badRequestResponse(w, r, err)
+		return
+	}
+
+	// Duplicates would inflate the skipped count.
+	slices.Sort(payload.IDs)
+	payload.IDs = slices.Compact(payload.IDs)
+
+	delayed, err := app.store.ScheduledNotifications.Delay(r.Context(), payload.IDs, time.Duration(payload.Minutes)*time.Minute)
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
+
+	result := DelayScheduledNotificationsResult{Delayed: delayed, Skipped: len(payload.IDs) - delayed}
+	if err := app.jsonResponse(w, http.StatusOK, result); err != nil {
 		app.internalServerError(w, r, err)
 	}
 }

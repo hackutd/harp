@@ -494,6 +494,55 @@ func TestGenerateScheduleNotifications(t *testing.T) {
 	})
 }
 
+func TestDelayScheduledNotifications(t *testing.T) {
+	const idA = "aaaaaaaa-0000-0000-0000-000000000001"
+	const idB = "aaaaaaaa-0000-0000-0000-000000000002"
+
+	t.Run("delays deduplicated ids and counts skips", func(t *testing.T) {
+		app := newTestApplication(t)
+		mockNotifs := app.store.ScheduledNotifications.(*storemock.MockScheduledNotificationsStore)
+
+		mockNotifs.On("Delay", mock.Anything, []string{idA, idB}, 15*time.Minute).Return(1, nil).Once()
+
+		body := `{"ids":["` + idB + `","` + idA + `","` + idB + `"],"minutes":15}`
+		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+		require.NoError(t, err)
+		req.Header.Set("Content-Type", "application/json")
+		req = setUserContext(req, newSuperAdminUser())
+
+		rr := executeRequest(req, http.HandlerFunc(app.delayScheduledNotificationsHandler))
+		checkResponseCode(t, http.StatusOK, rr.Code)
+
+		var respBody struct {
+			Data DelayScheduledNotificationsResult `json:"data"`
+		}
+		require.NoError(t, json.NewDecoder(rr.Body).Decode(&respBody))
+		assert.Equal(t, 1, respBody.Data.Delayed)
+		assert.Equal(t, 1, respBody.Data.Skipped)
+
+		mockNotifs.AssertExpectations(t)
+	})
+
+	for name, body := range map[string]string{
+		"no ids":           `{"ids":[],"minutes":15}`,
+		"non-uuid id":      `{"ids":["n-1"],"minutes":15}`,
+		"zero minutes":     `{"ids":["` + idA + `"],"minutes":0}`,
+		"too many minutes": `{"ids":["` + idA + `"],"minutes":1441}`,
+	} {
+		t.Run("rejects "+name, func(t *testing.T) {
+			app := newTestApplication(t)
+
+			req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+			require.NoError(t, err)
+			req.Header.Set("Content-Type", "application/json")
+			req = setUserContext(req, newSuperAdminUser())
+
+			rr := executeRequest(req, http.HandlerFunc(app.delayScheduledNotificationsHandler))
+			checkResponseCode(t, http.StatusBadRequest, rr.Code)
+		})
+	}
+}
+
 func TestRequireRoleMiddleware_Notifications(t *testing.T) {
 	t.Run("admin gets 403 on superadmin notification routes", func(t *testing.T) {
 		app := newTestApplication(t)

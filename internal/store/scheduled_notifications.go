@@ -209,6 +209,26 @@ func (s *ScheduledNotificationsStore) Update(ctx context.Context, n *ScheduledNo
 	return nil
 }
 
+// Delay pushes the given notifications back by d and returns how many moved. It
+// moves only pending rows: sent and failed ones are history, and one a dispatcher
+// is delivering right now is past the point where a new time could matter.
+func (s *ScheduledNotificationsStore) Delay(ctx context.Context, ids []string, d time.Duration) (int, error) {
+	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
+	defer cancel()
+
+	result, err := s.db.ExecContext(ctx, `
+		UPDATE scheduled_notifications
+		SET scheduled_at = scheduled_at + make_interval(secs => $2)
+		WHERE id = ANY($1::uuid[]) AND sent_at IS NULL AND claimed_at IS NULL AND failed_at IS NULL
+	`, ids, d.Seconds())
+	if err != nil {
+		return 0, err
+	}
+
+	rows, err := result.RowsAffected()
+	return int(rows), err
+}
+
 // PendingMealGroups returns the distinct meal groups targeted by notifications
 // that have not been sent or given up on yet, including any being delivered now.
 func (s *ScheduledNotificationsStore) PendingMealGroups(ctx context.Context) ([]string, error) {
