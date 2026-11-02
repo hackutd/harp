@@ -161,7 +161,6 @@ const swaggerTagsSorter = `(a, b) => {
 		"admin/schedule",
 		"admin/sponsors",
 		"admin/faq",
-		"admin/tracks",
 		"superadmin/applications",
 		"superadmin/emails",
 		"superadmin/hacker-links",
@@ -217,7 +216,6 @@ func (app *application) mount() http.Handler {
 			// Logo bytes are keyless: the URLs go straight into <img> tags and
 			// image optimizers, which cannot send X-API-Key.
 			r.Get("/sponsors/{sponsorID}/logo", app.getPublicSponsorLogoHandler)
-			r.Get("/tracks/{trackID}/logo", app.getPublicTrackLogoHandler)
 			r.Get("/email/banner.jpg", app.getEmailBannerHandler)
 			r.Get("/email/assets/{assetID}", app.getEmailAssetHandler)
 
@@ -482,7 +480,6 @@ func (app *application) mount() http.Handler {
 						})
 					})
 
-					// Challenge tracks
 					r.Route("/hardware", func(r chi.Router) {
 						r.Get("/items", app.listHardwareItemsAdminHandler)
 						r.Post("/items", app.createHardwareItemHandler)
@@ -506,19 +503,6 @@ func (app *application) mount() http.Handler {
 						r.Post("/", app.createPrinterHandler)
 						r.Put("/{printerID}", app.updatePrinterHandler)
 						r.Delete("/{printerID}", app.deletePrinterHandler)
-					})
-
-					r.Route("/tracks", func(r chi.Router) {
-						r.Get("/", app.listTracksHandler)
-						r.Get("/edit-permission", app.getTrackEditPermissionHandler)
-
-						r.Group(func(r chi.Router) {
-							r.Use(app.AdminTrackEditPermissionMiddleware)
-							r.Post("/", app.createTrackHandler)
-							r.Put("/{trackID}", app.updateTrackHandler)
-							r.Delete("/{trackID}", app.deleteTrackHandler)
-							r.Put("/{trackID}/logo", app.uploadTrackLogoHandler)
-						})
 					})
 				})
 			})
@@ -574,8 +558,6 @@ func (app *application) mount() http.Handler {
 						r.Post("/admin-sponsor-edit-toggle", app.setAdminSponsorEditToggle)
 						r.Get("/admin-faq-edit-toggle", app.getAdminFAQEditToggle)
 						r.Post("/admin-faq-edit-toggle", app.setAdminFAQEditToggle)
-						r.Get("/admin-track-edit-toggle", app.getAdminTrackEditToggle)
-						r.Post("/admin-track-edit-toggle", app.setAdminTrackEditToggle)
 						r.Get("/hackathon-date-range", app.getHackathonDateRange)
 						r.Post("/hackathon-date-range", app.setHackathonDateRange)
 						r.Post("/points-name", app.setPointsName)

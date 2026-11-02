@@ -138,6 +138,27 @@ func TestGetPublicSponsors(t *testing.T) {
 		assert.Equal(t, []string{"gold-1", "gold-2", "thanks-1", "thanks-2", "custom-1"}, ids)
 	})
 
+	t.Run("should leave hidden sponsors off the wall", func(t *testing.T) {
+		hidden := newTestSponsor("hackutd")
+		hidden.Hidden = true
+		mockSponsors.On("List", mock.Anything).Return([]store.Sponsor{hidden, newTestSponsor("shown")}, nil).Once()
+		app.store.Settings.(*storemock.MockSettingsStore).On("GetSponsorTierOrder", mock.Anything).Return(store.DefaultSponsorTierOrder, nil).Once()
+
+		req, err := http.NewRequest(http.MethodGet, "/v1/public/sponsors", nil)
+		require.NoError(t, err)
+		req.Header.Set("X-API-Key", "test-api-key")
+
+		rr := executeRequest(req, mux)
+		checkResponseCode(t, http.StatusOK, rr.Code)
+
+		var body struct {
+			Data PublicSponsorListResponse `json:"data"`
+		}
+		require.NoError(t, json.NewDecoder(rr.Body).Decode(&body))
+		require.Len(t, body.Data.Sponsors, 1)
+		assert.Equal(t, "shown", body.Data.Sponsors[0].ID)
+	})
+
 	t.Run("should return 401 with invalid api key", func(t *testing.T) {
 		req, err := http.NewRequest(http.MethodGet, "/v1/public/sponsors", nil)
 		require.NoError(t, err)
@@ -188,6 +209,65 @@ func TestCreateSponsor(t *testing.T) {
 		rr := executeRequest(req, http.HandlerFunc(app.createSponsorHandler))
 		checkResponseCode(t, http.StatusBadRequest, rr.Code)
 	})
+
+	t.Run("should save a hidden sponsor's challenge with a trimmed title", func(t *testing.T) {
+		var saved *store.Sponsor
+		mockSponsors.On("Create", mock.Anything, mock.AnythingOfType("*store.Sponsor")).Run(func(args mock.Arguments) {
+			saved = args.Get(1).(*store.Sponsor)
+		}).Return(nil).Once()
+
+		body := `{"name":"HackUTD","tier":"HackUTD","hidden":true,"challenge_title":"  Best Overall ",
+			"challenge_statement":"Build anything.","challenge_resources_url":"https://hackutd.co",
+			"challenge_prizes":[{"place":"1st","prize":"$1000"}]}`
+		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+		require.NoError(t, err)
+		req = setUserContext(req, newSuperAdminUser())
+
+		rr := executeRequest(req, http.HandlerFunc(app.createSponsorHandler))
+		checkResponseCode(t, http.StatusCreated, rr.Code)
+		require.NotNil(t, saved)
+		assert.True(t, saved.Hidden)
+		assert.Equal(t, "Best Overall", saved.ChallengeTitle)
+		assert.Equal(t, "Build anything.", saved.ChallengeStatement)
+		assert.Equal(t, "https://hackutd.co", saved.ChallengeResourcesURL)
+		assert.Equal(t, store.TrackPrizes{{Place: "1st", Prize: "$1000"}}, saved.ChallengePrizes)
+	})
+
+	t.Run("should store no prizes as [] rather than NULL", func(t *testing.T) {
+		var saved *store.Sponsor
+		mockSponsors.On("Create", mock.Anything, mock.AnythingOfType("*store.Sponsor")).Run(func(args mock.Arguments) {
+			saved = args.Get(1).(*store.Sponsor)
+		}).Return(nil).Once()
+
+		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(`{"name":"Plain","tier":"Gold"}`))
+		require.NoError(t, err)
+		req = setUserContext(req, newSuperAdminUser())
+
+		rr := executeRequest(req, http.HandlerFunc(app.createSponsorHandler))
+		checkResponseCode(t, http.StatusCreated, rr.Code)
+		require.NotNil(t, saved)
+		assert.NotNil(t, saved.ChallengePrizes)
+		assert.Empty(t, saved.ChallengePrizes)
+	})
+
+	for name, challenge := range map[string]string{
+		"a statement without a title":     `"challenge_statement":"Build."`,
+		"a blank title with prizes":       `"challenge_title":"  ","challenge_prizes":[{"place":"1st","prize":"x"}]`,
+		"a non-http resources link":       `"challenge_title":"T","challenge_resources_url":"javascript:alert(1)"`,
+		"a prize without a place":         `"challenge_title":"T","challenge_prizes":[{"place":"","prize":"x"}]`,
+		"a title past the site's limit":   `"challenge_title":"` + strings.Repeat("x", 201) + `"`,
+		"more prizes than the site shows": `"challenge_title":"T","challenge_prizes":[` + strings.TrimSuffix(strings.Repeat(`{"place":"1","prize":"x"},`, 11), ",") + `]`,
+	} {
+		t.Run("should return 400 for "+name, func(t *testing.T) {
+			body := `{"name":"S","tier":"Gold",` + challenge + `}`
+			req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+			require.NoError(t, err)
+			req = setUserContext(req, newSuperAdminUser())
+
+			rr := executeRequest(req, http.HandlerFunc(app.createSponsorHandler))
+			checkResponseCode(t, http.StatusBadRequest, rr.Code)
+		})
+	}
 
 	for _, websiteURL := range []string{
 		"javascript:alert(document.cookie)",

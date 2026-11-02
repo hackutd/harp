@@ -47,7 +47,6 @@ type Storage struct {
 	SponsorTeam            SponsorTeamRepository
 	SponsorAccess          SponsorAccessRepository
 	FAQs                   FAQsRepository
-	Tracks                 TracksRepository
 	HackerLinks            HackerLinksRepository
 	PushSubscriptions      PushSubscriptionsRepository
 	ScheduledNotifications ScheduledNotificationsRepository
@@ -187,8 +186,6 @@ type SettingsRepository interface {
 	SetAdminSponsorEditEnabled(ctx context.Context, enabled bool) error
 	GetAdminFAQEditEnabled(ctx context.Context) (bool, error)
 	SetAdminFAQEditEnabled(ctx context.Context, enabled bool) error
-	GetAdminTrackEditEnabled(ctx context.Context) (bool, error)
-	SetAdminTrackEditEnabled(ctx context.Context, enabled bool) error
 	GetSponsorPortal(ctx context.Context) (SponsorPortalSettings, error)
 	SetSponsorPortal(ctx context.Context, settings SponsorPortalSettings) error
 }
@@ -268,15 +265,6 @@ type FAQsRepository interface {
 	Create(ctx context.Context, faq *FAQ) error
 	Update(ctx context.Context, faq *FAQ) error
 	Delete(ctx context.Context, id string) error
-}
-
-type TracksRepository interface {
-	List(ctx context.Context) ([]Track, error)
-	GetByID(ctx context.Context, id string) (*Track, error)
-	Create(ctx context.Context, track *Track) error
-	Update(ctx context.Context, track *Track) error
-	Delete(ctx context.Context, id string) error
-	UpdateLogo(ctx context.Context, id string, logoData string, logoContentType string) error
 }
 
 type HackerLinksRepository interface {
@@ -435,7 +423,6 @@ func NewStorage(db *sql.DB) Storage {
 		SponsorAccess:          &SponsorAccessStore{db: db},
 		SponsorTeam:            &SponsorTeamStore{db: db},
 		FAQs:                   &FAQsStore{db: db},
-		Tracks:                 &TracksStore{db: db},
 		HackerLinks:            &HackerLinksStore{db: db},
 		PushSubscriptions:      &PushSubscriptionsStore{db: db},
 		ScheduledNotifications: &ScheduledNotificationsStore{db: db},

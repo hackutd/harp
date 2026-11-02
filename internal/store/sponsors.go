@@ -12,17 +12,24 @@ import (
 // Sponsor's logo bytes are only loaded with a single sponsor, for the logo route
 // to serve; lists fill HasLogo alone, and responses link to that route.
 type Sponsor struct {
-	ID              string    `json:"id"`
-	Name            string    `json:"name"`
-	Tier            string    `json:"tier"`
-	LogoData        string    `json:"-"`
-	LogoContentType string    `json:"-"`
-	HasLogo         bool      `json:"-"`
-	WebsiteURL      string    `json:"website_url"`
-	Description     string    `json:"description"`
-	DisplayOrder    int       `json:"display_order"`
-	CreatedAt       time.Time `json:"created_at"`
-	UpdatedAt       time.Time `json:"updated_at"`
+	ID              string `json:"id"`
+	Name            string `json:"name"`
+	Tier            string `json:"tier"`
+	LogoData        string `json:"-"`
+	LogoContentType string `json:"-"`
+	HasLogo         bool   `json:"-"`
+	WebsiteURL      string `json:"website_url"`
+	Description     string `json:"description"`
+	DisplayOrder    int    `json:"display_order"`
+	// Hidden keeps the sponsor off the public sponsor wall; its challenge still lists.
+	Hidden bool `json:"hidden"`
+	// The sponsor has a challenge track iff ChallengeTitle is set.
+	ChallengeTitle        string      `json:"challenge_title"`
+	ChallengeStatement    string      `json:"challenge_statement"`
+	ChallengeResourcesURL string      `json:"challenge_resources_url"`
+	ChallengePrizes       TrackPrizes `json:"challenge_prizes"`
+	CreatedAt             time.Time   `json:"created_at"`
+	UpdatedAt             time.Time   `json:"updated_at"`
 }
 
 type SponsorsStore struct {
@@ -35,7 +42,8 @@ func (s *SponsorsStore) List(ctx context.Context) ([]Sponsor, error) {
 	defer cancel()
 
 	query := `
-		SELECT id, name, tier, logo_data <> '', website_url, description, display_order, created_at, updated_at
+		SELECT id, name, tier, logo_data <> '', website_url, description, display_order, hidden,
+			challenge_title, challenge_statement, challenge_resources_url, challenge_prizes, created_at, updated_at
 		FROM sponsors
 		ORDER BY display_order ASC
 	`
@@ -51,7 +59,8 @@ func (s *SponsorsStore) List(ctx context.Context) ([]Sponsor, error) {
 		var sponsor Sponsor
 		if err := rows.Scan(
 			&sponsor.ID, &sponsor.Name, &sponsor.Tier, &sponsor.HasLogo,
-			&sponsor.WebsiteURL, &sponsor.Description, &sponsor.DisplayOrder,
+			&sponsor.WebsiteURL, &sponsor.Description, &sponsor.DisplayOrder, &sponsor.Hidden,
+			&sponsor.ChallengeTitle, &sponsor.ChallengeStatement, &sponsor.ChallengeResourcesURL, &sponsor.ChallengePrizes,
 			&sponsor.CreatedAt, &sponsor.UpdatedAt,
 		); err != nil {
 			return nil, err
@@ -71,13 +80,15 @@ func (s *SponsorsStore) Create(ctx context.Context, sponsor *Sponsor) error {
 	defer cancel()
 
 	query := `
-		INSERT INTO sponsors (name, tier, website_url, description, display_order)
-		VALUES ($1, $2, $3, $4, $5)
+		INSERT INTO sponsors (name, tier, website_url, description, display_order, hidden,
+			challenge_title, challenge_statement, challenge_resources_url, challenge_prizes)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 		RETURNING id, created_at, updated_at
 	`
 
 	return s.db.QueryRowContext(ctx, query,
-		sponsor.Name, sponsor.Tier, sponsor.WebsiteURL, sponsor.Description, sponsor.DisplayOrder,
+		sponsor.Name, sponsor.Tier, sponsor.WebsiteURL, sponsor.Description, sponsor.DisplayOrder, sponsor.Hidden,
+		sponsor.ChallengeTitle, sponsor.ChallengeStatement, sponsor.ChallengeResourcesURL, sponsor.ChallengePrizes,
 	).Scan(&sponsor.ID, &sponsor.CreatedAt, &sponsor.UpdatedAt)
 }
 
@@ -87,13 +98,16 @@ func (s *SponsorsStore) Update(ctx context.Context, sponsor *Sponsor) error {
 
 	query := `
 		UPDATE sponsors
-		SET name = $1, tier = $2, website_url = $3, description = $4, display_order = $5
-		WHERE id = $6
+		SET name = $1, tier = $2, website_url = $3, description = $4, display_order = $5, hidden = $6,
+			challenge_title = $7, challenge_statement = $8, challenge_resources_url = $9, challenge_prizes = $10
+		WHERE id = $11
 		RETURNING logo_data <> '', created_at, updated_at
 	`
 
 	err := s.db.QueryRowContext(ctx, query,
-		sponsor.Name, sponsor.Tier, sponsor.WebsiteURL, sponsor.Description, sponsor.DisplayOrder, sponsor.ID,
+		sponsor.Name, sponsor.Tier, sponsor.WebsiteURL, sponsor.Description, sponsor.DisplayOrder, sponsor.Hidden,
+		sponsor.ChallengeTitle, sponsor.ChallengeStatement, sponsor.ChallengeResourcesURL, sponsor.ChallengePrizes,
+		sponsor.ID,
 	).Scan(&sponsor.HasLogo, &sponsor.CreatedAt, &sponsor.UpdatedAt)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -156,7 +170,8 @@ func (s *SponsorsStore) GetByID(ctx context.Context, id string) (*Sponsor, error
 	defer cancel()
 
 	query := `
-		SELECT id, name, tier, logo_data, logo_content_type, website_url, description, display_order, created_at, updated_at
+		SELECT id, name, tier, logo_data, logo_content_type, website_url, description, display_order, hidden,
+			challenge_title, challenge_statement, challenge_resources_url, challenge_prizes, created_at, updated_at
 		FROM sponsors
 		WHERE id = $1
 	`
@@ -164,7 +179,8 @@ func (s *SponsorsStore) GetByID(ctx context.Context, id string) (*Sponsor, error
 	var sponsor Sponsor
 	err := s.db.QueryRowContext(ctx, query, id).Scan(
 		&sponsor.ID, &sponsor.Name, &sponsor.Tier, &sponsor.LogoData, &sponsor.LogoContentType,
-		&sponsor.WebsiteURL, &sponsor.Description, &sponsor.DisplayOrder,
+		&sponsor.WebsiteURL, &sponsor.Description, &sponsor.DisplayOrder, &sponsor.Hidden,
+		&sponsor.ChallengeTitle, &sponsor.ChallengeStatement, &sponsor.ChallengeResourcesURL, &sponsor.ChallengePrizes,
 		&sponsor.CreatedAt, &sponsor.UpdatedAt,
 	)
 	if err != nil {
