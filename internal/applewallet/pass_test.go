@@ -121,8 +121,7 @@ func TestGenerateCreatesSignedPassWithUserQRCode(t *testing.T) {
 		fields []passField
 		want   []string
 	}{
-		{"poster primary", poster.PrimaryFields, []string{"Ada Lovelace", "B"}},
-		{"poster footer", poster.FooterFields, []string{"hacker@example.com"}},
+		{"poster primary", poster.PrimaryFields, []string{"Ada Lovelace", "B", "hacker@example.com"}},
 	} {
 		var got []string
 		for _, field := range check.fields {

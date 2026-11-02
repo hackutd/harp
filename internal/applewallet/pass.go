@@ -305,11 +305,11 @@ func (g *Generator) passDefinition(holder Holder) passDefinition {
 		Value: "Show this pass at check-in, meals, and events.",
 	})
 
-	// The poster face has no secondary or auxiliary rows and leaves the header
-	// row empty, since the wordmark is baked into the top of the art. The
-	// group sits next to the name on the primary row, the email takes the
-	// footer, and the art carries the ADMIT ONE stub, so the date and venue
-	// move to the back.
+	// The poster face has no secondary, auxiliary or footer rows and leaves the
+	// header row empty, since the wordmark is baked into the top of the art.
+	// The group and email sit next to the name on the primary row under the
+	// QR, and the art carries the ADMIT ONE stub, so the date and venue move
+	// to the back.
 	poster := &pass.PosterGeneric
 	poster.PrimaryFields = ticket.PrimaryFields
 	if holder.Group != "" {
@@ -317,7 +317,7 @@ func (g *Generator) passDefinition(holder Holder) passDefinition {
 			passField{Key: "group", Label: "Group", Value: holder.Group})
 	}
 	if holder.Email != "" {
-		poster.FooterFields = append(poster.FooterFields,
+		poster.PrimaryFields = append(poster.PrimaryFields,
 			passField{Key: "email", Label: "Email", Value: holder.Email})
 	}
 	if holder.Date != "" {
