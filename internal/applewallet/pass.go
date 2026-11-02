@@ -104,8 +104,8 @@ type passDefinition struct {
 	ForegroundColor    string `json:"foregroundColor"`
 	LabelColor         string `json:"labelColor"`
 	SharingProhibited  bool   `json:"sharingProhibited"`
-	// eventTicket is the only style that draws strip.png unblurred behind the
-	// primary field.
+	// eventTicket is the classic layout, for iOS 26 and older: the only style
+	// that draws strip.png unblurred behind the primary field.
 	EventTicket struct {
 		HeaderFields    []passField `json:"headerFields,omitempty"`
 		PrimaryFields   []passField `json:"primaryFields"`
@@ -113,6 +113,16 @@ type passDefinition struct {
 		AuxiliaryFields []passField `json:"auxiliaryFields,omitempty"`
 		BackFields      []passField `json:"backFields"`
 	} `json:"eventTicket"`
+	// posterGeneric is the iOS 27 poster layout: background.png edge to edge
+	// with the logo and header on top, the QR and primary field over it, and a
+	// single footer field in a frosted strip along the bottom. Older Wallets
+	// ignore the key and render eventTicket.
+	PosterGeneric struct {
+		HeaderFields  []passField `json:"headerFields,omitempty"`
+		PrimaryFields []passField `json:"primaryFields"`
+		FooterFields  []passField `json:"footerFields,omitempty"`
+		BackFields    []passField `json:"backFields"`
+	} `json:"posterGeneric"`
 	Barcode  barcode   `json:"barcode"`
 	Barcodes []barcode `json:"barcodes"`
 }
@@ -297,6 +307,24 @@ func (g *Generator) passDefinition(holder Holder) passDefinition {
 		Label: "How to use",
 		Value: "Show this pass at check-in, meals, and events.",
 	})
+
+	// The poster face has no secondary or auxiliary rows: the date joins the
+	// group in the header and the ticket number takes the footer. The art
+	// carries the ticket's ADMIT ONE stub, so the venue moves to the back.
+	poster := &pass.PosterGeneric
+	if holder.Date != "" {
+		poster.HeaderFields = append(poster.HeaderFields,
+			passField{Key: "date", Label: "Date", Value: holder.Date})
+	}
+	if holder.Group != "" {
+		poster.HeaderFields = append(poster.HeaderFields,
+			passField{Key: "group", Label: "Group", Value: holder.Group})
+	}
+	poster.PrimaryFields = ticket.PrimaryFields
+	if holder.Ticket != "" {
+		poster.FooterFields = []passField{{Key: "ticket", Label: "Ticket", Value: "No. " + holder.Ticket}}
+	}
+	poster.BackFields = ticket.BackFields
 
 	return pass
 }

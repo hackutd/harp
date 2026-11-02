@@ -71,6 +71,9 @@ func TestGenerateCreatesSignedPassWithUserQRCode(t *testing.T) {
 		"logo.png",
 		"logo@2x.png",
 		"logo@3x.png",
+		"background.png",
+		"background@2x.png",
+		"background@3x.png",
 		"manifest.json",
 		"signature",
 	} {
@@ -116,6 +119,27 @@ func TestGenerateCreatesSignedPassWithUserQRCode(t *testing.T) {
 			t.Errorf("%s fields = %#v, want %q", check.name, check.fields, check.want)
 		}
 	}
+	poster := definition.PosterGeneric
+	for _, check := range []struct {
+		name   string
+		fields []passField
+		want   []string
+	}{
+		{"poster header", poster.HeaderFields, []string{"November 15-16", "B"}},
+		{"poster primary", poster.PrimaryFields, []string{"Ada Lovelace"}},
+		{"poster footer", poster.FooterFields, []string{"No. 3F9A2C"}},
+	} {
+		var got []string
+		for _, field := range check.fields {
+			got = append(got, field.Value)
+		}
+		if !slices.Equal(got, check.want) {
+			t.Errorf("%s fields = %#v, want %q", check.name, check.fields, check.want)
+		}
+	}
+	if !slices.Equal(poster.BackFields, ticket.BackFields) {
+		t.Errorf("poster back fields = %#v, want the event ticket's", poster.BackFields)
+	}
 
 	var manifest map[string]string
 	if err := json.Unmarshal(files["manifest.json"], &manifest); err != nil {
@@ -152,6 +176,13 @@ func TestGenerateLeavesOffMissingDetails(t *testing.T) {
 	}
 	if len(ticket.BackFields) != 1 || ticket.BackFields[0].Key != "instructions" {
 		t.Errorf("back fields = %#v, want only the instructions", ticket.BackFields)
+	}
+	poster := definition.PosterGeneric
+	if poster.HeaderFields != nil || poster.FooterFields != nil {
+		t.Errorf("empty poster details still shown: %#v", poster)
+	}
+	if !slices.Equal(poster.PrimaryFields, ticket.PrimaryFields) || !slices.Equal(poster.BackFields, ticket.BackFields) {
+		t.Errorf("poster fields = %#v, want the event ticket's", poster)
 	}
 }
 
