@@ -68,9 +68,6 @@ func TestGenerateCreatesSignedPassWithUserQRCode(t *testing.T) {
 		"strip.png",
 		"strip@2x.png",
 		"strip@3x.png",
-		"logo.png",
-		"logo@2x.png",
-		"logo@3x.png",
 		"background.png",
 		"background@2x.png",
 		"background@3x.png",
@@ -125,7 +122,7 @@ func TestGenerateCreatesSignedPassWithUserQRCode(t *testing.T) {
 		fields []passField
 		want   []string
 	}{
-		{"poster header", poster.HeaderFields, []string{"November 15-16", "B"}},
+		{"poster header", poster.HeaderFields, []string{"B"}},
 		{"poster primary", poster.PrimaryFields, []string{"Ada Lovelace"}},
 		{"poster footer", poster.FooterFields, []string{"No. 3F9A2C"}},
 	} {
@@ -137,8 +134,9 @@ func TestGenerateCreatesSignedPassWithUserQRCode(t *testing.T) {
 			t.Errorf("%s fields = %#v, want %q", check.name, check.fields, check.want)
 		}
 	}
-	if !slices.Equal(poster.BackFields, ticket.BackFields) {
-		t.Errorf("poster back fields = %#v, want the event ticket's", poster.BackFields)
+	wantBack := append([]passField{{Key: "date", Label: "Date", Value: "November 15-16"}}, ticket.BackFields...)
+	if !slices.Equal(poster.BackFields, wantBack) {
+		t.Errorf("poster back fields = %#v, want the date and the event ticket's", poster.BackFields)
 	}
 
 	var manifest map[string]string
