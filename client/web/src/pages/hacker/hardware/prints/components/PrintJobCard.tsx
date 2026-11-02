@@ -101,7 +101,7 @@ function StatusMessage({ job }: { job: PrintJob }) {
       return (
         <div>
           <h3 className="text-xl font-light tracking-tight text-ink">
-            Pick it up at the ECSW Maker Space
+            Pick it up at ECSW 1.160 - Workshop
           </h3>
           <p className="mt-1 text-sm font-light text-ink/65">
             Anyone on your team can collect it.
@@ -119,7 +119,7 @@ function StatusMessage({ job }: { job: PrintJob }) {
     case "rejected":
       return (
         <p className="text-sm font-light text-ink/65">
-          We can&apos;t print this one. Come talk to us at the ECSW Maker Space
+          We can&apos;t print this one. Come talk to us at ECSW 1.160 - Workshop
           if you have questions.
         </p>
       );
@@ -180,13 +180,13 @@ function nextStep(job: PrintJob): string {
         : "Printing now";
     }
     case "ready":
-      return "Pick up at the ECSW Maker Space";
+      return "Pick up at ECSW 1.160 - Workshop";
     case "picked_up":
       return job.picked_up_at
         ? `Picked up ${formatClock(job.picked_up_at)}`
         : "Picked up";
     case "rejected":
-      return "Ask at the ECSW Maker Space";
+      return "Ask at ECSW 1.160 - Workshop";
     case "cancelled":
       return "You cancelled this print";
   }

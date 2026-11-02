@@ -20,7 +20,7 @@ function subline(entry: DeskEntry, now: number): string {
     const name =
       job.copies > 1 ? `${job.file_name} × ${job.copies}` : job.file_name;
     return job.status === "ready"
-      ? `${name} · pick up at the ECSW Maker Space`
+      ? `${name} · pick up at ECSW 1.160 - Workshop`
       : name;
   }
   const req = entry.request;

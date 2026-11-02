@@ -171,8 +171,8 @@ export function PrintRequestSheet({
             `For ${fixing.file_name}. It goes back to the desk for review and keeps its place in line.`
           ) : (
             <>
-              The <span className="font-semibold">ECSW Maker Space</span> checks
-              every file before it goes in the queue.
+              <span className="font-semibold">ECSW 1.160 - Workshop</span>{" "}
+              checks every file before it goes in the queue.
             </>
           )}
         </SheetDescription>
