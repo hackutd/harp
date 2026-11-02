@@ -145,8 +145,22 @@ func TestGetAppleWalletPassHandlerServesPassWhenDetailsFail(t *testing.T) {
 	app.getAppleWalletPassHandler(response, request)
 
 	checkResponseCode(t, http.StatusOK, response.Code)
-	if h := generator.holder; h.Name != "" || h.Group != "" || h.Date != "" || h.Ticket != "" || h.Code == "" {
-		t.Errorf("Generate() holder = %#v, want the QR without details", h)
+	if h := generator.holder; h.Name != "hacker" || h.Group != "" || h.Date != "" || h.Ticket != "" || h.Code == "" {
+		t.Errorf("Generate() holder = %#v, want the QR with only the email's name", h)
+	}
+}
+
+func TestPassFallbackName(t *testing.T) {
+	tests := map[string]string{
+		"baecal000@gmail.com": "baecal000",
+		" ada@utdallas.edu ":  "ada",
+		"nobody":              "nobody",
+		"":                    "",
+	}
+	for email, want := range tests {
+		if got := passFallbackName(email); got != want {
+			t.Errorf("passFallbackName(%q) = %q, want %q", email, got, want)
+		}
 	}
 }
 

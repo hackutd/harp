@@ -191,7 +191,12 @@ func (app *application) getAppleWalletPassHandler(w http.ResponseWriter, r *http
 		return
 	}
 
-	holder := applewallet.Holder{UserID: user.ID, Email: user.Email, Code: app.personCode(user.ID)}
+	holder := applewallet.Holder{
+		UserID: user.ID,
+		Email:  user.Email,
+		Name:   passFallbackName(user.Email),
+		Code:   app.personCode(user.ID),
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), store.QueryTimeoutDuration)
 	defer cancel()
 	// The ticket details only dress the pass up, so a failed read leaves them
@@ -199,7 +204,9 @@ func (app *application) getAppleWalletPassHandler(w http.ResponseWriter, r *http
 	a, err := app.store.Application.GetByUserID(ctx, user.ID)
 	switch {
 	case err == nil:
-		holder.Name = hackerName(a)
+		if name := hackerName(a); name != "" {
+			holder.Name = name
+		}
 		holder.Ticket = passTicketCode(a.ID)
 		holder.Venue = passVenue
 		holder.Destination = passDestination
@@ -237,4 +244,11 @@ func (app *application) getAppleWalletPassHandler(w http.ResponseWriter, r *http
 	if _, err := w.Write(pass); err != nil {
 		app.requestLogger(r).Errorw("failed to write Apple Wallet pass", "user_id", user.ID, "error", err)
 	}
+}
+
+// passFallbackName names a pass whose holder has no application name (staff,
+// mostly): the part of the email before the @.
+func passFallbackName(email string) string {
+	name, _, _ := strings.Cut(email, "@")
+	return strings.TrimSpace(name)
 }
