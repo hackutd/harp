@@ -667,6 +667,7 @@ func (app *application) mount() http.Handler {
 						r.Get("/", app.listScheduledNotificationsHandler)
 						r.Post("/", app.createScheduledNotificationHandler)
 						r.Post("/from-schedule", app.generateScheduleNotificationsHandler)
+						r.Post("/delay", app.delayScheduledNotificationsHandler)
 						r.Patch("/{notificationID}", app.updateScheduledNotificationHandler)
 						r.Delete("/{notificationID}", app.deleteScheduledNotificationHandler)
 					})

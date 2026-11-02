@@ -290,6 +290,7 @@ type ScheduledNotificationsRepository interface {
 	ListSentForUser(ctx context.Context, role UserRole, mealGroup *string, limit int) ([]ScheduledNotification, error)
 	PendingMealGroups(ctx context.Context) ([]string, error)
 	Update(ctx context.Context, n *ScheduledNotification) error
+	Delay(ctx context.Context, ids []string, d time.Duration) (int, error)
 	Delete(ctx context.Context, id string) error
 	ClaimDue(ctx context.Context, now time.Time, lease time.Duration, maxAttempts, limit int) ([]ScheduledNotification, error)
 	MarkSent(ctx context.Context, id string, recipientCount int) error

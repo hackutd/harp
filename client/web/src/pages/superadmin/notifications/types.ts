@@ -47,6 +47,11 @@ export interface ScheduleNotificationGenerationResult {
   skipped: number;
 }
 
+export interface DelayScheduledNotificationsResult {
+  delayed: number;
+  skipped: number;
+}
+
 export interface ScheduleEventItem {
   id: string;
   event_name: string;

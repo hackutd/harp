@@ -7,6 +7,7 @@ import {
 import type { ApiResponse } from "@/types";
 
 import type {
+  DelayScheduledNotificationsResult,
   GenerateScheduleNotificationsPayload,
   MealGroupsResponse,
   MealGroupStatsResponse,
@@ -70,6 +71,19 @@ export async function generateNotificationsFromSchedule(
     "/superadmin/notifications/from-schedule",
     payload,
     "schedule notifications",
+    signal,
+  );
+}
+
+export async function delayScheduledNotifications(
+  ids: string[],
+  minutes: number,
+  signal?: AbortSignal,
+): Promise<ApiResponse<DelayScheduledNotificationsResult>> {
+  return postRequest<DelayScheduledNotificationsResult>(
+    "/superadmin/notifications/delay",
+    { ids, minutes },
+    "scheduled notifications",
     signal,
   );
 }
