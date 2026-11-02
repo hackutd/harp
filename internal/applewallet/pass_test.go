@@ -68,9 +68,9 @@ func TestGenerateCreatesSignedPassWithUserQRCode(t *testing.T) {
 		"strip.png",
 		"strip@2x.png",
 		"strip@3x.png",
-		"background.png",
-		"background@2x.png",
-		"background@3x.png",
+		"artwork.png",
+		"artwork@2x.png",
+		"artwork@3x.png",
 		"manifest.json",
 		"signature",
 	} {
@@ -89,8 +89,8 @@ func TestGenerateCreatesSignedPassWithUserQRCode(t *testing.T) {
 	if len(definition.Barcodes) != 1 || definition.Barcodes[0].Message != "https://harp.example.com/u/user-123?k=sig" {
 		t.Errorf("QR barcode does not link to the user's card: %#v", definition.Barcodes)
 	}
-	if definition.Barcodes[0].AltText != "hacker@example.com" {
-		t.Errorf("QR altText = %q, want the email", definition.Barcodes[0].AltText)
+	if definition.Barcodes[0].AltText != "" {
+		t.Errorf("QR altText = %q, want none (Wallet prints it inside the QR box)", definition.Barcodes[0].AltText)
 	}
 	ticket := definition.EventTicket
 	for _, check := range []struct {
@@ -123,7 +123,7 @@ func TestGenerateCreatesSignedPassWithUserQRCode(t *testing.T) {
 		want   []string
 	}{
 		{"poster primary", poster.PrimaryFields, []string{"Ada Lovelace", "B"}},
-		{"poster footer", poster.FooterFields, []string{"No. 3F9A2C"}},
+		{"poster footer", poster.FooterFields, []string{"No. 3F9A2C", "hacker@example.com"}},
 	} {
 		var got []string
 		for _, field := range check.fields {
