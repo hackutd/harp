@@ -34,9 +34,11 @@ const (
 )
 
 // assets holds the acceptance ticket's art at Wallet's 1x/2x/3x sizes: the
-// strip behind the name for the classic layout and the full-card background
-// for the poster layout. Both carry the Zero Day wordmark, so the pass ships
-// no logo and the header row is left to the fields.
+// strip behind the name for the classic layout and the full-card artwork
+// for the poster layout (Wallet blurs a background.png on old event tickets,
+// so the poster art must not use that name). Both carry the Zero Day
+// wordmark, so the pass ships no logo and the header row is left to the
+// fields.
 //
 //go:embed assets/*.png
 var assets embed.FS
@@ -90,8 +92,8 @@ type barcode struct {
 	Format          string `json:"format"`
 	Message         string `json:"message"`
 	MessageEncoding string `json:"messageEncoding"`
-	// AltText is printed under the QR, so check-in can look the hacker up when
-	// a scan fails.
+	// AltText is drawn inside the barcode's white box, so the pass leaves it
+	// empty and carries the email in a field instead.
 	AltText string `json:"altText,omitempty"`
 }
 
@@ -115,7 +117,7 @@ type passDefinition struct {
 		AuxiliaryFields []passField `json:"auxiliaryFields,omitempty"`
 		BackFields      []passField `json:"backFields"`
 	} `json:"eventTicket"`
-	// posterGeneric is the iOS 27 poster layout: background.png edge to edge
+	// posterGeneric is the iOS 27 poster layout: artwork.png edge to edge
 	// with the QR and primary fields over it and a single footer field in a
 	// frosted strip along the bottom. Older Wallets
 	// ignore the key and render eventTicket.
@@ -254,7 +256,6 @@ func (g *Generator) passDefinition(holder Holder) passDefinition {
 		Format:          "PKBarcodeFormatQR",
 		Message:         holder.Code,
 		MessageEncoding: "iso-8859-1",
-		AltText:         holder.Email,
 	}
 
 	pass := passDefinition{
@@ -322,7 +323,12 @@ func (g *Generator) passDefinition(holder Holder) passDefinition {
 			passField{Key: "group", Label: "Group", Value: holder.Group})
 	}
 	if holder.Ticket != "" {
-		poster.FooterFields = []passField{{Key: "ticket", Label: "Ticket", Value: "No. " + holder.Ticket}}
+		poster.FooterFields = append(poster.FooterFields,
+			passField{Key: "ticket", Label: "Ticket", Value: "No. " + holder.Ticket})
+	}
+	if holder.Email != "" {
+		poster.FooterFields = append(poster.FooterFields,
+			passField{Key: "email", Label: "Email", Value: holder.Email})
 	}
 	if holder.Date != "" {
 		poster.BackFields = []passField{{Key: "date", Label: "Date", Value: holder.Date}}
