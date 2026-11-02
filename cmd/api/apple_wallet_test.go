@@ -32,6 +32,7 @@ func expectPassDetails(app *application, appErr, datesErr error) {
 	if appErr == nil {
 		group := "B"
 		a = &store.Application{
+			ID:        "3f9a2c7e-1b2d-4e5f-8a9b-0c1d2e3f4a5b",
 			Responses: json.RawMessage(`{"first_name":"Ada","last_name":"Lovelace"}`),
 			MealGroup: &group,
 		}
@@ -107,12 +108,15 @@ func TestGetAppleWalletPassHandler(t *testing.T) {
 		t.Errorf("body = %q", response.Body.String())
 	}
 	want := applewallet.Holder{
-		UserID: "user-1",
-		Email:  "hacker@test.com",
-		Code:   app.personCode("user-1"),
-		Name:   "Ada Lovelace",
-		Group:  "B",
-		Dates:  "Nov 15 – 16, 2026",
+		UserID:      "user-1",
+		Email:       "hacker@test.com",
+		Code:        app.personCode("user-1"),
+		Name:        "Ada Lovelace",
+		Group:       "B",
+		Date:        "November 15-16",
+		Ticket:      "3F9A2C",
+		Venue:       passVenue,
+		Destination: passDestination,
 	}
 	if generator.holder != want {
 		t.Errorf("Generate() holder = %#v, want %#v", generator.holder, want)
@@ -141,32 +145,42 @@ func TestGetAppleWalletPassHandlerServesPassWhenDetailsFail(t *testing.T) {
 	app.getAppleWalletPassHandler(response, request)
 
 	checkResponseCode(t, http.StatusOK, response.Code)
-	if h := generator.holder; h.Name != "" || h.Group != "" || h.Dates != "" || h.Code == "" {
+	if h := generator.holder; h.Name != "" || h.Group != "" || h.Date != "" || h.Ticket != "" || h.Code == "" {
 		t.Errorf("Generate() holder = %#v, want the QR without details", h)
 	}
 }
 
-func TestPassDates(t *testing.T) {
+func TestPassDate(t *testing.T) {
 	tests := map[string]struct {
 		start, end string
 		want       string
 	}{
-		"same month":  {"2026-11-15", "2026-11-16", "Nov 15 – 16, 2026"},
-		"two months":  {"2026-11-30", "2026-12-01", "Nov 30 – Dec 1, 2026"},
-		"two years":   {"2026-12-31", "2027-01-01", "Dec 31, 2026 – Jan 1, 2027"},
-		"one day":     {"2026-11-15", "2026-11-15", "Nov 15, 2026"},
+		"same month":  {"2026-11-15", "2026-11-16", "November 15-16"},
+		"two months":  {"2026-11-30", "2026-12-01", "November 30 - December 1"},
+		"one day":     {"2026-11-15", "2026-11-15", "November 15"},
+		"end first":   {"2026-11-16", "2026-11-15", "November 16"},
+		"no end":      {"2026-11-15", "soon", "November 15"},
 		"unparseable": {"soon", "2026-11-16", ""},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
-			got := passDates(store.HackathonDateRange{StartDate: &tt.start, EndDate: &tt.end})
+			got := passDate(store.HackathonDateRange{StartDate: &tt.start, EndDate: &tt.end})
 			if got != tt.want {
-				t.Errorf("passDates(%q, %q) = %q, want %q", tt.start, tt.end, got, tt.want)
+				t.Errorf("passDate(%q, %q) = %q, want %q", tt.start, tt.end, got, tt.want)
 			}
 		})
 	}
-	if got := passDates(store.HackathonDateRange{}); got != "" {
-		t.Errorf("passDates(unset) = %q, want empty", got)
+	if got := passDate(store.HackathonDateRange{}); got != "" {
+		t.Errorf("passDate(unset) = %q, want empty", got)
+	}
+}
+
+func TestPassTicketCode(t *testing.T) {
+	if got := passTicketCode("3f9a2c7e-1b2d-4e5f-8a9b-0c1d2e3f4a5b"); got != "3F9A2C" {
+		t.Errorf("passTicketCode() = %q, want 3F9A2C", got)
+	}
+	if got := passTicketCode("ab"); got != "AB" {
+		t.Errorf("passTicketCode(short) = %q, want AB", got)
 	}
 }
 

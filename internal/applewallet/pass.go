@@ -26,15 +26,15 @@ import (
 	"go.mozilla.org/pkcs7"
 )
 
-// The portal's Zero Day look: black sky, white text, moonlight-ice labels.
+// The acceptance ticket's look: its teal paper, white text, softer labels.
 const (
-	defaultBackgroundColor = "rgb(0, 0, 0)"
+	defaultBackgroundColor = "rgb(11, 107, 106)"
 	defaultForegroundColor = "rgb(255, 255, 255)"
-	defaultLabelColor      = "rgb(214, 249, 255)"
+	defaultLabelColor      = "rgb(204, 230, 229)"
 )
 
-// assets holds the night-sky strip behind the name and the wordmark logo, at
-// Wallet's 1x/2x/3x sizes, cut from the portal's sky.webp and wordmark.
+// assets holds the strip behind the name (the acceptance ticket's art with its
+// ADMIT ONE stub) and the wordmark logo, at Wallet's 1x/2x/3x sizes.
 //
 //go:embed assets/*.png
 var assets embed.FS
@@ -58,8 +58,8 @@ type Generator struct {
 	images          map[string][]byte
 }
 
-// Holder is what one hacker's pass shows. Name, Group and Dates are left off
-// the pass when empty.
+// Holder is what one hacker's pass shows: the acceptance ticket's details.
+// Everything but UserID and Code is left off the pass when empty.
 type Holder struct {
 	UserID string
 	Email  string
@@ -68,7 +68,14 @@ type Holder struct {
 	Code  string
 	Name  string
 	Group string
-	Dates string
+	// Date is the event dates as the ticket prints them ("November 15-16").
+	Date string
+	// Ticket is the ticket number, the same one the acceptance ticket shows.
+	Ticket string
+	// Venue is the short venue for the pass front; Destination the full one for
+	// the back.
+	Venue       string
+	Destination string
 }
 
 type passField struct {
@@ -81,6 +88,9 @@ type barcode struct {
 	Format          string `json:"format"`
 	Message         string `json:"message"`
 	MessageEncoding string `json:"messageEncoding"`
+	// AltText is printed under the QR, so check-in can look the hacker up when
+	// a scan fails.
+	AltText string `json:"altText,omitempty"`
 }
 
 type passDefinition struct {
@@ -232,6 +242,7 @@ func (g *Generator) passDefinition(holder Holder) passDefinition {
 		Format:          "PKBarcodeFormatQR",
 		Message:         holder.Code,
 		MessageEncoding: "iso-8859-1",
+		AltText:         holder.Email,
 	}
 
 	pass := passDefinition{
@@ -257,20 +268,35 @@ func (g *Generator) passDefinition(holder Holder) passDefinition {
 	}
 	ticket.PrimaryFields = []passField{{
 		Key:   "name",
-		Label: "Hacker",
-		Value: cmp.Or(holder.Name, "Event pass"),
+		Label: "Admitted hacker",
+		Value: cmp.Or(holder.Name, "Hacker"),
 	}}
-	if holder.Dates != "" {
-		ticket.SecondaryFields = []passField{{Key: "dates", Label: "Dates", Value: holder.Dates}}
+	// With a strip image Wallet lays secondary and auxiliary fields out on one
+	// row, so the ticket's Date / Ticket / Destination line shares it.
+	if holder.Date != "" {
+		ticket.SecondaryFields = append(ticket.SecondaryFields,
+			passField{Key: "date", Label: "Date", Value: holder.Date})
+	}
+	if holder.Ticket != "" {
+		ticket.SecondaryFields = append(ticket.SecondaryFields,
+			passField{Key: "ticket", Label: "Ticket", Value: "No. " + holder.Ticket})
+	}
+	if holder.Venue != "" {
+		ticket.AuxiliaryFields = []passField{{Key: "venue", Label: "Destination", Value: holder.Venue}}
+	}
+	if holder.Destination != "" {
+		ticket.BackFields = append(ticket.BackFields,
+			passField{Key: "destination", Label: "Destination", Value: holder.Destination})
 	}
 	if holder.Email != "" {
-		ticket.AuxiliaryFields = []passField{{Key: "email", Label: "Email", Value: holder.Email}}
+		ticket.BackFields = append(ticket.BackFields,
+			passField{Key: "email", Label: "Email", Value: holder.Email})
 	}
-	ticket.BackFields = []passField{{
+	ticket.BackFields = append(ticket.BackFields, passField{
 		Key:   "instructions",
 		Label: "How to use",
 		Value: "Show this pass at check-in, meals, and events.",
-	}}
+	})
 
 	return pass
 }
