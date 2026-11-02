@@ -25,7 +25,14 @@ import (
 func TestGenerateCreatesSignedPassWithUserQRCode(t *testing.T) {
 	generator := newTestGenerator(t)
 
-	pass, err := generator.Generate("user-123", "hacker@example.com", "https://harp.example.com/u/user-123?k=sig")
+	pass, err := generator.Generate(Holder{
+		UserID: "user-123",
+		Email:  "hacker@example.com",
+		Code:   "https://harp.example.com/u/user-123?k=sig",
+		Name:   "Ada Lovelace",
+		Group:  "B",
+		Dates:  "Nov 15 – 16, 2026",
+	})
 	if err != nil {
 		t.Fatalf("Generate() error = %v", err)
 	}
@@ -54,6 +61,12 @@ func TestGenerateCreatesSignedPassWithUserQRCode(t *testing.T) {
 		"icon.png",
 		"icon@2x.png",
 		"icon@3x.png",
+		"strip.png",
+		"strip@2x.png",
+		"strip@3x.png",
+		"logo.png",
+		"logo@2x.png",
+		"logo@3x.png",
 		"manifest.json",
 		"signature",
 	} {
@@ -72,8 +85,20 @@ func TestGenerateCreatesSignedPassWithUserQRCode(t *testing.T) {
 	if len(definition.Barcodes) != 1 || definition.Barcodes[0].Message != "https://harp.example.com/u/user-123?k=sig" {
 		t.Errorf("QR barcode does not link to the user's card: %#v", definition.Barcodes)
 	}
-	if len(definition.Generic.SecondaryFields) != 1 || definition.Generic.SecondaryFields[0].Value != "hacker@example.com" {
-		t.Errorf("attendee field does not contain the email: %#v", definition.Generic.SecondaryFields)
+	ticket := definition.EventTicket
+	for _, check := range []struct {
+		name   string
+		fields []passField
+		want   string
+	}{
+		{"group header", ticket.HeaderFields, "B"},
+		{"name", ticket.PrimaryFields, "Ada Lovelace"},
+		{"dates", ticket.SecondaryFields, "Nov 15 – 16, 2026"},
+		{"email", ticket.AuxiliaryFields, "hacker@example.com"},
+	} {
+		if len(check.fields) != 1 || check.fields[0].Value != check.want {
+			t.Errorf("%s field = %#v, want %q", check.name, check.fields, check.want)
+		}
 	}
 
 	var manifest map[string]string
@@ -97,10 +122,24 @@ func TestGenerateCreatesSignedPassWithUserQRCode(t *testing.T) {
 	}
 }
 
+// Before check-in there is no group, and an organizer has no application:
+// those fields come off the pass instead of showing blank.
+func TestGenerateLeavesOffMissingDetails(t *testing.T) {
+	definition := newTestGenerator(t).passDefinition(Holder{UserID: "user-123", Code: "https://harp.example.com/u/user-123?k=sig"})
+
+	ticket := definition.EventTicket
+	if ticket.HeaderFields != nil || ticket.SecondaryFields != nil || ticket.AuxiliaryFields != nil {
+		t.Errorf("empty details still shown: %#v", ticket)
+	}
+	if len(ticket.PrimaryFields) != 1 || ticket.PrimaryFields[0].Value != "Event pass" {
+		t.Errorf("primary field = %#v, want the Event pass fallback", ticket.PrimaryFields)
+	}
+}
+
 func TestGenerateRequiresUserID(t *testing.T) {
 	generator := newTestGenerator(t)
 
-	if _, err := generator.Generate("", "hacker@example.com", "https://harp.example.com/u/?k=sig"); err == nil {
+	if _, err := generator.Generate(Holder{Email: "hacker@example.com", Code: "https://harp.example.com/u/?k=sig"}); err == nil {
 		t.Fatal("Generate() error = nil, want an error")
 	}
 }

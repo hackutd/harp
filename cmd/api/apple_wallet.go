@@ -1,14 +1,17 @@
 package main
 
 import (
+	"context"
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"net/http"
 	"os"
+	"time"
 
 	"github.com/hackutd/harp/internal/applewallet"
 	"github.com/hackutd/harp/internal/slug"
+	"github.com/hackutd/harp/internal/store"
 )
 
 const appleWalletPassMIMEType = "application/vnd.apple.pkpass"
@@ -44,7 +47,7 @@ type appleWalletConfig struct {
 }
 
 type appleWalletPassGenerator interface {
-	Generate(userID, email, code string) ([]byte, error)
+	Generate(holder applewallet.Holder) ([]byte, error)
 }
 
 type appleWalletStatusResponse struct {
@@ -112,6 +115,29 @@ func decodeAppleWalletSecret(name, value string) ([]byte, error) {
 	return decoded, nil
 }
 
+// passDates prints the event's dates the way a ticket does ("Nov 15 – 16,
+// 2026"), or "" when they are unset.
+func passDates(dateRange store.HackathonDateRange) string {
+	if dateRange.StartDate == nil || dateRange.EndDate == nil {
+		return ""
+	}
+	start, startErr := time.Parse(time.DateOnly, *dateRange.StartDate)
+	end, endErr := time.Parse(time.DateOnly, *dateRange.EndDate)
+	if startErr != nil || endErr != nil {
+		return ""
+	}
+	switch {
+	case start.Equal(end):
+		return start.Format("Jan 2, 2006")
+	case start.Year() != end.Year():
+		return start.Format("Jan 2, 2006") + " – " + end.Format("Jan 2, 2006")
+	case start.Month() != end.Month():
+		return start.Format("Jan 2") + " – " + end.Format("Jan 2, 2006")
+	default:
+		return start.Format("Jan 2") + " – " + end.Format("2, 2006")
+	}
+}
+
 // getAppleWalletStatusHandler reports whether this deployment can issue passes.
 func (app *application) getAppleWalletStatusHandler(w http.ResponseWriter, r *http.Request) {
 	if err := app.jsonResponse(w, http.StatusOK, appleWalletStatusResponse{
@@ -146,7 +172,28 @@ func (app *application) getAppleWalletPassHandler(w http.ResponseWriter, r *http
 		return
 	}
 
-	pass, err := app.appleWalletPasses.Generate(user.ID, user.Email, app.personCode(user.ID))
+	holder := applewallet.Holder{UserID: user.ID, Email: user.Email, Code: app.personCode(user.ID)}
+	ctx, cancel := context.WithTimeout(r.Context(), store.QueryTimeoutDuration)
+	defer cancel()
+	// Name, group and dates only dress the pass up, so a failed read leaves
+	// them off rather than costing the hacker the pass.
+	a, err := app.store.Application.GetByUserID(ctx, user.ID)
+	switch {
+	case err == nil:
+		holder.Name = hackerName(a)
+		if a.MealGroup != nil {
+			holder.Group = *a.MealGroup
+		}
+	case !errors.Is(err, store.ErrNotFound):
+		app.requestLogger(r).Warnw("failed to read application for wallet pass", "error", err)
+	}
+	if dateRange, err := app.store.Settings.GetHackathonDateRange(ctx); err == nil {
+		holder.Dates = passDates(dateRange)
+	} else {
+		app.requestLogger(r).Warnw("failed to read event dates for wallet pass", "error", err)
+	}
+
+	pass, err := app.appleWalletPasses.Generate(holder)
 	if err != nil {
 		app.internalServerError(w, r, fmt.Errorf("generate Apple Wallet pass: %w", err))
 		return
