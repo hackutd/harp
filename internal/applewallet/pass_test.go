@@ -33,7 +33,6 @@ func TestGenerateCreatesSignedPassWithUserQRCode(t *testing.T) {
 		Name:        "Ada Lovelace",
 		Group:       "B",
 		Date:        "November 15-16",
-		Ticket:      "3F9A2C",
 		Venue:       "ECSW, UT Dallas",
 		Destination: "UTD - Engineering and Computer Science West Building",
 	})
@@ -68,9 +67,9 @@ func TestGenerateCreatesSignedPassWithUserQRCode(t *testing.T) {
 		"strip.png",
 		"strip@2x.png",
 		"strip@3x.png",
-		"background.png",
-		"background@2x.png",
-		"background@3x.png",
+		"artwork.png",
+		"artwork@2x.png",
+		"artwork@3x.png",
 		"manifest.json",
 		"signature",
 	} {
@@ -89,8 +88,8 @@ func TestGenerateCreatesSignedPassWithUserQRCode(t *testing.T) {
 	if len(definition.Barcodes) != 1 || definition.Barcodes[0].Message != "https://harp.example.com/u/user-123?k=sig" {
 		t.Errorf("QR barcode does not link to the user's card: %#v", definition.Barcodes)
 	}
-	if definition.Barcodes[0].AltText != "hacker@example.com" {
-		t.Errorf("QR altText = %q, want the email", definition.Barcodes[0].AltText)
+	if definition.Barcodes[0].AltText != "" {
+		t.Errorf("QR altText = %q, want none (Wallet prints it inside the QR box)", definition.Barcodes[0].AltText)
 	}
 	ticket := definition.EventTicket
 	for _, check := range []struct {
@@ -100,7 +99,7 @@ func TestGenerateCreatesSignedPassWithUserQRCode(t *testing.T) {
 	}{
 		{"header", ticket.HeaderFields, []string{"B"}},
 		{"primary", ticket.PrimaryFields, []string{"Ada Lovelace"}},
-		{"secondary", ticket.SecondaryFields, []string{"November 15-16", "No. 3F9A2C"}},
+		{"secondary", ticket.SecondaryFields, []string{"November 15-16"}},
 		{"auxiliary", ticket.AuxiliaryFields, []string{"ECSW, UT Dallas"}},
 		{"back", ticket.BackFields, []string{
 			"UTD - Engineering and Computer Science West Building",
@@ -122,8 +121,7 @@ func TestGenerateCreatesSignedPassWithUserQRCode(t *testing.T) {
 		fields []passField
 		want   []string
 	}{
-		{"poster primary", poster.PrimaryFields, []string{"Ada Lovelace", "B"}},
-		{"poster footer", poster.FooterFields, []string{"No. 3F9A2C"}},
+		{"poster primary", poster.PrimaryFields, []string{"Ada Lovelace", "B", "hacker@example.com"}},
 	} {
 		var got []string
 		for _, field := range check.fields {

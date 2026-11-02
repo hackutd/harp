@@ -114,7 +114,6 @@ func TestGetAppleWalletPassHandler(t *testing.T) {
 		Name:        "Ada Lovelace",
 		Group:       "B",
 		Date:        "November 15-16",
-		Ticket:      "3F9A2C",
 		Venue:       passVenue,
 		Destination: passDestination,
 	}
@@ -145,8 +144,22 @@ func TestGetAppleWalletPassHandlerServesPassWhenDetailsFail(t *testing.T) {
 	app.getAppleWalletPassHandler(response, request)
 
 	checkResponseCode(t, http.StatusOK, response.Code)
-	if h := generator.holder; h.Name != "" || h.Group != "" || h.Date != "" || h.Ticket != "" || h.Code == "" {
-		t.Errorf("Generate() holder = %#v, want the QR without details", h)
+	if h := generator.holder; h.Name != "hacker" || h.Group != "" || h.Date != "" || h.Code == "" {
+		t.Errorf("Generate() holder = %#v, want the QR with only the email's name", h)
+	}
+}
+
+func TestPassFallbackName(t *testing.T) {
+	tests := map[string]string{
+		"baecal000@gmail.com": "baecal000",
+		" ada@utdallas.edu ":  "ada",
+		"nobody":              "nobody",
+		"":                    "",
+	}
+	for email, want := range tests {
+		if got := passFallbackName(email); got != want {
+			t.Errorf("passFallbackName(%q) = %q, want %q", email, got, want)
+		}
 	}
 }
 
@@ -172,15 +185,6 @@ func TestPassDate(t *testing.T) {
 	}
 	if got := passDate(store.HackathonDateRange{}); got != "" {
 		t.Errorf("passDate(unset) = %q, want empty", got)
-	}
-}
-
-func TestPassTicketCode(t *testing.T) {
-	if got := passTicketCode("3f9a2c7e-1b2d-4e5f-8a9b-0c1d2e3f4a5b"); got != "3F9A2C" {
-		t.Errorf("passTicketCode() = %q, want 3F9A2C", got)
-	}
-	if got := passTicketCode("ab"); got != "AB" {
-		t.Errorf("passTicketCode(short) = %q, want AB", got)
 	}
 }
 
