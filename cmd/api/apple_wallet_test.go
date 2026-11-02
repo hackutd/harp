@@ -114,7 +114,6 @@ func TestGetAppleWalletPassHandler(t *testing.T) {
 		Name:        "Ada Lovelace",
 		Group:       "B",
 		Date:        "November 15-16",
-		Ticket:      "3F9A2C",
 		Venue:       passVenue,
 		Destination: passDestination,
 	}
@@ -145,7 +144,7 @@ func TestGetAppleWalletPassHandlerServesPassWhenDetailsFail(t *testing.T) {
 	app.getAppleWalletPassHandler(response, request)
 
 	checkResponseCode(t, http.StatusOK, response.Code)
-	if h := generator.holder; h.Name != "hacker" || h.Group != "" || h.Date != "" || h.Ticket != "" || h.Code == "" {
+	if h := generator.holder; h.Name != "hacker" || h.Group != "" || h.Date != "" || h.Code == "" {
 		t.Errorf("Generate() holder = %#v, want the QR with only the email's name", h)
 	}
 }
@@ -186,15 +185,6 @@ func TestPassDate(t *testing.T) {
 	}
 	if got := passDate(store.HackathonDateRange{}); got != "" {
 		t.Errorf("passDate(unset) = %q, want empty", got)
-	}
-}
-
-func TestPassTicketCode(t *testing.T) {
-	if got := passTicketCode("3f9a2c7e-1b2d-4e5f-8a9b-0c1d2e3f4a5b"); got != "3F9A2C" {
-		t.Errorf("passTicketCode() = %q, want 3F9A2C", got)
-	}
-	if got := passTicketCode("ab"); got != "AB" {
-		t.Errorf("passTicketCode(short) = %q, want AB", got)
 	}
 }
 

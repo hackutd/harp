@@ -74,8 +74,6 @@ type Holder struct {
 	Group string
 	// Date is the event dates as the ticket prints them ("November 15-16").
 	Date string
-	// Ticket is the ticket number, the same one the acceptance ticket shows.
-	Ticket string
 	// Venue is the short venue for the pass front; Destination the full one for
 	// the back.
 	Venue       string
@@ -285,14 +283,10 @@ func (g *Generator) passDefinition(holder Holder) passDefinition {
 		Value: cmp.Or(holder.Name, "Hacker"),
 	}}
 	// With a strip image Wallet lays secondary and auxiliary fields out on one
-	// row, so the ticket's Date / Ticket / Destination line shares it.
+	// row, so the ticket's Date / Destination line shares it.
 	if holder.Date != "" {
 		ticket.SecondaryFields = append(ticket.SecondaryFields,
 			passField{Key: "date", Label: "Date", Value: holder.Date})
-	}
-	if holder.Ticket != "" {
-		ticket.SecondaryFields = append(ticket.SecondaryFields,
-			passField{Key: "ticket", Label: "Ticket", Value: "No. " + holder.Ticket})
 	}
 	if holder.Venue != "" {
 		ticket.AuxiliaryFields = []passField{{Key: "venue", Label: "Destination", Value: holder.Venue}}
@@ -313,18 +307,14 @@ func (g *Generator) passDefinition(holder Holder) passDefinition {
 
 	// The poster face has no secondary or auxiliary rows and leaves the header
 	// row empty, since the wordmark is baked into the top of the art. The
-	// group sits next to the name on the primary row, the ticket number takes
-	// the footer, and the art carries the ADMIT ONE stub, so the date and
-	// venue move to the back.
+	// group sits next to the name on the primary row, the email takes the
+	// footer, and the art carries the ADMIT ONE stub, so the date and venue
+	// move to the back.
 	poster := &pass.PosterGeneric
 	poster.PrimaryFields = ticket.PrimaryFields
 	if holder.Group != "" {
 		poster.PrimaryFields = append(poster.PrimaryFields,
 			passField{Key: "group", Label: "Group", Value: holder.Group})
-	}
-	if holder.Ticket != "" {
-		poster.FooterFields = append(poster.FooterFields,
-			passField{Key: "ticket", Label: "Ticket", Value: "No. " + holder.Ticket})
 	}
 	if holder.Email != "" {
 		poster.FooterFields = append(poster.FooterFields,

@@ -33,7 +33,6 @@ func TestGenerateCreatesSignedPassWithUserQRCode(t *testing.T) {
 		Name:        "Ada Lovelace",
 		Group:       "B",
 		Date:        "November 15-16",
-		Ticket:      "3F9A2C",
 		Venue:       "ECSW, UT Dallas",
 		Destination: "UTD - Engineering and Computer Science West Building",
 	})
@@ -100,7 +99,7 @@ func TestGenerateCreatesSignedPassWithUserQRCode(t *testing.T) {
 	}{
 		{"header", ticket.HeaderFields, []string{"B"}},
 		{"primary", ticket.PrimaryFields, []string{"Ada Lovelace"}},
-		{"secondary", ticket.SecondaryFields, []string{"November 15-16", "No. 3F9A2C"}},
+		{"secondary", ticket.SecondaryFields, []string{"November 15-16"}},
 		{"auxiliary", ticket.AuxiliaryFields, []string{"ECSW, UT Dallas"}},
 		{"back", ticket.BackFields, []string{
 			"UTD - Engineering and Computer Science West Building",
@@ -123,7 +122,7 @@ func TestGenerateCreatesSignedPassWithUserQRCode(t *testing.T) {
 		want   []string
 	}{
 		{"poster primary", poster.PrimaryFields, []string{"Ada Lovelace", "B"}},
-		{"poster footer", poster.FooterFields, []string{"No. 3F9A2C", "hacker@example.com"}},
+		{"poster footer", poster.FooterFields, []string{"hacker@example.com"}},
 	} {
 		var got []string
 		for _, field := range check.fields {

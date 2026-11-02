@@ -123,16 +123,6 @@ const (
 	passDestination = "UTD - Engineering and Computer Science West Building"
 )
 
-// passTicketCode is the ticket number the acceptance ticket prints: the
-// application ID's first six hex digits (ticketCode in the portal's ticket.ts).
-func passTicketCode(applicationID string) string {
-	code := strings.ToUpper(strings.ReplaceAll(applicationID, "-", ""))
-	if len(code) > 6 {
-		code = code[:6]
-	}
-	return code
-}
-
 // passDate prints the event dates the way the acceptance ticket does
 // ("November 15-16", ticketDate in the portal's ticket.ts), or "" when unset.
 func passDate(dateRange store.HackathonDateRange) string {
@@ -207,7 +197,6 @@ func (app *application) getAppleWalletPassHandler(w http.ResponseWriter, r *http
 		if name := hackerName(a); name != "" {
 			holder.Name = name
 		}
-		holder.Ticket = passTicketCode(a.ID)
 		holder.Venue = passVenue
 		holder.Destination = passDestination
 		if a.MealGroup != nil {
