@@ -59,17 +59,12 @@ const RESET_ITEMS: {
   {
     id: "reset_sponsors",
     label: "Sponsors",
-    desc: "Deletes all sponsors, including their uploaded logos.",
+    desc: "Deletes all sponsors, including their uploaded logos and challenges.",
   },
   {
     id: "reset_faqs",
     label: "FAQs",
     desc: "Deletes all FAQ questions and answers.",
-  },
-  {
-    id: "reset_tracks",
-    label: "Challenge Tracks",
-    desc: "Deletes all challenge tracks, including their prizes and uploaded logos.",
   },
   {
     id: "reset_referrals",
@@ -99,7 +94,6 @@ const ALL_SELECTED: ResetHackathonOptions = {
   reset_notifications: true,
   reset_sponsors: true,
   reset_faqs: true,
-  reset_tracks: true,
   reset_referrals: true,
   reset_config: true,
 };
@@ -113,7 +107,6 @@ const NONE_SELECTED: ResetHackathonOptions = {
   reset_notifications: false,
   reset_sponsors: false,
   reset_faqs: false,
-  reset_tracks: false,
   reset_referrals: false,
   reset_config: false,
 };

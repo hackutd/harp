@@ -46,11 +46,20 @@ function sponsor(id: string, overrides: Partial<Sponsor> = {}): Sponsor {
     website_url: "https://example.com",
     description: "desc",
     display_order: 1,
+    ...noChallenge,
     created_at: "2026-03-14T15:00:00Z",
     updated_at: "2026-03-14T15:00:00Z",
     ...overrides,
   };
 }
+
+const noChallenge = {
+  hidden: false,
+  challenge_title: "",
+  challenge_statement: "",
+  challenge_resources_url: "",
+  challenge_prizes: [],
+};
 
 const payload: SponsorPayload = {
   name: "New Co",
@@ -58,6 +67,7 @@ const payload: SponsorPayload = {
   website_url: "https://new.example.com",
   description: "hi",
   display_order: 2,
+  ...noChallenge,
 };
 
 const listResult = { sponsors: [sponsor("1"), sponsor("2")] };

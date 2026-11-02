@@ -20,7 +20,6 @@ func New() store.Storage {
 		SponsorAccess:          &MockSponsorAccessStore{},
 		SponsorTeam:            &MockSponsorTeamStore{},
 		FAQs:                   &MockFAQsStore{},
-		Tracks:                 &MockTracksStore{},
 		HackerLinks:            &MockHackerLinksStore{},
 		PushSubscriptions:      &MockPushSubscriptionsStore{},
 		ScheduledNotifications: &MockScheduledNotificationsStore{},

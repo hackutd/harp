@@ -126,12 +126,13 @@ Tests live in `cmd/api/` (`_test.go` files, same package as handlers):
 
 ### Public content API (consumed by the marketing site)
 
-The marketing site is a **separate repository** (`hackutd/harp-marketing`, Next.js). It is not built, tested, or deployed from here. What matters in this repo is the contract it depends on:
+The marketing site is a **separate repository** (for 2026, `hackutd/zero-day-2026`, Next.js). It is not built, tested, or deployed from here. What matters in this repo is the contract it depends on:
 
-- `/v1/public/{schedule,sponsors,faq}` sits behind `APIKeyMiddleware` (`cmd/api/api.go`), which compares an `X-API-Key` header against `PUBLIC_API_KEY`. These routes need no user session but are **not** unauthenticated — the key is a shared secret.
+- `/v1/public/{schedule,sponsors,faq,tracks}` sits behind `APIKeyMiddleware` (`cmd/api/api.go`), which compares an `X-API-Key` header against `PUBLIC_API_KEY`. These routes need no user session but are **not** unauthenticated — the key is a shared secret.
 - The marketing repo's `lib/types.ts` mirrors the Go structs in `internal/store/`. That coupling now spans two repositories and nothing here will catch a drift: **changing the shape of a `/v1/public/*` response is a breaking change for the marketing site**, so update it in the same sitting.
-- `/v1/public/sponsors` comes back grouped by tier in the admin-set tier order (unlisted tiers last), then by `display_order`; the site makes one section per tier in arrival order.
-- Sponsor and track logos are referenced by `logo_url`, a versioned link to the keyless `/v1/public/{sponsors,tracks}/{id}/logo` route; the bytes are never inlined (since v0.15.0, though the marketing repo's `lib/types.ts` still expects `logo_data`). The admin lists link logos the same way.
+- `/v1/public/sponsors` comes back grouped by tier in the admin-set tier order (unlisted tiers last), then by `display_order`; the site makes one section per tier in arrival order. Sponsors marked `hidden` are left out.
+- Challenge tracks live on sponsors: a sponsor has one optional challenge (`challenge_title`, `challenge_statement`, `challenge_resources_url`, up to 10 `challenge_prizes`), edited in the admin sponsor form, and has it iff the title is set. `/v1/public/tracks` keeps its old shape but is built from them: one track per sponsor with a challenge, hidden ones included (HackUTD's own prizes are hidden sponsor rows), in sponsor wall order, with `id` the sponsor's, `sponsor_name` its name, `description` the statement, `resources_url` the link, `organizer` true for hidden rows, and `display_order` the track's position (the site sorts by it alone).
+- Sponsor logos are referenced by `logo_url`, a versioned link to the keyless `/v1/public/sponsors/{id}/logo` route (tracks use their sponsor's); the bytes are never inlined. The admin lists link logos the same way.
 
 ### Temporary: CTF check-in (remove after November 15, 2026)
 

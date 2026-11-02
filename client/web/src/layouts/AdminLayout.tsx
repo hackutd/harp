@@ -14,7 +14,6 @@ import {
   IconPrinter,
   IconScan,
   IconSpeakerphone,
-  IconTrophy,
   IconUserCheck,
   IconUsers,
 } from "@tabler/icons-react";
@@ -56,7 +55,6 @@ const EVENT_NAV: SidebarNavItem[] = [
     end: false,
   },
   { label: "FAQ", to: "/admin/faq", icon: IconMessage, end: false },
-  { label: "Tracks", to: "/admin/tracks", icon: IconTrophy, end: false },
   { label: "Hardware", to: "/admin/hardware", icon: IconCpu, end: false },
   { label: "3D prints", to: "/admin/prints", icon: IconPrinter, end: false },
 ];

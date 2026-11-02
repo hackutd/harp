@@ -43,7 +43,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { JsonPreviewPopover } from "@/pages/admin/_shared";
+import { FilterTabs, JsonPreviewPopover } from "@/pages/admin/_shared";
 import { safeExternalURL } from "@/shared/lib/external-url";
 import { downloadBoothQr } from "@/shared/lib/qr-code";
 import { cn } from "@/shared/lib/utils";
@@ -84,7 +84,13 @@ export function SponsorsTable({
 }: SponsorsTableProps) {
   const [formOpen, setFormOpen] = useState(false);
   const [tierOrderOpen, setTierOrderOpen] = useState(false);
-  const tiers = tierOptions(tierOrder, sponsors);
+  // Hidden rows are the organizers' own challenges, managed on their own tab.
+  const [tab, setTab] = useState<"sponsors" | "organizer">("sponsors");
+  const organizerTab = tab === "organizer";
+  const wallSponsors = sponsors.filter((s) => !s.hidden);
+  const organizerChallenges = sponsors.filter((s) => s.hidden);
+  const rows = organizerTab ? organizerChallenges : wallSponsors;
+  const tiers = tierOptions(tierOrder, wallSponsors);
   const [editTarget, setEditTarget] = useState<Sponsor | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Sponsor | null>(null);
   const [uploadingLogoId, setUploadingLogoId] = useState<string | null>(null);
@@ -106,11 +112,12 @@ export function SponsorsTable({
   // Failures are surfaced by the store via errorAlert, so only success is
   // handled here. Each step reports separately because either can fail.
   const handleSubmit = async (payload: SponsorPayload, logoFile?: File) => {
+    const noun = payload.hidden ? "Challenge" : "Sponsor";
     if (editTarget) {
       const success = await onUpdateSponsor(editTarget.id, payload);
       if (!success) return;
 
-      toast.success("Sponsor updated");
+      toast.success(`${noun} updated`);
       setFormOpen(false);
 
       if (logoFile) {
@@ -121,7 +128,7 @@ export function SponsorsTable({
       const sponsorId = await onCreateSponsor(payload);
       if (!sponsorId) return;
 
-      toast.success("Sponsor created");
+      toast.success(`${noun} created`);
       setFormOpen(false);
 
       if (logoFile) {
@@ -134,7 +141,10 @@ export function SponsorsTable({
   const handleDelete = async () => {
     if (!deleteTarget) return;
     const success = await onDeleteSponsor(deleteTarget.id);
-    if (success) toast.success("Sponsor deleted");
+    if (success)
+      toast.success(
+        deleteTarget.hidden ? "Challenge deleted" : "Sponsor deleted",
+      );
     setDeleteTarget(null);
   };
 
@@ -215,14 +225,36 @@ export function SponsorsTable({
       />
 
       <Card className="overflow-hidden flex flex-col h-full min-h-0">
-        <CardHeader className="shrink-0 flex flex-row items-center justify-between">
-          <CardDescription className="font-light">
-            {sponsors.length} sponsor(s) configured
-          </CardDescription>
+        <CardHeader className="@container shrink-0 flex flex-row items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <FilterTabs
+              options={[
+                {
+                  value: "sponsors",
+                  label: "Sponsors",
+                  count: wallSponsors.length,
+                },
+                {
+                  value: "organizer",
+                  label: "Organizer challenges",
+                  count: organizerChallenges.length,
+                },
+              ]}
+              value={tab}
+              onValueChange={(v) => setTab(v as "sponsors" | "organizer")}
+              aria-label="Sponsors or organizer challenges"
+            />
+            {organizerTab && (
+              <CardDescription className="hidden font-light lg:block">
+                The hackathon&apos;s own prizes. Listed as tracks, never on the
+                sponsor wall.
+              </CardDescription>
+            )}
+          </div>
           <div className="flex items-center gap-2">
             {saving && <Skeleton className="size-4 rounded-full" />}
             <JsonPreviewPopover path="sponsors" />
-            {canEdit && (
+            {canEdit && !organizerTab && (
               <Button
                 size="sm"
                 variant="outline"
@@ -240,7 +272,7 @@ export function SponsorsTable({
               className="cursor-pointer"
             >
               <IconPlus className="mr-1 size-4" />
-              Add Sponsor
+              {organizerTab ? "Add challenge" : "Add Sponsor"}
             </Button>
           </div>
         </CardHeader>
@@ -252,25 +284,36 @@ export function SponsorsTable({
         )}
         <CardContent className="p-0 flex-1 overflow-hidden">
           <div className="relative overflow-auto h-full p-6 pt-0 pb-3">
-            {sponsors.length === 0 ? (
+            {rows.length === 0 ? (
               <div className="py-12 text-center text-muted-foreground">
-                No sponsors yet. Click &quot;Add Sponsor&quot; to get started.
+                {organizerTab
+                  ? 'No organizer challenges yet. Click "Add challenge" for prizes like Best Overall.'
+                  : 'No sponsors yet. Click "Add Sponsor" to get started.'}
               </div>
             ) : (
               <Table>
                 <TableHeader className="sticky top-0 bg-card z-10">
                   <TableRow>
                     <TableHead className="w-20">Logo</TableHead>
-                    <TableHead className="w-48">Name</TableHead>
-                    <TableHead>Description</TableHead>
-                    <TableHead className="w-56">Tier</TableHead>
+                    <TableHead className="w-48">
+                      {organizerTab ? "Presented by" : "Name"}
+                    </TableHead>
+                    {!organizerTab && <TableHead>Description</TableHead>}
+                    <TableHead className={organizerTab ? undefined : "w-56"}>
+                      Challenge
+                    </TableHead>
+                    {!organizerTab && (
+                      <TableHead className="w-56">Tier</TableHead>
+                    )}
                     <TableHead className="w-20">Order</TableHead>
-                    <TableHead className="w-48">Link</TableHead>
+                    {!organizerTab && (
+                      <TableHead className="w-48">Link</TableHead>
+                    )}
                     <TableHead className="w-24" />
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {sponsors.map((sponsor) => (
+                  {rows.map((sponsor) => (
                     <TableRow
                       key={sponsor.id}
                       className={cn(
@@ -288,59 +331,85 @@ export function SponsorsTable({
                           )}
                         </div>
                       </TableCell>
+                      {!organizerTab && (
+                        <TableCell>
+                          {sponsor.description && (
+                            <span className="text-sm text-muted-foreground truncate block max-w-xs">
+                              {sponsor.description}
+                            </span>
+                          )}
+                        </TableCell>
+                      )}
                       <TableCell>
-                        {sponsor.description && (
-                          <span className="text-sm text-muted-foreground truncate block max-w-xs">
-                            {sponsor.description}
+                        {sponsor.challenge_title ? (
+                          <span className="text-sm block max-w-56 truncate">
+                            {sponsor.challenge_title}
+                            <span className="text-muted-foreground">
+                              {" · "}
+                              {sponsor.challenge_prizes.length}{" "}
+                              {sponsor.challenge_prizes.length === 1
+                                ? "prize"
+                                : "prizes"}
+                            </span>
                           </span>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
                         )}
                       </TableCell>
-                      <TableCell>
-                        <SponsorTierBadge tier={sponsor.tier} exactName />
-                      </TableCell>
+                      {!organizerTab && (
+                        <TableCell>
+                          <SponsorTierBadge tier={sponsor.tier} exactName />
+                        </TableCell>
+                      )}
                       <TableCell className="tabular-nums">
                         {sponsor.display_order}
                       </TableCell>
-                      <TableCell>
-                        {safeExternalURL(sponsor.website_url) && (
-                          <TooltipProvider delayDuration={200}>
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <a
-                                  href={
-                                    safeExternalURL(sponsor.website_url) ??
-                                    undefined
-                                  }
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="text-muted-foreground hover:text-foreground"
-                                  onClick={(e) => e.stopPropagation()}
-                                >
-                                  <IconExternalLink className="size-4" />
-                                </a>
-                              </TooltipTrigger>
-                              <TooltipContent>
-                                <p className="text-xs">{sponsor.website_url}</p>
-                              </TooltipContent>
-                            </Tooltip>
-                          </TooltipProvider>
-                        )}
-                      </TableCell>
+                      {!organizerTab && (
+                        <TableCell>
+                          {safeExternalURL(sponsor.website_url) && (
+                            <TooltipProvider delayDuration={200}>
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <a
+                                    href={
+                                      safeExternalURL(sponsor.website_url) ??
+                                      undefined
+                                    }
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-muted-foreground hover:text-foreground"
+                                    onClick={(e) => e.stopPropagation()}
+                                  >
+                                    <IconExternalLink className="size-4" />
+                                  </a>
+                                </TooltipTrigger>
+                                <TooltipContent>
+                                  <p className="text-xs">
+                                    {sponsor.website_url}
+                                  </p>
+                                </TooltipContent>
+                              </Tooltip>
+                            </TooltipProvider>
+                          )}
+                        </TableCell>
+                      )}
                       <TableCell>
                         <div className="flex items-center">
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            className="cursor-pointer text-muted-foreground hover:text-foreground shrink-0"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              downloadBoothQr(sponsor.id, sponsor.name);
-                            }}
-                            title="Download booth QR"
-                            aria-label={`Download ${sponsor.name} booth QR`}
-                          >
-                            <IconQrcode className="size-4" />
-                          </Button>
+                          {!organizerTab && (
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              className="cursor-pointer text-muted-foreground hover:text-foreground shrink-0"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                downloadBoothQr(sponsor.id, sponsor.name);
+                              }}
+                              title="Download booth QR"
+                              aria-label={`Download ${sponsor.name} booth QR`}
+                            >
+                              <IconQrcode className="size-4" />
+                            </Button>
+                          )}
                           {canEdit && (
                             <Button
                               variant="ghost"
@@ -370,6 +439,7 @@ export function SponsorsTable({
         open={formOpen}
         onOpenChange={setFormOpen}
         sponsor={editTarget}
+        organizer={editTarget ? editTarget.hidden : organizerTab}
         tiers={tiers}
         saving={saving}
         onSubmit={handleSubmit}
@@ -379,7 +449,7 @@ export function SponsorsTable({
         open={tierOrderOpen}
         onOpenChange={setTierOrderOpen}
         tiers={tiers}
-        usedTiers={new Set(sponsors.map((s) => s.tier.trim()))}
+        usedTiers={new Set(wallSponsors.map((s) => s.tier.trim()))}
         saving={saving}
         onSave={onSaveTierOrder}
         onRename={onRenameTier}
@@ -393,11 +463,17 @@ export function SponsorsTable({
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete sponsor</AlertDialogTitle>
+            <AlertDialogTitle>
+              {deleteTarget?.hidden ? "Delete challenge" : "Delete sponsor"}
+            </AlertDialogTitle>
             <AlertDialogDescription>
               Are you sure you want to delete{" "}
-              <strong>{deleteTarget?.name ?? "this sponsor"}</strong>? This
-              action cannot be undone.
+              <strong>
+                {(deleteTarget?.hidden
+                  ? deleteTarget.challenge_title
+                  : deleteTarget?.name) ?? "this sponsor"}
+              </strong>
+              ? This action cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

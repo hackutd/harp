@@ -165,7 +165,6 @@ const SettingsKeyScanStats = "scan_stats"
 const SettingsKeyAdminScheduleEditEnabled = "admin_schedule_edit_enabled"
 const SettingsKeyAdminSponsorEditEnabled = "admin_sponsor_edit_enabled"
 const SettingsKeyAdminFAQEditEnabled = "admin_faq_edit_enabled"
-const SettingsKeyAdminTrackEditEnabled = "admin_track_edit_enabled"
 const SettingsKeyHackathonDateRange = "hackathon_date_range"
 const SettingsKeyMealGroups = "meal_groups"
 const SettingsKeySponsorTierOrder = "sponsor_tier_order"
@@ -1196,14 +1195,6 @@ func (s *SettingsStore) GetAdminFAQEditEnabled(ctx context.Context) (bool, error
 
 func (s *SettingsStore) SetAdminFAQEditEnabled(ctx context.Context, enabled bool) error {
 	return s.setSetting(ctx, SettingsKeyAdminFAQEditEnabled, enabled)
-}
-
-func (s *SettingsStore) GetAdminTrackEditEnabled(ctx context.Context) (bool, error) {
-	return s.getBoolSetting(ctx, SettingsKeyAdminTrackEditEnabled, true)
-}
-
-func (s *SettingsStore) SetAdminTrackEditEnabled(ctx context.Context, enabled bool) error {
-	return s.setSetting(ctx, SettingsKeyAdminTrackEditEnabled, enabled)
 }
 
 // getStringSetting returns the string value stored under key, or an empty
