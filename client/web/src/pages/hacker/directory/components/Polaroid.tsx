@@ -134,7 +134,11 @@ export const Polaroid = memo(function Polaroid({
                 full ? "text-sm" : "text-xs",
               )}
             >
-              <IconUsers className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden />
+              <IconUsers
+                className="size-3.5 shrink-0"
+                strokeWidth={1.75}
+                aria-hidden
+              />
               <span className="truncate">{member.team_name}</span>
             </span>
           )}

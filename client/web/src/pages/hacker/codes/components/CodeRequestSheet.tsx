@@ -90,7 +90,7 @@ export function CodeRequestSheet({ pool, onClose }: CodeRequestSheetProps) {
         <SheetDescription className="text-sm font-light text-ink/65">
           {pool?.per_team ? (
             <>
-              <strong className="font-bold text-black">
+              <strong className="font-bold text-black theme-dark:text-white">
                 Only one code is available per team
               </strong>
               . Make sure your entire team has joined before sending this

@@ -65,4 +65,9 @@ export function initialsOf(text: string): string {
   );
 }
 
+/** No one to hack with yet: no team, or a team of one with no invite out. */
+export function isSolo(team: Team | null): boolean {
+  return !team || (team.members.length === 1 && team.invites.length === 0);
+}
+
 export { memberName };

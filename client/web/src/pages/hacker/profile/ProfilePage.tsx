@@ -5,7 +5,7 @@ import {
   IconTicket,
 } from "@tabler/icons-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 
 import { AdminPortalButton } from "@/components/AdminPortalButton";
 import { HackerSkeleton } from "@/components/HackerSkeleton";
@@ -105,6 +105,23 @@ function ProfileSkeleton() {
 
 export default function ProfilePage() {
   const navigate = useNavigate();
+  // A code card's "Create team" lands here with the dialog open; read once,
+  // then dropped from the URL so a refresh doesn't reopen it.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [openCreateTeam] = useState(
+    () => searchParams.get("createTeam") === "1",
+  );
+  useEffect(() => {
+    if (!searchParams.has("createTeam")) return;
+    setSearchParams(
+      (params) => {
+        const next = new URLSearchParams(params);
+        next.delete("createTeam");
+        return next;
+      },
+      { replace: true },
+    );
+  }, [searchParams, setSearchParams]);
   const teamLoaded = useTeamStore((s) => s.loaded);
   const teamData = useTeamStore((s) => s.data);
   const user = useUserStore((s) => s.user);
@@ -171,6 +188,7 @@ export default function ProfilePage() {
               <div className="mt-2">
                 <CreateTeamButton
                   preview={teamsPreview}
+                  defaultOpen={openCreateTeam}
                   onCreated={() => navigate("/app/profile?editTeam=1#team")}
                 />
               </div>

@@ -1,10 +1,10 @@
 import {
   IconCamera,
-  IconPlus,
   IconLoader2,
   IconPencil,
-  IconX,
+  IconPlus,
   IconUserPlus,
+  IconX,
 } from "@tabler/icons-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
@@ -24,7 +24,6 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Dialog,
   DialogContent,
@@ -33,17 +32,19 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import {
   initialsOf,
   inviteeName,
   memberName,
   type Team,
 } from "@/shared/lib/teams";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { cn } from "@/shared/lib/utils";
 import { useUserStore } from "@/shared/stores";
 
 import { CodeBox } from "../../codes/components/SponsorCodeCards";
@@ -358,14 +359,19 @@ function ConfirmButton({
 export function CreateTeamButton({
   preview,
   onCreated,
+  className,
+  defaultOpen = false,
 }: {
   preview?: boolean;
-  onCreated: () => void;
+  onCreated?: () => void;
+  className?: string;
+  /** Opens the dialog on mount. */
+  defaultOpen?: boolean;
 }) {
   const busy = useTeamStore((s) => s.busy);
   const run = useTeamStore((s) => s.run);
   const user = useUserStore((s) => s.user);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const [name, setName] = useState("");
 
   const submit = async (event: FormEvent) => {
@@ -376,7 +382,7 @@ export function CreateTeamButton({
       return;
     }
     if (await run(() => createTeam(name.trim()), "Team created")) {
-      onCreated();
+      onCreated?.();
     }
   };
 
@@ -391,7 +397,10 @@ export function CreateTeamButton({
       <DialogTrigger asChild>
         <Button
           type="button"
-          className="h-8 w-28 rounded-full bg-tide px-3 text-xs font-normal text-white hover:bg-tide-hover"
+          className={cn(
+            "h-8 w-28 rounded-full bg-tide px-3 text-xs font-normal text-white hover:bg-tide-hover",
+            className,
+          )}
         >
           Create team
         </Button>

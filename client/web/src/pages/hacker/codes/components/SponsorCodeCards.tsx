@@ -9,7 +9,6 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
 
-import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -20,9 +19,11 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
 import { safeExternalURL } from "@/shared/lib/external-url";
 
 import { pillClass } from "../../components/tones";
+import { useTeamStore } from "../../team/store";
 import type { CodePool } from "../api";
 import { useCodesStore } from "../store";
 import { codeStanding } from "../utils";
@@ -128,6 +129,7 @@ export function SponsorCodeCards() {
   const { load, claim } = useCodesStore.getState();
   const [requesting, setRequesting] = useState<CodePool | null>(null);
   const [confirmingTeam, setConfirmingTeam] = useState<CodePool | null>(null);
+  const noTeam = useTeamStore((s) => !!s.data && !s.data.team);
 
   const beginRequest = (pool: CodePool) => {
     if (preview) return;
@@ -153,7 +155,7 @@ export function SponsorCodeCards() {
         return (
           <div
             key={pool.sponsor_id}
-            className="hacker-application-card mt-3 rounded-xl bg-surface px-4 py-3 text-ink"
+            className="hacker-application-card mt-3 rounded-xl bg-surface p-5 text-ink"
           >
             <div className="flex items-center justify-between gap-3">
               <span className={pillClass(standing.tone)}>{standing.label}</span>
@@ -232,47 +234,81 @@ export function SponsorCodeCards() {
         onOpenChange={(open) => !open && setConfirmingTeam(null)}
       >
         <AlertDialogContent className="rounded-xl border-ink/10 bg-surface text-ink">
-          <AlertDialogHeader>
-            <AlertDialogTitle className="text-lg font-light tracking-tight">
-              Is your team ready?
-            </AlertDialogTitle>
-            <AlertDialogDescription className="font-light text-ink/65">
-              Make sure everyone on your team has joined before requesting a{" "}
-              {confirmingTeam?.sponsor_name} code.{" "}
-              <strong className="font-bold text-black">
-                Only one code is available per team
-              </strong>
-              , shared by all teammates.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter className="gap-3">
-            <AlertDialogCancel
-              asChild
-              className="h-11 rounded-full border-ink/10 px-6 font-normal hover:bg-ink/5 theme-dark:border-transparent theme-dark:bg-transparent theme-dark:text-ink theme-dark:shadow-none theme-dark:hover:text-ink"
-            >
-              <Link to="/app/profile?editTeam=1#team">Edit My Team</Link>
-            </AlertDialogCancel>
-            <AlertDialogAction
-              disabled={!confirmingTeam || busyId === confirmingTeam.sponsor_id}
-              onClick={() => {
-                if (!confirmingTeam) return;
-                const pool = pools.find(
-                  (p) => p.sponsor_id === confirmingTeam.sponsor_id,
-                );
-                setConfirmingTeam(null);
-                if (
-                  pool?.available &&
-                  !pool.code &&
-                  pool.request?.status !== "pending"
-                ) {
-                  beginRequest(pool);
-                }
-              }}
-              className="h-11 rounded-full bg-tide px-6 font-normal text-white hover:bg-tide-hover"
-            >
-              Yes
-            </AlertDialogAction>
-          </AlertDialogFooter>
+          {/* A per-team code needs a team, made on the profile. */}
+          {noTeam ? (
+            <>
+              <AlertDialogHeader>
+                <AlertDialogTitle className="text-lg font-light tracking-tight">
+                  Create your team first
+                </AlertDialogTitle>
+                <AlertDialogDescription className="font-light text-ink/65">
+                  <strong className="font-bold text-black theme-dark:text-white">
+                    Only one {confirmingTeam?.sponsor_name} code is available
+                    per team
+                  </strong>
+                  , shared by all teammates. Create your team, then invite
+                  everyone before requesting it.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter className="gap-3">
+                <AlertDialogCancel className="h-11 rounded-full border-ink/10 px-6 font-normal hover:bg-ink/5 theme-dark:border-transparent theme-dark:bg-transparent theme-dark:text-ink theme-dark:shadow-none theme-dark:hover:text-ink">
+                  Not now
+                </AlertDialogCancel>
+                <AlertDialogAction
+                  asChild
+                  className="h-11 rounded-full bg-tide px-6 font-normal text-white hover:bg-tide-hover"
+                >
+                  <Link to="/app/profile?createTeam=1">Create team</Link>
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </>
+          ) : (
+            <>
+              <AlertDialogHeader>
+                <AlertDialogTitle className="text-lg font-light tracking-tight">
+                  Is your team ready?
+                </AlertDialogTitle>
+                <AlertDialogDescription className="font-light text-ink/65">
+                  Make sure everyone on your team has joined before requesting a{" "}
+                  {confirmingTeam?.sponsor_name} code.{" "}
+                  <strong className="font-bold text-black theme-dark:text-white">
+                    Only one code is available per team
+                  </strong>
+                  , shared by all teammates.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter className="gap-3">
+                <AlertDialogCancel
+                  asChild
+                  className="h-11 rounded-full border-ink/10 px-6 font-normal hover:bg-ink/5 theme-dark:border-transparent theme-dark:bg-transparent theme-dark:text-ink theme-dark:shadow-none theme-dark:hover:text-ink"
+                >
+                  <Link to="/app/profile?editTeam=1#team">Edit My Team</Link>
+                </AlertDialogCancel>
+                <AlertDialogAction
+                  disabled={
+                    !confirmingTeam || busyId === confirmingTeam.sponsor_id
+                  }
+                  onClick={() => {
+                    if (!confirmingTeam) return;
+                    const pool = pools.find(
+                      (p) => p.sponsor_id === confirmingTeam.sponsor_id,
+                    );
+                    setConfirmingTeam(null);
+                    if (
+                      pool?.available &&
+                      !pool.code &&
+                      pool.request?.status !== "pending"
+                    ) {
+                      beginRequest(pool);
+                    }
+                  }}
+                  className="h-11 rounded-full bg-tide px-6 font-normal text-white hover:bg-tide-hover"
+                >
+                  Yes
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </>
+          )}
         </AlertDialogContent>
       </AlertDialog>
       <CodeRequestSheet pool={requesting} onClose={() => setRequesting(null)} />

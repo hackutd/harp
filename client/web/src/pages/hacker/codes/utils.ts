@@ -1,5 +1,4 @@
 import type { Tone } from "../components/tones";
-
 import type { CodePool } from "./api";
 
 /** The pill on a code card: where the hacker stands with it. */

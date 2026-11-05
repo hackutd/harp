@@ -3,9 +3,10 @@ import { Link } from "react-router";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { initialsOf, memberName } from "@/shared/lib/teams";
+import { initialsOf, isSolo, memberName } from "@/shared/lib/teams";
 
 import { useTeamStore } from "../store";
+import { CreateTeamButton } from "./TeamSection";
 
 /**
  * Who a request goes out for: the hacker's team as it stands, or just them,
@@ -61,14 +62,19 @@ export function TeamSummary() {
             </p>
           )}
         </div>
-        <Button
-          asChild
-          className="h-8 shrink-0 rounded-full bg-tide px-3 text-xs font-normal text-white hover:bg-tide-hover"
-        >
-          <Link to="/app/profile?editTeam=1#team">
-            {team ? "Manage your team" : "Invite teammates"}
-          </Link>
-        </Button>
+        {/* Created in place so a half-filled request isn't lost. */}
+        {loaded && !team ? (
+          <CreateTeamButton className="shrink-0" />
+        ) : (
+          <Button
+            asChild
+            className="h-8 shrink-0 rounded-full bg-tide px-3 text-xs font-normal text-white hover:bg-tide-hover"
+          >
+            <Link to="/app/profile?editTeam=1#team">
+              {isSolo(team ?? null) ? "Invite teammates" : "Manage your team"}
+            </Link>
+          </Button>
+        )}
       </div>
     </section>
   );

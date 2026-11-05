@@ -23,6 +23,7 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { AcceptanceTicketDialog } from "@/pages/hacker/components/AcceptanceTicket";
 import { useDirectoryStore } from "@/pages/hacker/directory/store";
 import { UserSettingsDialog } from "@/pages/hacker/settings";
+import { useTeamStore } from "@/pages/hacker/team/store";
 import { themeClass, useApplyPortalTheme, useTheme } from "@/shared/hooks";
 import { cn } from "@/shared/lib/utils";
 import { useUserStore } from "@/shared/stores";
@@ -111,14 +112,32 @@ export default function HackerLayout() {
     return () => controller.abort();
   }, [fetchDirectoryStatus, location.pathname]);
 
-  const navItems: NavItem[] = directory?.access
-    ? [
-        NAV_ITEMS[0],
-        { ...DIRECTORY_ITEM, badge: directory.pending_requests },
-        HARDWARE_ITEM,
-        ...NAV_ITEMS.slice(1),
-      ]
-    : NAV_ITEMS;
+  // Teams open on the same RSVP rule; Profile carries a dot until the
+  // hacker has created or joined a team.
+  const hasDirectory = !!directory?.access;
+  const loadTeam = useTeamStore((s) => s.load);
+  const noTeam = useTeamStore((s) => !!s.data && !s.data.team);
+  useEffect(() => {
+    if (!hasDirectory) return;
+    const controller = new AbortController();
+    void loadTeam(controller.signal);
+    return () => controller.abort();
+  }, [hasDirectory, loadTeam]);
+
+  const navItems: NavItem[] = (
+    directory?.access
+      ? [
+          NAV_ITEMS[0],
+          { ...DIRECTORY_ITEM, badge: directory.pending_requests },
+          HARDWARE_ITEM,
+          ...NAV_ITEMS.slice(1),
+        ]
+      : NAV_ITEMS
+  ).map((item) =>
+    noTeam && item.to === "/app/profile"
+      ? { ...item, dot: "Form your team" }
+      : item,
+  );
   // On phones the directory is a swipeable card stack, named to match.
   const tabItems = navItems
     .filter(
