@@ -346,6 +346,9 @@ function SendEmailDialogBody({
             <AlertDialogDescription>
               They get the saved version of {templateName}. Emails can't be
               unsent.
+              {/* SendGrid drops these after HARP hands them over. */}
+              {templateKey !== "qr_email" &&
+                " People who unsubscribed are skipped on delivery but still count as sent in Send history."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

@@ -15,6 +15,8 @@ type message struct {
 	subject     string
 	html        string
 	attachments []Attachment
+	// unsubscribe is set on custom emails, which honor unsubscribes.
+	unsubscribe bool
 }
 
 // usesBrandImage reports whether the HTML shows the inline banner, which is
@@ -29,7 +31,10 @@ type sender struct {
 	identity
 	portalURL string
 	templates TemplateFunc
-	deliver   func(message) error
+	// unsubscribeURL is where a custom email's unsubscribe link points; empty
+	// when the provider has no unsubscribe list, and custom emails go without.
+	unsubscribeURL string
+	deliver        func(message) error
 }
 
 func (s *sender) SetTemplateResolver(fn TemplateFunc) {
@@ -156,9 +161,12 @@ func (s *sender) compose(t Template, toEmail, toName string, data TemplateData) 
 	if err != nil {
 		return message{}, err
 	}
+	if t.Unsubscribe && s.unsubscribeURL != "" {
+		html = withUnsubscribeFooter(html, s.unsubscribeURL, id.HackathonName)
+	}
 
 	msg := message{from: id, replyTo: id.ReplyTo, toEmail: toEmail, toName: toName, subject: subject, html: html,
-		attachments: append([]Attachment(nil), t.Attachments...)}
+		attachments: append([]Attachment(nil), t.Attachments...), unsubscribe: t.Unsubscribe}
 	if t.AttachQR {
 		if data.QRCode == "" {
 			return message{}, fmt.Errorf("no QR code to attach")

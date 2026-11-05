@@ -98,7 +98,7 @@ func TestSendEmail(t *testing.T) {
 			return len(rs) == 2 && rs[0].Email == "ada@example.com" && rs[1].Email == "guest@example.com"
 		})).Run(func(args mock.Arguments) { args.Get(1).(*store.EmailSend).ID = "send-1" }).Return(nil)
 		// The QR the email attaches is the same signed link the Scan tab shows.
-		m.On("SendTemplate", "ada@example.com", "Ada", mock.Anything, mock.MatchedBy(func(d mailer.TemplateData) bool {
+		m.On("SendTemplate", "ada@example.com", "Ada", mock.MatchedBy(func(t mailer.Template) bool { return t.Unsubscribe }), mock.MatchedBy(func(d mailer.TemplateData) bool {
 			return d.UserID == "u1" && d.QRCode == app.personCode("u1")
 		})).Return(nil)
 		// No first name: the template still greets "there", but the To line

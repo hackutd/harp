@@ -283,7 +283,9 @@ func (app *application) mailerTemplate(ctx context.Context, t store.EmailTemplat
 	if err != nil {
 		return mailer.Template{}, err
 	}
-	return mailer.Template{Subject: t.Subject, HTML: t.HTML, FromName: t.FromName, ReplyTo: t.ReplyTo, AttachQR: t.AttachQR, Attachments: files}, nil
+	_, builtin := mailer.BuiltinByKey(t.Key)
+	return mailer.Template{Subject: t.Subject, HTML: t.HTML, FromName: t.FromName, ReplyTo: t.ReplyTo, AttachQR: t.AttachQR, Attachments: files,
+		Unsubscribe: !builtin}, nil
 }
 
 // savedEmailTemplate is the mailer's template lookup: the template saved for

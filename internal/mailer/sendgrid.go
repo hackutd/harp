@@ -10,19 +10,36 @@ import (
 
 type SendGridMailer struct {
 	sender
-	client *sendgrid.Client
+	client           *sendgrid.Client
+	unsubscribeGroup int
 }
 
-func NewSendGrid(apiKey, fromEmail, fromName, hackathonName, portalURL string) *SendGridMailer {
-	m := &SendGridMailer{client: sendgrid.NewSendClient(apiKey)}
+func NewSendGrid(cfg SendGridConfig, fromEmail, fromName, hackathonName, portalURL string) *SendGridMailer {
+	m := &SendGridMailer{client: sendgrid.NewSendClient(cfg.APIKey), unsubscribeGroup: cfg.UnsubscribeGroupID}
 	m.sender = sender{identity: newIdentity(fromEmail, fromName, hackathonName), portalURL: portalURL, deliver: m.deliver}
+	if cfg.UnsubscribeGroupID != 0 {
+		m.unsubscribeURL = UnsubscribeTag
+	}
 	return m
 }
 
-// deliver sends a rendered email to a single recipient. The banner the layout
+// deliver sends a rendered email to a single recipient.
+func (m *SendGridMailer) deliver(msg message) error {
+	response, err := m.client.Send(m.build(msg))
+	if err != nil {
+		return fmt.Errorf("sending email: %w", err)
+	}
+	if response.StatusCode >= 400 {
+		return fmt.Errorf("sendgrid returned status %d: %s", response.StatusCode, response.Body)
+	}
+
+	return nil
+}
+
+// build turns a rendered email into a SendGrid request. The banner the layout
 // references by Content-ID is embedded inline; any further attachments are
 // delivered as regular downloads.
-func (m *SendGridMailer) deliver(msg message) error {
+func (m *SendGridMailer) build(msg message) *mail.SGMailV3 {
 	message := mail.NewV3Mail()
 	message.SetFrom(mail.NewEmail(msg.from.FromName, msg.from.FromEmail))
 	if msg.replyTo != "" {
@@ -34,6 +51,18 @@ func (m *SendGridMailer) deliver(msg message) error {
 	p.AddTos(mail.NewEmail(msg.toName, msg.toEmail))
 	message.AddPersonalizations(p)
 	message.AddContent(mail.NewContent("text/html", msg.html))
+
+	switch {
+	case msg.unsubscribe && m.unsubscribeGroup != 0:
+		// SendGrid fills in the footer's link and drops the email for anyone
+		// who left the group.
+		message.SetASM(mail.NewASM().SetGroupID(m.unsubscribeGroup).AddGroupsToDisplay(m.unsubscribeGroup))
+	case !msg.unsubscribe:
+		// Sign-in, decision and check-in emails have to arrive even for
+		// someone on the global unsubscribe list. Bounces and spam reports
+		// are still honored.
+		message.SetMailSettings(mail.NewMailSettings().SetBypassUnsubscribeManagement(mail.NewSetting(true)))
+	}
 
 	if msg.usesBrandImage() {
 		brand := mail.NewAttachment()
@@ -54,13 +83,5 @@ func (m *SendGridMailer) deliver(msg message) error {
 		message.AddAttachment(file)
 	}
 
-	response, err := m.client.Send(message)
-	if err != nil {
-		return fmt.Errorf("sending email: %w", err)
-	}
-	if response.StatusCode >= 400 {
-		return fmt.Errorf("sendgrid returned status %d: %s", response.StatusCode, response.Body)
-	}
-
-	return nil
+	return message
 }

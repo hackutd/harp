@@ -194,7 +194,7 @@ func TestSendTestEmail(t *testing.T) {
 	m := previewWith(app)
 	app.store.Application.(*storemock.MockApplicationStore).On("GetByUserID", mock.Anything, "superadmin-1").
 		Return(&store.Application{Responses: json.RawMessage(`{"first_name":" Ada "}`)}, nil)
-	m.On("SendTemplate", "superadmin@test.com", "Ada", mock.AnythingOfType("mailer.Template"),
+	m.On("SendTemplate", "superadmin@test.com", "Ada", mock.MatchedBy(func(t mailer.Template) bool { return t.Unsubscribe }),
 		mock.MatchedBy(func(d mailer.TemplateData) bool { return d.UserID == "superadmin-1" && d.Name == "Ada" })).Return(nil).Once()
 
 	rr := executeRequest(emailTemplateRequest(http.MethodPost, "", `{"key":"campaign-1","subject":"s","html":"<p>{{.Name}}</p>"}`), http.HandlerFunc(app.sendTestEmailHandler))
