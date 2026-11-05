@@ -55,6 +55,8 @@ interface PhotoCropDialogProps {
   onSave: (file: File) => Promise<boolean>;
   /** Drops the upload for the Google picture; only passed when there is one. */
   onUseGoogle?: () => Promise<boolean>;
+  /** For a picture that isn't the user's own, e.g. a team photo. */
+  title?: string;
 }
 
 // The OS photo picker is the gallery on phones: an image-only file input opens
@@ -114,6 +116,7 @@ export function PhotoCropDialog({
   busy,
   onSave,
   onUseGoogle,
+  title,
 }: PhotoCropDialogProps) {
   const [source, setSource] = useState<PhotoSource | null>(null);
   const [crop, setCrop] = useState<PhotoCrop>(CENTERED_CROP);
@@ -295,12 +298,14 @@ export function PhotoCropDialog({
       <DialogContent className="flex max-h-[calc(100svh-2rem)] flex-col gap-4 overflow-y-auto rounded-xl border-ink/10 bg-surface p-5 text-ink sm:max-w-md sm:gap-5 sm:p-6">
         <DialogHeader className="shrink-0 text-left">
           <DialogTitle className="text-lg font-normal tracking-tight">
-            Your photo
+            {title ?? "Your photo"}
           </DialogTitle>
           <DialogDescription className="text-sm font-light text-ink/65">
-            {source
-              ? "Drag to center yourself, pinch or use the slider to zoom. The circle is your profile picture; the full frame is your directory card."
-              : "Pick a photo, then drag to center yourself."}
+            {title
+              ? "Pick a photo, then drag and zoom to frame it."
+              : source
+                ? "Drag to center yourself, pinch or use the slider to zoom. The circle is your profile picture; the full frame is your directory card."
+                : "Pick a photo, then drag to center yourself."}
           </DialogDescription>
         </DialogHeader>
 

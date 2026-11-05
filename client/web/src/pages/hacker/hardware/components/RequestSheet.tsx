@@ -26,12 +26,11 @@ import {
 import type { ApplicationSchemaField } from "@/types";
 
 import { SchemaStepRenderer } from "../../apply/steps/SchemaStepRenderer";
+import { TeamSummary } from "../../team/components/TeamSummary";
 import { createHardwareRequest } from "../api";
 import type { Cart } from "../types";
-import { useTeamEmails } from "../useTeamEmails";
 import { cartCount, setCartQuantity } from "../utils";
 import { QuantityStepper } from "./ItemCard";
-import { TeamEmailsField } from "./TeamEmailsField";
 
 interface RequestSheetProps {
   open: boolean;
@@ -42,12 +41,8 @@ interface RequestSheetProps {
   /** Why the team can't send a request right now, if it can't. */
   blockedReason: string | null;
   schema: ApplicationSchemaField[];
-  maxTeamSize: number;
-  /** Requests a hacker can be on at once, for the one-request nudge. */
+  /** Requests a team can have at once, for the one-request nudge. */
   maxOpenRequests: number;
-  userEmail: string;
-  /** Teammates from the last request or print, offered as a shortcut. */
-  suggestedTeam: string[];
   onSubmitted: (request: HardwareRequest) => void;
 }
 
@@ -59,14 +54,10 @@ export function RequestSheet({
   onCartChange,
   blockedReason,
   schema,
-  maxTeamSize,
   maxOpenRequests,
-  userEmail,
-  suggestedTeam,
   onSubmitted,
 }: RequestSheetProps) {
   const isMobile = useIsMobile();
-  const team = useTeamEmails(userEmail, maxTeamSize);
   const [submitting, setSubmitting] = useState(false);
 
   const sections = useMemo(() => deriveSections(schema), [schema]);
@@ -86,8 +77,6 @@ export function RequestSheet({
   const units = cartCount(cart);
   const submit = form.handleSubmit(
     async (values) => {
-      const teammates = team.commit();
-      if (!teammates) return;
       const fieldIds = new Set(schema.map((f) => f.id));
       const responses: Record<string, unknown> = {};
       for (const [key, value] of Object.entries(values)) {
@@ -100,18 +89,16 @@ export function RequestSheet({
           item_id,
           quantity,
         })),
-        team_emails: teammates,
         responses,
       });
       setSubmitting(false);
       if (res.status === 201 && res.data) {
         toast.success("Request sent. We'll let your team know.");
-        team.reset();
         form.reset(buildDefaultValues(schema));
         onSubmitted(res.data.request);
       } else {
-        // The server names the reason: closed, not checked in, a teammate
-        // without an RSVP, too many open requests.
+        // The server names the reason: closed, not checked in, too many open
+        // requests.
         errorAlert(res);
       }
     },
@@ -139,8 +126,8 @@ export function RequestSheet({
         </SheetTitle>
         <SheetDescription className="text-sm font-light text-ink/65">
           Add everything your team needs before you send. You&apos;re only
-          allowed {maxOpenRequests} requests at the same time. Approved requests
-          are held for one hour at the hardware desk.
+          allowed {maxOpenRequests} requests at the same time as a team.
+          Approved requests are held for one hour at the hardware desk.
         </SheetDescription>
         {blockedReason && (
           <p className="mt-4 rounded-xl border border-ink/10 p-4 text-sm font-light text-ink/85">
@@ -180,12 +167,7 @@ export function RequestSheet({
               )}
             </section>
 
-            <TeamEmailsField
-              team={team}
-              userEmail={userEmail}
-              suggested={suggestedTeam}
-              description="Add the email each teammate signed in to Harp with. Everyone listed sees this request and hears when it's decided."
-            />
+            <TeamSummary />
 
             {sections.map((section) => (
               <SchemaStepRenderer

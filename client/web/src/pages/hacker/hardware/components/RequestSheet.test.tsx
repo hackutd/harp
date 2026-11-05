@@ -1,10 +1,13 @@
 import { render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { HardwareItem } from "@/shared/lib/hardware";
 
 import { RequestSheet } from "./RequestSheet";
+
+const api = vi.hoisted(() => ({ fetchMyTeam: vi.fn() }));
+vi.mock("../../team/api", () => api);
 
 function makeItem(overrides: Partial<HardwareItem> = {}): HardwareItem {
   return {
@@ -28,29 +31,57 @@ function makeItem(overrides: Partial<HardwareItem> = {}): HardwareItem {
   };
 }
 
+const TEAM = {
+  team: {
+    id: "team-1",
+    name: "Byte Me",
+    photo_url: null,
+    members: [
+      {
+        user_id: "u1",
+        email: "ada@test.com",
+        first_name: "Ada",
+        last_name: null,
+        checked_in: true,
+      },
+      {
+        user_id: "u2",
+        email: "bo@test.com",
+        first_name: "Bo",
+        last_name: null,
+        checked_in: false,
+      },
+    ],
+    invites: [],
+    created_at: "",
+  },
+  invites: [],
+  max_team_size: 4,
+};
+
 function renderSheet(props: Partial<Parameters<typeof RequestSheet>[0]> = {}) {
   const onCartChange = vi.fn();
   render(
-    <RequestSheet
-      open
-      onOpenChange={vi.fn()}
-      items={[makeItem(), makeItem({ id: "uno", name: "Arduino Uno R4" })]}
-      cart={{ pi: 2 }}
-      onCartChange={onCartChange}
-      blockedReason={null}
-      schema={[]}
-      maxTeamSize={4}
-      maxOpenRequests={3}
-      userEmail="me@test.com"
-      suggestedTeam={[]}
-      onSubmitted={vi.fn()}
-      {...props}
-    />,
+    <MemoryRouter>
+      <RequestSheet
+        open
+        onOpenChange={vi.fn()}
+        items={[makeItem(), makeItem({ id: "uno", name: "Arduino Uno R4" })]}
+        cart={{ pi: 2 }}
+        onCartChange={onCartChange}
+        blockedReason={null}
+        schema={[]}
+        maxOpenRequests={3}
+        onSubmitted={vi.fn()}
+        {...props}
+      />
+    </MemoryRouter>,
   );
   return { onCartChange };
 }
 
 beforeEach(() => {
+  api.fetchMyTeam.mockResolvedValue({ status: 200, data: TEAM });
   vi.stubGlobal("matchMedia", () => ({
     matches: false,
     addEventListener: vi.fn(),
@@ -86,15 +117,9 @@ describe("RequestSheet", () => {
     ).toBeDisabled();
   });
 
-  it("fills in the last team in one tap", async () => {
-    renderSheet({ suggestedTeam: ["bo@test.com", "cy@test.com"] });
-    await userEvent.click(
-      screen.getByRole("button", { name: /Same team as last time/ }),
-    );
-    expect(screen.getByText("bo@test.com")).toBeInTheDocument();
-    expect(screen.getByText("cy@test.com")).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: /Same team as last time/ }),
-    ).not.toBeInTheDocument();
+  it("goes out for the hacker's team", async () => {
+    renderSheet();
+    expect(await screen.findByText("Byte Me")).toBeInTheDocument();
+    expect(screen.getByText("Ada, Bo")).toBeInTheDocument();
   });
 });

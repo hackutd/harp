@@ -34,6 +34,7 @@ function member(overrides: Partial<DirectoryMember> = {}): DirectoryMember {
     first_name: "Bo",
     role: "hacker",
     company: null,
+    team_name: null,
     display_name: null,
     pronouns: "they/them",
     title: null,

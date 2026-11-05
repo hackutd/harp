@@ -21,7 +21,7 @@ export function printBlockedReason(page: PrintsPageData): string | null {
   if (!page.requests_open) return "3D prints open during hacking.";
   if (!page.checked_in) return "Check in at the event to send a print.";
   if (page.jobs.filter(isActivePrint).length >= page.max_active_jobs) {
-    return `You can have ${page.max_active_jobs} prints going at once. Send another after one is picked up.`;
+    return `Your team can have ${page.max_active_jobs} prints going at once. Send another after one is picked up.`;
   }
   return null;
 }

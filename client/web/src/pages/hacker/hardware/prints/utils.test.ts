@@ -31,7 +31,6 @@ describe("printBlockedReason", () => {
     schema: [],
     requests_open: true,
     checked_in: true,
-    max_team_size: 4,
     max_active_jobs: 2,
     max_copies: 4,
     max_file_bytes: 50 << 20,

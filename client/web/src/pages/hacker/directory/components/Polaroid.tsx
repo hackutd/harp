@@ -151,7 +151,7 @@ export const Polaroid = memo(function Polaroid({
             full ? "text-sm" : "text-xs",
           )}
         >
-          {member.teammates_wanted != null ? (
+          {member.team_name || member.teammates_wanted != null ? (
             <>
               <IconUsers
                 className="size-3.5 shrink-0"
@@ -159,7 +159,13 @@ export const Polaroid = memo(function Polaroid({
                 aria-hidden
               />
               <span className="truncate">
-                {teammatesLabel(member.teammates_wanted)}
+                {[
+                  member.team_name,
+                  member.teammates_wanted != null &&
+                    teammatesLabel(member.teammates_wanted),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
               </span>
             </>
           ) : (

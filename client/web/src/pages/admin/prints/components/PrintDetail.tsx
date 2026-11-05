@@ -179,7 +179,7 @@ export function PrintDetail({
         </Section>
       )}
 
-      <Section title="Team">
+      <Section title={job.team_name ? `Team · ${job.team_name}` : "Team"}>
         <ul className="space-y-2">
           {job.members.map((m) => (
             <li key={m.user_id} className="flex items-center gap-3">

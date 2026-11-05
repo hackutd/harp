@@ -5,6 +5,8 @@ export function makePrintJob(overrides: Partial<PrintJob> = {}): PrintJob {
   return {
     id: "job-1",
     requester_id: "u1",
+    team_id: null,
+    team_name: null,
     status: "pending",
     file_name: "mount.stl",
     file_version: "0123456789abcdef0123456789abcdef",

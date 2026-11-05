@@ -26,6 +26,8 @@ export interface DirectoryMember {
   role: DirectoryRole;
   /** A sponsor's company. */
   company: string | null;
+  /** The hacker's team, if they're on one. */
+  team_name: string | null;
   display_name: string | null;
   pronouns: string | null;
   /** One-line role, organizers and sponsors only. */

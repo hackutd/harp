@@ -101,24 +101,6 @@ export function describeCartChanges(
   return parts.length > 0 ? parts.join(" ") : null;
 }
 
-/** Splits pasted teammate emails on commas, spaces and new lines. */
-export function parseEmails(text: string): string[] {
-  return [
-    ...new Set(
-      text
-        .split(/[\s,;]+/)
-        .map((e) => e.trim().toLowerCase())
-        .filter(Boolean),
-    ),
-  ];
-}
-
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-export function isEmail(text: string): boolean {
-  return EMAIL.test(text);
-}
-
 /** Requests still in motion: worth showing above the catalog. */
 export function isActiveRequest(req: HardwareRequest): boolean {
   return (
@@ -201,22 +183,6 @@ export function pastEntries(
     .sort((a, b) => entryTime(b) - entryTime(a));
 }
 
-/** The teammates on the newest request or print, without you. */
-export function lastTeam(
-  requests: HardwareRequest[],
-  jobs: PrintJob[],
-  userEmail: string,
-): string[] {
-  const newest = toEntries(requests, jobs).sort(
-    (a, b) => entryTime(b) - entryTime(a),
-  )[0];
-  if (!newest) return [];
-  const members =
-    newest.kind === "hardware" ? newest.request.members : newest.job.members;
-  const me = userEmail.toLowerCase();
-  return members.map((m) => m.email.toLowerCase()).filter((e) => e !== me);
-}
-
 /** Where an entry stands, for the requests page's groups and filter. */
 export type EntryPhase = "action" | "active" | "done";
 
@@ -295,5 +261,5 @@ export function hardwareLimitReason(
   ) {
     return null;
   }
-  return `You're on ${data.max_open_requests} requests waiting on the desk, the most at once. Cancel one or wait for a decision.`;
+  return `Your team has ${data.max_open_requests} requests waiting on the desk, the most at once. Cancel one or wait for a decision.`;
 }

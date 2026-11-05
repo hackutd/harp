@@ -28,13 +28,13 @@ import type { SchemaStore } from "@/pages/superadmin/application/createSchemaSto
 
 interface FormSchemaTabProps {
   store: SchemaStore;
-  /** The switch that opens the form to hackers. */
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  openLabel: string;
-  openDescription: string;
+  /** The switch that opens the form to hackers; omit for a form without one. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  openLabel?: string;
+  openDescription?: string;
   /** The built-in part of the form the preview stands in for. */
-  systemBlock: "hardware_request" | "print_request";
+  systemBlock?: "hardware_request" | "print_request";
   editorDescription: string;
   saveTitle: string;
   /** Anything else the form needs set, under the switch. */
@@ -43,7 +43,7 @@ interface FormSchemaTabProps {
 
 /**
  * Super admins only: a desk's request form, with its preview, its editor and
- * the switch that opens it. Hardware and 3D prints both use it.
+ * the switch that opens it. Hardware, 3D prints and sponsor codes use it.
  */
 export function FormSchemaTab({
   store: useFormStore,
@@ -82,19 +82,21 @@ export function FormSchemaTab({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <Card className="shrink-0 py-0">
-        <CardContent className="flex items-center justify-between gap-4 p-4">
-          <div>
-            <p className="text-sm font-medium">{openLabel}</p>
-            <p className="text-sm text-muted-foreground">{openDescription}</p>
-          </div>
-          <Switch
-            checked={open}
-            onCheckedChange={onOpenChange}
-            aria-label={openLabel}
-          />
-        </CardContent>
-      </Card>
+      {onOpenChange && (
+        <Card className="shrink-0 py-0">
+          <CardContent className="flex items-center justify-between gap-4 p-4">
+            <div>
+              <p className="text-sm font-medium">{openLabel}</p>
+              <p className="text-sm text-muted-foreground">{openDescription}</p>
+            </div>
+            <Switch
+              checked={open}
+              onCheckedChange={onOpenChange}
+              aria-label={openLabel}
+            />
+          </CardContent>
+        </Card>
+      )}
 
       {children}
 

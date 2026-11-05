@@ -7,7 +7,6 @@ export interface PrintsPageData {
   /** Both have to hold before a print can be sent. */
   requests_open: boolean;
   checked_in: boolean;
-  max_team_size: number;
   max_active_jobs: number;
   max_copies: number;
   max_file_bytes: number;
@@ -26,6 +25,5 @@ export interface CreatePrintJobPayload {
   file_path: string;
   file_name: string;
   copies: number;
-  team_emails: string[];
   responses: Record<string, unknown>;
 }

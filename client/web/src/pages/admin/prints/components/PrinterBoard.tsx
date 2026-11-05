@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import { formatClock, memberName } from "@/shared/lib/hardware";
+import { formatClock, teamLabel } from "@/shared/lib/hardware";
 import { finishAt, type Printer, type PrintJob } from "@/shared/lib/prints";
 import { cn } from "@/shared/lib/utils";
 
@@ -80,7 +80,7 @@ export function PrinterBoard({
                     )}
                   </p>
                   <p className="truncate text-xs text-muted-foreground">
-                    {job.members[0] ? memberName(job.members[0]) : "Team"}
+                    {teamLabel(job)}
                   </p>
                 </button>
                 <Progress value={printProgress(job, now)} className="h-1.5" />

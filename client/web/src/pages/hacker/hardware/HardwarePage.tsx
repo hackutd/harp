@@ -30,7 +30,7 @@ import {
  * beats several small ones.
  */
 function requestTip(data: HardwarePageData): string {
-  return `Put everything your team needs into one request. You're only allowed ${data.max_open_requests} requests at the same time.`;
+  return `Put everything your team needs into one request. Your team can have ${data.max_open_requests} requests at the same time.`;
 }
 
 // The hardware catalog, with the desk's three corner buttons: the team's

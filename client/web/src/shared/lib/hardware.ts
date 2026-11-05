@@ -71,6 +71,8 @@ export interface HardwareRequestLine {
 export interface HardwareRequest {
   id: string;
   requester_id: string | null;
+  team_id: string | null;
+  team_name: string | null;
   status: HardwareRequestStatus;
   /** Approved, but the pickup window has passed. */
   expired: boolean;
@@ -196,6 +198,14 @@ export function groupByCategory<T extends { category: string }>(
 export function memberName(m: HardwareRequestMember): string {
   const name = [m.first_name, m.last_name].filter(Boolean).join(" ").trim();
   return name || m.email;
+}
+
+/** How a desk names the team behind a request: its name, else its first member. */
+export function teamLabel(r: {
+  team_name: string | null;
+  members: HardwareRequestMember[];
+}): string {
+  return r.team_name || (r.members[0] ? memberName(r.members[0]) : "Team");
 }
 
 /** "3:42 PM" in the viewer's local time. */

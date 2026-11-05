@@ -21,6 +21,7 @@ import {
 import type { Application } from "@/types";
 
 import { ticketFor } from "../components/ticket";
+import { useDirectoryStore } from "../directory/store";
 import {
   AppearanceRow,
   InstallAppRow,
@@ -29,6 +30,8 @@ import {
   SettingsGroup,
   SignOutRow,
 } from "../settings";
+import { TeamInviteCards } from "../team/components/TeamInviteCards";
+import { TeamSection } from "../team/components/TeamSection";
 
 const PAGE_CLASS = "mx-auto max-w-2xl px-5 pt-10 pb-8 md:max-w-5xl md:px-8";
 
@@ -103,6 +106,10 @@ export default function ProfilePage() {
   const user = useUserStore((s) => s.user);
   const openSettings = useSettingsDialogStore((s) => s.setOpen);
   const playTicket = useAcceptanceTicketStore((s) => s.play);
+  // Teams open with the directory: hackers with a confirmed RSVP.
+  const teamsOpen = useDirectoryStore(
+    (s) => user?.role === "hacker" && !!s.status?.access,
+  );
 
   const pointsName = usePointsConfigStore((s) => s.pointsName);
   const pointsEnabled = usePointsConfigStore((s) => s.pointsEnabled);
@@ -204,6 +211,13 @@ export default function ProfilePage() {
           </button>
         </nav>
       </div>
+
+      {teamsOpen && (
+        <div className="mt-8 space-y-4">
+          <TeamInviteCards />
+          <TeamSection />
+        </div>
+      )}
 
       <div className="mt-8">
         <SettingsGroup title="Application" className={GROUP_CLASS}>

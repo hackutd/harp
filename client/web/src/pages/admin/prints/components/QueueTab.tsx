@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FilterTabs, SearchBar } from "@/pages/admin/_shared";
-import { formatClock, memberName } from "@/shared/lib/hardware";
+import { formatClock, teamLabel } from "@/shared/lib/hardware";
 import { PRINT_STATUS_LABELS, type PrintJob } from "@/shared/lib/prints";
 import { cn } from "@/shared/lib/utils";
 
@@ -170,7 +170,7 @@ export function QueueTab() {
                       )}
                     </div>
                     <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                      {job.members[0] ? memberName(job.members[0]) : "Team"}
+                      {teamLabel(job)}
                       {job.members.length > 1 && ` +${job.members.length - 1}`}
                       {job.copies > 1 && ` · ${job.copies} copies`}
                     </p>
