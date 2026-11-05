@@ -48,6 +48,15 @@ type EmailPreviewPayload struct {
 	EmailTemplatePayload
 }
 
+// template is the edited email as it would go out, unsubscribe link included
+// for a custom one.
+func (p EmailPreviewPayload) template() mailer.Template {
+	t := p.EmailTemplatePayload.template()
+	_, builtin := mailer.BuiltinByKey(p.Key)
+	t.Unsubscribe = !builtin
+	return t
+}
+
 type EmailTemplateSummary struct {
 	Key         string     `json:"key"`
 	Name        string     `json:"name"`
@@ -414,7 +423,8 @@ func (app *application) previewEmailHandler(w http.ResponseWriter, r *http.Reque
 		resp.Problem = err.Error()
 	}
 	resp.Subject = subject
-	resp.HTML = strings.ReplaceAll(html, mailer.BrandImageSrc, emailBannerPath)
+	// SendGrid fills in the unsubscribe link per recipient; the preview has none.
+	resp.HTML = strings.NewReplacer(mailer.BrandImageSrc, emailBannerPath, mailer.UnsubscribeTag, "#").Replace(html)
 
 	if err := app.jsonResponse(w, http.StatusOK, resp); err != nil {
 		app.internalServerError(w, r, err)

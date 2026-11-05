@@ -42,6 +42,10 @@ type Template struct {
 	AttachQR bool
 	// Attachments go to every recipient as they are.
 	Attachments []Attachment
+	// Unsubscribe marks a custom email: it carries an unsubscribe link and
+	// skips anyone who opted out, when the provider has a list configured.
+	// Every other email reaches people who unsubscribed.
+	Unsubscribe bool
 }
 
 // TemplateData is what every template can reference. Fields a send has no

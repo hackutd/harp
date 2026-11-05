@@ -241,6 +241,9 @@ var templateFuncs = template.FuncMap{
 
 type SendGridConfig struct {
 	APIKey string
+	// UnsubscribeGroupID is the SendGrid unsubscribe group custom emails are
+	// sent with. Zero sends them without an unsubscribe link.
+	UnsubscribeGroupID int
 }
 
 type SMTPConfig struct {
@@ -269,7 +272,7 @@ func New(cfg Config) (Client, error) {
 			cfg.PortalURL,
 		)
 	case cfg.SendGrid.APIKey != "":
-		return NewSendGrid(cfg.SendGrid.APIKey, cfg.FromEmail, cfg.FromName, cfg.HackathonName, cfg.PortalURL), nil
+		return NewSendGrid(cfg.SendGrid, cfg.FromEmail, cfg.FromName, cfg.HackathonName, cfg.PortalURL), nil
 	default:
 		return nil, fmt.Errorf("no mailer configured: set SMTP (EMAIL_HOST, EMAIL_USERNAME, EMAIL_PASSWORD) or SENDGRID_API_KEY")
 	}

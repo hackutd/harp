@@ -69,7 +69,8 @@ func main() {
 		env: env.GetString("ENV", "development"),
 		mail: mailer.Config{
 			SendGrid: mailer.SendGridConfig{
-				APIKey: env.GetString("SENDGRID_API_KEY", ""),
+				APIKey:             env.GetString("SENDGRID_API_KEY", ""),
+				UnsubscribeGroupID: env.GetInt("SENDGRID_UNSUBSCRIBE_GROUP_ID", 0),
 			},
 			SMTP: mailer.SMTPConfig{
 				Host:     env.GetString("EMAIL_HOST", ""),

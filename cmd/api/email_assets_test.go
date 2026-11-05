@@ -178,3 +178,14 @@ func TestSendTestEmailWithAttachments(t *testing.T) {
 	checkResponseCode(t, http.StatusOK, rr.Code)
 	m.AssertExpectations(t)
 }
+
+func TestMailerTemplateUnsubscribe(t *testing.T) {
+	app := newTestApplication(t)
+	// Only custom emails honor unsubscribes; built-ins, the QR code included,
+	// always go out.
+	for key, want := range map[string]bool{"campaign-1": true, mailer.KeyQR: false, mailer.KeyMagicLink: false} {
+		tmpl, err := app.mailerTemplate(t.Context(), store.EmailTemplate{Key: key})
+		require.NoError(t, err)
+		assert.Equal(t, want, tmpl.Unsubscribe, key)
+	}
+}
