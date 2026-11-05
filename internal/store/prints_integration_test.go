@@ -107,20 +107,40 @@ func TestIntegrationPrintLifecycle(t *testing.T) {
 		t.Fatalf("retried job = %+v", retried)
 	}
 
-	// Sent back for changes, the team re-uploads and it returns to review.
+	// Sent back for changes, the team can answer in words and it returns to
+	// review with the same file.
 	if _, err := s.Act(ctx, first.ID, hwAdmin, PrintRequestChanges, PrintActionInput{Message: "Too thin"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.ReplaceFile(ctx, first.ID, hwBob, file); !errors.Is(err, ErrNotFound) {
+	if _, err := s.Reply(ctx, first.ID, hwBob, "It's fine"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("reply by someone off the team: got %v, want ErrNotFound", err)
+	}
+	replied, err := s.Reply(ctx, first.ID, hwCarol, "The walls are 2 mm, print it as is")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if replied.Status != PrintPending || replied.TeamMessage != "The walls are 2 mm, print it as is" ||
+		replied.StaffMessage != "Too thin" || replied.FileName != first.FileName {
+		t.Fatalf("replied job = %+v", replied)
+	}
+	if _, err := s.Reply(ctx, first.ID, hwCarol, "Again"); !errors.Is(err, ErrPrintJobState) {
+		t.Fatalf("reply to a job in review: got %v, want ErrPrintJobState", err)
+	}
+
+	// Or it re-uploads, with a note or without one, which clears the reply.
+	if _, err := s.Act(ctx, first.ID, hwAdmin, PrintRequestChanges, PrintActionInput{Message: "Still too thin"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ReplaceFile(ctx, first.ID, hwBob, file, ""); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("re-upload by someone off the team: got %v, want ErrNotFound", err)
 	}
 	fixed := file
 	fixed.Name = "mount-v2.stl"
-	replaced, err := s.ReplaceFile(ctx, first.ID, hwCarol, fixed)
+	replaced, err := s.ReplaceFile(ctx, first.ID, hwCarol, fixed, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if replaced.Status != PrintPending || replaced.FileName != "mount-v2.stl" {
+	if replaced.Status != PrintPending || replaced.FileName != "mount-v2.stl" || replaced.TeamMessage != "" {
 		t.Fatalf("replaced job = %+v", replaced)
 	}
 

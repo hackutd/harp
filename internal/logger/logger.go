@@ -12,7 +12,9 @@ func New(env string) *zap.SugaredLogger {
 	var l *zap.Logger
 	// Dev human readable
 	if env == "development" {
-		l = zap.Must(zap.NewDevelopment())
+		// Stack traces on errors only: every 4xx logs a warning, and a trace on
+		// each buried the output. Production already draws the line here.
+		l = zap.Must(zap.NewDevelopment(zap.AddStacktrace(zapcore.ErrorLevel)))
 	} else {
 		l = zap.Must(NewProductionConfig().Build())
 	}

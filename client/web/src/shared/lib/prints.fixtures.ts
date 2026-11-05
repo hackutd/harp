@@ -13,6 +13,7 @@ export function makePrintJob(overrides: Partial<PrintJob> = {}): PrintJob {
     copies: 1,
     responses: {},
     staff_message: "",
+    team_message: "",
     decided_at: null,
     printer_id: null,
     printer_name: null,

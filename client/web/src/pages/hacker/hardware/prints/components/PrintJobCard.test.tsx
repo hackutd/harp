@@ -66,10 +66,16 @@ describe("PrintDetails", () => {
     expect(
       screen.getByText("It's 400 mm wide; scale it down."),
     ).toBeInTheDocument();
-    await userEvent.click(
-      screen.getByRole("button", { name: "Upload a fixed file" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "Fix or reply" }));
     expect(onFix).toHaveBeenCalledWith(job);
+  });
+
+  it("shows the team's reply once it's back in review", () => {
+    renderCard({ status: "pending", team_message: "Print it as is" });
+    expect(screen.getByText("Print it as is")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("textbox", { name: "Reply to the print desk" }),
+    ).not.toBeInTheDocument();
   });
 
   it.each(["printing", "ready", "picked_up", "rejected"] as const)(
@@ -122,9 +128,7 @@ describe("PrintJobCard", () => {
     });
     render(<PrintJobCard job={job} onOpen={vi.fn()} onFix={onFix} />);
     expect(screen.getByText("Scale it down.")).toBeInTheDocument();
-    await userEvent.click(
-      screen.getByRole("button", { name: "Upload a fixed file" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: "Fix or reply" }));
     expect(onFix).toHaveBeenCalledWith(job);
   });
 });

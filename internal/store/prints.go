@@ -100,7 +100,10 @@ type PrintJob struct {
 	Responses   json.RawMessage `json:"responses" swaggertype:"object"`
 	// StaffMessage is the desk's last word to the team: what to fix, why it
 	// was turned down, or why a print is being retried.
-	StaffMessage   string     `json:"staff_message"`
+	StaffMessage string `json:"staff_message"`
+	// TeamMessage is the team's typed answer to a request for changes, sent
+	// instead of a new file. A re-upload clears it.
+	TeamMessage    string     `json:"team_message"`
 	DecidedByEmail *string    `json:"decided_by_email,omitempty"`
 	DecidedAt      *time.Time `json:"decided_at"`
 	PrinterID      *string    `json:"printer_id"`
@@ -196,7 +199,7 @@ type PrintsStore struct {
 const printJobSelect = `
 	SELECT j.id, j.requester_id, j.status, j.file_path, j.file_name, j.triangles,
 	       j.size_x_mm, j.size_y_mm, j.size_z_mm, j.copies, j.responses, j.staff_message,
-	       d.email, j.decided_at, j.printer_id, p.name, j.est_minutes,
+	       j.team_message, d.email, j.decided_at, j.printer_id, p.name, j.est_minutes,
 	       j.started_at, j.finished_at, j.picked_up_at,
 	       CASE WHEN j.status = 'queued' THEN (
 	           SELECT COUNT(*) FROM print_jobs q WHERE q.status = 'queued' AND q.created_at < j.created_at
@@ -213,7 +216,7 @@ func scanPrintJobs(rows *sql.Rows) ([]PrintJob, error) {
 		var j PrintJob
 		if err := rows.Scan(&j.ID, &j.RequesterID, &j.Status, &j.FilePath, &j.FileName, &j.Triangles,
 			&j.SizeMM[0], &j.SizeMM[1], &j.SizeMM[2], &j.Copies, &j.Responses, &j.StaffMessage,
-			&j.DecidedByEmail, &j.DecidedAt, &j.PrinterID, &j.PrinterName, &j.EstMinutes,
+			&j.TeamMessage, &j.DecidedByEmail, &j.DecidedAt, &j.PrinterID, &j.PrinterName, &j.EstMinutes,
 			&j.StartedAt, &j.FinishedAt, &j.PickedUpAt, &j.QueuePosition,
 			&j.CreatedAt, &j.UpdatedAt); err != nil {
 			return nil, err
@@ -415,13 +418,22 @@ func (s *PrintsStore) transition(ctx context.Context, id, set string, from []Pri
 }
 
 // ReplaceFile swaps in a fixed STL for a job the desk sent back, and puts it
-// back up for review. It keeps created_at, so the job keeps its place.
-func (s *PrintsStore) ReplaceFile(ctx context.Context, id, userID string, file PrintFile) (*PrintJob, error) {
+// back up for review. It keeps created_at, so the job keeps its place. message
+// is the team's note with it; an empty one clears an earlier reply, which was
+// about the old file.
+func (s *PrintsStore) ReplaceFile(ctx context.Context, id, userID string, file PrintFile, message string) (*PrintJob, error) {
 	return s.teamTransition(ctx, id, userID, `
 		status = 'pending', file_path = $3, file_name = $4, triangles = $5,
-		size_x_mm = $6, size_y_mm = $7, size_z_mm = $8`,
+		size_x_mm = $6, size_y_mm = $7, size_z_mm = $8, team_message = $9`,
 		[]PrintJobStatus{PrintChangesRequested},
-		file.Path, file.Name, file.Triangles, file.SizeMM[0], file.SizeMM[1], file.SizeMM[2])
+		file.Path, file.Name, file.Triangles, file.SizeMM[0], file.SizeMM[1], file.SizeMM[2], message)
+}
+
+// Reply answers the desk's request for changes in words, keeping the file, and
+// puts the job back up for review in its place.
+func (s *PrintsStore) Reply(ctx context.Context, id, userID, message string) (*PrintJob, error) {
+	return s.teamTransition(ctx, id, userID, `status = 'pending', team_message = $3`,
+		[]PrintJobStatus{PrintChangesRequested}, message)
 }
 
 // Cancel withdraws a job for a team member, before it starts printing.
