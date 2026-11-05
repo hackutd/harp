@@ -151,6 +151,7 @@ export default function DashboardPage() {
   // Organizers find it themselves: their welcome isn't an RSVP thank-you.
   const directory = useDirectoryStore((s) => s.status);
   const hacker = useUserStore((s) => s.user?.role === "hacker");
+  const superAdmin = useUserStore((s) => s.user?.role === "super_admin");
   const sendToDirectory = hacker && !!directory?.access && !directory.welcomed;
   useEffect(() => {
     if (sendToDirectory) navigate("/app/directory", { replace: true });
@@ -428,7 +429,7 @@ export default function DashboardPage() {
         {hacker && directory?.access && (
           <TeamInviteCards sky className="mt-4" />
         )}
-        {hacker && <SponsorCodeCards />}
+        {(hacker || superAdmin) && <SponsorCodeCards />}
       </SkyCardStack>
 
       {/* Important dates */}

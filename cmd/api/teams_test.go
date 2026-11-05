@@ -90,6 +90,16 @@ func TestGetMyTeam(t *testing.T) {
 		checkResponseCode(t, http.StatusForbidden, rr.Code)
 	})
 
+	t.Run("a super admin previews it", func(t *testing.T) {
+		app := newTestApplication(t)
+		teams := app.store.Teams.(*storemock.MockTeamsStore)
+		teams.On("GetForUser", mock.Anything, "superadmin-1").Return(nil, store.ErrNotFound).Once()
+		teams.On("ListInvitesFor", mock.Anything, "superadmin-1").Return([]store.TeamInvite{}, nil).Once()
+
+		rr := executeRequest(hardwareRequest(t, newSuperAdminUser(), http.MethodGet, "/teams/me", nil), teamsRouter(app))
+		checkResponseCode(t, http.StatusOK, rr.Code)
+	})
+
 	t.Run("a hacker with no team gets null and the cap", func(t *testing.T) {
 		app := newTestApplication(t)
 		teamHacker(app)
@@ -107,6 +117,16 @@ func TestGetMyTeam(t *testing.T) {
 }
 
 func TestCreateTeam(t *testing.T) {
+	t.Run("a super admin can only preview", func(t *testing.T) {
+		app := newTestApplication(t)
+		app.store.Hardware.(*storemock.MockHardwareStore).On("Eligibility", mock.Anything, "superadmin-1").
+			Return(store.HardwareEligibility{}, nil).Once()
+
+		rr := executeRequest(hardwareRequest(t, newSuperAdminUser(), http.MethodPost, "/teams", TeamNamePayload{Name: "Admins"}), teamsRouter(app))
+		checkResponseCode(t, http.StatusForbidden, rr.Code)
+		assert.Contains(t, rr.Body.String(), "for hackers")
+	})
+
 	t.Run("a taken name is a conflict", func(t *testing.T) {
 		app := newTestApplication(t)
 		teamHacker(app)
@@ -209,19 +229,18 @@ func TestAcceptTeamInvite(t *testing.T) {
 	notifs.AssertExpectations(t)
 }
 
-func TestRemoveTeamMember(t *testing.T) {
-	app := newTestApplication(t)
-	teamHacker(app)
-	teams := app.store.Teams.(*storemock.MockTeamsStore)
-	teams.On("GetForUser", mock.Anything, "user-1").Return(testTeam("team-1", "user-1", "user-2"), nil).Once()
-	teams.On("RemoveMember", mock.Anything, "team-1", "user-2").Return(nil).Once()
-	app.store.UserNotifications.(*storemock.MockUserNotificationsStore).On("Create", mock.Anything,
-		mock.MatchedBy(func(n *store.UserNotification) bool { return n.UserID == "user-2" })).Return(nil).Once()
-	expectMyTeam(app, testTeam("team-1", "user-1"))
+func TestRemoveTeamMemberForbidden(t *testing.T) {
+	for _, memberID := range []string{"user-2", "user-1"} {
+		t.Run(memberID, func(t *testing.T) {
+			app := newTestApplication(t)
+			teamHacker(app)
 
-	rr := executeRequest(hardwareRequest(t, newTestUser(), http.MethodDelete, "/teams/me/members/user-2", nil), teamsRouter(app))
-	checkResponseCode(t, http.StatusOK, rr.Code)
-	teams.AssertExpectations(t)
+			rr := executeRequest(hardwareRequest(t, newTestUser(), http.MethodDelete, "/teams/me/members/"+memberID, nil), teamsRouter(app))
+			checkResponseCode(t, http.StatusForbidden, rr.Code)
+			app.store.Teams.(*storemock.MockTeamsStore).AssertNotCalled(t, "RemoveMember", mock.Anything, mock.Anything, mock.Anything)
+			app.store.UserNotifications.(*storemock.MockUserNotificationsStore).AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
+		})
+	}
 }
 
 func TestListTeams(t *testing.T) {

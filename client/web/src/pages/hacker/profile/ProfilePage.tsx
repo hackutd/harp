@@ -5,7 +5,7 @@ import {
   IconTicket,
 } from "@tabler/icons-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 
 import { AdminPortalButton } from "@/components/AdminPortalButton";
 import { HackerSkeleton } from "@/components/HackerSkeleton";
@@ -31,7 +31,8 @@ import {
   SignOutRow,
 } from "../settings";
 import { TeamInviteCards } from "../team/components/TeamInviteCards";
-import { TeamSection } from "../team/components/TeamSection";
+import { CreateTeamButton, TeamSection } from "../team/components/TeamSection";
+import { useTeamStore } from "../team/store";
 
 const PAGE_CLASS = "mx-auto max-w-2xl px-5 pt-10 pb-8 md:max-w-5xl md:px-8";
 
@@ -103,10 +104,15 @@ function ProfileSkeleton() {
 }
 
 export default function ProfilePage() {
+  const navigate = useNavigate();
+  const teamLoaded = useTeamStore((s) => s.loaded);
+  const teamData = useTeamStore((s) => s.data);
   const user = useUserStore((s) => s.user);
   const openSettings = useSettingsDialogStore((s) => s.setOpen);
   const playTicket = useAcceptanceTicketStore((s) => s.play);
-  // Teams open with the directory: hackers with a confirmed RSVP.
+  // Teams open with the directory: hackers with a confirmed RSVP. Super
+  // admins see a preview they can't change.
+  const teamsPreview = user?.role === "super_admin";
   const teamsOpen = useDirectoryStore(
     (s) => user?.role === "hacker" && !!s.status?.access,
   );
@@ -156,6 +162,20 @@ export default function ProfilePage() {
         <ProfilePhotoEditor
           fallback={initials(name, user?.email)}
           className="md:w-64 md:shrink-0"
+          actionClassName="h-8 w-28 px-3 text-xs"
+          afterAction={
+            (teamsOpen || teamsPreview) &&
+            teamLoaded &&
+            teamData &&
+            !teamData.team ? (
+              <div className="mt-2">
+                <CreateTeamButton
+                  preview={teamsPreview}
+                  onCreated={() => navigate("/app/profile?editTeam=1#team")}
+                />
+              </div>
+            ) : undefined
+          }
         >
           <h1 className="truncate text-2xl font-light tracking-tight text-ink">
             {name ?? "Hacker"}
@@ -212,10 +232,10 @@ export default function ProfilePage() {
         </nav>
       </div>
 
-      {teamsOpen && (
+      {(teamsOpen || teamsPreview) && (
         <div className="mt-8 space-y-4">
           <TeamInviteCards />
-          <TeamSection />
+          <TeamSection preview={teamsPreview} hideEmpty />
         </div>
       )}
 

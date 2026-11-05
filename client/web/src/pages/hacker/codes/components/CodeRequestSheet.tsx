@@ -37,6 +37,7 @@ export function CodeRequestSheet({ pool, onClose }: CodeRequestSheetProps) {
   const isMobile = useIsMobile();
   const busyId = useCodesStore((s) => s.busyId);
   const request = useCodesStore((s) => s.request);
+  const preview = useCodesStore((s) => s.preview);
   const schema = useMemo(() => pool?.schema ?? [], [pool]);
 
   const sections = useMemo(() => deriveSections(schema), [schema]);
@@ -54,7 +55,7 @@ export function CodeRequestSheet({ pool, onClose }: CodeRequestSheetProps) {
 
   const submit = form.handleSubmit(
     async (values) => {
-      if (!pool) return;
+      if (!pool || preview) return;
       const fieldIds = new Set(schema.map((f) => f.id));
       const responses = Object.fromEntries(
         Object.entries(values).filter(([key]) => fieldIds.has(key)),
@@ -87,9 +88,17 @@ export function CodeRequestSheet({ pool, onClose }: CodeRequestSheetProps) {
           Request a {pool?.sponsor_name} code
         </SheetTitle>
         <SheetDescription className="text-sm font-light text-ink/65">
-          {pool?.per_team
-            ? "It's one code for your whole team. The organizers review each request."
-            : "The organizers review each request."}
+          {pool?.per_team ? (
+            <>
+              <strong className="font-bold text-black">
+                Only one code is available per team
+              </strong>
+              . Make sure your entire team has joined before sending this
+              request. The organizers review each request.
+            </>
+          ) : (
+            "The organizers review each request."
+          )}
         </SheetDescription>
 
         <FormProvider {...form}>
@@ -106,6 +115,7 @@ export function CodeRequestSheet({ pool, onClose }: CodeRequestSheetProps) {
             ))}
             <Button
               type="submit"
+              disabled={preview}
               loading={busyId === pool?.sponsor_id}
               className="h-12 w-full rounded-full bg-tide text-sm font-normal text-white hover:bg-tide-hover"
             >

@@ -26,13 +26,6 @@ export function leaveTeam(): TeamRes {
   return postRequest<MyTeamResponse>("/teams/me/leave", undefined, "team");
 }
 
-export function removeTeammate(userId: string): TeamRes {
-  return deleteRequest<MyTeamResponse>(
-    `/teams/me/members/${userId}`,
-    "teammate",
-  );
-}
-
 export function inviteTeammate(email: string): TeamRes {
   return postRequest<MyTeamResponse>("/teams/me/invites", { email }, "invite");
 }

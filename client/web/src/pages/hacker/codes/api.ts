@@ -32,6 +32,8 @@ export interface CodesResponse {
   /** Empty until the hacker is checked in. */
   pools: CodePool[];
   checked_in: boolean;
+  /** Read-only super admin preview; no claims or requests are allowed. */
+  preview: boolean;
 }
 
 export function fetchCodes(

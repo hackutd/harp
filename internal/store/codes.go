@@ -262,9 +262,10 @@ func (s *CodesStore) ImportCodes(ctx context.Context, sponsorID string, codes []
 }
 
 // ownerSQL matches codes or requests belonging to a hacker or, in per-team
-// pools, their team. It expects the pool aliased p and the row aliased x,
-// with $1 the user and $2 their team (NULL when they have none).
-const ownerSQL = `(CASE WHEN p.per_team THEN x.team_id = $2::uuid ELSE x.%s = $1::uuid END)`
+// pools, their team; someone with no team (a super admin) owns their own.
+// It expects the pool aliased p and the row aliased x, with $1 the user and
+// $2 their team (NULL when they have none).
+const ownerSQL = `(CASE WHEN p.per_team AND $2::uuid IS NOT NULL THEN x.team_id = $2::uuid ELSE x.%s = $1::uuid END)`
 
 // HeldCodes returns, per sponsor, the code userID holds or, for per-team
 // pools, their team holds.

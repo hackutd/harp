@@ -48,6 +48,25 @@ func TestGetCodes(t *testing.T) {
 		assert.False(t, body.Data.CheckedIn)
 	})
 
+	t.Run("super admins preview every card without a check-in", func(t *testing.T) {
+		app := newTestApplication(t)
+		codes := app.store.Codes.(*storemock.MockCodesStore)
+		app.store.Teams.(*storemock.MockTeamsStore).On("GetForUser", mock.Anything, "superadmin-1").Return(nil, store.ErrNotFound).Once()
+		codes.On("ListPools", mock.Anything).Return([]store.CodePool{{SponsorID: "lovable", SponsorName: "Lovable", Total: 3}}, nil).Once()
+		codes.On("HeldCodes", mock.Anything, "superadmin-1", (*string)(nil)).Return(map[string]string{}, nil).Once()
+		codes.On("LatestRequests", mock.Anything, "superadmin-1", (*string)(nil)).Return(map[string]store.CodeRequest{}, nil).Once()
+
+		rr := executeRequest(hardwareRequest(t, newSuperAdminUser(), http.MethodGet, "/codes", nil), codesRouter(app))
+		checkResponseCode(t, http.StatusOK, rr.Code)
+		var body struct {
+			Data CodesResponse `json:"data"`
+		}
+		require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &body))
+		assert.True(t, body.Data.Preview)
+		require.Len(t, body.Data.Pools, 1)
+		assert.True(t, body.Data.Pools[0].Available)
+	})
+
 	t.Run("sponsors are refused", func(t *testing.T) {
 		app := newTestApplication(t)
 		sponsor := newTestUser()
@@ -98,6 +117,18 @@ func TestClaimCode(t *testing.T) {
 		app := newTestApplication(t)
 		codeHacker(app, false)
 		checkResponseCode(t, http.StatusForbidden, claim(app))
+	})
+
+	t.Run("super admin previews cannot claim or request", func(t *testing.T) {
+		for _, action := range []string{"claim", "requests"} {
+			t.Run(action, func(t *testing.T) {
+				app := newTestApplication(t)
+				req := hardwareRequest(t, newSuperAdminUser(), http.MethodPost, "/codes/"+sponsorID+"/"+action, nil)
+				checkResponseCode(t, http.StatusForbidden, executeRequest(req, codesRouter(app)).Code)
+				app.store.Codes.(*storemock.MockCodesStore).AssertNotCalled(t, "GetPool", mock.Anything, mock.Anything)
+				app.store.Codes.(*storemock.MockCodesStore).AssertNotCalled(t, "Claim", mock.Anything, mock.Anything, mock.Anything)
+			})
+		}
 	})
 
 	t.Run("a pool that needs approval can't be claimed", func(t *testing.T) {

@@ -449,8 +449,8 @@ func (s *TeamsStore) DeclineInvite(ctx context.Context, inviteID, userID string)
 	return nil
 }
 
-// RemoveMember takes userID off teamID: leaving, or being removed by a
-// teammate. A team left empty is deleted.
+// RemoveMember takes userID off teamID when they leave voluntarily.
+// A team left empty is deleted.
 func (s *TeamsStore) RemoveMember(ctx context.Context, teamID, userID string) error {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()

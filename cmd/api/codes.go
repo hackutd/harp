@@ -59,6 +59,8 @@ type CodesResponse struct {
 	// Pools is empty until the caller is checked in.
 	Pools     []CodePoolView `json:"pools"`
 	CheckedIn bool           `json:"checked_in"`
+	// Preview marks read-only sponsor cards for super admins.
+	Preview bool `json:"preview"`
 }
 
 // requireCodeAccess admits checked-in hackers. A hacker who isn't checked in
@@ -69,6 +71,11 @@ func (app *application) requireCodeAccess(w http.ResponseWriter, r *http.Request
 	if user == nil {
 		app.unauthorizedErrorResponse(w, r, errors.New("user not in context"))
 		return nil, false, false
+	}
+	// Super admins can view read-only cards without checking in; no other organizer
+	// or sponsor sees them.
+	if user.Role == store.RoleSuperAdmin {
+		return user, true, true
 	}
 	if user.Role != store.RoleHacker {
 		app.forbiddenMessageResponse(w, r, errors.New("sponsor codes are for hackers"))
@@ -83,7 +90,7 @@ func (app *application) requireCodeAccess(w http.ResponseWriter, r *http.Request
 }
 
 func (app *application) codesResponse(ctx context.Context, user *store.User) (CodesResponse, error) {
-	resp := CodesResponse{Pools: []CodePoolView{}, CheckedIn: true}
+	resp := CodesResponse{Pools: []CodePoolView{}, CheckedIn: true, Preview: user.Role == store.RoleSuperAdmin}
 	var teamID *string
 	team, err := app.store.Teams.GetForUser(ctx, user.ID)
 	switch {
@@ -120,10 +127,10 @@ func (app *application) codesResponse(ctx context.Context, user *store.User) (Co
 		if p.NeedsApproval {
 			v.Schema, _ = applicantFields(p.RequestSchema)
 		}
-		if code, ok := held[p.SponsorID]; ok {
+		if code, ok := held[p.SponsorID]; ok && !resp.Preview {
 			v.Code = &code
 		}
-		if req, ok := latest[p.SponsorID]; ok {
+		if req, ok := latest[p.SponsorID]; ok && !resp.Preview {
 			v.Request = &CodeRequestStatusView{ID: req.ID, Status: req.Status, Note: req.Note, CreatedAt: req.CreatedAt}
 		}
 		resp.Pools = append(resp.Pools, v)
@@ -161,7 +168,7 @@ func (app *application) codeStoreError(w http.ResponseWriter, r *http.Request, e
 // getCodesHandler returns the caller's sponsor code cards.
 //
 //	@Summary		Get my sponsor codes
-//	@Description	Each sponsor's code pool as the caller sees it: whether codes are left, the caller's (or their team's) code, their latest request, and the request form. Empty until the caller is checked in.
+//	@Description	Each sponsor's code pool as the caller sees it: whether codes are left, the caller's (or their team's) code, their latest request, and the request form. Empty until the caller is checked in. A super admin sees every card as if checked in (preview true) and cannot claim or request codes.
 //	@Tags			codes
 //	@Produce		json
 //	@Success		200	{object}	CodesResponse
@@ -188,6 +195,10 @@ func (app *application) getCodesHandler(w http.ResponseWriter, r *http.Request) 
 func (app *application) codePoolForHacker(w http.ResponseWriter, r *http.Request) (*store.User, *store.CodePool, bool) {
 	user, checkedIn, ok := app.requireCodeAccess(w, r)
 	if !ok {
+		return nil, nil, false
+	}
+	if user.Role != store.RoleHacker {
+		app.forbiddenMessageResponse(w, r, errors.New("super admin previews are read-only; only hackers can claim or request codes"))
 		return nil, nil, false
 	}
 	if !checkedIn {
@@ -228,7 +239,7 @@ func (app *application) claimCodeHandler(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	owner := store.CodeOwner{UserID: &user.ID}
-	if pool.PerTeam {
+	if pool.PerTeam && user.Role == store.RoleHacker {
 		team, err := app.ensureTeam(r.Context(), user)
 		if err != nil {
 			app.teamStoreError(w, r, err)
@@ -299,7 +310,7 @@ func (app *application) requestCodeHandler(w http.ResponseWriter, r *http.Reques
 
 	var teamID *string
 	memberIDs := []string{user.ID}
-	if pool.PerTeam {
+	if pool.PerTeam && user.Role == store.RoleHacker {
 		team, err := app.ensureTeam(r.Context(), user)
 		if err != nil {
 			app.teamStoreError(w, r, err)

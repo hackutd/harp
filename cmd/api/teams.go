@@ -134,11 +134,14 @@ func (app *application) requireTeamAccess(w http.ResponseWriter, r *http.Request
 		return nil, false
 	}
 	if user.Role != store.RoleHacker {
-		app.forbiddenMessageResponse(w, r, errors.New("teams are for hackers"))
+		app.forbiddenMessageResponse(w, r, errTeamsForHackers)
 		return nil, false
 	}
 	return user, true
 }
+
+// errTeamsForHackers refuses organizers; super admins only see a preview.
+var errTeamsForHackers = errors.New("teams are for hackers; super admins can only preview them")
 
 // cleanTeamName trims and collapses spaces, then checks the length.
 func cleanTeamName(name string) (string, error) {
@@ -201,7 +204,7 @@ func memberName(m store.TeamMember) string {
 // getMyTeamHandler returns the caller's team and the invites waiting on them.
 //
 //	@Summary		Get my team
-//	@Description	The caller's team (members, unanswered invites it sent, photo) or null, and the invites waiting on the caller. For hackers with a confirmed RSVP.
+//	@Description	The caller's team (members, unanswered invites it sent, photo) or null, and the invites waiting on the caller. For hackers with a confirmed RSVP; a super admin gets their own (empty) answer as a preview.
 //	@Tags			teams
 //	@Produce		json
 //	@Success		200	{object}	MyTeamResponse
@@ -211,6 +214,12 @@ func memberName(m store.TeamMember) string {
 //	@Security		CookieAuth
 //	@Router			/teams/me [get]
 func (app *application) getMyTeamHandler(w http.ResponseWriter, r *http.Request) {
+	// Super admins preview the profile's team section; every change stays
+	// hacker-only.
+	if u := getUserFromContext(r.Context()); u != nil && u.Role == store.RoleSuperAdmin {
+		app.writeMyTeam(w, r, u.ID, http.StatusOK)
+		return
+	}
 	user, ok := app.requireTeamAccess(w, r)
 	if !ok {
 		return
@@ -352,39 +361,13 @@ func (app *application) leaveTeamHandler(w http.ResponseWriter, r *http.Request)
 	app.writeMyTeam(w, r, user.ID, http.StatusOK)
 }
 
-// removeTeamMemberHandler takes a teammate off the caller's team.
-//
-//	@Summary		Remove a teammate
-//	@Description	Everyone on a team is equal: anyone can remove a teammate. The removed hacker is told.
-//	@Tags			teams
-//	@Produce		json
-//	@Param			userID	path		string	true	"Teammate's user ID"
-//	@Success		200		{object}	MyTeamResponse
-//	@Failure		401		{object}	object{error=string}
-//	@Failure		403		{object}	object{error=string}
-//	@Failure		404		{object}	object{error=string}
-//	@Failure		500		{object}	object{error=string}
-//	@Security		CookieAuth
-//	@Router			/teams/me/members/{userID} [delete]
+// removeTeamMemberHandler refuses member removal, including requests from older clients.
+// Hackers must leave voluntarily through leaveTeamHandler.
 func (app *application) removeTeamMemberHandler(w http.ResponseWriter, r *http.Request) {
-	user, ok := app.requireTeamAccess(w, r)
-	if !ok {
+	if _, ok := app.requireTeamAccess(w, r); !ok {
 		return
 	}
-	team, ok := app.myTeam(w, r, user)
-	if !ok {
-		return
-	}
-	memberID := chi.URLParam(r, "userID")
-	if err := app.store.Teams.RemoveMember(r.Context(), team.ID, memberID); err != nil {
-		app.teamStoreError(w, r, err)
-		return
-	}
-	if memberID != user.ID {
-		app.notifyUser(r.Context(), memberID, "You were removed from "+team.Name,
-			"A teammate took you off the team. You can join or start another.", teamPageURL, teamPushTTL)
-	}
-	app.writeMyTeam(w, r, user.ID, http.StatusOK)
+	writeJSONError(w, http.StatusForbidden, "Teammates cannot be removed. Each member must leave the team themselves.")
 }
 
 type TeamInvitePayload struct {
