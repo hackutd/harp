@@ -5,6 +5,7 @@ import {
   finishAt,
   formatDuration,
   formatSize,
+  messageThread,
   type PrintJob,
   printStatusLine,
   queueText,
@@ -12,6 +13,7 @@ import {
   type Size3,
   startEstimate,
 } from "./prints";
+import { makePrintJob } from "./prints.fixtures";
 
 function binaryStl(header: string, tris: number[][][]): ArrayBuffer {
   const buffer = new ArrayBuffer(84 + 50 * tris.length);
@@ -169,5 +171,32 @@ describe("startEstimate", () => {
   it("says nothing without an estimate", () => {
     expect(startEstimate(queued(), now)).toBeNull();
     expect(printStatusLine(queued(), now)).toBe("2 prints ahead of yours");
+  });
+});
+
+describe("messageThread", () => {
+  const ask = { staff_message: "Too thin", team_message: "It's 2 mm" };
+
+  it("puts the team's reply last once it sent the print back to review", () => {
+    expect(
+      messageThread(makePrintJob({ status: "pending", ...ask })).map(
+        (m) => m.from,
+      ),
+    ).toEqual(["desk", "team"]);
+  });
+
+  it("puts the desk last when it answered the reply", () => {
+    expect(
+      messageThread(makePrintJob({ status: "changes_requested", ...ask })).map(
+        (m) => m.from,
+      ),
+    ).toEqual(["team", "desk"]);
+  });
+
+  it("leaves out whoever said nothing", () => {
+    expect(
+      messageThread(makePrintJob({ status: "queued", team_message: "Hi" })),
+    ).toEqual([{ from: "team", text: "Hi" }]);
+    expect(messageThread(makePrintJob())).toEqual([]);
   });
 });

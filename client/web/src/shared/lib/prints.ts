@@ -31,6 +31,8 @@ export interface PrintJob {
   responses: Record<string, unknown>;
   /** The desk's last word: what to fix, why not, or why it's retried. */
   staff_message: string;
+  /** The team's typed answer to a request for changes; a re-upload clears it. */
+  team_message: string;
   /** Organizers only. */
   decided_by_email?: string | null;
   decided_at: string | null;
@@ -89,6 +91,23 @@ const ACTIVE: PrintJobStatus[] = [
 /** Still in motion: counts toward the per-hacker limit. */
 export function isActivePrint(job: PrintJob): boolean {
   return ACTIVE.includes(job.status);
+}
+
+export interface PrintMessage {
+  from: "desk" | "team";
+  text: string;
+}
+
+/**
+ * The desk's message and the team's, oldest first. Only the latest of each is
+ * kept, and the team spoke last exactly when its reply put the print back in
+ * review; any later desk move that writes a message takes it out of review.
+ */
+export function messageThread(job: PrintJob): PrintMessage[] {
+  const desk: PrintMessage = { from: "desk", text: job.staff_message };
+  const team: PrintMessage = { from: "team", text: job.team_message };
+  const thread = job.status === "pending" ? [desk, team] : [team, desk];
+  return thread.filter((m) => m.text);
 }
 
 /** When a running print should finish, from the desk's estimate. */

@@ -353,6 +353,7 @@ func (app *application) mount() http.Handler {
 				r.Post("/", app.createPrintJobHandler)
 				r.Post("/upload-url", app.printUploadURLHandler)
 				r.Post("/{jobID}/file", app.replacePrintFileHandler)
+				r.Post("/{jobID}/reply", app.replyPrintJobHandler)
 				r.Get("/{jobID}/preview", app.getPrintPreviewHandler)
 				r.Post("/{jobID}/cancel", app.cancelPrintJobHandler)
 			})

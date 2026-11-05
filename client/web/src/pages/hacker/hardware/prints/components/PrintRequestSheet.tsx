@@ -9,6 +9,7 @@ import {
   SheetDescription,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { Textarea } from "@/components/ui/textarea";
 import { useIsMobile } from "@/shared/hooks";
 import { errorAlert } from "@/shared/lib/api";
 import {
@@ -27,17 +28,23 @@ import {
 import { SchemaStepRenderer } from "../../../apply/steps/SchemaStepRenderer";
 import { TeamSummary } from "../../../team/components/TeamSummary";
 import { QuantityStepper } from "../../components/ItemCard";
-import { createPrintJob, replacePrintFile, uploadStl } from "../api";
+import {
+  createPrintJob,
+  replacePrintFile,
+  replyPrintJob,
+  uploadStl,
+} from "../api";
 import type { PrintsPageData } from "../types";
 import { printBlockedReason } from "../utils";
 import { PrinterStrip } from "./PrinterStrip";
+import { PrintMessages } from "./PrintMessages";
 import { type PickedStl, StlPicker } from "./StlPicker";
 
 interface PrintRequestSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   page: PrintsPageData;
-  /** A print the desk sent back: the sheet only takes a fixed file for it. */
+  /** A print the desk sent back: the sheet takes a fixed file, a note, or both. */
   fixing: PrintJob | null;
   onSaved: (job: PrintJob) => void;
 }
@@ -53,6 +60,8 @@ export function PrintRequestSheet({
   const [picked, setPicked] = useState<PickedStl | null>(null);
   const [copies, setCopies] = useState(1);
   const [submitting, setSubmitting] = useState(false);
+  // The note to the desk with a fix; on its own, it keeps the file.
+  const [note, setNote] = useState("");
   // How much of the file has gone up; null before the upload starts.
   const [progress, setProgress] = useState<number | null>(null);
   const { schema } = page;
@@ -79,47 +88,61 @@ export function PrintRequestSheet({
   }, [form, schema]);
 
   const send = async (values: Record<string, unknown>) => {
-    if (!picked) return;
-
-    setSubmitting(true);
-    setProgress(null);
-    const upload = await uploadStl(
-      picked.file,
-      picked.picture,
-      page.max_file_bytes,
-      setProgress,
-    );
-    if (upload.status !== 200 || !upload.data) {
-      setSubmitting(false);
-      errorAlert(upload);
-      return;
-    }
-    setProgress(1);
-    const { file_path } = upload.data;
+    const message = fixing ? note.trim() : "";
     let res;
-    if (fixing) {
-      res = await replacePrintFile(fixing.id, file_path, picked.file.name);
+    if (!picked) {
+      // A note alone keeps the file: nothing to upload.
+      if (!fixing || !message) return;
+      setSubmitting(true);
+      res = await replyPrintJob(fixing.id, message);
     } else {
-      const fieldIds = new Set(schema.map((f) => f.id));
-      const responses = Object.fromEntries(
-        Object.entries(values).filter(([key]) => fieldIds.has(key)),
+      setSubmitting(true);
+      setProgress(null);
+      const upload = await uploadStl(
+        picked.file,
+        picked.picture,
+        page.max_file_bytes,
+        setProgress,
       );
-      res = await createPrintJob({
-        file_path,
-        file_name: picked.file.name,
-        copies,
-        responses,
-      });
+      if (upload.status !== 200 || !upload.data) {
+        setSubmitting(false);
+        errorAlert(upload);
+        return;
+      }
+      setProgress(1);
+      const { file_path } = upload.data;
+      if (fixing) {
+        res = await replacePrintFile(
+          fixing.id,
+          file_path,
+          picked.file.name,
+          message,
+        );
+      } else {
+        const fieldIds = new Set(schema.map((f) => f.id));
+        const responses = Object.fromEntries(
+          Object.entries(values).filter(([key]) => fieldIds.has(key)),
+        );
+        res = await createPrintJob({
+          file_path,
+          file_name: picked.file.name,
+          copies,
+          responses,
+        });
+      }
     }
     setSubmitting(false);
     if ((res.status === 200 || res.status === 201) && res.data) {
       toast.success(
-        fixing
-          ? "Fixed file sent. The desk will take another look."
-          : "Print sent. We'll let your team know as it moves along.",
+        !fixing
+          ? "Print sent. We'll let your team know as it moves along."
+          : picked
+            ? "Fixed file sent. The desk will take another look."
+            : "Reply sent. The desk will take another look.",
       );
       setPicked(null);
       setCopies(1);
+      setNote("");
       form.reset(buildDefaultValues(schema));
       onSaved(res.data.job);
     } else {
@@ -153,11 +176,11 @@ export function PrintRequestSheet({
         }
       >
         <SheetTitle className="text-xl font-light tracking-tight">
-          {fixing ? "Upload a fixed file" : "Send a 3D print"}
+          {fixing ? "Fix or reply" : "Send a 3D print"}
         </SheetTitle>
         <SheetDescription className="text-sm font-light text-ink/65">
           {fixing ? (
-            `For ${fixing.file_name}. It goes back to the desk for review and keeps its place in line.`
+            `For ${fixing.file_name}. Send a fixed file, a reply, or both. It goes back to the desk for review and keeps its place in line.`
           ) : (
             <>
               <span className="font-semibold">ECSW 1.160 - Workshop</span>{" "}
@@ -177,13 +200,17 @@ export function PrintRequestSheet({
           </div>
         )}
 
-        {fixing?.staff_message && (
-          <div className="mt-4 rounded-lg border border-ink/10 p-3">
-            <p className="text-xs font-medium text-ink/55">From the desk</p>
-            <p className="mt-1 text-sm font-light whitespace-pre-line text-ink/85">
-              {fixing.staff_message}
-            </p>
-          </div>
+        {fixing && (
+          <PrintMessages job={fixing} className="mt-4">
+            <Textarea
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              maxLength={1000}
+              placeholder="Reply to the desk"
+              aria-label="Reply to the print desk"
+              className="min-h-20 resize-none rounded-2xl shadow-none focus-visible:border-ink/40 focus-visible:ring-0"
+            />
+          </PrintMessages>
         )}
 
         <FormProvider {...form}>
@@ -230,18 +257,24 @@ export function PrintRequestSheet({
             <Button
               type="submit"
               loading={submitting}
-              disabled={!picked || !!blockedReason}
+              disabled={
+                fixing ? !picked && !note.trim() : !picked || !!blockedReason
+              }
               className="h-12 w-full rounded-full bg-tide text-sm font-normal text-white tabular-nums hover:bg-tide-hover"
             >
               {!submitting
-                ? fixing
-                  ? "Send fixed file"
-                  : "Send print"
-                : progress === null
-                  ? "Preparing your file…"
-                  : progress < 1
-                    ? `Uploading ${Math.round(progress * 100)}%`
-                    : "Checking your file…"}
+                ? !fixing
+                  ? "Send print"
+                  : picked
+                    ? "Send fixed file"
+                    : "Send reply"
+                : !picked
+                  ? "Sending your reply…"
+                  : progress === null
+                    ? "Preparing your file…"
+                    : progress < 1
+                      ? `Uploading ${Math.round(progress * 100)}%`
+                      : "Checking your file…"}
             </Button>
           </form>
         </FormProvider>

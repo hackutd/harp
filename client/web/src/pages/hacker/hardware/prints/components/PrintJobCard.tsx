@@ -20,6 +20,7 @@ import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { StepProgress, type StepTone } from "../../components/StepProgress";
 import { printTitle } from "../../utils";
 import { printPreviewPath } from "../api";
+import { PrintMessages } from "./PrintMessages";
 
 const STEPS = ["Sent", "Queued", "Printing", "Ready", "Picked up"];
 
@@ -65,8 +66,8 @@ function StatusMessage({ job }: { job: PrintJob }) {
     case "changes_requested":
       return (
         <p className="text-sm font-light text-ink/65">
-          Upload a fixed file and it goes back for review, keeping its place in
-          line.
+          Send a fixed file, a reply, or both. It goes back for review, keeping
+          its place in line.
         </p>
       );
     case "queued":
@@ -258,7 +259,7 @@ export const PrintJobCard = memo(function PrintJobCard({
           onClick={() => onFix(job)}
           className="mx-0.5 mt-2.5 h-auto min-h-10 rounded-full bg-tide py-2 text-sm leading-tight font-normal whitespace-normal text-white hover:bg-tide-hover"
         >
-          Upload a fixed file
+          Fix or reply
         </Button>
       )}
     </article>
@@ -297,14 +298,7 @@ export function PrintDetails({
         <StatusMessage job={job} />
       </div>
 
-      {job.staff_message && (
-        <div className="mt-4 border border-ink/10 p-3">
-          <p className="text-xs font-medium text-ink/55">From the desk</p>
-          <p className="mt-1 text-sm font-light whitespace-pre-line text-ink/85">
-            {job.staff_message}
-          </p>
-        </div>
-      )}
+      <PrintMessages job={job} className="mt-4" />
 
       <div className="mt-5 flex items-center justify-between gap-3 border-y border-ink/10 py-2.5 text-sm font-light">
         <span className="min-w-0 truncate text-ink">{job.file_name}</span>
@@ -334,7 +328,7 @@ export function PrintDetails({
           onClick={() => onFix(job)}
           className="mt-5 h-11 rounded-full bg-tide text-sm font-normal text-white hover:bg-tide-hover"
         >
-          Upload a fixed file
+          Fix or reply
         </Button>
       )}
 
