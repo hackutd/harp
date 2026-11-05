@@ -410,9 +410,11 @@ type TeamsRepository interface {
 	Invite(ctx context.Context, teamID, inviterID, inviteeID string) (*TeamInvite, error)
 	CancelInvite(ctx context.Context, teamID, inviteID string) error
 	ListInvitesFor(ctx context.Context, userID string) ([]TeamInvite, error)
-	AcceptInvite(ctx context.Context, inviteID, userID string) (*Team, error)
+	// AcceptInvite and RemoveMember also return the photo path of a team
+	// leaving deleted, for the caller to remove from storage.
+	AcceptInvite(ctx context.Context, inviteID, userID string) (*Team, *string, error)
 	DeclineInvite(ctx context.Context, inviteID, userID string) error
-	RemoveMember(ctx context.Context, teamID, userID string) error
+	RemoveMember(ctx context.Context, teamID, userID string) (*string, error)
 	List(ctx context.Context, q string) ([]Team, error)
 }
 

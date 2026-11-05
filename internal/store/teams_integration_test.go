@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"testing"
 )
 
@@ -70,9 +71,9 @@ func TestIntegrationTeamInvites(t *testing.T) {
 		t.Fatalf("first invite = %+v", invites[0])
 	}
 
-	joined, err := s.AcceptInvite(ctx, invites[0].ID, hwCarol)
-	if err != nil {
-		t.Fatal(err)
+	joined, oldPhoto, err := s.AcceptInvite(ctx, invites[0].ID, hwCarol)
+	if err != nil || oldPhoto != nil {
+		t.Fatalf("accepting = %v, %v; want no old team photo", oldPhoto, err)
 	}
 	if len(joined.Members) != 2 || len(joined.Invites) != 0 {
 		t.Fatalf("after accepting: %+v", joined)
@@ -81,13 +82,18 @@ func TestIntegrationTeamInvites(t *testing.T) {
 		t.Fatalf("Carol's invites after joining = %+v, %v; want none", left, err)
 	}
 
-	// Bob accepting an invite to Alpha leaves Beta empty, so it goes.
+	// Bob accepting an invite to Alpha leaves Beta empty, so it goes, and
+	// its photo is handed back for storage cleanup.
+	betaPhoto := "team-photos/beta.webp"
+	if _, err := s.SetPhoto(ctx, beta.ID, &betaPhoto); err != nil {
+		t.Fatal(err)
+	}
 	inv, err := s.Invite(ctx, alpha.ID, hwCarol, hwBob)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.AcceptInvite(ctx, inv.ID, hwBob); err != nil {
-		t.Fatal(err)
+	if _, oldPhoto, err := s.AcceptInvite(ctx, inv.ID, hwBob); err != nil || oldPhoto == nil || *oldPhoto != betaPhoto {
+		t.Fatalf("Bob accepting = %v, %v; want Beta's photo back", oldPhoto, err)
 	}
 	if _, err := s.Get(ctx, beta.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("emptied team: err = %v, want ErrNotFound", err)
@@ -129,12 +135,46 @@ func TestIntegrationTeamInvites(t *testing.T) {
 	}
 
 	for _, id := range []string{hwAlice, hwBob, hwCarol} {
-		if err := s.RemoveMember(ctx, alpha.ID, id); err != nil {
+		if _, err := s.RemoveMember(ctx, alpha.ID, id); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if _, err := s.Get(ctx, alpha.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("team left empty: err = %v, want ErrNotFound", err)
+	}
+}
+
+// Deleting the last member's account takes the team with it, rather than
+// leaving an empty team holding its name and live invites, and hands back its
+// photo for storage cleanup.
+func TestIntegrationTeamGoesWithLastAccount(t *testing.T) {
+	s := seedTeamsIntegration(t)
+	ctx := context.Background()
+
+	solo, err := s.Create(ctx, hwAlice, "Solo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	photo := "team-photos/solo.webp"
+	if _, err := s.SetPhoto(ctx, solo.ID, &photo); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Invite(ctx, solo.ID, hwAlice, hwCarol); err != nil {
+		t.Fatal(err)
+	}
+
+	paths, err := (&UsersStore{db: s.db}).Delete(ctx, hwAlice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(paths.Photos, photo) {
+		t.Fatalf("photos to delete = %v, want the team's", paths.Photos)
+	}
+	if _, err := s.Get(ctx, solo.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("team after its last account went: err = %v, want ErrNotFound", err)
+	}
+	if invites, err := s.ListInvitesFor(ctx, hwCarol); err != nil || len(invites) != 0 {
+		t.Fatalf("Carol's invites = %+v, %v; want none", invites, err)
 	}
 }
 

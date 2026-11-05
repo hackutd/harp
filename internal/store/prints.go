@@ -328,13 +328,15 @@ func (s *PrintsStore) CreateJob(ctx context.Context, requesterID, teamID string,
 	return s.GetJob(ctx, id)
 }
 
-// ListForUser returns the jobs userID is on, newest first.
+// ListForUser returns the jobs userID is on, or that their team sent before
+// they joined (those count toward their cap), newest first.
 func (s *PrintsStore) ListForUser(ctx context.Context, userID string) ([]PrintJob, error) {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
 	return s.listJobs(ctx, `
 		WHERE j.id IN (SELECT job_id FROM print_job_members WHERE user_id = $1)
+		   OR j.team_id = (SELECT team_id FROM team_members WHERE user_id = $1)
 		ORDER BY j.created_at DESC`, userID)
 }
 
@@ -351,14 +353,17 @@ func (s *PrintsStore) CountActiveForTeam(ctx context.Context, teamID string) (in
 }
 
 // teamTransition moves a job on behalf of a team member: 404 unless userID is
-// on the team, ErrPrintJobState unless the job is in one of from.
+// on the job or on its team now, ErrPrintJobState unless the job is in one of
+// from.
 func (s *PrintsStore) teamTransition(ctx context.Context, id, userID, set string, from []PrintJobStatus, args ...any) (*PrintJob, error) {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
 	var member bool
-	if err := s.db.QueryRowContext(ctx,
-		`SELECT EXISTS (SELECT 1 FROM print_job_members WHERE job_id = $1 AND user_id = $2)`,
+	if err := s.db.QueryRowContext(ctx, `
+		SELECT EXISTS (SELECT 1 FROM print_job_members WHERE job_id = $1 AND user_id = $2)
+		    OR EXISTS (SELECT 1 FROM print_jobs j JOIN team_members m ON m.team_id = j.team_id
+		               WHERE j.id = $1 AND m.user_id = $2)`,
 		id, userID).Scan(&member); err != nil {
 		return nil, err
 	}

@@ -300,6 +300,7 @@ func main() {
 		rateLimiter:       rateLimiter,
 		ipRateLimiter:     ipRateLimiter,
 		photoRateLimiter:  photoRateLimiter,
+		inviteNotices:     ratelimiter.NewFixedWindowLimiter(1, time.Hour),
 		sessionUserID:     supertokensSessionUserID,
 		dbPinger:          db,
 	}

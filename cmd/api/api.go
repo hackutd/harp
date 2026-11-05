@@ -43,6 +43,10 @@ type application struct {
 	// photoRateLimiter is a signed-in user's separate, roomier budget for photo
 	// redirects: one directory page asks for dozens of photos at once.
 	photoRateLimiter ratelimiter.Limiter
+	// inviteNotices lets a hacker push and email someone about a team invite
+	// once an hour, so an invite-and-cancel loop can't flood their inbox.
+	// shortcut: per server instance, so N instances allow N a hour; move it to the database if that is ever abused.
+	inviteNotices ratelimiter.Limiter
 	// sessionUserID resolves the SuperTokens user ID for a request without
 	// requiring a session. Injected so tests can stub it.
 	sessionUserID    sessionUserIDResolver
@@ -331,7 +335,6 @@ func (app *application) mount() http.Handler {
 				r.Get("/me", app.getMyTeamHandler)
 				r.Put("/me", app.renameTeamHandler)
 				r.Post("/me/leave", app.leaveTeamHandler)
-				r.Delete("/me/members/{userID}", app.removeTeamMemberHandler)
 				r.Post("/me/invites", app.inviteToTeamHandler)
 				r.Delete("/me/invites/{inviteID}", app.cancelTeamInviteHandler)
 				r.Post("/me/photo-upload-url", app.teamPhotoUploadURLHandler)

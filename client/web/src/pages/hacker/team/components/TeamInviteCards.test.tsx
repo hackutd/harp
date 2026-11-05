@@ -13,6 +13,12 @@ const api = vi.hoisted(() => ({
   declineInvite: vi.fn(),
 }));
 vi.mock("../api", () => api);
+const codesApi = vi.hoisted(() => ({
+  fetchCodes: vi.fn(),
+  claimCode: vi.fn(),
+  requestCode: vi.fn(),
+}));
+vi.mock("../../codes/api", () => codesApi);
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 function invite(overrides: Partial<TeamInvite> = {}): TeamInvite {
@@ -38,6 +44,10 @@ function response(overrides: Partial<MyTeamResponse> = {}): MyTeamResponse {
 
 beforeEach(() => {
   useTeamStore.setState(useTeamStore.getInitialState(), true);
+  codesApi.fetchCodes.mockResolvedValue({
+    status: 200,
+    data: { pools: [], checked_in: true, preview: false },
+  });
 });
 
 describe("TeamInviteCards", () => {
@@ -75,6 +85,8 @@ describe("TeamInviteCards", () => {
     expect(api.acceptInvite).toHaveBeenCalledWith("inv-1");
     expect(useTeamStore.getState().data?.team?.name).toBe("Byte Me");
     expect(screen.queryByText("Join Byte Me")).not.toBeInTheDocument();
+    // The new team's sponsor codes replace the old ones.
+    await vi.waitFor(() => expect(codesApi.fetchCodes).toHaveBeenCalled());
   });
 
   it("warns that joining leaves the current team", async () => {

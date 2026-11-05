@@ -19,6 +19,7 @@ var (
 	ErrCodeRequestPending = errors.New("a request is already waiting on the organizers")
 	ErrCodeRequestState   = errors.New("this request has already been decided; refresh to see it")
 	ErrCodePoolInUse      = errors.New("codes from this pool have been handed out; it can't be deleted")
+	ErrCodePoolOwnerFixed = errors.New("codes from this pool have been handed out; it can't switch between one per hacker and one per team")
 )
 
 type CodeRequestStatus string
@@ -196,16 +197,26 @@ func (s *CodesStore) CreatePool(ctx context.Context, p *CodePool) error {
 }
 
 // UpdatePool changes how a pool gives codes out, never its codes or form.
+// per_team is fixed once a code is handed out: a claimed code's owner is a
+// hacker or a team, and switching would hide it and hand out more.
 func (s *CodesStore) UpdatePool(ctx context.Context, p *CodePool) error {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
 	res, err := s.db.ExecContext(ctx, `
-		UPDATE code_pools
+		UPDATE code_pools p
 		SET per_team = $2, needs_approval = $3, title = $4, description = $5, link_url = $6
-		WHERE sponsor_id = $1
+		WHERE p.sponsor_id = $1
+		  AND (p.per_team = $2 OR NOT EXISTS (
+		      SELECT 1 FROM sponsor_codes c WHERE c.sponsor_id = p.sponsor_id AND c.claimed_at IS NOT NULL))
 	`, p.SponsorID, p.PerTeam, p.NeedsApproval, p.Title, p.Description, p.LinkURL)
-	return rowsAffectedOrNotFound(res, err)
+	if err := rowsAffectedOrNotFound(res, err); !errors.Is(err, ErrNotFound) {
+		return err
+	}
+	if _, err := s.GetPool(ctx, p.SponsorID); err != nil {
+		return err
+	}
+	return ErrCodePoolOwnerFixed
 }
 
 func (s *CodesStore) UpdatePoolSchema(ctx context.Context, sponsorID string, fields []ApplicationSchemaField) error {

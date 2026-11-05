@@ -723,6 +723,15 @@ func (app *application) getPrintPreviewHandler(w http.ResponseWriter, r *http.Re
 		return
 	}
 	onTeam := slices.ContainsFunc(job.Members, func(m store.PrintJobMember) bool { return m.UserID == user.ID })
+	// Someone who joined the team after it sent the print sees it in their list too.
+	if !onTeam && job.TeamID != nil && !isOrganizer(user) {
+		team, err := app.store.Teams.GetForUser(r.Context(), user.ID)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			app.internalServerError(w, r, err)
+			return
+		}
+		onTeam = err == nil && team.ID == *job.TeamID
+	}
 	if !onTeam && !isOrganizer(user) {
 		app.notFoundResponse(w, r, errors.New("print not found"))
 		return

@@ -28,7 +28,6 @@ func teamsRouter(app *application) chi.Router {
 	r.Get("/teams/me", app.getMyTeamHandler)
 	r.Post("/teams", app.createTeamHandler)
 	r.Post("/teams/me/invites", app.inviteToTeamHandler)
-	r.Delete("/teams/me/members/{userID}", app.removeTeamMemberHandler)
 	r.Post("/teams/invites/{inviteID}/accept", app.acceptTeamInviteHandler)
 	r.Get("/admin/teams", app.listTeamsHandler)
 	return r
@@ -195,14 +194,15 @@ func TestInviteToTeam(t *testing.T) {
 		app.store.Hardware.(*storemock.MockHardwareStore).On("ResolveTeam", mock.Anything, []string{"mate@test.com"}).
 			Return([]store.HardwareTeamMember{{UserID: "user-2", Email: "mate@test.com", Role: store.RoleHacker, Member: true}}, nil).Once()
 		teams.On("GetForUser", mock.Anything, "user-1").Return(team, nil).Once()
-		teams.On("Invite", mock.Anything, "team-1", "user-1", "user-2").Return(&store.TeamInvite{ID: "inv-1"}, nil).Once()
+		// The invite row already carries the invitee's first name for the email.
+		sam := " Sam "
+		teams.On("Invite", mock.Anything, "team-1", "user-1", "user-2").
+			Return(&store.TeamInvite{ID: "inv-1", InviteeFirstName: &sam}, nil).Once()
 		app.store.UserNotifications.(*storemock.MockUserNotificationsStore).On("Create", mock.Anything,
 			mock.MatchedBy(func(n *store.UserNotification) bool {
 				return n.UserID == "user-2" && n.Title == "Ada invited you to Team team-1" && *n.URL == teamInviteURL
 			})).Return(nil).Once()
-		app.store.Application.(*storemock.MockApplicationStore).On("GetByUserID", mock.Anything, "user-2").
-			Return(nil, store.ErrNotFound).Once()
-		mail.On("SendKeyEmail", "mate@test.com", "", mailer.KeyTeamInvite,
+		mail.On("SendKeyEmail", "mate@test.com", "Sam", mailer.KeyTeamInvite,
 			mailer.TemplateData{TeamName: "Team team-1", InvitedBy: "Ada"}).Return(nil).Once()
 		expectMyTeam(app, team)
 
@@ -211,13 +211,37 @@ func TestInviteToTeam(t *testing.T) {
 		mail.AssertExpectations(t)
 		teams.AssertExpectations(t)
 	})
+
+	// Cancelling and inviting again must not become a way to spam someone.
+	t.Run("re-inviting within the hour sends no second push or email", func(t *testing.T) {
+		app := newTestApplication(t)
+		hw := app.store.Hardware.(*storemock.MockHardwareStore)
+		teams := app.store.Teams.(*storemock.MockTeamsStore)
+		notes := app.store.UserNotifications.(*storemock.MockUserNotificationsStore)
+		mail := app.mailer.(*mailer.MockClient)
+		hw.On("Eligibility", mock.Anything, "user-1").Return(store.HardwareEligibility{Member: true}, nil).Twice()
+		hw.On("ResolveTeam", mock.Anything, []string{"mate@test.com"}).
+			Return([]store.HardwareTeamMember{{UserID: "user-2", Email: "mate@test.com", Role: store.RoleHacker, Member: true}}, nil).Twice()
+		teams.On("GetForUser", mock.Anything, "user-1").Return(testTeam("team-1", "user-1"), nil)
+		teams.On("ListInvitesFor", mock.Anything, "user-1").Return([]store.TeamInvite{}, nil)
+		teams.On("Invite", mock.Anything, "team-1", "user-1", "user-2").Return(&store.TeamInvite{ID: "inv-1"}, nil).Twice()
+		notes.On("Create", mock.Anything, mock.Anything).Return(nil).Once()
+		mail.On("SendKeyEmail", "mate@test.com", "", mailer.KeyTeamInvite, mock.Anything).Return(nil).Once()
+
+		checkResponseCode(t, http.StatusCreated, invite(app, "mate@test.com"))
+		checkResponseCode(t, http.StatusCreated, invite(app, "mate@test.com"))
+		app.backgroundJobs.Wait()
+		teams.AssertNumberOfCalls(t, "Invite", 2)
+		notes.AssertNumberOfCalls(t, "Create", 1)
+		mail.AssertNumberOfCalls(t, "SendKeyEmail", 1)
+	})
 }
 
 func TestAcceptTeamInvite(t *testing.T) {
 	app := newTestApplication(t)
 	teamHacker(app)
 	joined := testTeam("team-1", "user-2", "user-1")
-	app.store.Teams.(*storemock.MockTeamsStore).On("AcceptInvite", mock.Anything, "inv-1", "user-1").Return(joined, nil).Once()
+	app.store.Teams.(*storemock.MockTeamsStore).On("AcceptInvite", mock.Anything, "inv-1", "user-1").Return(joined, nil, nil).Once()
 	notifs := app.store.UserNotifications.(*storemock.MockUserNotificationsStore)
 	notifs.On("Create", mock.Anything, mock.MatchedBy(func(n *store.UserNotification) bool {
 		return n.UserID == "user-2" && n.Title == "user-1@test.com joined Team team-1"
@@ -227,20 +251,6 @@ func TestAcceptTeamInvite(t *testing.T) {
 	rr := executeRequest(hardwareRequest(t, newTestUser(), http.MethodPost, "/teams/invites/inv-1/accept", nil), teamsRouter(app))
 	checkResponseCode(t, http.StatusOK, rr.Code)
 	notifs.AssertExpectations(t)
-}
-
-func TestRemoveTeamMemberForbidden(t *testing.T) {
-	for _, memberID := range []string{"user-2", "user-1"} {
-		t.Run(memberID, func(t *testing.T) {
-			app := newTestApplication(t)
-			teamHacker(app)
-
-			rr := executeRequest(hardwareRequest(t, newTestUser(), http.MethodDelete, "/teams/me/members/"+memberID, nil), teamsRouter(app))
-			checkResponseCode(t, http.StatusForbidden, rr.Code)
-			app.store.Teams.(*storemock.MockTeamsStore).AssertNotCalled(t, "RemoveMember", mock.Anything, mock.Anything, mock.Anything)
-			app.store.UserNotifications.(*storemock.MockUserNotificationsStore).AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
-		})
-	}
 }
 
 func TestListTeams(t *testing.T) {

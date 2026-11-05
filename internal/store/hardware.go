@@ -592,13 +592,15 @@ func (s *HardwareStore) GetRequest(ctx context.Context, id string) (*HardwareReq
 	return &requests[0], nil
 }
 
-// ListForUser returns the requests userID is on, newest first.
+// ListForUser returns the requests userID is on, or that their team filed
+// before they joined (those count toward their cap), newest first.
 func (s *HardwareStore) ListForUser(ctx context.Context, userID string) ([]HardwareRequest, error) {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
 	rows, err := s.db.QueryContext(ctx, hardwareRequestSelect+`
 		WHERE r.id IN (SELECT request_id FROM hardware_request_members WHERE user_id = $1)
+		   OR r.team_id = (SELECT team_id FROM team_members WHERE user_id = $1)
 		ORDER BY r.created_at DESC`, userID)
 	if err != nil {
 		return nil, err
@@ -841,7 +843,8 @@ func (s *HardwareStore) Reject(ctx context.Context, id, adminID, note string) (*
 	return s.GetRequest(ctx, id)
 }
 
-// Cancel withdraws a request for a team member, before pickup.
+// Cancel withdraws a request for someone on it or on its team now, before
+// pickup.
 func (s *HardwareStore) Cancel(ctx context.Context, id, userID string) (*HardwareRequest, error) {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
@@ -853,8 +856,10 @@ func (s *HardwareStore) Cancel(ctx context.Context, id, userID string) (*Hardwar
 	defer tx.Rollback()
 
 	var member bool
-	if err := tx.QueryRowContext(ctx,
-		`SELECT EXISTS (SELECT 1 FROM hardware_request_members WHERE request_id = $1 AND user_id = $2)`,
+	if err := tx.QueryRowContext(ctx, `
+		SELECT EXISTS (SELECT 1 FROM hardware_request_members WHERE request_id = $1 AND user_id = $2)
+		    OR EXISTS (SELECT 1 FROM hardware_requests r JOIN team_members m ON m.team_id = r.team_id
+		               WHERE r.id = $1 AND m.user_id = $2)`,
 		id, userID).Scan(&member); err != nil {
 		return nil, err
 	}

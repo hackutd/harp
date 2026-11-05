@@ -97,6 +97,7 @@ func newTestApplication(t *testing.T) *application {
 		gcsClient:     &gcs.MockClient{},
 		rateLimiter:   rateLimiter,
 		ipRateLimiter: ipRateLimiter,
+		inviteNotices: ratelimiter.NewFixedWindowLimiter(1, time.Hour),
 		// Real resolver: with no session cookie it reports false without
 		// contacting the core, so tests exercise the IP fallback by default.
 		sessionUserID: supertokensSessionUserID,

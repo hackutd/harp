@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { initialsOf, inviterName } from "@/shared/lib/teams";
 import { cn } from "@/shared/lib/utils";
 
+import { useCodesStore } from "../../codes/store";
 import { pillClass } from "../../components/tones";
 import { acceptInvite, declineInvite } from "../api";
 import { useTeamStore } from "../store";
@@ -83,7 +84,10 @@ export function TeamInviteCards({ sky, className }: TeamInviteCardsProps) {
                 void run(
                   () => acceptInvite(invite.id),
                   `You joined ${invite.team_name}`,
-                )
+                ).then((joined) => {
+                  // The new team may already hold a sponsor code.
+                  if (joined) void useCodesStore.getState().load();
+                })
               }
               className="h-11 flex-1 rounded-full bg-tide text-sm font-normal text-white hover:bg-tide-hover"
             >

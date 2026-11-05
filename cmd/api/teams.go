@@ -66,7 +66,10 @@ type TeamsListResponse struct {
 	Teams []TeamView `json:"teams"`
 }
 
-func (app *application) teamView(ctx context.Context, t *store.Team) *TeamView {
+// teamView signs the team's photo and, with memberPhotos, each member's. On
+// Cloud Run every signature is a call to Google, so lists that never show
+// member photos skip them.
+func (app *application) teamView(ctx context.Context, t *store.Team, memberPhotos bool) *TeamView {
 	v := &TeamView{
 		ID:        t.ID,
 		Name:      t.Name,
@@ -76,7 +79,10 @@ func (app *application) teamView(ctx context.Context, t *store.Team) *TeamView {
 		CreatedAt: t.CreatedAt,
 	}
 	for i, m := range t.Members {
-		v.Members[i] = TeamMemberView{TeamMember: m, PhotoURL: app.photoURL(ctx, m.PhotoPath, m.ProfilePictureURL)}
+		v.Members[i] = TeamMemberView{TeamMember: m}
+		if memberPhotos {
+			v.Members[i].PhotoURL = app.photoURL(ctx, m.PhotoPath, m.ProfilePictureURL)
+		}
 	}
 	return v
 }
@@ -88,7 +94,7 @@ func (app *application) myTeamResponse(ctx context.Context, userID string) (MyTe
 	team, err := app.store.Teams.GetForUser(ctx, userID)
 	switch {
 	case err == nil:
-		resp.Team = app.teamView(ctx, team)
+		resp.Team = app.teamView(ctx, team, true)
 	case !errors.Is(err, store.ErrNotFound):
 		return resp, err
 	}
@@ -354,20 +360,13 @@ func (app *application) leaveTeamHandler(w http.ResponseWriter, r *http.Request)
 	if !ok {
 		return
 	}
-	if err := app.store.Teams.RemoveMember(r.Context(), team.ID, user.ID); err != nil {
+	photo, err := app.store.Teams.RemoveMember(r.Context(), team.ID, user.ID)
+	if err != nil {
 		app.teamStoreError(w, r, err)
 		return
 	}
+	app.deleteTeamPhoto(photo)
 	app.writeMyTeam(w, r, user.ID, http.StatusOK)
-}
-
-// removeTeamMemberHandler refuses member removal, including requests from older clients.
-// Hackers must leave voluntarily through leaveTeamHandler.
-func (app *application) removeTeamMemberHandler(w http.ResponseWriter, r *http.Request) {
-	if _, ok := app.requireTeamAccess(w, r); !ok {
-		return
-	}
-	writeJSONError(w, http.StatusForbidden, "Teammates cannot be removed. Each member must leave the team themselves.")
 }
 
 type TeamInvitePayload struct {
@@ -429,8 +428,14 @@ func (app *application) inviteToTeamHandler(w http.ResponseWriter, r *http.Reque
 		app.teamStoreError(w, r, err)
 		return
 	}
-	if _, err := app.store.Teams.Invite(r.Context(), team.ID, user.ID, invitee.UserID); err != nil {
+	invite, err := app.store.Teams.Invite(r.Context(), team.ID, user.ID, invitee.UserID)
+	if err != nil {
 		app.teamStoreError(w, r, err)
+		return
+	}
+	// A repeat within the hour still shows on their dashboard, just quietly.
+	if ok, _ := app.inviteNotices.Allow(user.ID + ":" + invitee.UserID); !ok {
+		app.writeMyTeam(w, r, user.ID, http.StatusCreated)
 		return
 	}
 
@@ -442,7 +447,10 @@ func (app *application) inviteToTeamHandler(w http.ResponseWriter, r *http.Reque
 	}
 	app.notifyUser(r.Context(), invitee.UserID, inviter+" invited you to "+team.Name,
 		"Open Harp to join the team.", teamInviteURL, teamPushTTL)
-	inviteeName := app.firstName(r.Context(), invitee.UserID)
+	inviteeName := ""
+	if invite.InviteeFirstName != nil {
+		inviteeName = strings.TrimSpace(*invite.InviteeFirstName)
+	}
 	app.backgroundJobs.Add(1)
 	go func() {
 		defer app.backgroundJobs.Done()
@@ -505,11 +513,12 @@ func (app *application) acceptTeamInviteHandler(w http.ResponseWriter, r *http.R
 	if !ok {
 		return
 	}
-	team, err := app.store.Teams.AcceptInvite(r.Context(), chi.URLParam(r, "inviteID"), user.ID)
+	team, oldPhoto, err := app.store.Teams.AcceptInvite(r.Context(), chi.URLParam(r, "inviteID"), user.ID)
 	if err != nil {
 		app.teamStoreError(w, r, err)
 		return
 	}
+	app.deleteTeamPhoto(oldPhoto)
 	joiner := user.Email
 	for _, m := range team.Members {
 		if m.UserID == user.ID {
@@ -696,18 +705,27 @@ func (app *application) replaceTeamPhoto(w http.ResponseWriter, r *http.Request,
 		app.teamStoreError(w, r, err)
 		return
 	}
-	if previous != nil && *previous != "" && (photoPath == nil || *previous != *photoPath) && app.gcsClient != nil {
-		app.backgroundJobs.Add(1)
-		go func() {
-			defer app.backgroundJobs.Done()
-			ctx, cancel := context.WithTimeout(context.Background(), userUploadDeleteTimeout)
-			defer cancel()
-			if err := app.gcsClient.DeleteObject(ctx, *previous); err != nil && !errors.Is(err, gcs.ErrObjectNotExist) {
-				app.logger.Warnw("failed to delete replaced team photo", "team_id", team.ID, "path", *previous, "error", err)
-			}
-		}()
+	if previous != nil && (photoPath == nil || *previous != *photoPath) {
+		app.deleteTeamPhoto(previous)
 	}
 	app.writeMyTeam(w, r, user.ID, http.StatusOK)
+}
+
+// deleteTeamPhoto removes a team photo nothing points at any more (replaced,
+// or its team deleted) from storage, in the background.
+func (app *application) deleteTeamPhoto(path *string) {
+	if path == nil || *path == "" || app.gcsClient == nil {
+		return
+	}
+	app.backgroundJobs.Add(1)
+	go func() {
+		defer app.backgroundJobs.Done()
+		ctx, cancel := context.WithTimeout(context.Background(), userUploadDeleteTimeout)
+		defer cancel()
+		if err := app.gcsClient.DeleteObject(ctx, *path); err != nil && !errors.Is(err, gcs.ErrObjectNotExist) {
+			app.logger.Warnw("failed to delete team photo", "path", *path, "error", err)
+		}
+	}()
 }
 
 // listTeamsHandler lists teams for organizers.
@@ -729,9 +747,10 @@ func (app *application) listTeamsHandler(w http.ResponseWriter, r *http.Request)
 		app.internalServerError(w, r, err)
 		return
 	}
+	// The Teams page shows team photos only.
 	views := make([]TeamView, len(teams))
 	for i := range teams {
-		views[i] = *app.teamView(r.Context(), &teams[i])
+		views[i] = *app.teamView(r.Context(), &teams[i], false)
 	}
 	if err := app.jsonResponse(w, http.StatusOK, TeamsListResponse{Teams: views}); err != nil {
 		app.internalServerError(w, r, err)

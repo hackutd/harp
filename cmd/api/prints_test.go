@@ -420,6 +420,35 @@ func TestPrintPreview(t *testing.T) {
 		res := get(t, outsider, png.Bytes(), nil)
 		assert.Equal(t, http.StatusNotFound, res.StatusCode)
 	})
+
+	// The print lists the team as it stands, so its picture must follow.
+	teamJob := func(t *testing.T, callerTeam *store.Team) int {
+		app := newTestApplication(t)
+		team := "team-1"
+		app.store.Prints.(*storemock.MockPrintsStore).On("GetJob", mock.Anything, "job-1").
+			Return(&store.PrintJob{ID: "job-1", FilePath: printPath, TeamID: &team,
+				Members: []store.PrintJobMember{{UserID: "user-1"}}}, nil).Once()
+		if callerTeam == nil {
+			app.store.Teams.(*storemock.MockTeamsStore).On("GetForUser", mock.Anything, "user-9").Return(nil, store.ErrNotFound).Once()
+		} else {
+			app.store.Teams.(*storemock.MockTeamsStore).On("GetForUser", mock.Anything, "user-9").Return(callerTeam, nil).Once()
+		}
+		app.gcsClient.(*gcs.MockClient).On("OpenObject", mock.Anything, previewPath).
+			Return(io.NopCloser(bytes.NewReader(png.Bytes())), nil).Maybe()
+		late := newTestUser()
+		late.ID = "user-9"
+		req := hardwareRequest(t, late, http.MethodGet, "/prints/job-1/preview?v=0123456789abcdef0123456789abcdef", nil)
+		return executeRequest(req, printsRouter(app)).Code
+	}
+
+	t.Run("someone who joined the team later gets it", func(t *testing.T) {
+		assert.Equal(t, http.StatusOK, teamJob(t, testTeam("team-1", "user-1", "user-9")))
+	})
+
+	t.Run("someone on another team or none gets a 404", func(t *testing.T) {
+		assert.Equal(t, http.StatusNotFound, teamJob(t, testTeam("team-2", "user-9")))
+		assert.Equal(t, http.StatusNotFound, teamJob(t, nil))
+	})
 }
 
 func TestEstimatePrintStarts(t *testing.T) {

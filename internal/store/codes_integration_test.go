@@ -42,6 +42,12 @@ func TestIntegrationCodesInstantClaim(t *testing.T) {
 	if err := s.CreatePool(ctx, &CodePool{SponsorID: lovable}); !errors.Is(err, ErrConflict) {
 		t.Fatalf("a second pool: err = %v, want ErrConflict", err)
 	}
+	// Before any code is out, a pool can still change who it gives codes to.
+	for _, perTeam := range []bool{true, false} {
+		if err := s.UpdatePool(ctx, &CodePool{SponsorID: lovable, PerTeam: perTeam}); err != nil {
+			t.Fatalf("switching an unused pool to per_team=%v: %v", perTeam, err)
+		}
+	}
 	if added, err := s.ImportCodes(ctx, lovable, []string{"A", "B", "C"}); err != nil || added != 3 {
 		t.Fatalf("import = %d, %v", added, err)
 	}
@@ -89,6 +95,16 @@ func TestIntegrationCodesInstantClaim(t *testing.T) {
 	}
 	if _, err := s.Claim(ctx, lovable, CodeOwner{UserID: &stranger}); !errors.Is(err, ErrCodesExhausted) {
 		t.Fatalf("claiming from an empty pool: err = %v, want ErrCodesExhausted", err)
+	}
+	// Going per team now would hide every hacker's code and hand out more.
+	if err := s.UpdatePool(ctx, &CodePool{SponsorID: lovable, PerTeam: true}); !errors.Is(err, ErrCodePoolOwnerFixed) {
+		t.Fatalf("switching a used pool to per team: err = %v, want ErrCodePoolOwnerFixed", err)
+	}
+	if err := s.UpdatePool(ctx, &CodePool{SponsorID: lovable, Title: "Lovable Pro"}); err != nil {
+		t.Fatalf("editing a used pool's card: %v", err)
+	}
+	if err := s.UpdatePool(ctx, &CodePool{SponsorID: stranger}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("updating a missing pool: err = %v, want ErrNotFound", err)
 	}
 	if err := s.DeletePool(ctx, lovable); !errors.Is(err, ErrCodePoolInUse) {
 		t.Fatalf("deleting a used pool: err = %v, want ErrCodePoolInUse", err)

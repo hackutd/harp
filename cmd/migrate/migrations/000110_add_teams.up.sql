@@ -1,5 +1,5 @@
--- A hackathon team. Everyone on it is equal: any member invites, renames,
--- changes the photo or removes someone. The name is unique ignoring case.
+-- A hackathon team. Everyone on it is equal: any member invites, renames or
+-- changes the photo, and people leave themselves. The name is unique ignoring case.
 CREATE TABLE IF NOT EXISTS teams (
     id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     name       CITEXT NOT NULL UNIQUE,

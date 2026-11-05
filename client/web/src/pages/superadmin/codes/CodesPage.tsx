@@ -79,6 +79,8 @@ function PoolDialog({
 }) {
   const [form, setForm] = useState<CodePoolPayload>(pool ?? EMPTY_POOL);
   const [saving, setSaving] = useState(false);
+  // A handed-out code belongs to a hacker or a team; switching would hide it.
+  const ownerFixed = !!pool && pool.claimed > 0;
   const set = (patch: Partial<CodePoolPayload>) =>
     setForm((f) => ({ ...f, ...patch }));
 
@@ -165,12 +167,15 @@ function PoolDialog({
             <div>
               <Label htmlFor="pool-team">One per team</Label>
               <p className="text-xs text-muted-foreground">
-                Off gives every hacker their own.
+                {ownerFixed
+                  ? "Locked: codes have been handed out."
+                  : "Off gives every hacker their own."}
               </p>
             </div>
             <Switch
               id="pool-team"
               checked={form.per_team}
+              disabled={ownerFixed}
               onCheckedChange={(v) => set({ per_team: v })}
             />
           </div>

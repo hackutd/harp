@@ -57,9 +57,15 @@ func TestResetHackathon(t *testing.T) {
 		mockGCS.On("ListObjects", mock.Anything, legacyResumeStoragePrefix).
 			Return([]string{"resumes/legacy-orphan.pdf"}, nil).
 			Once()
+		// Every team goes with the applications, so their photos do too.
+		teamPhoto := "team-photos/team-1/0123456789abcdef0123456789abcdef.webp"
+		mockGCS.On("ListObjects", mock.Anything, teamPhotoFolder+"/").
+			Return([]string{teamPhoto, "team-photos/notes.txt"}, nil).
+			Once()
 
-		deletions.Add(6)
+		deletions.Add(7)
 		for _, path := range []string{
+			teamPhoto,
 			"resumes/user-1/resume1.pdf",
 			"resumes/user-2/resume2.pdf",
 			"hackathons/hackutd-2026/resumes/orphan.pdf",
@@ -135,6 +141,9 @@ func TestResetHackathon(t *testing.T) {
 			Return([]string{orphanPath, "hackathons/hackutd-2026/assets/logo.png"}, nil).
 			Once()
 		mockGCS.On("ListObjects", mock.Anything, legacyResumeStoragePrefix).
+			Return([]string(nil), nil).
+			Once()
+		mockGCS.On("ListObjects", mock.Anything, teamPhotoFolder+"/").
 			Return([]string(nil), nil).
 			Once()
 

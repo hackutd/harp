@@ -17,6 +17,32 @@ func seedPrintsIntegration(t *testing.T) *PrintsStore {
 	return &PrintsStore{db: db}
 }
 
+// Someone who joins after the team sent a print sees it, since it counts
+// toward their cap, and can cancel it; before joining they can't.
+func TestIntegrationPrintLateJoiner(t *testing.T) {
+	s := seedPrintsIntegration(t)
+	ctx := context.Background()
+
+	file := PrintFile{Path: "hackathons/x/prints/a/1.stl", Name: "mount.stl", Triangles: 12, SizeMM: [3]float64{40, 20, 10}}
+	team := seedTeam(t, s.db, "Duo", hwAlice)
+	job, err := s.CreateJob(ctx, hwAlice, team, []string{hwAlice}, file, 1, json.RawMessage(`{}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Cancel(ctx, job.ID, hwBob); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("an outsider cancelling: err = %v, want ErrNotFound", err)
+	}
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO team_members (team_id, user_id) VALUES ($1, $2)`, team, hwBob); err != nil {
+		t.Fatal(err)
+	}
+	if mine, err := s.ListForUser(ctx, hwBob); err != nil || len(mine) != 1 || mine[0].ID != job.ID {
+		t.Fatalf("Bob's prints after joining = %+v, %v; want the team's one", mine, err)
+	}
+	if cancelled, err := s.Cancel(ctx, job.ID, hwBob); err != nil || cancelled.Status != PrintCancelled {
+		t.Fatalf("Bob cancelling = %+v, %v", cancelled, err)
+	}
+}
+
 func TestIntegrationPrintLifecycle(t *testing.T) {
 	s := seedPrintsIntegration(t)
 	ctx := context.Background()

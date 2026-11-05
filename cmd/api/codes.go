@@ -154,7 +154,7 @@ func (app *application) codeStoreError(w http.ResponseWriter, r *http.Request, e
 	switch {
 	case errors.Is(err, store.ErrCodesExhausted), errors.Is(err, store.ErrCodeAlreadyHeld),
 		errors.Is(err, store.ErrCodeRequestPending), errors.Is(err, store.ErrCodeRequestState),
-		errors.Is(err, store.ErrCodePoolInUse):
+		errors.Is(err, store.ErrCodePoolInUse), errors.Is(err, store.ErrCodePoolOwnerFixed):
 		app.conflictResponse(w, r, err)
 	case errors.Is(err, store.ErrConflict):
 		app.conflictResponse(w, r, errors.New("this sponsor already has a code pool"))
@@ -655,6 +655,7 @@ func (app *application) createCodePoolHandler(w http.ResponseWriter, r *http.Req
 //	@Failure	401			{object}	object{error=string}
 //	@Failure	403			{object}	object{error=string}
 //	@Failure	404			{object}	object{error=string}
+//	@Failure	409			{object}	object{error=string}	"Codes were handed out, so one per hacker or per team is fixed"
 //	@Failure	500			{object}	object{error=string}
 //	@Security	CookieAuth
 //	@Router		/superadmin/code-pools/{sponsorID} [put]

@@ -56,6 +56,9 @@ export const useCodesStore = create<CodesState>((set, get) => ({
       return true;
     }
     errorAlert(res);
+    // A 409 means the team already holds a code or has a request in, or the
+    // last code went; reload so the card says so.
+    if (res.status === 409) await get().load();
     return false;
   },
 }));

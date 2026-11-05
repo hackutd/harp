@@ -371,65 +371,73 @@ func (s *TeamsStore) ListInvitesFor(ctx context.Context, userID string) ([]TeamI
 }
 
 // leaveTeam takes userID off whatever team they're on, deleting the team if
-// that empties it.
-func leaveTeam(ctx context.Context, tx *sql.Tx, userID string) error {
+// that empties it. It returns the deleted team's photo path, for the caller
+// to remove from storage once the transaction commits.
+func leaveTeam(ctx context.Context, tx *sql.Tx, userID string) (*string, error) {
 	var teamID string
 	err := tx.QueryRowContext(ctx, `DELETE FROM team_members WHERE user_id = $1 RETURNING team_id`, userID).Scan(&teamID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil
+		return nil, nil
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
-	_, err = tx.ExecContext(ctx, `
+	var photo *string
+	err = tx.QueryRowContext(ctx, `
 		DELETE FROM teams WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM team_members WHERE team_id = $1)
-	`, teamID)
-	return err
+		RETURNING photo_path
+	`, teamID).Scan(&photo)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return photo, err
 }
 
 // AcceptInvite moves userID onto the inviting team, off any team they were
-// on, and drops every other invite waiting on them.
-func (s *TeamsStore) AcceptInvite(ctx context.Context, inviteID, userID string) (*Team, error) {
+// on, and drops every other invite waiting on them. oldPhoto is the photo of
+// the team they left, when leaving deleted it.
+func (s *TeamsStore) AcceptInvite(ctx context.Context, inviteID, userID string) (team *Team, oldPhoto *string, err error) {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer tx.Rollback()
 
 	var teamID string
 	err = tx.QueryRowContext(ctx, `SELECT team_id FROM team_invites WHERE id = $1 AND invitee_id = $2`, inviteID, userID).Scan(&teamID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrNotFound
+		return nil, nil, ErrNotFound
 	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := lockTeam(ctx, tx, teamID); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var members int
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM team_members WHERE team_id = $1`, teamID).Scan(&members); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if members >= TeamMaxSize {
-		return nil, ErrTeamFull
+		return nil, nil, ErrTeamFull
 	}
-	if err := leaveTeam(ctx, tx, userID); err != nil {
-		return nil, err
+	if oldPhoto, err = leaveTeam(ctx, tx, userID); err != nil {
+		return nil, nil, err
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO team_members (team_id, user_id) VALUES ($1, $2)`, teamID, userID); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM team_invites WHERE invitee_id = $1`, userID); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := tx.Commit(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return s.Get(ctx, teamID)
+	team, err = s.Get(ctx, teamID)
+	return team, oldPhoto, err
 }
 
 // DeclineInvite drops an invite waiting on userID. The team isn't told.
@@ -449,15 +457,15 @@ func (s *TeamsStore) DeclineInvite(ctx context.Context, inviteID, userID string)
 	return nil
 }
 
-// RemoveMember takes userID off teamID when they leave voluntarily.
-// A team left empty is deleted.
-func (s *TeamsStore) RemoveMember(ctx context.Context, teamID, userID string) error {
+// RemoveMember takes userID off teamID when they leave voluntarily. A team
+// left empty is deleted, and its photo path returned for storage cleanup.
+func (s *TeamsStore) RemoveMember(ctx context.Context, teamID, userID string) (*string, error) {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer tx.Rollback()
 
@@ -465,15 +473,16 @@ func (s *TeamsStore) RemoveMember(ctx context.Context, teamID, userID string) er
 	if err := tx.QueryRowContext(ctx, `
 		SELECT EXISTS (SELECT 1 FROM team_members WHERE team_id = $1 AND user_id = $2)
 	`, teamID, userID).Scan(&onTeam); err != nil {
-		return err
+		return nil, err
 	}
 	if !onTeam {
-		return ErrNotFound
+		return nil, ErrNotFound
 	}
-	if err := leaveTeam(ctx, tx, userID); err != nil {
-		return err
+	photo, err := leaveTeam(ctx, tx, userID)
+	if err != nil {
+		return nil, err
 	}
-	return tx.Commit()
+	return photo, tx.Commit()
 }
 
 // teamListLimit bounds the organizer list.
