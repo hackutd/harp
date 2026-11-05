@@ -35,7 +35,7 @@ func (m *MockClient) SendHardwareDecisionEmail(toEmail, toName string, approved 
 	return args.Error(0)
 }
 
-func (m *MockClient) SendPrintEmail(toEmail, toName, key string, data TemplateData) error {
+func (m *MockClient) SendKeyEmail(toEmail, toName, key string, data TemplateData) error {
 	args := m.Called(toEmail, toName, key, data)
 	return args.Error(0)
 }

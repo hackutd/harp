@@ -1,0 +1,14 @@
+{{define "title"}}You're invited to a team{{end}}
+{{define "preheader"}}{{.InvitedBy}} invited you to join {{.TeamName}} on Harp.{{end}}
+{{define "heading"}}Join {{.TeamName}}{{end}}
+{{define "content"}}
+<p style="{{template "p-style"}}">Hi {{if .Name}}{{.Name}}{{else}}there{{end}}!</p>
+<p style="{{template "p-style"}}">
+  <strong>{{.InvitedBy}}</strong> invited you to join their team, <strong>{{.TeamName}}</strong>, for
+  <strong>{{.HackathonName}}</strong>. Open Harp to accept or decline.
+</p>
+<p style="{{template "p-style"}}">
+  Your team shares hardware requests, 3D prints and sponsor codes, so you only ask once.
+</p>
+{{template "button" (button .PortalURL "Open Harp")}}
+{{end}}

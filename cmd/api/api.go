@@ -323,6 +323,30 @@ func (app *application) mount() http.Handler {
 				r.Post("/requests/{requestID}/cancel", app.cancelHardwareRequestHandler)
 				r.Get("/items/{itemID}/photo", app.getHardwarePhotoHandler)
 			})
+			// Teams (teams.go): hackers who pass the directory's RSVP rule,
+			// checked in the handlers. Hardware, prints and sponsor codes are
+			// all filed for the team.
+			r.Route("/teams", func(r chi.Router) {
+				r.Post("/", app.createTeamHandler)
+				r.Get("/me", app.getMyTeamHandler)
+				r.Put("/me", app.renameTeamHandler)
+				r.Post("/me/leave", app.leaveTeamHandler)
+				r.Delete("/me/members/{userID}", app.removeTeamMemberHandler)
+				r.Post("/me/invites", app.inviteToTeamHandler)
+				r.Delete("/me/invites/{inviteID}", app.cancelTeamInviteHandler)
+				r.Post("/me/photo-upload-url", app.teamPhotoUploadURLHandler)
+				r.Put("/me/photo", app.setTeamPhotoHandler)
+				r.Delete("/me/photo", app.deleteTeamPhotoHandler)
+				r.Post("/invites/{inviteID}/accept", app.acceptTeamInviteHandler)
+				r.Post("/invites/{inviteID}/decline", app.declineTeamInviteHandler)
+			})
+			// Sponsor codes (codes.go): checked-in hackers, checked in the
+			// handlers.
+			r.Route("/codes", func(r chi.Router) {
+				r.Get("/", app.getCodesHandler)
+				r.Post("/{sponsorID}/claim", app.claimCodeHandler)
+				r.Post("/{sponsorID}/requests", app.requestCodeHandler)
+			})
 			// 3D prints share the hardware page and its gate.
 			r.Route("/prints", func(r chi.Router) {
 				r.Get("/", app.getPrintsPageHandler)
@@ -498,6 +522,11 @@ func (app *application) mount() http.Handler {
 						r.Get("/{jobID}/file", app.downloadPrintFileHandler)
 						r.Post("/{jobID}/{action}", app.printActionHandler)
 					})
+					r.Get("/teams", app.listTeamsHandler)
+					r.Route("/code-requests", func(r chi.Router) {
+						r.Get("/", app.listCodeRequestsHandler)
+						r.Post("/{requestID}/{action}", app.decideCodeRequestHandler)
+					})
 					r.Route("/printers", func(r chi.Router) {
 						r.Get("/", app.listPrintersHandler)
 						r.Post("/", app.createPrinterHandler)
@@ -587,6 +616,17 @@ func (app *application) mount() http.Handler {
 						r.Put("/applications-enabled", app.setApplicationsEnabled)
 						r.Get("/sponsor-portal", app.getSponsorPortalSettingsHandler)
 						r.Put("/sponsor-portal", app.setSponsorPortalSettingsHandler)
+					})
+
+					// Sponsor code pools; only super admins see or load codes.
+					r.Route("/code-pools", func(r chi.Router) {
+						r.Get("/", app.listCodePoolsHandler)
+						r.Post("/", app.createCodePoolHandler)
+						r.Put("/{sponsorID}", app.updateCodePoolHandler)
+						r.Delete("/{sponsorID}", app.deleteCodePoolHandler)
+						r.Get("/{sponsorID}/schema", app.getCodePoolSchemaHandler)
+						r.Put("/{sponsorID}/schema", app.updateCodePoolSchemaHandler)
+						r.Post("/{sponsorID}/codes", app.importCodesHandler)
 					})
 
 					// Who may sign in as a sponsor

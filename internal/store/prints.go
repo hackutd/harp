@@ -91,6 +91,8 @@ type PrintFile struct {
 type PrintJob struct {
 	ID          string          `json:"id"`
 	RequesterID *string         `json:"requester_id"`
+	TeamID      *string         `json:"team_id"`
+	TeamName    *string         `json:"team_name"`
 	Status      PrintJobStatus  `json:"status"`
 	FilePath    string          `json:"-"`
 	FileName    string          `json:"file_name"`
@@ -194,7 +196,7 @@ type PrintsStore struct {
 }
 
 const printJobSelect = `
-	SELECT j.id, j.requester_id, j.status, j.file_path, j.file_name, j.triangles,
+	SELECT j.id, j.requester_id, j.team_id, t.name, j.status, j.file_path, j.file_name, j.triangles,
 	       j.size_x_mm, j.size_y_mm, j.size_z_mm, j.copies, j.responses, j.staff_message,
 	       d.email, j.decided_at, j.printer_id, p.name, j.est_minutes,
 	       j.started_at, j.finished_at, j.picked_up_at,
@@ -203,6 +205,7 @@ const printJobSelect = `
 	       ) END,
 	       j.created_at, j.updated_at
 	FROM print_jobs j
+	LEFT JOIN teams t ON t.id = j.team_id
 	LEFT JOIN users d ON d.id = j.decided_by
 	LEFT JOIN printers p ON p.id = j.printer_id`
 
@@ -211,7 +214,7 @@ func scanPrintJobs(rows *sql.Rows) ([]PrintJob, error) {
 	jobs := []PrintJob{}
 	for rows.Next() {
 		var j PrintJob
-		if err := rows.Scan(&j.ID, &j.RequesterID, &j.Status, &j.FilePath, &j.FileName, &j.Triangles,
+		if err := rows.Scan(&j.ID, &j.RequesterID, &j.TeamID, &j.TeamName, &j.Status, &j.FilePath, &j.FileName, &j.Triangles,
 			&j.SizeMM[0], &j.SizeMM[1], &j.SizeMM[2], &j.Copies, &j.Responses, &j.StaffMessage,
 			&j.DecidedByEmail, &j.DecidedAt, &j.PrinterID, &j.PrinterName, &j.EstMinutes,
 			&j.StartedAt, &j.FinishedAt, &j.PickedUpAt, &j.QueuePosition,
@@ -290,8 +293,8 @@ func (s *PrintsStore) GetJob(ctx context.Context, id string) (*PrintJob, error) 
 	return &jobs[0], nil
 }
 
-// CreateJob files a pending print for a team.
-func (s *PrintsStore) CreateJob(ctx context.Context, requesterID string, memberIDs []string, file PrintFile, copies int, responses json.RawMessage) (*PrintJob, error) {
+// CreateJob files a pending print for a team; memberIDs is who is on it now.
+func (s *PrintsStore) CreateJob(ctx context.Context, requesterID, teamID string, memberIDs []string, file PrintFile, copies int, responses json.RawMessage) (*PrintJob, error) {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
@@ -303,11 +306,11 @@ func (s *PrintsStore) CreateJob(ctx context.Context, requesterID string, memberI
 
 	var id string
 	if err := tx.QueryRowContext(ctx, `
-		INSERT INTO print_jobs (requester_id, file_path, file_name, triangles, size_x_mm, size_y_mm, size_z_mm, copies, responses)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+		INSERT INTO print_jobs (requester_id, team_id, file_path, file_name, triangles, size_x_mm, size_y_mm, size_z_mm, copies, responses)
+		VALUES ($1, $10, $2, $3, $4, $5, $6, $7, $8, $9)
 		RETURNING id
 	`, requesterID, file.Path, file.Name, file.Triangles, file.SizeMM[0], file.SizeMM[1], file.SizeMM[2],
-		copies, responses).Scan(&id); err != nil {
+		copies, responses, teamID).Scan(&id); err != nil {
 		return nil, err
 	}
 	if _, err := tx.ExecContext(ctx, `
@@ -332,33 +335,16 @@ func (s *PrintsStore) ListForUser(ctx context.Context, userID string) ([]PrintJo
 		ORDER BY j.created_at DESC`, userID)
 }
 
-// ActiveCounts is how many jobs still in motion each of userIDs is on. Users
-// on none are absent.
-func (s *PrintsStore) ActiveCounts(ctx context.Context, userIDs []string) (map[string]int, error) {
+// CountActiveForTeam is how many of teamID's prints are still in motion. It
+// bounds how many a team can send.
+func (s *PrintsStore) CountActiveForTeam(ctx context.Context, teamID string) (int, error) {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT m.user_id, COUNT(*)
-		FROM print_job_members m
-		JOIN print_jobs j ON j.id = m.job_id
-		WHERE m.user_id = ANY($1::uuid[]) AND `+printActiveSQL+`
-		GROUP BY m.user_id
-	`, userIDs)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	counts := map[string]int{}
-	for rows.Next() {
-		var userID string
-		var n int
-		if err := rows.Scan(&userID, &n); err != nil {
-			return nil, err
-		}
-		counts[userID] = n
-	}
-	return counts, rows.Err()
+	var n int
+	err := s.db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM print_jobs j WHERE j.team_id = $1 AND `+printActiveSQL, teamID).Scan(&n)
+	return n, err
 }
 
 // teamTransition moves a job on behalf of a team member: 404 unless userID is
@@ -501,7 +487,7 @@ func (s *PrintsStore) List(ctx context.Context, filter, q string) ([]PrintJob, e
 
 	return s.listJobs(ctx, `
 		WHERE `+where+`
-		  AND ($1 = '' OR j.file_name ILIKE '%' || $1 || '%' OR EXISTS (
+		  AND ($1 = '' OR j.file_name ILIKE '%' || $1 || '%' OR t.name ILIKE '%' || $1 || '%' OR EXISTS (
 		      SELECT 1 FROM print_job_members m
 		      JOIN users u ON u.id = m.user_id
 		      LEFT JOIN applications a ON a.user_id = m.user_id

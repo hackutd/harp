@@ -100,9 +100,9 @@ type Client interface {
 	// SendHardwareDecisionEmail tells one teammate their hardware request was
 	// approved or turned down.
 	SendHardwareDecisionEmail(toEmail, toName string, approved bool, data TemplateData) error
-	// SendPrintEmail sends one teammate the 3D print email under key
-	// (KeyPrintChanges, KeyPrintRejected or KeyPrintReady).
-	SendPrintEmail(toEmail, toName, key string, data TemplateData) error
+	// SendKeyEmail sends one person the built-in email under key (a 3D print,
+	// team invite or sponsor code email), or its saved replacement.
+	SendKeyEmail(toEmail, toName, key string, data TemplateData) error
 	// SendTemplate sends t rendered with data, for test sends and campaigns.
 	SendTemplate(toEmail, toName string, t Template, data TemplateData) error
 	// Preview renders t with data exactly as a send would.

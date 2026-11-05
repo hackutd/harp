@@ -87,6 +87,8 @@ type DirectoryMember struct {
 	Role string `json:"role"`
 	// Company is the sponsor's company, recorded when they last saved their card.
 	Company *string `json:"company"`
+	// TeamName is the hacker's team, if they're on one.
+	TeamName *string `json:"team_name"`
 	DirectoryProfile
 	Discord           *string              `json:"discord"`
 	Hidden            bool                 `json:"hidden"`
@@ -336,6 +338,7 @@ func (s *DirectoryStore) queryMembers(ctx context.Context, viewerID string, incl
 				THEN COALESCE(NULLIF(a.rsvp_responses->>'discord_username', ''), p.discord_username) END,
 			CASE WHEN u.id = $1 OR c.status = 'accepted'
 				THEN COALESCE(p.contacts, '[]') ELSE '[]' END,
+			(SELECT t.name::text FROM team_members tm JOIN teams t ON t.id = tm.team_id WHERE tm.user_id = u.id),
 			COUNT(*) OVER ()
 		`+directoryJoins+`
 		CROSS JOIN LATERAL (SELECT CASE WHEN u.role IN ('admin', 'super_admin') THEN 'organizer' ELSE u.role::text END AS role) dr
@@ -369,7 +372,7 @@ func (s *DirectoryStore) queryMembers(ctx context.Context, viewerID string, incl
 			&m.PhotoPath, &m.ProfilePictureURL, &m.Hidden,
 			&m.HiddenBySelf,
 			&connID, &connStatus, &connOutgoing, &connNote, &connCreated,
-			&m.Discord, &contacts, &total,
+			&m.Discord, &contacts, &m.TeamName, &total,
 		); err != nil {
 			return nil, 0, err
 		}

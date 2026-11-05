@@ -61,13 +61,13 @@ func TestPrintFileName(t *testing.T) {
 
 func TestCreatePrintJob(t *testing.T) {
 	tri := [3][3]float32{{0, 0, 0}, {40, 0, 0}, {0, 20, 10}}
-	payload := func(emails ...string) CreatePrintJobPayload {
+	payload := func() CreatePrintJobPayload {
 		return CreatePrintJobPayload{
-			FilePath: printPath, FileName: "mount.stl", Copies: 2, TeamEmails: emails,
+			FilePath: printPath, FileName: "mount.stl", Copies: 2,
 			Responses: json.RawMessage(`{"print_purpose":"A phone mount"}`),
 		}
 	}
-	// ready sets up a checked-in hacker with prints open.
+	// ready sets up a checked-in hacker, a team of one, with prints open.
 	ready := func(t *testing.T) (*application, *storemock.MockPrintsStore, *storemock.MockSettingsStore) {
 		app := newTestApplication(t)
 		hw := app.store.Hardware.(*storemock.MockHardwareStore)
@@ -75,6 +75,8 @@ func TestCreatePrintJob(t *testing.T) {
 		settings := app.store.Settings.(*storemock.MockSettingsStore)
 		hw.On("Eligibility", mock.Anything, "user-1").Return(store.HardwareEligibility{Member: true, CheckedIn: true}, nil).Once()
 		settings.On("GetPrintRequestsEnabled", mock.Anything).Return(true, nil).Once()
+		app.store.Teams.(*storemock.MockTeamsStore).On("GetForUser", mock.Anything, "user-1").
+			Return(testTeam("team-1", "user-1"), nil).Maybe()
 		return app, prints, settings
 	}
 	post := func(app *application, body any) *http.Response {
@@ -117,25 +119,22 @@ func TestCreatePrintJob(t *testing.T) {
 
 		res := post(app, p)
 		assert.Equal(t, http.StatusBadRequest, res.StatusCode)
-		prints.AssertNotCalled(t, "CreateJob", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+		prints.AssertNotCalled(t, "CreateJob", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 	})
 
-	t.Run("refuses a team with someone already on two prints", func(t *testing.T) {
+	t.Run("refuses a team already on two prints", func(t *testing.T) {
 		app, prints, _ := ready(t)
-		hw := app.store.Hardware.(*storemock.MockHardwareStore)
-		hw.On("ResolveTeam", mock.Anything, []string{"bo@test.com"}).Return([]store.HardwareTeamMember{
-			{UserID: "user-2", Email: "bo@test.com", Role: store.RoleHacker, Member: true},
-		}, nil).Once()
-		prints.On("ActiveCounts", mock.Anything, []string{"user-1", "user-2"}).Return(map[string]int{"user-2": 2}, nil).Once()
+		prints.On("CountActiveForTeam", mock.Anything, "team-1").Return(printMaxActiveJobs, nil).Once()
 
-		res := post(app, payload("bo@test.com"))
+		res := post(app, payload())
 		assert.Equal(t, http.StatusConflict, res.StatusCode)
-		assert.Contains(t, bodyOf(res), "bo@test.com is already on 2 prints")
+		assert.Contains(t, bodyOf(res), "your team already has 2 prints")
+		prints.AssertNotCalled(t, "CreateJob", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 	})
 
 	t.Run("refuses a file that isn't an STL", func(t *testing.T) {
 		app, prints, settings := ready(t)
-		prints.On("ActiveCounts", mock.Anything, []string{"user-1"}).Return(map[string]int{}, nil).Once()
+		prints.On("CountActiveForTeam", mock.Anything, "team-1").Return(0, nil).Once()
 		settings.On("GetPrintRequestSchema", mock.Anything).Return([]store.ApplicationSchemaField{}, nil).Once()
 		app.gcsClient.(*gcs.MockClient).On("OpenObject", mock.Anything, printPath).
 			Return(io.NopCloser(strings.NewReader("PK\x03\x04 a zip")), nil).Once()
@@ -147,13 +146,13 @@ func TestCreatePrintJob(t *testing.T) {
 
 	t.Run("keeps an ASCII upload exactly as sent", func(t *testing.T) {
 		app, prints, settings := ready(t)
-		prints.On("ActiveCounts", mock.Anything, []string{"user-1"}).Return(map[string]int{}, nil).Once()
+		prints.On("CountActiveForTeam", mock.Anything, "team-1").Return(0, nil).Once()
 		settings.On("GetPrintRequestSchema", mock.Anything).Return([]store.ApplicationSchemaField{}, nil).Once()
 		ascii := "solid m\nvertex 0 0 0\nvertex 40 0 0\nvertex 0 20 10\nendsolid m\n"
 		storage := app.gcsClient.(*gcs.MockClient)
 		storage.On("OpenObject", mock.Anything, printPath).Return(io.NopCloser(strings.NewReader(ascii)), nil).Once()
 		wantFile := store.PrintFile{Path: printPath, Name: "mount.stl", Triangles: 1, SizeMM: [3]float64{40, 20, 10}}
-		prints.On("CreateJob", mock.Anything, "user-1", []string{"user-1"}, wantFile, 2, mock.Anything).
+		prints.On("CreateJob", mock.Anything, "user-1", "team-1", []string{"user-1"}, wantFile, 2, mock.Anything).
 			Return(&store.PrintJob{ID: "job-1"}, nil).Once()
 
 		res := post(app, payload())
@@ -163,14 +162,14 @@ func TestCreatePrintJob(t *testing.T) {
 
 	t.Run("files the print with the model's size", func(t *testing.T) {
 		app, prints, settings := ready(t)
-		prints.On("ActiveCounts", mock.Anything, []string{"user-1"}).Return(map[string]int{"user-1": 1}, nil).Once()
+		prints.On("CountActiveForTeam", mock.Anything, "team-1").Return(1, nil).Once()
 		settings.On("GetPrintRequestSchema", mock.Anything).Return([]store.ApplicationSchemaField{
 			{ID: "print_purpose", Type: "textarea", Label: "What is it for?", Required: true},
 		}, nil).Once()
 		app.gcsClient.(*gcs.MockClient).On("OpenObject", mock.Anything, printPath).
 			Return(io.NopCloser(bytes.NewReader(binarySTLFile("", tri))), nil).Once()
 		wantFile := store.PrintFile{Path: printPath, Name: "mount.stl", Triangles: 1, SizeMM: [3]float64{40, 20, 10}}
-		prints.On("CreateJob", mock.Anything, "user-1", []string{"user-1"}, wantFile, 2, mock.Anything).
+		prints.On("CreateJob", mock.Anything, "user-1", "team-1", []string{"user-1"}, wantFile, 2, mock.Anything).
 			Return(&store.PrintJob{ID: "job-1", Status: store.PrintPending, FileName: "mount.stl"}, nil).Once()
 
 		res := post(app, payload())
@@ -237,7 +236,7 @@ func TestPrintAction(t *testing.T) {
 		app.backgroundJobs.Wait()
 		assert.Equal(t, http.StatusOK, res.StatusCode)
 		notifs.AssertExpectations(t)
-		mail.AssertNotCalled(t, "SendPrintEmail", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+		mail.AssertNotCalled(t, "SendKeyEmail", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 	})
 
 	t.Run("a finished print emails every teammate", func(t *testing.T) {
@@ -254,8 +253,8 @@ func TestPrintAction(t *testing.T) {
 		prints.On("Act", mock.Anything, "job-1", "admin-1", store.PrintDone, mock.Anything).Return(job, nil).Once()
 		notifs.On("Create", mock.Anything, mock.Anything).Return(nil).Twice()
 		wantData := mock.MatchedBy(func(d mailer.TemplateData) bool { return d.PrintFile == "mount.stl" })
-		mail.On("SendPrintEmail", "ada@test.com", "Ada", mailer.KeyPrintReady, wantData).Return(nil).Once()
-		mail.On("SendPrintEmail", "bo@test.com", "", mailer.KeyPrintReady, wantData).Return(nil).Once()
+		mail.On("SendKeyEmail", "ada@test.com", "Ada", mailer.KeyPrintReady, wantData).Return(nil).Once()
+		mail.On("SendKeyEmail", "bo@test.com", "", mailer.KeyPrintReady, wantData).Return(nil).Once()
 
 		res := act(app, "done", PrintActionPayload{})
 		app.backgroundJobs.Wait()

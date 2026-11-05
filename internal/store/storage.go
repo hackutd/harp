@@ -58,6 +58,8 @@ type Storage struct {
 	UserNotifications      UserNotificationsRepository
 	WalkIns                WalkInsRepository
 	Hardware               HardwareRepository
+	Teams                  TeamsRepository
+	Codes                  CodesRepository
 	Prints                 PrintsRepository
 }
 
@@ -356,9 +358,9 @@ type UserNotificationsRepository interface {
 
 type PrintsRepository interface {
 	GetJob(ctx context.Context, id string) (*PrintJob, error)
-	CreateJob(ctx context.Context, requesterID string, memberIDs []string, file PrintFile, copies int, responses json.RawMessage) (*PrintJob, error)
+	CreateJob(ctx context.Context, requesterID, teamID string, memberIDs []string, file PrintFile, copies int, responses json.RawMessage) (*PrintJob, error)
 	ListForUser(ctx context.Context, userID string) ([]PrintJob, error)
-	ActiveCounts(ctx context.Context, userIDs []string) (map[string]int, error)
+	CountActiveForTeam(ctx context.Context, teamID string) (int, error)
 	ReplaceFile(ctx context.Context, id, userID string, file PrintFile) (*PrintJob, error)
 	Cancel(ctx context.Context, id, userID string) (*PrintJob, error)
 	Act(ctx context.Context, id, adminID string, action PrintAction, in PrintActionInput) (*PrintJob, error)
@@ -381,10 +383,10 @@ type HardwareRepository interface {
 	UpdatePhoto(ctx context.Context, id, data, contentType string) error
 	Eligibility(ctx context.Context, userID string) (HardwareEligibility, error)
 	ResolveTeam(ctx context.Context, emails []string) ([]HardwareTeamMember, error)
-	CreateRequest(ctx context.Context, requesterID string, memberIDs []string, lines []HardwareLineQuantity, responses json.RawMessage) (*HardwareRequest, error)
+	CreateRequest(ctx context.Context, requesterID, teamID string, memberIDs []string, lines []HardwareLineQuantity, responses json.RawMessage) (*HardwareRequest, error)
 	GetRequest(ctx context.Context, id string) (*HardwareRequest, error)
 	ListForUser(ctx context.Context, userID string) ([]HardwareRequest, error)
-	CountOpenForUser(ctx context.Context, userID string) (int, error)
+	CountOpenForTeam(ctx context.Context, teamID string) (int, error)
 	List(ctx context.Context, filter, q string) ([]HardwareRequest, error)
 	Counts(ctx context.Context) (HardwareRequestCounts, error)
 	// Approve also reports whether it replaced a live hold rather than
@@ -395,6 +397,41 @@ type HardwareRepository interface {
 	Checkout(ctx context.Context, id, adminID string, checkout HardwareCheckout) (*HardwareRequest, error)
 	Return(ctx context.Context, id string, ret HardwareReturn) (*HardwareRequest, error)
 	ClaimLapsedHolds(ctx context.Context) ([]HardwareRequest, error)
+}
+
+type TeamsRepository interface {
+	Get(ctx context.Context, teamID string) (*Team, error)
+	GetForUser(ctx context.Context, userID string) (*Team, error)
+	Create(ctx context.Context, userID, name string) (*Team, error)
+	EnsureForUser(ctx context.Context, userID, baseName string) (*Team, error)
+	Rename(ctx context.Context, teamID, name string) error
+	SetPhoto(ctx context.Context, teamID string, photoPath *string) (*string, error)
+	Invite(ctx context.Context, teamID, inviterID, inviteeID string) (*TeamInvite, error)
+	CancelInvite(ctx context.Context, teamID, inviteID string) error
+	ListInvitesFor(ctx context.Context, userID string) ([]TeamInvite, error)
+	AcceptInvite(ctx context.Context, inviteID, userID string) (*Team, error)
+	DeclineInvite(ctx context.Context, inviteID, userID string) error
+	RemoveMember(ctx context.Context, teamID, userID string) error
+	List(ctx context.Context, q string) ([]Team, error)
+}
+
+type CodesRepository interface {
+	ListPools(ctx context.Context) ([]CodePool, error)
+	GetPool(ctx context.Context, sponsorID string) (*CodePool, error)
+	CreatePool(ctx context.Context, p *CodePool) error
+	UpdatePool(ctx context.Context, p *CodePool) error
+	UpdatePoolSchema(ctx context.Context, sponsorID string, fields []ApplicationSchemaField) error
+	DeletePool(ctx context.Context, sponsorID string) error
+	ImportCodes(ctx context.Context, sponsorID string, codes []string) (int, error)
+	HeldCodes(ctx context.Context, userID string, teamID *string) (map[string]string, error)
+	LatestRequests(ctx context.Context, userID string, teamID *string) (map[string]CodeRequest, error)
+	Claim(ctx context.Context, sponsorID string, owner CodeOwner) (string, error)
+	GetRequest(ctx context.Context, id string) (*CodeRequest, error)
+	CreateRequest(ctx context.Context, sponsorID, requesterID string, teamID *string, memberIDs []string, responses json.RawMessage) (*CodeRequest, error)
+	ListRequests(ctx context.Context, filter, q string) ([]CodeRequest, error)
+	CountRequests(ctx context.Context) (CodeRequestCounts, error)
+	ApproveRequest(ctx context.Context, id, adminID, note string) (*CodeRequest, error)
+	RejectRequest(ctx context.Context, id, adminID, note string) (*CodeRequest, error)
 }
 
 type WalkInsRepository interface {
@@ -436,5 +473,7 @@ func NewStorage(db *sql.DB) Storage {
 		EmailSends:             &EmailSendsStore{db: db},
 		Hardware:               &HardwareStore{db: db},
 		Prints:                 &PrintsStore{db: db},
+		Teams:                  &TeamsStore{db: db},
+		Codes:                  &CodesStore{db: db},
 	}
 }

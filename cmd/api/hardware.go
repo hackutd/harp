@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -20,10 +19,8 @@ import (
 // check it out against a driver's license, and take it back.
 
 const (
-	// hardwareMaxTeamSize counts the requester.
-	hardwareMaxTeamSize = 4
-	// hardwareMaxOpenRequests caps the pending or held requests a hacker can
-	// be on at once, so one team can't flood the desk's queue.
+	// hardwareMaxOpenRequests caps the pending or held requests a team can
+	// have at once, so one team can't flood the desk's queue.
 	hardwareMaxOpenRequests = 3
 	// hardwareRequestsURL is the team's requests page, hardware and prints.
 	hardwareRequestsURL = "/app/hardware/requests"
@@ -159,8 +156,7 @@ type HardwarePageResponse struct {
 	// RequestsOpen and CheckedIn both have to hold to file a request.
 	RequestsOpen bool `json:"requests_open"`
 	CheckedIn    bool `json:"checked_in"`
-	MaxTeamSize  int  `json:"max_team_size"`
-	// MaxOpenRequests caps the pending or approved requests a hacker can be on.
+	// MaxOpenRequests caps the pending or approved requests a team can have.
 	MaxOpenRequests int `json:"max_open_requests"`
 }
 
@@ -210,7 +206,6 @@ func (app *application) getHardwarePageHandler(w http.ResponseWriter, r *http.Re
 		Schema:          schema,
 		RequestsOpen:    open,
 		CheckedIn:       elig.CheckedIn,
-		MaxTeamSize:     hardwareMaxTeamSize,
 		MaxOpenRequests: hardwareMaxOpenRequests,
 	}); err != nil {
 		app.internalServerError(w, r, err)
@@ -218,10 +213,8 @@ func (app *application) getHardwarePageHandler(w http.ResponseWriter, r *http.Re
 }
 
 type CreateHardwareRequestPayload struct {
-	Items []HardwareLinePayload `json:"items" validate:"required,min=1,max=50,dive"`
-	// TeamEmails are the teammates; the caller is always on the team.
-	TeamEmails []string        `json:"team_emails" validate:"max=10,dive,required,email,max=254"`
-	Responses  json.RawMessage `json:"responses" swaggertype:"object"`
+	Items     []HardwareLinePayload `json:"items" validate:"required,min=1,max=50,dive"`
+	Responses json.RawMessage       `json:"responses" swaggertype:"object"`
 }
 
 type HardwareRequestResponse struct {
@@ -231,16 +224,16 @@ type HardwareRequestResponse struct {
 // createHardwareRequestHandler files a hardware request for the caller's team.
 //
 //	@Summary		Request hardware
-//	@Description	Files a pending request for the caller and up to three teammates. Every teammate email must belong to a hacker with a confirmed RSVP. The caller must be checked in and requests must be open. Answers are checked against the request form.
+//	@Description	Files a pending request for the caller's team, as it stands now (a caller with no team gets one of their own). The caller must be checked in and requests must be open. Answers are checked against the request form.
 //	@Tags			hardware
 //	@Accept			json
 //	@Produce		json
-//	@Param			request	body		CreateHardwareRequestPayload	true	"Items, teammates and answers"
+//	@Param			request	body		CreateHardwareRequestPayload	true	"Items and answers"
 //	@Success		201		{object}	HardwareRequestResponse
 //	@Failure		400		{object}	object{error=string}
 //	@Failure		401		{object}	object{error=string}
 //	@Failure		403		{object}	object{error=string}	"Requests closed, or the caller isn't checked in; the message says which"
-//	@Failure		409		{object}	object{error=string}	"The caller already has the most open requests allowed"
+//	@Failure		409		{object}	object{error=string}	"The team already has the most open requests allowed"
 //	@Failure		500		{object}	object{error=string}
 //	@Security		CookieAuth
 //	@Router			/hardware/requests [post]
@@ -264,16 +257,6 @@ func (app *application) createHardwareRequestHandler(w http.ResponseWriter, r *h
 		app.forbiddenMessageResponse(w, r, errors.New("check in at the event before requesting hardware"))
 		return
 	}
-	openCount, err := app.store.Hardware.CountOpenForUser(r.Context(), user.ID)
-	if err != nil {
-		app.internalServerError(w, r, err)
-		return
-	}
-	if openCount >= hardwareMaxOpenRequests {
-		app.conflictResponse(w, r, fmt.Errorf("you're already on %d requests waiting on the desk; cancel one or wait for a decision", openCount))
-		return
-	}
-
 	var req CreateHardwareRequestPayload
 	if err := readJSON(w, r, &req); err != nil {
 		app.badRequestResponse(w, r, err)
@@ -289,8 +272,18 @@ func (app *application) createHardwareRequestHandler(w http.ResponseWriter, r *h
 		return
 	}
 
-	memberIDs, _, ok := app.resolveTeam(w, r, user, req.TeamEmails)
-	if !ok {
+	team, err := app.ensureTeam(r.Context(), user)
+	if err != nil {
+		app.teamStoreError(w, r, err)
+		return
+	}
+	openCount, err := app.store.Hardware.CountOpenForTeam(r.Context(), team.ID)
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
+	if openCount >= hardwareMaxOpenRequests {
+		app.conflictResponse(w, r, fmt.Errorf("your team already has %d requests waiting on the desk; cancel one or wait for a decision", openCount))
 		return
 	}
 
@@ -317,7 +310,7 @@ func (app *application) createHardwareRequestHandler(w http.ResponseWriter, r *h
 		return
 	}
 
-	created, err := app.store.Hardware.CreateRequest(r.Context(), user.ID, memberIDs, lines, stored)
+	created, err := app.store.Hardware.CreateRequest(r.Context(), user.ID, team.ID, teamMemberIDs(team, user.ID), lines, stored)
 	if err != nil {
 		app.hardwareStoreError(w, r, err)
 		return
@@ -327,53 +320,6 @@ func (app *application) createHardwareRequestHandler(w http.ResponseWriter, r *h
 	}); err != nil {
 		app.internalServerError(w, r, err)
 	}
-}
-
-// resolveTeam turns the teammate emails on a hardware or print request into
-// user ids, the caller first, with each member's email alongside. Every
-// teammate must be a hacker passing the directory's RSVP rule; otherwise it
-// answers 400 naming the email at fault and reports false.
-func (app *application) resolveTeam(w http.ResponseWriter, r *http.Request, user *store.User, teamEmails []string) ([]string, []string, bool) {
-	emails := []string{}
-	seen := map[string]bool{strings.ToLower(user.Email): true}
-	for _, e := range teamEmails {
-		e = strings.ToLower(strings.TrimSpace(e))
-		if !seen[e] {
-			seen[e] = true
-			emails = append(emails, e)
-		}
-	}
-	if len(emails) > hardwareMaxTeamSize-1 {
-		app.badRequestResponse(w, r, fmt.Errorf("a team has at most %d people", hardwareMaxTeamSize))
-		return nil, nil, false
-	}
-	memberIDs, memberEmails := []string{user.ID}, []string{user.Email}
-	if len(emails) == 0 {
-		return memberIDs, memberEmails, true
-	}
-	team, err := app.store.Hardware.ResolveTeam(r.Context(), emails)
-	if err != nil {
-		app.internalServerError(w, r, err)
-		return nil, nil, false
-	}
-	byEmail := make(map[string]store.HardwareTeamMember, len(team))
-	for _, m := range team {
-		byEmail[strings.ToLower(m.Email)] = m
-	}
-	for _, e := range emails {
-		m, found := byEmail[e]
-		switch {
-		case !found:
-			app.badRequestResponse(w, r, fmt.Errorf("%s doesn't have a Harp account", e))
-			return nil, nil, false
-		case m.Role != store.RoleHacker || !m.Member:
-			app.badRequestResponse(w, r, fmt.Errorf("%s isn't a hacker with a confirmed RSVP", e))
-			return nil, nil, false
-		}
-		memberIDs = append(memberIDs, m.UserID)
-		memberEmails = append(memberEmails, m.Email)
-	}
-	return memberIDs, memberEmails, true
 }
 
 // cancelHardwareRequestHandler withdraws a request before pickup.

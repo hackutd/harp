@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -124,26 +125,26 @@ func TestGetHardwarePage(t *testing.T) {
 
 func TestCreateHardwareRequest(t *testing.T) {
 	answers := json.RawMessage(`{"project_idea":"A plant-watering robot"}`)
-	payload := func(emails ...string) CreateHardwareRequestPayload {
+	payload := func() CreateHardwareRequestPayload {
 		return CreateHardwareRequestPayload{
-			Items:      []HardwareLinePayload{{ItemID: piID, Quantity: 1}, {ItemID: piID, Quantity: 1}},
-			TeamEmails: emails,
-			Responses:  answers,
+			Items:     []HardwareLinePayload{{ItemID: piID, Quantity: 1}, {ItemID: piID, Quantity: 1}},
+			Responses: answers,
 		}
 	}
-	// ready sets up a checked-in hacker with requests open.
+	// ready sets up a checked-in hacker on a two-person team, requests open.
 	ready := func(t *testing.T) (*application, *storemock.MockHardwareStore, *storemock.MockSettingsStore) {
 		app := newTestApplication(t)
 		hw := app.store.Hardware.(*storemock.MockHardwareStore)
 		settings := app.store.Settings.(*storemock.MockSettingsStore)
 		hw.On("Eligibility", mock.Anything, "user-1").Return(store.HardwareEligibility{Member: true, CheckedIn: true}, nil).Once()
 		settings.On("GetHardwareRequestsEnabled", mock.Anything).Return(true, nil).Once()
-		hw.On("CountOpenForUser", mock.Anything, "user-1").Return(0, nil).Once()
+		app.store.Teams.(*storemock.MockTeamsStore).On("GetForUser", mock.Anything, "user-1").
+			Return(testTeam("team-1", "user-2", "user-1"), nil).Once()
 		return app, hw, settings
 	}
-	post := func(app *application, body any) int {
+	post := func(app *application, body any) *httptest.ResponseRecorder {
 		req := hardwareRequest(t, newTestUser(), http.MethodPost, "/hardware/requests", body)
-		return executeRequest(req, hardwareRouter(app)).Code
+		return executeRequest(req, hardwareRouter(app))
 	}
 
 	t.Run("refused while requests are closed", func(t *testing.T) {
@@ -153,26 +154,10 @@ func TestCreateHardwareRequest(t *testing.T) {
 		hw.On("Eligibility", mock.Anything, "user-1").Return(store.HardwareEligibility{Member: true, CheckedIn: true}, nil).Once()
 		settings.On("GetHardwareRequestsEnabled", mock.Anything).Return(false, nil).Once()
 
-		req := hardwareRequest(t, newTestUser(), http.MethodPost, "/hardware/requests", payload())
-		rr := executeRequest(req, hardwareRouter(app))
+		rr := post(app, payload())
 		checkResponseCode(t, http.StatusForbidden, rr.Code)
 		assert.Contains(t, rr.Body.String(), "aren't open right now")
-		hw.AssertNotCalled(t, "CreateRequest", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
-	})
-
-	t.Run("one over the open-request cap is a conflict", func(t *testing.T) {
-		app := newTestApplication(t)
-		hw := app.store.Hardware.(*storemock.MockHardwareStore)
-		settings := app.store.Settings.(*storemock.MockSettingsStore)
-		hw.On("Eligibility", mock.Anything, "user-1").Return(store.HardwareEligibility{Member: true, CheckedIn: true}, nil).Once()
-		settings.On("GetHardwareRequestsEnabled", mock.Anything).Return(true, nil).Once()
-		hw.On("CountOpenForUser", mock.Anything, "user-1").Return(hardwareMaxOpenRequests, nil).Once()
-
-		req := hardwareRequest(t, newTestUser(), http.MethodPost, "/hardware/requests", payload())
-		rr := executeRequest(req, hardwareRouter(app))
-		checkResponseCode(t, http.StatusConflict, rr.Code)
-		assert.Contains(t, rr.Body.String(), "cancel one or wait")
-		hw.AssertNotCalled(t, "CreateRequest", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+		hw.AssertNotCalled(t, "CreateRequest", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 	})
 
 	t.Run("refused before check-in", func(t *testing.T) {
@@ -182,58 +167,61 @@ func TestCreateHardwareRequest(t *testing.T) {
 		hw.On("Eligibility", mock.Anything, "user-1").Return(store.HardwareEligibility{Member: true}, nil).Once()
 		settings.On("GetHardwareRequestsEnabled", mock.Anything).Return(true, nil).Once()
 
-		req := hardwareRequest(t, newTestUser(), http.MethodPost, "/hardware/requests", payload())
-		rr := executeRequest(req, hardwareRouter(app))
+		rr := post(app, payload())
 		checkResponseCode(t, http.StatusForbidden, rr.Code)
 		assert.Contains(t, rr.Body.String(), "check in at the event")
 	})
 
-	t.Run("a teammate without an account is named", func(t *testing.T) {
+	t.Run("one over the team's open-request cap is a conflict", func(t *testing.T) {
 		app, hw, _ := ready(t)
-		hw.On("ResolveTeam", mock.Anything, []string{"ghost@test.com"}).Return([]store.HardwareTeamMember{}, nil).Once()
+		hw.On("CountOpenForTeam", mock.Anything, "team-1").Return(hardwareMaxOpenRequests, nil).Once()
 
-		req := hardwareRequest(t, newTestUser(), http.MethodPost, "/hardware/requests", payload("Ghost@test.com"))
-		rr := executeRequest(req, hardwareRouter(app))
-		checkResponseCode(t, http.StatusBadRequest, rr.Code)
-		assert.Contains(t, rr.Body.String(), "ghost@test.com")
-	})
-
-	t.Run("a teammate without a confirmed RSVP is refused", func(t *testing.T) {
-		app, hw, _ := ready(t)
-		hw.On("ResolveTeam", mock.Anything, []string{"late@test.com"}).Return([]store.HardwareTeamMember{
-			{UserID: "user-2", Email: "late@test.com", Role: store.RoleHacker, Member: false},
-		}, nil).Once()
-
-		checkResponseCode(t, http.StatusBadRequest, post(app, payload("late@test.com")))
-	})
-
-	t.Run("a team over four is refused", func(t *testing.T) {
-		app, _, _ := ready(t)
-		checkResponseCode(t, http.StatusBadRequest, post(app, payload("a@test.com", "b@test.com", "c@test.com", "d@test.com")))
+		rr := post(app, payload())
+		checkResponseCode(t, http.StatusConflict, rr.Code)
+		assert.Contains(t, rr.Body.String(), "your team already has")
+		hw.AssertNotCalled(t, "CreateRequest", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 	})
 
 	t.Run("required answers are enforced", func(t *testing.T) {
-		app, _, settings := ready(t)
+		app, hw, settings := ready(t)
+		hw.On("CountOpenForTeam", mock.Anything, "team-1").Return(0, nil).Once()
 		settings.On("GetHardwareRequestSchema", mock.Anything).Return(hardwareSchema(), nil).Once()
 		body := payload()
 		body.Responses = json.RawMessage(`{}`)
 
-		checkResponseCode(t, http.StatusBadRequest, post(app, body))
+		checkResponseCode(t, http.StatusBadRequest, post(app, body).Code)
 	})
 
-	t.Run("files the request for the whole team", func(t *testing.T) {
+	t.Run("files the request for the whole team, the caller first", func(t *testing.T) {
 		app, hw, settings := ready(t)
+		hw.On("CountOpenForTeam", mock.Anything, "team-1").Return(0, nil).Once()
 		settings.On("GetHardwareRequestSchema", mock.Anything).Return(hardwareSchema(), nil).Once()
-		hw.On("ResolveTeam", mock.Anything, []string{"mate@test.com"}).Return([]store.HardwareTeamMember{
-			{UserID: "user-2", Email: "mate@test.com", Role: store.RoleHacker, Member: true},
-		}, nil).Once()
-		hw.On("CreateRequest", mock.Anything, "user-1", []string{"user-1", "user-2"},
+		hw.On("CreateRequest", mock.Anything, "user-1", "team-1", []string{"user-1", "user-2"},
 			[]store.HardwareLineQuantity{{ItemID: piID, Quantity: 2}}, mock.Anything).
 			Return(&store.HardwareRequest{ID: "req-1", Status: store.HardwareRequestPending}, nil).Once()
 
-		// The caller's own email in the list is ignored, not counted twice.
-		checkResponseCode(t, http.StatusCreated, post(app, payload("mate@test.com", "HACKER@test.com")))
+		checkResponseCode(t, http.StatusCreated, post(app, payload()).Code)
 		hw.AssertExpectations(t)
+	})
+
+	t.Run("a hacker with no team gets one of their own", func(t *testing.T) {
+		app := newTestApplication(t)
+		hw := app.store.Hardware.(*storemock.MockHardwareStore)
+		settings := app.store.Settings.(*storemock.MockSettingsStore)
+		teams := app.store.Teams.(*storemock.MockTeamsStore)
+		hw.On("Eligibility", mock.Anything, "user-1").Return(store.HardwareEligibility{Member: true, CheckedIn: true}, nil).Once()
+		settings.On("GetHardwareRequestsEnabled", mock.Anything).Return(true, nil).Once()
+		teams.On("GetForUser", mock.Anything, "user-1").Return(nil, store.ErrNotFound).Once()
+		app.store.Application.(*storemock.MockApplicationStore).On("GetByUserID", mock.Anything, "user-1").
+			Return(&store.Application{Responses: json.RawMessage(`{"first_name":"Ada"}`)}, nil).Once()
+		teams.On("EnsureForUser", mock.Anything, "user-1", "Ada's team").Return(testTeam("team-9", "user-1"), nil).Once()
+		hw.On("CountOpenForTeam", mock.Anything, "team-9").Return(0, nil).Once()
+		settings.On("GetHardwareRequestSchema", mock.Anything).Return(hardwareSchema(), nil).Once()
+		hw.On("CreateRequest", mock.Anything, "user-1", "team-9", []string{"user-1"}, mock.Anything, mock.Anything).
+			Return(&store.HardwareRequest{ID: "req-1"}, nil).Once()
+
+		checkResponseCode(t, http.StatusCreated, post(app, payload()).Code)
+		teams.AssertExpectations(t)
 	})
 }
 

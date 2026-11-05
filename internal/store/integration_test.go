@@ -41,7 +41,7 @@ func seedIntegration(t *testing.T, db *sql.DB) {
 	t.Helper()
 	ctx := context.Background()
 	stmts := []string{
-		`TRUNCATE applications, application_reviews, walk_ins, users CASCADE`,
+		`TRUNCATE applications, application_reviews, walk_ins, users, teams CASCADE`,
 		`INSERT INTO users (id, supertokens_user_id, email, role) VALUES
 		  ('11111111-1111-1111-1111-111111111111','st-1','alice@example.com','hacker'),
 		  ('22222222-2222-2222-2222-222222222222','st-2','bob@example.com','hacker'),

@@ -22,24 +22,24 @@ func TestIntegrationPrintLifecycle(t *testing.T) {
 	ctx := context.Background()
 
 	file := PrintFile{Path: "hackathons/x/prints/a/1.stl", Name: "mount.stl", Triangles: 12, SizeMM: [3]float64{40, 20, 10}}
-	first, err := s.CreateJob(ctx, hwAlice, []string{hwAlice, hwCarol}, file, 2, json.RawMessage(`{}`))
+	duo := seedTeam(t, s.db, "Duo", hwAlice, hwCarol)
+	first, err := s.CreateJob(ctx, hwAlice, duo, []string{hwAlice, hwCarol}, file, 2, json.RawMessage(`{}`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if first.Status != PrintPending || len(first.Members) != 2 || first.SizeMM != file.SizeMM || first.Copies != 2 {
 		t.Fatalf("created job = %+v", first)
 	}
-	second, err := s.CreateJob(ctx, hwCarol, []string{hwCarol}, file, 1, json.RawMessage(`{}`))
+	second, err := s.CreateJob(ctx, hwCarol, duo, []string{hwCarol}, file, 1, json.RawMessage(`{}`))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if second.TeamName == nil || *second.TeamName != "Duo" {
+		t.Fatalf("team name = %v, want Duo", second.TeamName)
 	}
 
-	counts, err := s.ActiveCounts(ctx, []string{hwAlice, hwCarol, hwBob})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if counts[hwAlice] != 1 || counts[hwCarol] != 2 || counts[hwBob] != 0 {
-		t.Fatalf("ActiveCounts = %v", counts)
+	if n, err := s.CountActiveForTeam(ctx, duo); err != nil || n != 2 {
+		t.Fatalf("CountActiveForTeam = %d, %v; want 2", n, err)
 	}
 
 	// Approving both queues them first submitted, first printed.

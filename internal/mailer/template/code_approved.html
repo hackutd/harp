@@ -1,0 +1,15 @@
+{{define "title"}}Your {{.Sponsor}} code{{end}}
+{{define "preheader"}}Your {{.Sponsor}} code for {{.HackathonName}} is ready.{{end}}
+{{define "heading"}}Your {{.Sponsor}} code is here{{end}}
+{{define "content"}}
+<p style="{{template "p-style"}}">Hi {{if .Name}}{{.Name}}{{else}}there{{end}}!</p>
+<p style="{{template "p-style"}}">
+  Your {{if .TeamName}}team <strong>{{.TeamName}}</strong>'s {{end}}request for a <strong>{{.Sponsor}}</strong> code
+  was approved.{{if .TeamName}} It's one code for the whole team, and everyone on it can see it on Harp.{{end}}
+</p>
+{{template "details-open"}}
+{{template "row" (accentRow "Code" .Code)}}
+{{template "details-close"}}
+{{if .Note}}<p style="{{template "p-style"}}"><strong>From the organizers:</strong> {{.Note}}</p>{{end}}
+{{if .CodeLink}}{{template "button" (button .CodeLink "Redeem it")}}{{else}}{{template "button" (button .PortalURL "Open Harp")}}{{end}}
+{{end}}
