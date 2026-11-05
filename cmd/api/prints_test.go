@@ -30,7 +30,44 @@ func printsRouter(app *application) chi.Router {
 	r.Post("/admin/prints/{jobID}/{action}", app.printActionHandler)
 	r.Get("/admin/prints/{jobID}/file", app.downloadPrintFileHandler)
 	r.Get("/prints/{jobID}/preview", app.getPrintPreviewHandler)
+	r.Post("/prints/{jobID}/reply", app.replyPrintJobHandler)
 	return r
+}
+
+func TestReplyPrintJob(t *testing.T) {
+	reply := func(app *application, message string) *http.Response {
+		hw := app.store.Hardware.(*storemock.MockHardwareStore)
+		hw.On("Eligibility", mock.Anything, "user-1").Return(store.HardwareEligibility{Member: true}, nil).Once()
+		req := hardwareRequest(t, newTestUser(), http.MethodPost, "/prints/job-1/reply", ReplyPrintJobPayload{Message: message})
+		return executeRequest(req, printsRouter(app)).Result()
+	}
+
+	t.Run("a blank reply is refused", func(t *testing.T) {
+		app := newTestApplication(t)
+		res := reply(app, "   ")
+		assert.Equal(t, http.StatusBadRequest, res.StatusCode)
+		app.store.Prints.(*storemock.MockPrintsStore).AssertNotCalled(t, "Reply", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+	})
+
+	t.Run("sends the trimmed reply and returns the job", func(t *testing.T) {
+		app := newTestApplication(t)
+		prints := app.store.Prints.(*storemock.MockPrintsStore)
+		job := &store.PrintJob{ID: "job-1", Status: store.PrintPending, TeamMessage: "Print it as is"}
+		prints.On("Reply", mock.Anything, "job-1", "user-1", "Print it as is").Return(job, nil).Once()
+
+		res := reply(app, "  Print it as is \n")
+		assert.Equal(t, http.StatusOK, res.StatusCode)
+		prints.AssertExpectations(t)
+	})
+
+	t.Run("a job that moved on is a conflict", func(t *testing.T) {
+		app := newTestApplication(t)
+		prints := app.store.Prints.(*storemock.MockPrintsStore)
+		prints.On("Reply", mock.Anything, "job-1", "user-1", "Hi").Return(nil, store.ErrPrintJobState).Once()
+
+		res := reply(app, "Hi")
+		assert.Equal(t, http.StatusConflict, res.StatusCode)
+	})
 }
 
 func TestPrintObjectOwner(t *testing.T) {

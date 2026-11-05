@@ -571,12 +571,14 @@ func (app *application) createPrintJobHandler(w http.ResponseWriter, r *http.Req
 type ReplacePrintFilePayload struct {
 	FilePath string `json:"file_path" validate:"required,max=512"`
 	FileName string `json:"file_name" validate:"required,max=200"`
+	// Message is an optional note to the desk sent with the file.
+	Message string `json:"message" validate:"max=1000"`
 }
 
 // replacePrintFileHandler swaps in a fixed STL for a print the desk sent back.
 //
 //	@Summary		Re-upload a 3D print's file
-//	@Description	Any teammate replaces the STL on a print the desk asked to change, uploaded through POST /prints/upload-url. The print goes back up for review and keeps its place in line. 404 unless the caller is on the team.
+//	@Description	Any teammate replaces the STL on a print the desk asked to change, uploaded through POST /prints/upload-url, with an optional note to the desk in team_message (empty clears an earlier one). The print goes back up for review and keeps its place in line. 404 unless the caller is on the team.
 //	@Tags			prints
 //	@Accept			json
 //	@Produce		json
@@ -601,6 +603,7 @@ func (app *application) replacePrintFileHandler(w http.ResponseWriter, r *http.R
 		app.badRequestResponse(w, r, err)
 		return
 	}
+	req.Message = strings.TrimSpace(req.Message)
 	if err := Validate.Struct(req); err != nil {
 		app.badRequestResponse(w, r, err)
 		return
@@ -613,7 +616,55 @@ func (app *application) replacePrintFileHandler(w http.ResponseWriter, r *http.R
 	if !ok {
 		return
 	}
-	job, err := app.store.Prints.ReplaceFile(r.Context(), chi.URLParam(r, "jobID"), user.ID, file)
+	job, err := app.store.Prints.ReplaceFile(r.Context(), chi.URLParam(r, "jobID"), user.ID, file, req.Message)
+	if err != nil {
+		app.printStoreError(w, r, err)
+		return
+	}
+	if err := app.jsonResponse(w, http.StatusOK, PrintJobResponse{Job: app.printJobView(r.Context(), *job, false)}); err != nil {
+		app.internalServerError(w, r, err)
+	}
+}
+
+type ReplyPrintJobPayload struct {
+	Message string `json:"message" validate:"required,max=1000"`
+}
+
+// replyPrintJobHandler answers the desk's request for changes in words, for a
+// file the team thinks is fine or a question about what to change.
+//
+//	@Summary		Reply to a 3D print sent back for changes
+//	@Description	Any teammate answers a print the desk asked to change with a message instead of a new file. The print goes back up for review with the message and keeps its place in line; a later re-upload clears it. 404 unless the caller is on the team.
+//	@Tags			prints
+//	@Accept			json
+//	@Produce		json
+//	@Param			jobID	path		string					true	"Print job ID"
+//	@Param			reply	body		ReplyPrintJobPayload	true	"Message to the desk"
+//	@Success		200		{object}	PrintJobResponse
+//	@Failure		400		{object}	object{error=string}
+//	@Failure		401		{object}	object{error=string}
+//	@Failure		403		{object}	object{error=string}
+//	@Failure		404		{object}	object{error=string}
+//	@Failure		409		{object}	object{error=string}	"The desk didn't ask for changes, or it moved on"
+//	@Failure		500		{object}	object{error=string}
+//	@Security		CookieAuth
+//	@Router			/prints/{jobID}/reply [post]
+func (app *application) replyPrintJobHandler(w http.ResponseWriter, r *http.Request) {
+	user, _, ok := app.requireHardwareAccess(w, r)
+	if !ok {
+		return
+	}
+	var req ReplyPrintJobPayload
+	if err := readJSON(w, r, &req); err != nil {
+		app.badRequestResponse(w, r, err)
+		return
+	}
+	req.Message = strings.TrimSpace(req.Message)
+	if err := Validate.Struct(req); err != nil {
+		app.badRequestResponse(w, r, err)
+		return
+	}
+	job, err := app.store.Prints.Reply(r.Context(), chi.URLParam(r, "jobID"), user.ID, req.Message)
 	if err != nil {
 		app.printStoreError(w, r, err)
 		return

@@ -14,11 +14,13 @@ import {
   finishAt,
   formatDuration,
   formatSize,
+  messageThread,
   PRINT_STATUS_LABELS,
   type PrintBed,
   type PrintJob,
   queueText,
 } from "@/shared/lib/prints";
+import { cn } from "@/shared/lib/utils";
 import type { ApplicationSchemaField } from "@/types";
 
 import { printFilePath } from "../api";
@@ -74,6 +76,7 @@ export function PrintDetail({
   const file = useFileBytes(printFilePath(job));
   const fit = bedFit(job.size_mm, bed);
   const done = finishAt(job);
+  const thread = messageThread(job);
   const answered = schema.filter((f) => f.id in job.responses);
 
   const timeline: [string, string | null | undefined, string?][] = [
@@ -173,9 +176,33 @@ export function PrintDetail({
         </Section>
       )}
 
-      {job.staff_message && (
-        <Section title="Message to the team">
-          <p className="text-sm whitespace-pre-line">{job.staff_message}</p>
+      {thread.length > 0 && (
+        <Section title="Messages">
+          <ul className="space-y-3 rounded-lg border p-3">
+            {thread.map((m) => (
+              <li
+                key={m.from}
+                className={cn(
+                  "flex flex-col gap-1",
+                  m.from === "desk" ? "items-end" : "items-start",
+                )}
+              >
+                <span className="px-1 text-xs text-muted-foreground">
+                  {m.from === "desk" ? "Print desk" : "Team"}
+                </span>
+                <p
+                  className={cn(
+                    "max-w-[85%] rounded-2xl px-3 py-2 text-sm break-words whitespace-pre-line",
+                    m.from === "desk"
+                      ? "rounded-br-sm bg-tide text-white"
+                      : "rounded-bl-sm bg-muted",
+                  )}
+                >
+                  {m.text}
+                </p>
+              </li>
+            ))}
+          </ul>
         </Section>
       )}
 

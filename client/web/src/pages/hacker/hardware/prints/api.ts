@@ -114,12 +114,21 @@ export async function replacePrintFile(
   id: string,
   file_path: string,
   file_name: string,
+  message: string,
 ): Promise<JobResponse> {
   return postRequest(
     `/prints/${id}/file`,
-    { file_path, file_name },
+    { file_path, file_name, message },
     "3D print",
   );
+}
+
+/** Answers the desk's request for changes in words, keeping the file. */
+export async function replyPrintJob(
+  id: string,
+  message: string,
+): Promise<JobResponse> {
+  return postRequest(`/prints/${id}/reply`, { message }, "reply");
 }
 
 export async function cancelPrintJob(id: string): Promise<JobResponse> {
