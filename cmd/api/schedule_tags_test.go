@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -33,8 +34,8 @@ func scheduleTagRequest(t *testing.T, method, path, body string) *http.Request {
 func TestListScheduleTags(t *testing.T) {
 	t.Run("returns 200 with tags", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockTags := app.store.ScheduleTags.(*store.MockScheduleTagsStore)
-		mockTags.On("List").Return([]store.ScheduleTag{{ID: "tag-1", Name: "Food", Color: "green"}}, nil).Once()
+		mockTags := app.store.ScheduleTags.(*storemock.MockScheduleTagsStore)
+		mockTags.On("List", mock.Anything).Return([]store.ScheduleTag{{ID: "tag-1", Name: "Food", Color: "green"}}, nil).Once()
 
 		rr := executeRequest(scheduleTagRequest(t, http.MethodGet, "/", ""), scheduleTagsRouter(app))
 		checkResponseCode(t, http.StatusOK, rr.Code)
@@ -52,8 +53,8 @@ func TestListScheduleTags(t *testing.T) {
 func TestCreateScheduleTag(t *testing.T) {
 	t.Run("returns 201 with the trimmed name", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockTags := app.store.ScheduleTags.(*store.MockScheduleTagsStore)
-		mockTags.On("Create", mock.MatchedBy(func(tag *store.ScheduleTag) bool {
+		mockTags := app.store.ScheduleTags.(*storemock.MockScheduleTagsStore)
+		mockTags.On("Create", mock.Anything, mock.MatchedBy(func(tag *store.ScheduleTag) bool {
 			return tag.Name == "Hacking" && tag.Color == "mint"
 		})).Return(nil).Once()
 
@@ -85,8 +86,8 @@ func TestCreateScheduleTag(t *testing.T) {
 
 	t.Run("returns 409 for a taken name", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockTags := app.store.ScheduleTags.(*store.MockScheduleTagsStore)
-		mockTags.On("Create", mock.AnythingOfType("*store.ScheduleTag")).Return(store.ErrConflict).Once()
+		mockTags := app.store.ScheduleTags.(*storemock.MockScheduleTagsStore)
+		mockTags.On("Create", mock.Anything, mock.AnythingOfType("*store.ScheduleTag")).Return(store.ErrConflict).Once()
 
 		rr := executeRequest(
 			scheduleTagRequest(t, http.MethodPost, "/", `{"name":"food","color":"red"}`),
@@ -99,8 +100,8 @@ func TestCreateScheduleTag(t *testing.T) {
 func TestUpdateScheduleTag(t *testing.T) {
 	t.Run("returns 200 on success", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockTags := app.store.ScheduleTags.(*store.MockScheduleTagsStore)
-		mockTags.On("Update", mock.MatchedBy(func(tag *store.ScheduleTag) bool {
+		mockTags := app.store.ScheduleTags.(*storemock.MockScheduleTagsStore)
+		mockTags.On("Update", mock.Anything, mock.MatchedBy(func(tag *store.ScheduleTag) bool {
 			return tag.ID == "tag-1" && tag.Name == "Meals" && tag.Color == "yellow"
 		})).Return(nil).Once()
 
@@ -114,8 +115,8 @@ func TestUpdateScheduleTag(t *testing.T) {
 
 	t.Run("returns 404 when not found", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockTags := app.store.ScheduleTags.(*store.MockScheduleTagsStore)
-		mockTags.On("Update", mock.AnythingOfType("*store.ScheduleTag")).Return(store.ErrNotFound).Once()
+		mockTags := app.store.ScheduleTags.(*storemock.MockScheduleTagsStore)
+		mockTags.On("Update", mock.Anything, mock.AnythingOfType("*store.ScheduleTag")).Return(store.ErrNotFound).Once()
 
 		rr := executeRequest(
 			scheduleTagRequest(t, http.MethodPut, "/missing", `{"name":"Meals","color":"yellow"}`),
@@ -126,8 +127,8 @@ func TestUpdateScheduleTag(t *testing.T) {
 
 	t.Run("returns 409 when renamed onto another tag", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockTags := app.store.ScheduleTags.(*store.MockScheduleTagsStore)
-		mockTags.On("Update", mock.AnythingOfType("*store.ScheduleTag")).Return(store.ErrConflict).Once()
+		mockTags := app.store.ScheduleTags.(*storemock.MockScheduleTagsStore)
+		mockTags.On("Update", mock.Anything, mock.AnythingOfType("*store.ScheduleTag")).Return(store.ErrConflict).Once()
 
 		rr := executeRequest(
 			scheduleTagRequest(t, http.MethodPut, "/tag-1", `{"name":"Required","color":"red"}`),
@@ -140,8 +141,8 @@ func TestUpdateScheduleTag(t *testing.T) {
 func TestDeleteScheduleTag(t *testing.T) {
 	t.Run("returns 204 on success", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockTags := app.store.ScheduleTags.(*store.MockScheduleTagsStore)
-		mockTags.On("Delete", "tag-1").Return(nil).Once()
+		mockTags := app.store.ScheduleTags.(*storemock.MockScheduleTagsStore)
+		mockTags.On("Delete", mock.Anything, "tag-1").Return(nil).Once()
 
 		rr := executeRequest(scheduleTagRequest(t, http.MethodDelete, "/tag-1", ""), scheduleTagsRouter(app))
 		checkResponseCode(t, http.StatusNoContent, rr.Code)
@@ -150,8 +151,8 @@ func TestDeleteScheduleTag(t *testing.T) {
 
 	t.Run("returns 404 when not found", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockTags := app.store.ScheduleTags.(*store.MockScheduleTagsStore)
-		mockTags.On("Delete", "missing").Return(store.ErrNotFound).Once()
+		mockTags := app.store.ScheduleTags.(*storemock.MockScheduleTagsStore)
+		mockTags.On("Delete", mock.Anything, "missing").Return(store.ErrNotFound).Once()
 
 		rr := executeRequest(scheduleTagRequest(t, http.MethodDelete, "/missing", ""), scheduleTagsRouter(app))
 		checkResponseCode(t, http.StatusNotFound, rr.Code)

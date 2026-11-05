@@ -1,4 +1,5 @@
 import { getRequest, postRequest } from "@/shared/lib/api";
+import type { ScannedPersonCode } from "@/shared/lib/connect-code";
 import type { ApiResponse } from "@/types";
 
 import type { Scan, ScanStatsResponse, ScanTypesResponse } from "./types";
@@ -27,13 +28,13 @@ export async function fetchScanStats(
 }
 
 export async function createScan(
-  userId: string,
+  code: ScannedPersonCode,
   scanType: string,
   signal?: AbortSignal,
 ): Promise<ApiResponse<Scan>> {
   return postRequest<Scan>(
     "/admin/scans",
-    { user_id: userId, scan_type: scanType },
+    { ...code, scan_type: scanType },
     "scan",
     signal,
   );

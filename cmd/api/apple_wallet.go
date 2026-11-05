@@ -1,14 +1,18 @@
 package main
 
 import (
+	"context"
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"net/http"
 	"os"
+	"strings"
+	"time"
 
 	"github.com/hackutd/harp/internal/applewallet"
 	"github.com/hackutd/harp/internal/slug"
+	"github.com/hackutd/harp/internal/store"
 )
 
 const appleWalletPassMIMEType = "application/vnd.apple.pkpass"
@@ -41,11 +45,10 @@ type appleWalletConfig struct {
 	privateKeyBase64      string
 	wwdrCertificateBase64 string
 	iconPath              string
-	portalURL             string
 }
 
 type appleWalletPassGenerator interface {
-	Generate(userID, email string) ([]byte, error)
+	Generate(holder applewallet.Holder) ([]byte, error)
 }
 
 type appleWalletStatusResponse struct {
@@ -93,7 +96,6 @@ func newAppleWalletPassGenerator(config appleWalletConfig) (appleWalletPassGener
 		PrivateKey:         privateKey,
 		WWDRCertificate:    wwdrCertificate,
 		Icon:               icon,
-		PortalURL:          config.portalURL,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("configure Apple Wallet passes: %w", err)
@@ -112,6 +114,37 @@ func decodeAppleWalletSecret(name, value string) ([]byte, error) {
 		return nil, fmt.Errorf("decode %s: %w", name, err)
 	}
 	return decoded, nil
+}
+
+// shortcut: hardcoded venue, mirrors DESTINATION in the portal's ticket.ts;
+// move both to the hackathon config once it has one.
+const (
+	passVenue       = "ECSW, UT Dallas"
+	passDestination = "UTD - Engineering and Computer Science West Building"
+)
+
+// passDate prints the event dates the way the acceptance ticket does
+// ("November 15-16", ticketDate in the portal's ticket.ts), or "" when unset.
+func passDate(dateRange store.HackathonDateRange) string {
+	if dateRange.StartDate == nil {
+		return ""
+	}
+	start, err := time.Parse(time.DateOnly, *dateRange.StartDate)
+	if err != nil {
+		return ""
+	}
+	var end time.Time
+	if dateRange.EndDate != nil {
+		end, _ = time.Parse(time.DateOnly, *dateRange.EndDate)
+	}
+	switch {
+	case !end.After(start):
+		return start.Format("January 2")
+	case start.Year() == end.Year() && start.Month() == end.Month():
+		return start.Format("January 2") + "-" + end.Format("2")
+	default:
+		return start.Format("January 2") + " - " + end.Format("January 2")
+	}
 }
 
 // getAppleWalletStatusHandler reports whether this deployment can issue passes.
@@ -148,7 +181,37 @@ func (app *application) getAppleWalletPassHandler(w http.ResponseWriter, r *http
 		return
 	}
 
-	pass, err := app.appleWalletPasses.Generate(user.ID, user.Email)
+	holder := applewallet.Holder{
+		UserID: user.ID,
+		Email:  user.Email,
+		Name:   passFallbackName(user.Email),
+		Code:   app.personCode(user.ID),
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), store.QueryTimeoutDuration)
+	defer cancel()
+	// The ticket details only dress the pass up, so a failed read leaves them
+	// off rather than costing the hacker the pass.
+	a, err := app.store.Application.GetByUserID(ctx, user.ID)
+	switch {
+	case err == nil:
+		if name := hackerName(a); name != "" {
+			holder.Name = name
+		}
+		holder.Venue = passVenue
+		holder.Destination = passDestination
+		if a.MealGroup != nil {
+			holder.Group = *a.MealGroup
+		}
+	case !errors.Is(err, store.ErrNotFound):
+		app.requestLogger(r).Warnw("failed to read application for wallet pass", "error", err)
+	}
+	if dateRange, err := app.store.Settings.GetHackathonDateRange(ctx); err == nil {
+		holder.Date = passDate(dateRange)
+	} else {
+		app.requestLogger(r).Warnw("failed to read event dates for wallet pass", "error", err)
+	}
+
+	pass, err := app.appleWalletPasses.Generate(holder)
 	if err != nil {
 		app.internalServerError(w, r, fmt.Errorf("generate Apple Wallet pass: %w", err))
 		return
@@ -170,4 +233,11 @@ func (app *application) getAppleWalletPassHandler(w http.ResponseWriter, r *http
 	if _, err := w.Write(pass); err != nil {
 		app.requestLogger(r).Errorw("failed to write Apple Wallet pass", "user_id", user.ID, "error", err)
 	}
+}
+
+// passFallbackName names a pass whose holder has no application name (staff,
+// mostly): the part of the email before the @.
+func passFallbackName(email string) string {
+	name, _, _ := strings.Cut(email, "@")
+	return strings.TrimSpace(name)
 }

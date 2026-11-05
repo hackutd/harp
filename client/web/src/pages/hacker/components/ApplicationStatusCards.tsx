@@ -12,6 +12,8 @@ import { useAcceptanceTicketStore } from "@/shared/stores";
 import type { Application } from "@/types";
 
 import {
+  GIVEN_UP_RSVP,
+  isGivenUpRSVP,
   STATUS_LABELS,
   STATUS_MESSAGES,
   STATUS_PILL_CLASSES,
@@ -74,6 +76,16 @@ function travelCardContent(application: Application): TravelCard | null {
       break;
   }
 
+  // A spot given up is final, so there is no "claim it now" path left and
+  // nothing to reimburse, even if travel details were already submitted —
+  // say so instead of pointing at an RSVP the hacker can no longer submit.
+  if (isGivenUpRSVP(application.rsvp_status)) {
+    return {
+      pill: "Travel approved",
+      tone: "neutral",
+      message: `Your travel reimbursement was approved, but ${GIVEN_UP_RSVP[application.rsvp_status].travel}, so there's nothing left to reimburse. If this was a mistake, reach out to the organizing team.`,
+    };
+  }
   // Approved: the next step is the travel RSVP form.
   if (application.travel_rsvp_status === "confirmed") {
     return {
@@ -91,16 +103,6 @@ function travelCardContent(application: Application): TravelCard | null {
       tone: "neutral",
       message:
         "You've declined the travel reimbursement. See you at the event!",
-    };
-  }
-  // Declining the spot is one-shot, so there is no "claim it now" path left —
-  // say so instead of pointing at an RSVP the hacker can no longer submit.
-  if (application.rsvp_status === "declined") {
-    return {
-      pill: "Travel approved",
-      tone: "neutral",
-      message:
-        "Your travel reimbursement was approved, but you declined your spot, so there's nothing left to reimburse. If you declined by mistake, reach out to the organizing team.",
     };
   }
   if (application.rsvp_status !== "confirmed") {
@@ -146,6 +148,8 @@ export function ApplicationStatusCards({
   const travelLink = travelCard?.linkTo;
   const walkInQueue =
     application.status === "waitlisted" ? application.walk_in_queue : null;
+  const checkedIn =
+    application.status === "accepted" && !!application.checked_in;
   // Drafts have nothing submitted to review yet — the card stays static.
   const canViewSubmission = application.status !== "draft";
 
@@ -179,7 +183,11 @@ export function ApplicationStatusCards({
           />
           <div>
             <span className={STATUS_PILL_CLASSES[application.status]}>
-              {walkInQueue ? "Walk-in" : STATUS_LABELS[application.status]}
+              {walkInQueue
+                ? "Walk-in"
+                : checkedIn
+                  ? "Checked in"
+                  : STATUS_LABELS[application.status]}
             </span>
             <h2 className="mt-3 text-xl font-light tracking-tight">
               {walkInQueue ? "Walk-in queue" : "Application status"}
@@ -189,6 +197,12 @@ export function ApplicationStatusCards({
                 <>
                   Stay within 10 minutes of check-in. We&apos;ll email you when
                   it&apos;s your turn.
+                </>
+              ) : checkedIn ? (
+                <>
+                  You&apos;re checked in. Welcome, and happy hacking!
+                  {application.meal_group &&
+                    ` Your meal group is ${application.meal_group}.`}
                 </>
               ) : (
                 STATUS_MESSAGES[application.status]
@@ -262,8 +276,10 @@ export function ApplicationStatusCards({
         </div>
       )}
 
-      {/* Promoted walk-ins skip the RSVP and go straight to check-in. */}
+      {/* Promoted walk-ins skip the RSVP and go straight to check-in. Once
+          checked in, neither prompt has anything left to ask. */}
       {application.status === "accepted" &&
+        !checkedIn &&
         (application.promoted_walk_in ? (
           <div className={`mt-4 ${statusCardShell}`}>
             <p className="text-sm font-normal text-ink">Head to check-in</p>
@@ -312,12 +328,13 @@ export function ApplicationStatusCards({
                 />
               </button>
             )}
-            {application.rsvp_status === "declined" && (
+            {isGivenUpRSVP(application.rsvp_status) && (
               <div className={`mt-4 ${statusCardShell}`}>
-                <span className={pillClass("neutral")}>Spot declined</span>
+                <span className={pillClass("neutral")}>
+                  {GIVEN_UP_RSVP[application.rsvp_status].pill}
+                </span>
                 <p className="mt-3 text-sm font-light text-ink/65">
-                  You&apos;ve declined your spot. Sorry you can&apos;t make it —
-                  we hope to see you next time!
+                  {GIVEN_UP_RSVP[application.rsvp_status].message}
                 </p>
               </div>
             )}

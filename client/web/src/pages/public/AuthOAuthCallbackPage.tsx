@@ -18,7 +18,8 @@ export default function AuthOAuthCallback() {
         const response = await signInAndUp();
 
         if (response.status === "OK") {
-          navigate("/auth/callback");
+          // Replace, so Back never re-sends Google's one-time code (a 500).
+          navigate("/auth/callback", { replace: true });
         } else if (response.status === "NO_EMAIL_GIVEN_BY_PROVIDER") {
           setError(
             "Google did not provide an email address. Please try again or use the magic link option.",

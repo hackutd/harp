@@ -24,7 +24,7 @@ type EmailAudience struct {
 	// Statuses are what the hacker sees: draft, submitted (under review, not
 	// yet released), or a released decision.
 	Statuses   []string     `json:"statuses" validate:"omitempty,dive,oneof=draft submitted accepted waitlisted rejected"`
-	RSVP       []RSVPStatus `json:"rsvp" validate:"omitempty,dive,oneof=pending confirmed declined"`
+	RSVP       []RSVPStatus `json:"rsvp" validate:"omitempty,dive,oneof=pending confirmed declined forfeited withdrawn"`
 	TravelRSVP []RSVPStatus `json:"travel_rsvp" validate:"omitempty,dive,oneof=pending confirmed declined"`
 	CheckedIn  *bool        `json:"checked_in"`
 	// ScanTypes matches anyone scanned for at least one of them.

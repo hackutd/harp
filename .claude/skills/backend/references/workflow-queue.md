@@ -247,7 +247,7 @@ Coverage checklist:
 For `submitVote`, mock the user-scoped variant — assert the admin ID is passed:
 
 ```go
-mockReviews.On("SubmitVote", "rev-1", admin.ID, store.ReviewVoteAccept, (*string)(nil)).Return(review, nil).Once()
+mockReviews.On("SubmitVote", mock.Anything, "rev-1", admin.ID, store.ReviewVoteAccept, (*string)(nil)).Return(review, nil).Once()
 ```
 
 See `cmd/api/reviews_test.go`.

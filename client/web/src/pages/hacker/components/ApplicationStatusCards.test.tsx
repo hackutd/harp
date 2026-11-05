@@ -92,6 +92,52 @@ describe("travel card", () => {
       expect(screen.queryByText(/^Travel/)).not.toBeInTheDocument();
     },
   );
+
+  // A withdrawn hacker may already have sent travel details; the spot is gone,
+  // so the card must not promise a reimbursement follow-up.
+  it.each([
+    ["declined", "pending", "you declined your spot"],
+    ["forfeited", "pending", "your RSVP expired"],
+    ["withdrawn", "confirmed", "you withdrew your RSVP"],
+  ] as const)(
+    "says there is nothing to reimburse once the RSVP is %s",
+    (rsvp_status, travel_rsvp_status, reason) => {
+      renderCards(
+        application({
+          rsvp_status,
+          travel_status: "approved",
+          travel_rsvp_status,
+        }),
+      );
+      expect(
+        screen.getByText(
+          `Your travel reimbursement was approved, but ${reason}, so there's nothing left to reimburse. If this was a mistake, reach out to the organizing team.`,
+        ),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText("Travel details submitted"),
+      ).not.toBeInTheDocument();
+    },
+  );
+});
+
+describe("rsvp card", () => {
+  it.each([
+    ["declined", "Spot declined"],
+    ["forfeited", "RSVP expired"],
+    ["withdrawn", "RSVP withdrawn"],
+  ] as const)(
+    "shows a final %s spot with no way to RSVP",
+    (rsvp_status, pill) => {
+      renderCards(application({ rsvp_status, travel_status: "not_requested" }));
+
+      expect(screen.getByText(pill)).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "RSVP to claim your spot" }),
+      ).not.toBeInTheDocument();
+      expect(screen.queryByText("Spot claimed")).not.toBeInTheDocument();
+    },
+  );
 });
 
 describe("status card", () => {
@@ -142,6 +188,28 @@ describe("status card", () => {
       screen.getByRole("button", { name: "RSVP to claim your spot" }),
     ).toBeInTheDocument();
   });
+
+  it.each([false, true])(
+    "shows Checked in and drops the RSVP and check-in prompts (promoted walk-in: %s)",
+    (promoted_walk_in) => {
+      renderCards(
+        application({
+          checked_in: true,
+          promoted_walk_in,
+          rsvp_status: "confirmed",
+          meal_group: "B",
+        }),
+      );
+
+      expect(screen.getByText("Checked in")).toBeInTheDocument();
+      expect(screen.queryByText("Accepted")).not.toBeInTheDocument();
+      expect(
+        screen.getByText(/Your meal group is B\./, { exact: false }),
+      ).toBeInTheDocument();
+      expect(screen.queryByText("Spot claimed")).not.toBeInTheDocument();
+      expect(screen.queryByText("Head to check-in")).not.toBeInTheDocument();
+    },
+  );
 
   it("shows a queued walk-in badge and live queue position", () => {
     renderCards(

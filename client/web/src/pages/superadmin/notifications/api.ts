@@ -7,7 +7,10 @@ import {
 import type { ApiResponse } from "@/types";
 
 import type {
+  DelayScheduledNotificationsResult,
   GenerateScheduleNotificationsPayload,
+  MealGroupsResponse,
+  MealGroupStatsResponse,
   ScheduledNotification,
   ScheduledNotificationListResponse,
   ScheduledNotificationPayload,
@@ -68,6 +71,39 @@ export async function generateNotificationsFromSchedule(
     "/superadmin/notifications/from-schedule",
     payload,
     "schedule notifications",
+    signal,
+  );
+}
+
+export async function delayScheduledNotifications(
+  ids: string[],
+  minutes: number,
+  signal?: AbortSignal,
+): Promise<ApiResponse<DelayScheduledNotificationsResult>> {
+  return postRequest<DelayScheduledNotificationsResult>(
+    "/superadmin/notifications/delay",
+    { ids, minutes },
+    "scheduled notifications",
+    signal,
+  );
+}
+
+export async function fetchMealGroups(
+  signal?: AbortSignal,
+): Promise<ApiResponse<MealGroupsResponse>> {
+  return getRequest<MealGroupsResponse>(
+    "/superadmin/settings/meal-groups",
+    "meal groups",
+    signal,
+  );
+}
+
+export async function fetchMealGroupStats(
+  signal?: AbortSignal,
+): Promise<ApiResponse<MealGroupStatsResponse>> {
+  return getRequest<MealGroupStatsResponse>(
+    "/superadmin/settings/meal-groups/stats",
+    "meal group stats",
     signal,
   );
 }

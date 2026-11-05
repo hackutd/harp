@@ -16,6 +16,7 @@ import (
 	"github.com/hackutd/harp/internal/gcs"
 	"github.com/hackutd/harp/internal/mailer"
 	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 )
 
 const testAttachmentID = "0123456789abcdef0123456789abcdef"
@@ -109,7 +110,7 @@ func TestSaveEmailTemplateAttachments(t *testing.T) {
 		app := newTestApplication(t)
 		previewWith(app)
 		app.gcsClient.(*gcs.MockClient).On("ObjectExists", mock.Anything, "email-attachments/"+testAttachmentID+".pdf").Return(true, nil)
-		app.store.EmailTemplates.(*store.MockEmailTemplatesStore).On("Save", mock.MatchedBy(func(tmpl *store.EmailTemplate) bool {
+		app.store.EmailTemplates.(*storemock.MockEmailTemplatesStore).On("Save", mock.Anything, mock.MatchedBy(func(tmpl *store.EmailTemplate) bool {
 			return len(tmpl.Attachments) == 1 && tmpl.Attachments[0].Filename == "Travel.pdf"
 		}), false, "superadmin-1").Return(nil).Once()
 
@@ -167,6 +168,7 @@ func TestSendTestEmailWithAttachments(t *testing.T) {
 	storage := app.gcsClient.(*gcs.MockClient)
 	storage.On("ObjectExists", mock.Anything, mock.Anything).Return(true, nil)
 	storage.On("OpenObject", mock.Anything, mock.Anything).Return(io.NopCloser(strings.NewReader("%PDF")), nil)
+	app.store.Application.(*storemock.MockApplicationStore).On("GetByUserID", mock.Anything, "superadmin-1").Return(nil, store.ErrNotFound)
 	m.On("SendTemplate", "superadmin@test.com", "Alex", mock.MatchedBy(func(tmpl mailer.Template) bool {
 		return len(tmpl.Attachments) == 1 && string(tmpl.Attachments[0].Content) == "%PDF"
 	}), mock.Anything).Return(nil).Once()

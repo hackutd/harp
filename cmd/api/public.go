@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -41,18 +42,22 @@ type PublicSponsorListResponse struct {
 	Sponsors []PublicSponsor `json:"sponsors"`
 }
 
-// PublicTrack is the challenge track shape exposed on the public API. See
-// PublicSponsor for why the logo is a URL.
+// PublicTrack is a sponsor's challenge as the public API shows it. Its shape
+// predates challenges living on sponsors, and the marketing site still reads it:
+// ID is the sponsor's, and LogoURL is the sponsor's logo.
 type PublicTrack struct {
 	ID           string            `json:"id"`
 	Title        string            `json:"title"`
 	SponsorName  string            `json:"sponsor_name"`
 	Description  string            `json:"description"`
 	Prizes       store.TrackPrizes `json:"prizes"`
-	LogoURL      string            `json:"logo_url"`
-	DisplayOrder int               `json:"display_order"`
-	CreatedAt    time.Time         `json:"created_at"`
-	UpdatedAt    time.Time         `json:"updated_at"`
+	ResourcesURL string            `json:"resources_url"`
+	// Organizer marks the hackathon's own prizes (hidden sponsor rows).
+	Organizer    bool      `json:"organizer"`
+	LogoURL      string    `json:"logo_url"`
+	DisplayOrder int       `json:"display_order"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
 }
 
 type PublicTrackListResponse struct {
@@ -87,21 +92,25 @@ func (app *application) toPublicSponsor(s store.Sponsor) PublicSponsor {
 	}
 }
 
-func (app *application) toPublicTrack(t store.Track) PublicTrack {
-	prizes := t.Prizes
+// toPublicTrack maps a sponsor's challenge to a track. order is its position in
+// wall order, since the marketing site sorts tracks by display_order alone.
+func (app *application) toPublicTrack(s store.Sponsor, order int) PublicTrack {
+	prizes := s.ChallengePrizes
 	if prizes == nil {
 		prizes = store.TrackPrizes{}
 	}
 	return PublicTrack{
-		ID:           t.ID,
-		Title:        t.Title,
-		SponsorName:  t.SponsorName,
-		Description:  t.Description,
+		ID:           s.ID,
+		Title:        s.ChallengeTitle,
+		SponsorName:  s.Name,
+		Description:  s.ChallengeStatement,
 		Prizes:       prizes,
-		LogoURL:      app.publicLogoURL("tracks", t.ID, t.HasLogo, t.UpdatedAt),
-		DisplayOrder: t.DisplayOrder,
-		CreatedAt:    t.CreatedAt,
-		UpdatedAt:    t.UpdatedAt,
+		ResourcesURL: s.ChallengeResourcesURL,
+		Organizer:    s.Hidden,
+		LogoURL:      app.publicLogoURL("sponsors", s.ID, s.HasLogo, s.UpdatedAt),
+		DisplayOrder: order,
+		CreatedAt:    s.CreatedAt,
+		UpdatedAt:    s.UpdatedAt,
 	}
 }
 
@@ -163,7 +172,7 @@ func (app *application) getPublicScheduleHandler(w http.ResponseWriter, r *http.
 // getPublicSponsorsHandler returns all sponsors (public, API key auth)
 //
 //	@Summary		Get sponsors (Public)
-//	@Description	Returns all sponsors grouped by tier in the admin-set tier order (tiers not in it last), then by display order within a tier. Each sponsor's logo is referenced by logo_url (an absolute, versioned URL to /public/sponsors/{sponsorID}/logo), or "" when the sponsor has no logo. Logo bytes are not inlined.
+//	@Description	Returns all sponsors except hidden ones, grouped by tier in the admin-set tier order (tiers not in it last), then by display order within a tier. Each sponsor's logo is referenced by logo_url (an absolute, versioned URL to /public/sponsors/{sponsorID}/logo), or "" when the sponsor has no logo. Logo bytes are not inlined.
 //	@Tags			public
 //	@Produce		json
 //	@Param			X-API-Key	header		string	true	"API Key"
@@ -172,27 +181,37 @@ func (app *application) getPublicScheduleHandler(w http.ResponseWriter, r *http.
 //	@Failure		500			{object}	object{error=string}
 //	@Router			/public/sponsors [get]
 func (app *application) getPublicSponsorsHandler(w http.ResponseWriter, r *http.Request) {
-	sponsors, err := app.store.Sponsors.List(r.Context())
+	sponsors, err := app.sponsorsInWallOrder(r.Context())
 	if err != nil {
 		app.internalServerError(w, r, err)
 		return
 	}
-
-	tierOrder, err := app.store.Settings.GetSponsorTierOrder(r.Context())
-	if err != nil {
-		app.internalServerError(w, r, err)
-		return
-	}
-	sortSponsorsByTier(sponsors, tierOrder)
 
 	out := make([]PublicSponsor, 0, len(sponsors))
 	for _, s := range sponsors {
-		out = append(out, app.toPublicSponsor(s))
+		if !s.Hidden {
+			out = append(out, app.toPublicSponsor(s))
+		}
 	}
 
 	if err := app.jsonResponse(w, http.StatusOK, PublicSponsorListResponse{Sponsors: out}); err != nil {
 		app.internalServerError(w, r, err)
 	}
+}
+
+// sponsorsInWallOrder lists every sponsor, hidden ones included, in the order
+// the public sponsor wall shows them.
+func (app *application) sponsorsInWallOrder(ctx context.Context) ([]store.Sponsor, error) {
+	sponsors, err := app.store.Sponsors.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	tierOrder, err := app.store.Settings.GetSponsorTierOrder(ctx)
+	if err != nil {
+		return nil, err
+	}
+	sortSponsorsByTier(sponsors, tierOrder)
+	return sponsors, nil
 }
 
 // sortSponsorsByTier orders sponsors by their tier's position in tierOrder,
@@ -265,10 +284,10 @@ func (app *application) getPublicFAQHandler(w http.ResponseWriter, r *http.Reque
 	app.listFAQsHandler(w, r)
 }
 
-// getPublicTracksHandler returns all challenge tracks (public, API key auth)
+// getPublicTracksHandler returns every sponsor's challenge (public, API key auth)
 //
 //	@Summary		Get tracks (Public)
-//	@Description	Returns all challenge tracks, ordered by display order. Each track's logo is referenced by logo_url (an absolute, versioned URL to /public/tracks/{trackID}/logo), or "" when the track has no logo. Logo bytes are not inlined.
+//	@Description	Returns one track per sponsor with a challenge, hidden sponsors included (organizer=true: the hackathon's own prizes), in sponsor wall order; display_order is the track's position in that order. id is the sponsor's ID, sponsor_name its name, and logo_url its logo (an absolute, versioned URL to /public/sponsors/{sponsorID}/logo), or "" when the sponsor has no logo. Logo bytes are not inlined.
 //	@Tags			public
 //	@Produce		json
 //	@Param			X-API-Key	header		string	true	"API Key"
@@ -277,54 +296,20 @@ func (app *application) getPublicFAQHandler(w http.ResponseWriter, r *http.Reque
 //	@Failure		500			{object}	object{error=string}
 //	@Router			/public/tracks [get]
 func (app *application) getPublicTracksHandler(w http.ResponseWriter, r *http.Request) {
-	tracks, err := app.store.Tracks.List(r.Context())
+	sponsors, err := app.sponsorsInWallOrder(r.Context())
 	if err != nil {
 		app.internalServerError(w, r, err)
 		return
 	}
 
-	out := make([]PublicTrack, 0, len(tracks))
-	for _, t := range tracks {
-		out = append(out, app.toPublicTrack(t))
+	out := make([]PublicTrack, 0, len(sponsors))
+	for _, s := range sponsors {
+		if s.ChallengeTitle != "" {
+			out = append(out, app.toPublicTrack(s, len(out)))
+		}
 	}
 
 	if err := app.jsonResponse(w, http.StatusOK, PublicTrackListResponse{Tracks: out}); err != nil {
 		app.internalServerError(w, r, err)
 	}
-}
-
-// getPublicTrackLogoHandler serves a track's logo as an image (public, no auth)
-//
-//	@Summary		Get track logo (Public)
-//	@Description	Returns the track's logo as raw image bytes with the stored content type. No API key is required so the URL can be used directly in an <img> tag or by an image optimizer. Responses carry an ETag; when ?v matches the current version the response is immutable for a year, otherwise it is cacheable for five minutes.
-//	@Tags			public
-//	@Produce		image/png
-//	@Produce		image/jpeg
-//	@Produce		image/webp
-//	@Produce		image/gif
-//	@Param			trackID	path	string	true	"Track ID"
-//	@Param			v		query	string	false	"Logo version (updated_at as unix seconds), as embedded in logo_url"
-//	@Success		200		{file}	binary
-//	@Success		304
-//	@Failure		404	{object}	object{error=string}
-//	@Failure		500	{object}	object{error=string}
-//	@Router			/public/tracks/{trackID}/logo [get]
-func (app *application) getPublicTrackLogoHandler(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "trackID")
-	if id == "" {
-		app.badRequestResponse(w, r, errors.New("missing track ID"))
-		return
-	}
-
-	track, err := app.store.Tracks.GetByID(r.Context(), id)
-	if err != nil {
-		if errors.Is(err, store.ErrNotFound) {
-			app.notFoundResponse(w, r, errors.New("track not found"))
-			return
-		}
-		app.internalServerError(w, r, err)
-		return
-	}
-
-	app.serveLogo(w, r, track.LogoData, track.LogoContentType, track.UpdatedAt)
 }

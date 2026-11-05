@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -27,7 +28,6 @@ type ResetHackathonPayload struct {
 	ResetNotifications bool `json:"reset_notifications"`
 	ResetSponsors      bool `json:"reset_sponsors"`
 	ResetFAQs          bool `json:"reset_faqs"`
-	ResetTracks        bool `json:"reset_tracks"`
 	ResetReferrals     bool `json:"reset_referrals"`
 	ResetConfig        bool `json:"reset_config"`
 }
@@ -42,7 +42,6 @@ func (p ResetHackathonPayload) toStoreOptions() store.ResetOptions {
 		Settings:      p.ResetSettings,
 		Sponsors:      p.ResetSponsors,
 		FAQs:          p.ResetFAQs,
-		Tracks:        p.ResetTracks,
 		Referrals:     p.ResetReferrals,
 		Config:        p.ResetConfig,
 	}
@@ -57,7 +56,6 @@ type ResetHackathonResponse struct {
 	ResetNotifications bool `json:"reset_notifications"`
 	ResetSponsors      bool `json:"reset_sponsors"`
 	ResetFAQs          bool `json:"reset_faqs"`
-	ResetTracks        bool `json:"reset_tracks"`
 	ResetReferrals     bool `json:"reset_referrals"`
 	ResetConfig        bool `json:"reset_config"`
 	// ResumesDeleted counts the resume files queued for removal from object
@@ -72,7 +70,7 @@ type ResetHackathonResponse struct {
 // resetHackathonHandler resets hackathon data based on options
 //
 //	@Summary		Reset hackathon data (Super Admin)
-//	@Description	Resets selected hackathon data (applications and walk-in queue, scans, scan types, schedule, notifications, sponsors, FAQs, challenge tracks, referral links, settings, per-cycle config). Resetting applications or config also closes applications. Database work is performed in a single transaction; resume files are removed from object storage in the background.
+//	@Description	Resets selected hackathon data (applications and walk-in queue, scans, scan types, schedule, notifications, sponsors and their challenges, FAQs, referral links, settings, per-cycle config). Resetting applications or config also closes applications. Database work is performed in a single transaction; resume files are removed from object storage in the background.
 //	@Tags			superadmin
 //	@Accept			json
 //	@Produce		json
@@ -129,7 +127,6 @@ func (app *application) resetHackathonHandler(w http.ResponseWriter, r *http.Req
 		ResetNotifications: req.ResetNotifications,
 		ResetSponsors:      req.ResetSponsors,
 		ResetFAQs:          req.ResetFAQs,
-		ResetTracks:        req.ResetTracks,
 		ResetReferrals:     req.ResetReferrals,
 		ResetConfig:        req.ResetConfig,
 		ResumesDeleted:     resumesQueued,
@@ -142,12 +139,21 @@ func (app *application) resetHackathonHandler(w http.ResponseWriter, r *http.Req
 }
 
 // isHackathonUploadPath reports whether a stored object is a per-cycle hacker
-// upload — a resume, a travel receipt or a shared ticket — and so belongs to a
-// reset's cleanup.
+// upload — a resume, a travel receipt, a shared ticket or a 3D print — and so
+// belongs to a reset's cleanup.
 // Profile photos are not: they belong to the user.
 func isHackathonUploadPath(objectPath string) bool {
 	if _, ok := resumeStoragePrefixFromPath(objectPath); ok {
 		return true
+	}
+	if _, ok := printObjectOwner(objectPath); ok {
+		return true
+	}
+	// A print's picture sits beside its STL.
+	if stl, ok := strings.CutSuffix(objectPath, ".png"); ok {
+		if _, ok := printObjectOwner(stl + ".stl"); ok {
+			return true
+		}
 	}
 	return isTravelReceiptObjectPath(objectPath) || isShareTicketObjectPath(objectPath)
 }

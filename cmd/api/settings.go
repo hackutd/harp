@@ -648,14 +648,6 @@ type AdminFAQEditToggleResponse struct {
 	Enabled bool `json:"enabled"`
 }
 
-type SetAdminTrackEditTogglePayload struct {
-	Enabled bool `json:"enabled"`
-}
-
-type AdminTrackEditToggleResponse struct {
-	Enabled bool `json:"enabled"`
-}
-
 type SetHackathonDateRangePayload struct {
 	StartDate string `json:"start_date" validate:"required"`
 	EndDate   string `json:"end_date" validate:"required"`
@@ -938,68 +930,6 @@ func (app *application) setAdminFAQEditToggle(w http.ResponseWriter, r *http.Req
 	}
 }
 
-// getAdminTrackEditToggle returns whether admins can edit challenge tracks
-//
-//	@Summary		Get admin track edit state (Super Admin)
-//	@Description	Returns whether users with admin role can create, update, and delete challenge tracks
-//	@Tags			superadmin/settings
-//	@Produce		json
-//	@Success		200	{object}	AdminTrackEditToggleResponse
-//	@Failure		401	{object}	object{error=string}
-//	@Failure		403	{object}	object{error=string}
-//	@Failure		500	{object}	object{error=string}
-//	@Security		CookieAuth
-//	@Router			/superadmin/settings/admin-track-edit-toggle [get]
-func (app *application) getAdminTrackEditToggle(w http.ResponseWriter, r *http.Request) {
-	enabled, err := app.store.Settings.GetAdminTrackEditEnabled(r.Context())
-	if err != nil {
-		app.internalServerError(w, r, err)
-		return
-	}
-
-	response := AdminTrackEditToggleResponse{
-		Enabled: enabled,
-	}
-
-	if err := app.jsonResponse(w, http.StatusOK, response); err != nil {
-		app.internalServerError(w, r, err)
-	}
-}
-
-// setAdminTrackEditToggle updates whether admins can edit challenge tracks
-//
-//	@Summary		Set admin track edit state (Super Admin)
-//	@Description	Updates whether users with admin role can create, update, and delete challenge tracks
-//	@Tags			superadmin/settings
-//	@Accept			json
-//	@Produce		json
-//	@Param			enabled	body		SetAdminTrackEditTogglePayload	true	"Admin track editing enabled state"
-//	@Success		200		{object}	AdminTrackEditToggleResponse
-//	@Failure		400		{object}	object{error=string}
-//	@Failure		401		{object}	object{error=string}
-//	@Failure		403		{object}	object{error=string}
-//	@Failure		500		{object}	object{error=string}
-//	@Security		CookieAuth
-//	@Router			/superadmin/settings/admin-track-edit-toggle [post]
-func (app *application) setAdminTrackEditToggle(w http.ResponseWriter, r *http.Request) {
-	var req SetAdminTrackEditTogglePayload
-	if err := readJSON(w, r, &req); err != nil {
-		app.badRequestResponse(w, r, err)
-		return
-	}
-
-	if err := app.store.Settings.SetAdminTrackEditEnabled(r.Context(), req.Enabled); err != nil {
-		app.internalServerError(w, r, err)
-		return
-	}
-
-	response := AdminTrackEditToggleResponse(req)
-
-	if err := app.jsonResponse(w, http.StatusOK, response); err != nil {
-		app.internalServerError(w, r, err)
-	}
-}
-
 // getHackathonDateRange returns hackathon start/end dates
 //
 //	@Summary		Get hackathon date range (Super Admin)
@@ -1267,7 +1197,7 @@ func (app *application) getMealGroups(w http.ResponseWriter, r *http.Request) {
 // updateMealGroups replaces all meal group names
 //
 //	@Summary		Update meal groups (Super Admin)
-//	@Description	Replaces the available meal group names with the provided array
+//	@Description	Replaces the available meal group names with the provided array. Returns 409 if a group targeted by a pending notification would be renamed or removed.
 //	@Tags			superadmin/settings
 //	@Accept			json
 //	@Produce		json
@@ -1276,6 +1206,7 @@ func (app *application) getMealGroups(w http.ResponseWriter, r *http.Request) {
 //	@Failure		400		{object}	object{error=string}
 //	@Failure		401		{object}	object{error=string}
 //	@Failure		403		{object}	object{error=string}
+//	@Failure		409		{object}	object{error=string}
 //	@Failure		500		{object}	object{error=string}
 //	@Security		CookieAuth
 //	@Router			/superadmin/settings/meal-groups [put]
@@ -1303,6 +1234,20 @@ func (app *application) updateMealGroups(w http.ResponseWriter, r *http.Request)
 			return
 		}
 		nameMap[name] = true
+	}
+
+	// A pending notification for a group that no longer exists would reach nobody,
+	// so renaming or removing a group it targets is refused until it is edited or deleted.
+	inUse, err := app.store.ScheduledNotifications.PendingMealGroups(r.Context())
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
+	for _, name := range inUse {
+		if !nameMap[name] {
+			app.conflictResponse(w, r, errors.New("meal group "+name+" is targeted by a pending notification; edit or delete that notification first"))
+			return
+		}
 	}
 
 	if err := app.store.Settings.SetMealGroups(r.Context(), req.Groups); err != nil {

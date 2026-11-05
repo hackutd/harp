@@ -10,6 +10,17 @@ import { Link } from "react-router";
 import { toast } from "sonner";
 
 import { fireAcceptedConfetti, PARTY_COLORS } from "@/components/confetti";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -324,27 +335,78 @@ export function MemberActions({
             </p>
           )
         ) : conn.status === "accepted" ? (
-          <Button
-            variant="ghost"
-            className="h-11 rounded-full text-red-400 hover:bg-red-400/10 hover:text-red-400"
-            loading={busy}
-            onClick={() => void handleRemove()}
-          >
-            Remove connection
-          </Button>
+          // Confirmed first: Remove takes Accept's spot, so a double tap would undo it.
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button
+                variant="ghost"
+                className="h-11 rounded-full text-red-400 hover:bg-red-400/10 hover:text-red-400"
+                loading={busy}
+              >
+                Remove connection
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent className="rounded-xl border-ink/10">
+              <AlertDialogHeader>
+                <AlertDialogTitle className="font-light tracking-tight text-ink">
+                  Remove {name}?
+                </AlertDialogTitle>
+                <AlertDialogDescription className="font-light text-ink/65">
+                  You&apos;ll both lose each other&apos;s contact info, and
+                  you&apos;d have to send a new request to connect again.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter className="gap-3">
+                <AlertDialogCancel className="h-11 rounded-full border-ink/10 px-6 font-normal hover:bg-ink/5">
+                  Keep connection
+                </AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={() => void handleRemove()}
+                  className="h-11 rounded-full bg-destructive px-6 font-normal text-white hover:bg-destructive-hover"
+                >
+                  Remove
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         ) : conn.outgoing ? (
           <>
             <Button disabled className="h-11 rounded-full">
               Requested
             </Button>
-            <Button
-              variant="ghost"
-              className="h-11 rounded-full text-ink/65 hover:text-ink"
-              disabled={busy}
-              onClick={() => void handleRemove()}
-            >
-              Withdraw request
-            </Button>
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button
+                  variant="ghost"
+                  className="h-11 rounded-full text-ink/65 hover:text-ink"
+                  disabled={busy}
+                >
+                  Withdraw request
+                </Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent className="rounded-xl border-ink/10">
+                <AlertDialogHeader>
+                  <AlertDialogTitle className="font-light tracking-tight text-ink">
+                    Withdraw your request?
+                  </AlertDialogTitle>
+                  <AlertDialogDescription className="font-light text-ink/65">
+                    {name} won&apos;t be able to accept it. You can send a new
+                    one later.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter className="gap-3">
+                  <AlertDialogCancel className="h-11 rounded-full border-ink/10 px-6 font-normal hover:bg-ink/5">
+                    Keep request
+                  </AlertDialogCancel>
+                  <AlertDialogAction
+                    onClick={() => void handleRemove()}
+                    className="h-11 rounded-full bg-destructive px-6 font-normal text-white hover:bg-destructive-hover"
+                  >
+                    Withdraw
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
           </>
         ) : (
           <div className="grid grid-cols-2 gap-2">
@@ -366,14 +428,47 @@ export function MemberActions({
           </div>
         )}
         {canModerate && (
-          <Button
-            variant="ghost"
-            className="h-11 rounded-full text-ink/65 hover:text-ink"
-            disabled={busy}
-            onClick={() => void handleHidden()}
-          >
-            {member.hidden ? "Show in directory" : "Hide from directory"}
-          </Button>
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button
+                variant="ghost"
+                className="h-11 rounded-full text-ink/65 hover:text-ink"
+                disabled={busy}
+              >
+                {member.hidden ? "Show in directory" : "Hide from directory"}
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent className="rounded-xl border-ink/10">
+              <AlertDialogHeader>
+                <AlertDialogTitle className="font-light tracking-tight text-ink">
+                  {member.hidden
+                    ? `Show ${name} in the directory?`
+                    : `Hide ${name} from the directory?`}
+                </AlertDialogTitle>
+                <AlertDialogDescription className="font-light text-ink/65">
+                  {member.hidden
+                    ? "Everyone will see their card again, unless they've hidden it themselves."
+                    : "Only organizers will see their card. You can show it again from here."}
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter className="gap-3">
+                <AlertDialogCancel className="h-11 rounded-full border-ink/10 px-6 font-normal hover:bg-ink/5">
+                  Cancel
+                </AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={() => void handleHidden()}
+                  className={cn(
+                    "h-11 rounded-full px-6 font-normal text-white",
+                    member.hidden
+                      ? "bg-tide hover:bg-tide-hover"
+                      : "bg-destructive hover:bg-destructive-hover",
+                  )}
+                >
+                  {member.hidden ? "Show" : "Hide"}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         )}
       </div>
     </>

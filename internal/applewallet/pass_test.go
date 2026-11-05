@@ -16,6 +16,7 @@ import (
 	"image/png"
 	"io"
 	"math/big"
+	"slices"
 	"testing"
 	"time"
 
@@ -25,7 +26,16 @@ import (
 func TestGenerateCreatesSignedPassWithUserQRCode(t *testing.T) {
 	generator := newTestGenerator(t)
 
-	pass, err := generator.Generate("user-123", "hacker@example.com")
+	pass, err := generator.Generate(Holder{
+		UserID:      "user-123",
+		Email:       "hacker@example.com",
+		Code:        "https://harp.example.com/u/user-123?k=sig",
+		Name:        "Ada Lovelace",
+		Group:       "B",
+		Date:        "November 15-16",
+		Venue:       "ECSW, UT Dallas",
+		Destination: "UTD - Engineering and Computer Science West Building",
+	})
 	if err != nil {
 		t.Fatalf("Generate() error = %v", err)
 	}
@@ -54,6 +64,12 @@ func TestGenerateCreatesSignedPassWithUserQRCode(t *testing.T) {
 		"icon.png",
 		"icon@2x.png",
 		"icon@3x.png",
+		"strip.png",
+		"strip@2x.png",
+		"strip@3x.png",
+		"artwork.png",
+		"artwork@2x.png",
+		"artwork@3x.png",
 		"manifest.json",
 		"signature",
 	} {
@@ -69,11 +85,58 @@ func TestGenerateCreatesSignedPassWithUserQRCode(t *testing.T) {
 	if definition.SerialNumber != "user-123" {
 		t.Errorf("serialNumber = %q, want user-123", definition.SerialNumber)
 	}
-	if len(definition.Barcodes) != 1 || definition.Barcodes[0].Message != "https://harp.example.com/u/user-123" {
+	if len(definition.Barcodes) != 1 || definition.Barcodes[0].Message != "https://harp.example.com/u/user-123?k=sig" {
 		t.Errorf("QR barcode does not link to the user's card: %#v", definition.Barcodes)
 	}
-	if len(definition.Generic.SecondaryFields) != 1 || definition.Generic.SecondaryFields[0].Value != "hacker@example.com" {
-		t.Errorf("attendee field does not contain the email: %#v", definition.Generic.SecondaryFields)
+	if definition.Barcodes[0].AltText != "" {
+		t.Errorf("QR altText = %q, want none (Wallet prints it inside the QR box)", definition.Barcodes[0].AltText)
+	}
+	ticket := definition.EventTicket
+	for _, check := range []struct {
+		name   string
+		fields []passField
+		want   []string
+	}{
+		{"header", ticket.HeaderFields, []string{"B"}},
+		{"primary", ticket.PrimaryFields, []string{"Ada Lovelace"}},
+		{"secondary", ticket.SecondaryFields, []string{"November 15-16"}},
+		{"auxiliary", ticket.AuxiliaryFields, []string{"ECSW, UT Dallas"}},
+		{"back", ticket.BackFields, []string{
+			"UTD - Engineering and Computer Science West Building",
+			"hacker@example.com",
+			"Show this pass at check-in, meals, and events.",
+		}},
+	} {
+		var got []string
+		for _, field := range check.fields {
+			got = append(got, field.Value)
+		}
+		if !slices.Equal(got, check.want) {
+			t.Errorf("%s fields = %#v, want %q", check.name, check.fields, check.want)
+		}
+	}
+	poster := definition.PosterGeneric
+	for _, check := range []struct {
+		name   string
+		fields []passField
+		want   []string
+	}{
+		{"poster primary", poster.PrimaryFields, []string{"Ada Lovelace", "B", "hacker@example.com"}},
+	} {
+		var got []string
+		for _, field := range check.fields {
+			got = append(got, field.Value)
+		}
+		if !slices.Equal(got, check.want) {
+			t.Errorf("%s fields = %#v, want %q", check.name, check.fields, check.want)
+		}
+	}
+	if poster.HeaderFields != nil {
+		t.Errorf("poster header fields = %#v, want none", poster.HeaderFields)
+	}
+	wantBack := append([]passField{{Key: "date", Label: "Date", Value: "November 15-16"}}, ticket.BackFields...)
+	if !slices.Equal(poster.BackFields, wantBack) {
+		t.Errorf("poster back fields = %#v, want the date and the event ticket's", poster.BackFields)
 	}
 
 	var manifest map[string]string
@@ -97,10 +160,34 @@ func TestGenerateCreatesSignedPassWithUserQRCode(t *testing.T) {
 	}
 }
 
+// Before check-in there is no group, and an organizer has no application:
+// those fields come off the pass instead of showing blank.
+func TestGenerateLeavesOffMissingDetails(t *testing.T) {
+	definition := newTestGenerator(t).passDefinition(Holder{UserID: "user-123", Code: "https://harp.example.com/u/user-123?k=sig"})
+
+	ticket := definition.EventTicket
+	if ticket.HeaderFields != nil || ticket.SecondaryFields != nil || ticket.AuxiliaryFields != nil {
+		t.Errorf("empty details still shown: %#v", ticket)
+	}
+	if len(ticket.PrimaryFields) != 1 || ticket.PrimaryFields[0].Value != "Hacker" {
+		t.Errorf("primary field = %#v, want the Hacker fallback", ticket.PrimaryFields)
+	}
+	if len(ticket.BackFields) != 1 || ticket.BackFields[0].Key != "instructions" {
+		t.Errorf("back fields = %#v, want only the instructions", ticket.BackFields)
+	}
+	poster := definition.PosterGeneric
+	if poster.HeaderFields != nil || poster.FooterFields != nil {
+		t.Errorf("empty poster details still shown: %#v", poster)
+	}
+	if !slices.Equal(poster.PrimaryFields, ticket.PrimaryFields) || !slices.Equal(poster.BackFields, ticket.BackFields) {
+		t.Errorf("poster fields = %#v, want the event ticket's", poster)
+	}
+}
+
 func TestGenerateRequiresUserID(t *testing.T) {
 	generator := newTestGenerator(t)
 
-	if _, err := generator.Generate("", "hacker@example.com"); err == nil {
+	if _, err := generator.Generate(Holder{Email: "hacker@example.com", Code: "https://harp.example.com/u/?k=sig"}); err == nil {
 		t.Fatal("Generate() error = nil, want an error")
 	}
 }
@@ -161,7 +248,6 @@ func newTestGenerator(t *testing.T) *Generator {
 		PrivateKey:         privateKey,
 		WWDRCertificate:    wwdrDER,
 		Icon:               testIcon(t),
-		PortalURL:          "https://harp.example.com/",
 	})
 	if err != nil {
 		t.Fatalf("New() error = %v", err)

@@ -61,8 +61,8 @@ func (s *sender) SendDecisionsReleasedEmail(toEmail, toName string) error {
 	return s.sendKey(KeyDecisionsReleased, toEmail, toName, TemplateData{Name: toName, Email: toEmail})
 }
 
-func (s *sender) SendQREmail(toEmail, toName, userID string) error {
-	return s.sendKey(KeyQR, toEmail, toName, TemplateData{Name: toName, Email: toEmail, UserID: userID})
+func (s *sender) SendQREmail(toEmail, toName, qrCode string) error {
+	return s.sendKey(KeyQR, toEmail, toName, TemplateData{Name: toName, Email: toEmail, QRCode: qrCode})
 }
 
 func (s *sender) SendWalkInQueuedEmail(toEmail string, position int) error {
@@ -77,6 +77,20 @@ func (s *sender) SendWalkInAcceptedEmail(toEmail string) error {
 		return fmt.Errorf("sending walk-in accepted email: %w", err)
 	}
 	return nil
+}
+
+func (s *sender) SendHardwareDecisionEmail(toEmail, toName string, approved bool, data TemplateData) error {
+	key := KeyHardwareRejected
+	if approved {
+		key = KeyHardwareApproved
+	}
+	data.Name, data.Email = toName, toEmail
+	return s.sendKey(key, toEmail, toName, data)
+}
+
+func (s *sender) SendPrintEmail(toEmail, toName, key string, data TemplateData) error {
+	data.Name, data.Email = toName, toEmail
+	return s.sendKey(key, toEmail, toName, data)
 }
 
 func (s *sender) SendTemplate(toEmail, toName string, t Template, data TemplateData) error {
@@ -154,10 +168,10 @@ func (s *sender) compose(t Template, toEmail, toName string, data TemplateData) 
 	msg := message{from: id, replyTo: id.ReplyTo, toEmail: toEmail, toName: toName, subject: subject, html: html,
 		attachments: append([]Attachment(nil), t.Attachments...), unsubscribe: t.Unsubscribe}
 	if t.AttachQR {
-		if data.UserID == "" {
-			return message{}, fmt.Errorf("no user to make a QR code for")
+		if data.QRCode == "" {
+			return message{}, fmt.Errorf("no QR code to attach")
 		}
-		qr, err := qrAttachment(id.HackathonName, data.UserID)
+		qr, err := qrAttachment(id.HackathonName, data.QRCode)
 		if err != nil {
 			return message{}, err
 		}

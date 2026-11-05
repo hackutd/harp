@@ -11,13 +11,15 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
 func TestSearchUsers(t *testing.T) {
 	app := newTestApplication(t)
-	mockUsers := app.store.Users.(*store.MockUsersStore)
+	mockUsers := app.store.Users.(*storemock.MockUsersStore)
 
 	t.Run("should return matching users", func(t *testing.T) {
 		firstName := "John"
@@ -34,7 +36,7 @@ func TestSearchUsers(t *testing.T) {
 			TotalCount: 1,
 		}
 
-		mockUsers.On("Search", "john", 20, 0).Return(result, nil).Once()
+		mockUsers.On("Search", mock.Anything, "john", 20, 0).Return(result, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/?search=john", nil)
 		require.NoError(t, err)
@@ -78,7 +80,7 @@ func TestSearchUsers(t *testing.T) {
 			TotalCount: 0,
 		}
 
-		mockUsers.On("Search", "test", 10, 5).Return(result, nil).Once()
+		mockUsers.On("Search", mock.Anything, "test", 10, 5).Return(result, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/?search=test&limit=10&offset=5", nil)
 		require.NoError(t, err)
@@ -93,7 +95,7 @@ func TestSearchUsers(t *testing.T) {
 
 func TestUpdateUserRole(t *testing.T) {
 	app := newTestApplication(t)
-	mockUsers := app.store.Users.(*store.MockUsersStore)
+	mockUsers := app.store.Users.(*storemock.MockUsersStore)
 
 	t.Run("should update role to admin", func(t *testing.T) {
 		returned := &store.User{
@@ -101,7 +103,7 @@ func TestUpdateUserRole(t *testing.T) {
 			Email: "hacker@test.com",
 			Role:  store.RoleAdmin,
 		}
-		mockUsers.On("UpdateRole", "user-1", store.RoleAdmin).Return(returned, nil).Once()
+		mockUsers.On("UpdateRole", mock.Anything, "user-1", store.RoleAdmin).Return(returned, nil).Once()
 
 		body := `{"role":"admin"}`
 		req, err := http.NewRequest(http.MethodPatch, "/", strings.NewReader(body))
@@ -126,7 +128,7 @@ func TestUpdateUserRole(t *testing.T) {
 	})
 
 	t.Run("should return 404 when user not found", func(t *testing.T) {
-		mockUsers.On("UpdateRole", "nonexistent", store.RoleAdmin).Return(nil, store.ErrNotFound).Once()
+		mockUsers.On("UpdateRole", mock.Anything, "nonexistent", store.RoleAdmin).Return(nil, store.ErrNotFound).Once()
 
 		body := `{"role":"admin"}`
 		req, err := http.NewRequest(http.MethodPatch, "/", strings.NewReader(body))
@@ -185,11 +187,11 @@ func TestDeleteUser(t *testing.T) {
 
 	t.Run("should delete the user", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockUsers := app.store.Users.(*store.MockUsersStore)
+		mockUsers := app.store.Users.(*storemock.MockUsersStore)
 
 		target := &store.User{ID: "user-1", SuperTokensUserID: "st-user-1", Email: "hacker@test.com", Role: store.RoleHacker}
-		mockUsers.On("GetByID", "user-1").Return(target, nil).Once()
-		mockUsers.On("Delete", "user-1").Return(&store.DeletedUserPaths{}, nil).Once()
+		mockUsers.On("GetByID", mock.Anything, "user-1").Return(target, nil).Once()
+		mockUsers.On("Delete", mock.Anything, "user-1").Return(&store.DeletedUserPaths{}, nil).Once()
 
 		rr := executeRequest(newDeleteRequest(t, "user-1", newSuperAdminUser()), http.HandlerFunc(app.deleteUserHandler))
 		checkResponseCode(t, http.StatusNoContent, rr.Code)
@@ -200,9 +202,9 @@ func TestDeleteUser(t *testing.T) {
 
 	t.Run("should return 404 when the user does not exist", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockUsers := app.store.Users.(*store.MockUsersStore)
+		mockUsers := app.store.Users.(*storemock.MockUsersStore)
 
-		mockUsers.On("GetByID", "nonexistent").Return(nil, store.ErrNotFound).Once()
+		mockUsers.On("GetByID", mock.Anything, "nonexistent").Return(nil, store.ErrNotFound).Once()
 
 		rr := executeRequest(newDeleteRequest(t, "nonexistent", newSuperAdminUser()), http.HandlerFunc(app.deleteUserHandler))
 		checkResponseCode(t, http.StatusNotFound, rr.Code)
@@ -212,15 +214,15 @@ func TestDeleteUser(t *testing.T) {
 
 	t.Run("should return 409 when deleting yourself", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockUsers := app.store.Users.(*store.MockUsersStore)
+		mockUsers := app.store.Users.(*storemock.MockUsersStore)
 
 		actor := newSuperAdminUser()
 		rr := executeRequest(newDeleteRequest(t, actor.ID, actor), http.HandlerFunc(app.deleteUserHandler))
 		checkResponseCode(t, http.StatusConflict, rr.Code)
 
 		// The guard must short-circuit before anything touches the store.
-		mockUsers.AssertNotCalled(t, "GetByID", actor.ID)
-		mockUsers.AssertNotCalled(t, "Delete", actor.ID)
+		mockUsers.AssertNotCalled(t, "GetByID", mock.Anything, actor.ID)
+		mockUsers.AssertNotCalled(t, "Delete", mock.Anything, actor.ID)
 	})
 
 	t.Run("should return 400 when the user ID is missing", func(t *testing.T) {
@@ -245,11 +247,11 @@ func TestDeleteUser(t *testing.T) {
 
 	t.Run("should return 500 when the store fails", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockUsers := app.store.Users.(*store.MockUsersStore)
+		mockUsers := app.store.Users.(*storemock.MockUsersStore)
 
 		target := &store.User{ID: "user-1", SuperTokensUserID: "st-user-1", Role: store.RoleHacker}
-		mockUsers.On("GetByID", "user-1").Return(target, nil).Once()
-		mockUsers.On("Delete", "user-1").Return(nil, errors.New("db down")).Once()
+		mockUsers.On("GetByID", mock.Anything, "user-1").Return(target, nil).Once()
+		mockUsers.On("Delete", mock.Anything, "user-1").Return(nil, errors.New("db down")).Once()
 
 		rr := executeRequest(newDeleteRequest(t, "user-1", newSuperAdminUser()), http.HandlerFunc(app.deleteUserHandler))
 		checkResponseCode(t, http.StatusInternalServerError, rr.Code)

@@ -1,4 +1,4 @@
-import { IconDownload, IconWallet } from "@tabler/icons-react";
+import { IconDownload, IconRefresh } from "@tabler/icons-react";
 import {
   type CSSProperties,
   type MouseEvent,
@@ -8,6 +8,7 @@ import {
 import { toast } from "sonner";
 import Session from "supertokens-auth-react/recipe/session";
 
+import addToAppleWalletSrc from "@/assets/add-to-apple-wallet.svg";
 import { getRequest } from "@/shared/lib/api";
 import { personCodeURL } from "@/shared/lib/connect-code";
 import { saveQrPng } from "@/shared/lib/qr-code";
@@ -44,6 +45,7 @@ export function MyCodeView({ className }: MyCodeViewProps) {
   >(null);
   const [application, setApplication] = useState<Application | null>(null);
   const [applicationLoaded, setApplicationLoaded] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   const pointsName = usePointsConfigStore((s) => s.pointsName);
   const pointsEnabled = usePointsConfigStore((s) => s.pointsEnabled);
@@ -95,6 +97,15 @@ export function MyCodeView({ className }: MyCodeViewProps) {
     }
   };
 
+  // Scans don't push to this page, so a hacker refetches to see new points.
+  const refreshPoints = async () => {
+    setRefreshing(true);
+    const res = await getRequest<Application>("/applications/me", "points");
+    if (res.status === 200 && res.data) setApplication(res.data);
+    else toast.error("Couldn't refresh your points. Please try again.");
+    setRefreshing(false);
+  };
+
   const showWallet = walletAvailableForUser === user?.id;
 
   return (
@@ -118,10 +129,11 @@ export function MyCodeView({ className }: MyCodeViewProps) {
 
       {user?.id ? (
         <QrCity
-          value={personCodeURL(user.id)}
+          value={personCodeURL(user.id, user.scanKey)}
           // Phones: cap the square so the view never scrolls; the 12rem
-          // floor keeps the QR readable on very short viewports.
-          className="mt-8 max-w-[min(440px,max(12rem,100svh-var(--scan-chrome)))] md:max-w-[440px]"
+          // floor keeps the QR readable on very short viewports. mt-3 plus the
+          // 1rem hint and its mb-1 put the square where Connect's camera opens.
+          className="mt-3 mb-3 max-w-[min(440px,max(12rem,100svh-var(--scan-chrome)))] md:max-w-[440px]"
         />
       ) : (
         <p className="mt-8 text-sm font-light text-ink/65">
@@ -130,7 +142,7 @@ export function MyCodeView({ className }: MyCodeViewProps) {
       )}
 
       {user?.email && (
-        <p className="mt-6 text-xs font-light text-ink/65">{user.email}</p>
+        <p className="mb-3 text-xs font-light text-ink/65">{user.email}</p>
       )}
 
       {/* Held invisible, at the same height, until the values arrive. Sponsors
@@ -143,10 +155,28 @@ export function MyCodeView({ className }: MyCodeViewProps) {
       >
         {/* Hidden entirely when super admins turn the points system off */}
         {!sponsor && pointsEnabled && (
-          <div className={TILE_CLASS}>
+          <button
+            type="button"
+            onClick={() => void refreshPoints()}
+            disabled={refreshing}
+            aria-label={`${application?.points ?? 0} ${pointsName}, refresh`}
+            className={cn(
+              TILE_CLASS,
+              // Not rounded: divide-x draws this tile's right border, and a radius curves it.
+              "relative transition-colors hover:bg-ink/5",
+            )}
+          >
+            <IconRefresh
+              aria-hidden="true"
+              className={cn(
+                "absolute top-1 right-6 size-3.5 text-ink/50",
+                refreshing && "animate-spin",
+              )}
+              strokeWidth={1.5}
+            />
             <span className={TILE_VALUE_CLASS}>{application?.points ?? 0}</span>
             <span className={TILE_LABEL_CLASS}>{pointsName}</span>
-          </div>
+          </button>
         )}
         {/* Assigned at check-in, so a dash until then */}
         {!sponsor && (
@@ -165,7 +195,10 @@ export function MyCodeView({ className }: MyCodeViewProps) {
           <button
             type="button"
             onClick={() =>
-              void saveQrPng(personCodeURL(user.id), "my_qr_code.png")
+              void saveQrPng(
+                personCodeURL(user.id, user.scanKey),
+                "my_qr_code.png",
+              )
             }
             className={cn(
               TILE_CLASS,
@@ -181,14 +214,17 @@ export function MyCodeView({ className }: MyCodeViewProps) {
       </div>
 
       {showWallet && (
+        // Apple's badge artwork must be shown unmodified: no tint, shadow or dimming.
         <a
           href={APPLE_WALLET_PASS_URL}
           onClick={handleAddToWallet}
-          className="mt-5 inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-tide px-5 text-sm font-medium text-white transition-colors active:bg-tide-hover"
-          aria-label="Add this hacker pass to Apple Wallet"
+          className="mt-5"
         >
-          <IconWallet className="size-5" aria-hidden="true" />
-          Add to Apple Wallet
+          <img
+            src={addToAppleWalletSrc}
+            alt="Add to Apple Wallet"
+            className="h-11 w-auto"
+          />
         </a>
       )}
     </div>

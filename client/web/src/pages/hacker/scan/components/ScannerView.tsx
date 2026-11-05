@@ -1,5 +1,6 @@
 import {
   IconAlertCircle,
+  IconAlertTriangle,
   IconChevronLeft,
   IconChevronRight,
   IconCircleCheck,
@@ -10,16 +11,21 @@ import {
   IconScan,
   IconShoppingCart,
   IconToolsKitchen2,
+  IconUser,
   IconUserCheck,
   type TablerIcon,
 } from "@tabler/icons-react";
-import { useCallback, useEffect } from "react";
+import { useEffect } from "react";
 
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useQrScanner } from "@/shared/hooks";
 import { BADGE_COLORS } from "@/shared/lib/badge-colors";
-import { scannedUserId } from "@/shared/lib/connect-code";
 import { cn } from "@/shared/lib/utils";
-import type { ScanType, ScanTypeCategory } from "@/shared/scans/types";
+import type {
+  ScanTone,
+  ScanType,
+  ScanTypeCategory,
+} from "@/shared/scans/types";
 import { formatPointsDelta, spendsPoints } from "@/shared/scans/utils";
 import { usePointsConfigStore } from "@/shared/stores";
 
@@ -41,6 +47,15 @@ const CATEGORY_LABELS: Record<ScanTypeCategory, string> = {
   other: "Other",
   walk_in: "Walk-in",
   shop: "Shop",
+};
+
+// Failures say which kind they are: a repeat, a refusal about the person, or
+// trouble with the scanner's own connection or account.
+const TONE_ICONS: Record<ScanTone, { Icon: TablerIcon; className: string }> = {
+  success: { Icon: IconCircleCheck, className: "text-emerald-400" },
+  already: { Icon: IconAlertTriangle, className: "text-amber-400" },
+  refused: { Icon: IconCircleX, className: "text-red-400" },
+  trouble: { Icon: IconAlertCircle, className: "text-ink/65" },
 };
 
 /** Signed points badge: green adds to a hacker's balance, red spends it. */
@@ -93,19 +108,10 @@ export function ScannerView() {
     };
   }, [fetchScannerData, fetchPointsConfig, setActiveScanType]);
 
-  const handleDetect = useCallback(
-    (decodedText: string) => {
-      const userId = scannedUserId(decodedText);
-      if (!userId) return;
-      performScan(userId);
-    },
-    [performScan],
-  );
-
   const { videoRef, error, mirrored } = useQrScanner({
     enabled: !!activeScanType,
     paused: !!lastScanResult || scanning,
-    onDetect: handleDetect,
+    onDetect: (text) => void performScan(text),
   });
 
   const activeTypes = scanTypes.filter((st) => st.is_active);
@@ -116,6 +122,11 @@ export function ScannerView() {
     const spends = spendsPoints(activeScanType.category);
     const showPoints = pointsEnabled && activeScanType.points > 0;
     const resultPoints = lastScanResult?.scan?.points ?? 0;
+    // Shown big so staff can check the code against the face in front of them.
+    const person = lastScanResult?.success
+      ? lastScanResult.scan?.person
+      : undefined;
+    const tone = lastScanResult && TONE_ICONS[lastScanResult.tone];
     return (
       <div className="w-full md:flex md:items-start md:gap-2">
         {/* Beside the heading on web, like the other back buttons; labelled on phones. */}
@@ -185,16 +196,33 @@ export function ScannerView() {
 
             {lastScanResult && (
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-canvas/95 px-6 text-center">
-                {lastScanResult.success ? (
-                  <IconCircleCheck
-                    className="size-12 text-emerald-400"
-                    strokeWidth={1.5}
-                  />
+                {person ? (
+                  <>
+                    <Avatar className="size-20 rounded-full ring-4 ring-emerald-400">
+                      <AvatarImage
+                        src={person.photo_url}
+                        alt=""
+                        className="object-cover"
+                      />
+                      <AvatarFallback className="rounded-full bg-surface-2">
+                        <IconUser
+                          aria-hidden
+                          className="size-9 text-ink/65"
+                          strokeWidth={1.5}
+                        />
+                      </AvatarFallback>
+                    </Avatar>
+                    <p className="max-w-full text-xl font-normal break-words text-ink">
+                      {person.name}
+                    </p>
+                  </>
                 ) : (
-                  <IconCircleX
-                    className="size-12 text-red-400"
-                    strokeWidth={1.5}
-                  />
+                  tone && (
+                    <tone.Icon
+                      className={cn("size-12", tone.className)}
+                      strokeWidth={1.5}
+                    />
+                  )
                 )}
                 <p className="text-lg font-normal text-ink">
                   {lastScanResult.message}

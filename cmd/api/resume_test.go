@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/hackutd/harp/internal/gcs"
 	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -18,16 +19,16 @@ import (
 
 func TestGenerateResumeUploadURL(t *testing.T) {
 	app := newTestApplication(t)
-	mockApps := app.store.Application.(*store.MockApplicationStore)
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
+	mockApps := app.store.Application.(*storemock.MockApplicationStore)
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 	mockGCS := app.gcsClient.(*gcs.MockClient)
 
 	t.Run("should generate upload url", func(t *testing.T) {
 		user := newTestUser()
 		application := &store.Application{ID: "app-1", UserID: user.ID, Status: store.StatusDraft}
 
-		mockApps.On("GetByUserID", user.ID).Return(application, nil).Once()
-		mockSettings.On("GetHackathonName").Return("HackUTD 2026", nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(application, nil).Once()
+		mockSettings.On("GetHackathonName", mock.Anything).Return("HackUTD 2026", nil).Once()
 		mockGCS.On(
 			"GenerateUploadURL",
 			mock.Anything,
@@ -59,7 +60,7 @@ func TestGenerateResumeUploadURL(t *testing.T) {
 
 	t.Run("should return 404 when application is not found", func(t *testing.T) {
 		user := newTestUser()
-		mockApps.On("GetByUserID", user.ID).Return(nil, store.ErrNotFound).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(nil, store.ErrNotFound).Once()
 
 		req, err := http.NewRequest(http.MethodPost, "/", nil)
 		require.NoError(t, err)
@@ -74,7 +75,7 @@ func TestGenerateResumeUploadURL(t *testing.T) {
 	t.Run("should return 409 when application is already submitted", func(t *testing.T) {
 		user := newTestUser()
 		application := &store.Application{ID: "app-1", UserID: user.ID, Status: store.StatusSubmitted}
-		mockApps.On("GetByUserID", user.ID).Return(application, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(application, nil).Once()
 
 		req, err := http.NewRequest(http.MethodPost, "/", nil)
 		require.NoError(t, err)
@@ -89,7 +90,7 @@ func TestGenerateResumeUploadURL(t *testing.T) {
 	t.Run("should return 503 when gcs is not configured", func(t *testing.T) {
 		user := newTestUser()
 		application := &store.Application{ID: "app-1", UserID: user.ID, Status: store.StatusDraft}
-		mockApps.On("GetByUserID", user.ID).Return(application, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(application, nil).Once()
 		app.gcsClient = nil
 
 		req, err := http.NewRequest(http.MethodPost, "/", nil)
@@ -106,8 +107,8 @@ func TestGenerateResumeUploadURL(t *testing.T) {
 	t.Run("should return 500 when gcs signing fails", func(t *testing.T) {
 		user := newTestUser()
 		application := &store.Application{ID: "app-1", UserID: user.ID, Status: store.StatusDraft}
-		mockApps.On("GetByUserID", user.ID).Return(application, nil).Once()
-		mockSettings.On("GetHackathonName").Return("HackUTD 2026", nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(application, nil).Once()
+		mockSettings.On("GetHackathonName", mock.Anything).Return("HackUTD 2026", nil).Once()
 		mockGCS.On("GenerateUploadURL", mock.Anything, mock.AnythingOfType("string")).Return("", errors.New("gcs failed")).Once()
 
 		req, err := http.NewRequest(http.MethodPost, "/", nil)
@@ -170,8 +171,8 @@ func TestValidResumeObjectPath(t *testing.T) {
 
 func TestDeleteResume(t *testing.T) {
 	app := newTestApplication(t)
-	mockApps := app.store.Application.(*store.MockApplicationStore)
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
+	mockApps := app.store.Application.(*storemock.MockApplicationStore)
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 	mockGCS := app.gcsClient.(*gcs.MockClient)
 
 	t.Run("should delete resume", func(t *testing.T) {
@@ -187,14 +188,14 @@ func TestDeleteResume(t *testing.T) {
 			{ID: "github", Type: "text", Label: "GitHub"},
 		}
 
-		mockApps.On("GetByUserID", user.ID).Return(application, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(application, nil).Once()
 		mockGCS.On("DeleteObject", mock.Anything, resumePath).Return(nil).Once()
-		mockApps.On("Update", mock.AnythingOfType("*store.Application")).Run(func(args mock.Arguments) {
-			updated := args.Get(0).(*store.Application)
+		mockApps.On("Update", mock.Anything, mock.AnythingOfType("*store.Application")).Run(func(args mock.Arguments) {
+			updated := args.Get(1).(*store.Application)
 			assert.Nil(t, updated.ResumePath)
 		}).Return(nil).Once()
-		mockSettings.On("GetApplicationSchema").Return(schema, nil).Once()
-		app.store.Scans.(*store.MockScansStore).On("GetTotalPointsByUserID", user.ID).Return(0, nil).Once()
+		mockSettings.On("GetApplicationSchema", mock.Anything).Return(schema, nil).Once()
+		app.store.Scans.(*storemock.MockScansStore).On("GetTotalPointsByUserID", mock.Anything, user.ID).Return(0, nil).Once()
 
 		req, err := http.NewRequest(http.MethodDelete, "/", nil)
 		require.NoError(t, err)
@@ -219,7 +220,7 @@ func TestDeleteResume(t *testing.T) {
 	t.Run("should return 404 when no resume exists", func(t *testing.T) {
 		user := newTestUser()
 		application := &store.Application{ID: "app-1", UserID: user.ID, Status: store.StatusDraft}
-		mockApps.On("GetByUserID", user.ID).Return(application, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(application, nil).Once()
 
 		req, err := http.NewRequest(http.MethodDelete, "/", nil)
 		require.NoError(t, err)
@@ -240,7 +241,7 @@ func TestDeleteResume(t *testing.T) {
 			Status:     store.StatusSubmitted,
 			ResumePath: &resumePath,
 		}
-		mockApps.On("GetByUserID", user.ID).Return(application, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(application, nil).Once()
 
 		req, err := http.NewRequest(http.MethodDelete, "/", nil)
 		require.NoError(t, err)
@@ -255,14 +256,14 @@ func TestDeleteResume(t *testing.T) {
 
 func TestGetMyResumeDownloadURL(t *testing.T) {
 	app := newTestApplication(t)
-	mockApps := app.store.Application.(*store.MockApplicationStore)
+	mockApps := app.store.Application.(*storemock.MockApplicationStore)
 	mockGCS := app.gcsClient.(*gcs.MockClient)
 
 	t.Run("should generate download url for own resume", func(t *testing.T) {
 		user := newTestUser()
 		resumePath := "resumes/user-1/file.pdf"
 		application := &store.Application{ID: "app-1", UserID: user.ID, ResumePath: &resumePath}
-		mockApps.On("GetByUserID", user.ID).Return(application, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(application, nil).Once()
 		mockGCS.On("GenerateDownloadURL", mock.Anything, resumePath).Return("https://download.example.com", nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
@@ -285,7 +286,7 @@ func TestGetMyResumeDownloadURL(t *testing.T) {
 	t.Run("should return 404 when resume does not exist", func(t *testing.T) {
 		user := newTestUser()
 		application := &store.Application{ID: "app-1", UserID: user.ID, ResumePath: nil}
-		mockApps.On("GetByUserID", user.ID).Return(application, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(application, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -300,7 +301,7 @@ func TestGetMyResumeDownloadURL(t *testing.T) {
 
 func TestGetResumeDownloadURL(t *testing.T) {
 	app := newTestApplication(t)
-	mockApps := app.store.Application.(*store.MockApplicationStore)
+	mockApps := app.store.Application.(*storemock.MockApplicationStore)
 	mockGCS := app.gcsClient.(*gcs.MockClient)
 
 	withRouteParam := func(req *http.Request, applicationID string) *http.Request {
@@ -312,7 +313,7 @@ func TestGetResumeDownloadURL(t *testing.T) {
 	t.Run("should generate download url", func(t *testing.T) {
 		resumePath := "resumes/user-1/file.pdf"
 		application := &store.Application{ID: "app-1", ResumePath: &resumePath}
-		mockApps.On("GetByID", "app-1").Return(application, nil).Once()
+		mockApps.On("GetByID", mock.Anything, "app-1").Return(application, nil).Once()
 		mockGCS.On("GenerateDownloadURL", mock.Anything, resumePath).Return("https://download.example.com", nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
@@ -335,7 +336,7 @@ func TestGetResumeDownloadURL(t *testing.T) {
 	})
 
 	t.Run("should return 404 when application is not found", func(t *testing.T) {
-		mockApps.On("GetByID", "missing").Return(nil, store.ErrNotFound).Once()
+		mockApps.On("GetByID", mock.Anything, "missing").Return(nil, store.ErrNotFound).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -350,7 +351,7 @@ func TestGetResumeDownloadURL(t *testing.T) {
 
 	t.Run("should return 404 when resume does not exist", func(t *testing.T) {
 		application := &store.Application{ID: "app-1", ResumePath: nil}
-		mockApps.On("GetByID", "app-1").Return(application, nil).Once()
+		mockApps.On("GetByID", mock.Anything, "app-1").Return(application, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)

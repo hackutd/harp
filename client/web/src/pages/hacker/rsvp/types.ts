@@ -9,6 +9,6 @@ export interface RSVPInfo {
 }
 
 export interface SubmitRSVPPayload {
-  status: Exclude<RSVPStatus, "pending">;
+  status: "confirmed" | "declined";
   responses?: Record<string, unknown>;
 }

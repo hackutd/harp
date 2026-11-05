@@ -27,6 +27,16 @@ export interface Scan {
   balance?: number;
   /** Hacker's meal group; assigned on check-in scans, echoed on others. */
   meal_group?: string;
+  /** Who was scanned, so staff can check the code against the face. */
+  person?: ScannedPerson;
+  /** Their walk-in queue spot; present only when a walk-in scan adds them. */
+  queue_position?: number;
+}
+
+export interface ScannedPerson {
+  /** Their name from the application, or their email if they never applied. */
+  name: string;
+  photo_url?: string;
 }
 
 export interface ScanStat {
@@ -42,8 +52,16 @@ export interface ScanStatsResponse {
   stats: ScanStat[];
 }
 
+/**
+ * How a scan result reads: "already" is a repeat (nothing new happened),
+ * "refused" is about the person, "trouble" is the scanner's own connection or
+ * account.
+ */
+export type ScanTone = "success" | "already" | "refused" | "trouble";
+
 export interface ScanResult {
   success: boolean;
+  tone: ScanTone;
   message: string;
   scan?: Scan;
 }

@@ -2,8 +2,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ScheduledNotification } from "./types";
 import {
+  buildMealGroupOptions,
+  decodeNotificationTarget,
   DEFAULT_SCHEDULE_LEAD_MS,
   defaultScheduledLocal,
+  encodeNotificationTarget,
+  formatNotificationTarget,
   getScheduledAtError,
   MIN_SCHEDULE_LEAD_MS,
   minimumScheduledLocal,
@@ -22,6 +26,7 @@ function notification(
     body: "",
     url: null,
     target_role: null,
+    target_meal_group: null,
     scheduled_at: scheduledAt,
     sent_at: null,
     recipient_count: 0,
@@ -153,5 +158,60 @@ describe("normalizeNotificationUrlInput", () => {
     expect(normalizeNotificationUrlInput("app")?.error).toContain(
       "starting with /",
     );
+  });
+});
+
+describe("notification targets", () => {
+  it.each([
+    [{ target_role: null, target_meal_group: null }, "__all"],
+    [{ target_role: "hacker" as const, target_meal_group: null }, "hacker"],
+    [{ target_role: "admin" as const, target_meal_group: null }, "admin"],
+    [{ target_role: "hacker" as const, target_meal_group: "A" }, "meal:A"],
+  ])("round-trips %o through %s", (target, encoded) => {
+    expect(encodeNotificationTarget(target)).toBe(encoded);
+    expect(decodeNotificationTarget(encoded)).toEqual(target);
+  });
+
+  it("encodes a new notification as all users", () => {
+    expect(encodeNotificationTarget(null)).toBe("__all");
+  });
+
+  it("decodes a meal group target as hackers in that group", () => {
+    expect(decodeNotificationTarget("meal:Group 2")).toEqual({
+      target_role: "hacker",
+      target_meal_group: "Group 2",
+    });
+  });
+
+  it.each([
+    [{ target_role: null, target_meal_group: null }, "All users"],
+    [{ target_role: "hacker" as const, target_meal_group: null }, "Hackers"],
+    [{ target_role: "admin" as const, target_meal_group: null }, "Admins"],
+    [
+      { target_role: "super_admin" as const, target_meal_group: null },
+      "Super Admins",
+    ],
+    [
+      { target_role: "hacker" as const, target_meal_group: "B" },
+      "Meal group B",
+    ],
+  ])("labels %o as %s", (target, label) => {
+    expect(formatNotificationTarget(target)).toBe(label);
+  });
+});
+
+describe("buildMealGroupOptions", () => {
+  it("keeps the configured order and fills missing counts with zero", () => {
+    expect(buildMealGroupOptions(["C", "A", "B"], { A: 12, C: 3 })).toEqual([
+      { name: "C", count: 3 },
+      { name: "A", count: 12 },
+      { name: "B", count: 0 },
+    ]);
+  });
+
+  it("drops counts for groups that are no longer configured", () => {
+    expect(buildMealGroupOptions(["A"], { A: 1, Old: 9 })).toEqual([
+      { name: "A", count: 1 },
+    ]);
   });
 });

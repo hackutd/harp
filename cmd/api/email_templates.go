@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -117,13 +119,29 @@ func emailTemplateResponse(key string, saved *store.EmailTemplate) EmailTemplate
 	return resp
 }
 
-// checkEmailTemplate renders t for the signed-in super admin and applies the
-// rules of the email under key. It returns the rendered email.
-func (app *application) checkEmailTemplate(key string, t mailer.Template, user *store.User) (subject, html string, err error) {
+// emailSampleData is the sample recipient addressed by the first name on the
+// signed-in super admin's application, keeping "Alex" when there is none.
+func (app *application) emailSampleData(ctx context.Context, user *store.User) mailer.TemplateData {
+	data := mailer.SampleData(user.ID, user.Email)
+	// Your own code, so a test send's QR scans like a real one.
+	data.QRCode = app.personCode(user.ID)
+	if a, err := app.store.Application.GetByUserID(ctx, user.ID); err == nil {
+		var responses map[string]any
+		_ = json.Unmarshal(a.Responses, &responses)
+		if first, _ := responses["first_name"].(string); strings.TrimSpace(first) != "" {
+			data.Name = strings.TrimSpace(first)
+		}
+	}
+	return data
+}
+
+// checkEmailTemplate renders t with data and applies the rules of the email
+// under key. It returns the rendered email.
+func (app *application) checkEmailTemplate(key string, t mailer.Template, data mailer.TemplateData) (subject, html string, err error) {
 	if strings.ContainsAny(t.FromName, "\r\n") {
 		return "", "", errors.New("from name must be one line")
 	}
-	subject, html, err = app.mailer.Preview(t, mailer.SampleData(user.ID, user.Email))
+	subject, html, err = app.mailer.Preview(t, data)
 	if err != nil {
 		return "", "", err
 	}
@@ -287,7 +305,7 @@ func (app *application) saveEmailTemplateHandler(w http.ResponseWriter, r *http.
 		app.badRequestResponse(w, r, errors.New("name is required"))
 		return
 	}
-	if _, _, err := app.checkEmailTemplate(key, payload.template(), user); err != nil {
+	if _, _, err := app.checkEmailTemplate(key, payload.template(), mailer.SampleData(user.ID, user.Email)); err != nil {
 		app.badRequestResponse(w, r, err)
 		return
 	}
@@ -377,7 +395,7 @@ func (app *application) listEmailTemplateVersionsHandler(w http.ResponseWriter, 
 // previewEmailHandler renders an unsaved template with sample data.
 //
 //	@Summary		Preview email (Super Admin)
-//	@Description	Renders the template as it would be sent, addressed to a sample hacker named Alex at the signed-in super admin's email. A template that doesn't render, or breaks a rule of its email, still returns 200 with the reason in problem, since previews run while the template is being typed.
+//	@Description	Renders the template as it would be sent, addressed to the signed-in super admin by the first name on their application (Alex when there is none) at their email. A template that doesn't render, or breaks a rule of its email, still returns 200 with the reason in problem, since previews run while the template is being typed.
 //	@Tags			superadmin/emails
 //	@Accept			json
 //	@Produce		json
@@ -400,7 +418,7 @@ func (app *application) previewEmailHandler(w http.ResponseWriter, r *http.Reque
 	}
 
 	var resp EmailPreviewResponse
-	subject, html, err := app.checkEmailTemplate(payload.Key, payload.template(), getUserFromContext(r.Context()))
+	subject, html, err := app.checkEmailTemplate(payload.Key, payload.template(), app.emailSampleData(r.Context(), getUserFromContext(r.Context())))
 	if err != nil {
 		resp.Problem = err.Error()
 	}
@@ -416,7 +434,7 @@ func (app *application) previewEmailHandler(w http.ResponseWriter, r *http.Reque
 // sendTestEmailHandler emails an unsaved template to the signed-in super admin.
 //
 //	@Summary		Send test email (Super Admin)
-//	@Description	Sends the template, filled with sample data, to the signed-in super admin's own email. Refused when the template doesn't render or breaks a rule of its email.
+//	@Description	Sends the template, filled with sample data and the first name on their application (Alex when there is none), to the signed-in super admin's own email. Refused when the template doesn't render or breaks a rule of its email.
 //	@Tags			superadmin/emails
 //	@Accept			json
 //	@Produce		json
@@ -441,7 +459,8 @@ func (app *application) sendTestEmailHandler(w http.ResponseWriter, r *http.Requ
 	user := getUserFromContext(r.Context())
 
 	t := payload.template()
-	if _, _, err := app.checkEmailTemplate(payload.Key, t, user); err != nil {
+	data := app.emailSampleData(r.Context(), user)
+	if _, _, err := app.checkEmailTemplate(payload.Key, t, data); err != nil {
 		app.badRequestResponse(w, r, err)
 		return
 	}
@@ -455,7 +474,7 @@ func (app *application) sendTestEmailHandler(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	t.Attachments = files
-	if err := app.mailer.SendTemplate(user.Email, "Alex", t, mailer.SampleData(user.ID, user.Email)); err != nil {
+	if err := app.mailer.SendTemplate(user.Email, data.Name, t, data); err != nil {
 		app.internalServerError(w, r, err)
 		return
 	}

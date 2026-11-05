@@ -1,0 +1,14 @@
+{{define "title"}}Your 3D print{{end}}
+{{define "preheader"}}An update on your team's 3D print.{{end}}
+{{define "heading"}}An update on your 3D print{{end}}
+{{define "content"}}
+<p style="{{template "p-style"}}">Hi {{if .Name}}{{.Name}}{{else}}there{{end}},</p>
+<p style="{{template "p-style"}}">
+  We can't print <strong>{{.PrintFile}}</strong> for your team at <strong>{{.HackathonName}}</strong>.
+  We only have a few printers and they fill up fast over the weekend.
+</p>
+{{if .Note}}<p style="{{template "p-style"}}"><strong>From the print desk:</strong> {{.Note}}</p>{{end}}
+<p style="margin: 0; color: #1f1f1f; font-size: 16px; line-height: 1.6">
+  Questions? Come talk to us at ECSW 1.160 - Workshop.
+</p>
+{{end}}

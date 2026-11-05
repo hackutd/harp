@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -87,15 +88,15 @@ func TestApplicantSchemaWithTravelClosed(t *testing.T) {
 
 	setup := func(t *testing.T, travelOpen bool) (*application, *store.User) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockScans := app.store.Scans.(*store.MockScansStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockScans := app.store.Scans.(*storemock.MockScansStore)
 		user := newTestUser()
 
-		mockApps.On("GetByUserID", user.ID).Return(&store.Application{ID: "app-1", UserID: user.ID, Status: store.StatusDraft}, nil).Once()
-		mockSettings.On("GetApplicationSchema").Return(newTravelSchema(), nil).Once()
-		mockSettings.On("GetTravelApplicationsEnabled").Return(travelOpen, nil).Once()
-		mockScans.On("GetTotalPointsByUserID", user.ID).Return(0, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(&store.Application{ID: "app-1", UserID: user.ID, Status: store.StatusDraft}, nil).Once()
+		mockSettings.On("GetApplicationSchema", mock.Anything).Return(newTravelSchema(), nil).Once()
+		mockSettings.On("GetTravelApplicationsEnabled", mock.Anything).Return(travelOpen, nil).Once()
+		mockScans.On("GetTotalPointsByUserID", mock.Anything, user.ID).Return(0, nil).Once()
 		return app, user
 	}
 
@@ -111,28 +112,28 @@ func TestApplicantSchemaWithTravelClosed(t *testing.T) {
 
 	t.Run("skips the setting when the schema has no travel opt-in", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockScans := app.store.Scans.(*store.MockScansStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockScans := app.store.Scans.(*storemock.MockScansStore)
 		user := newTestUser()
 
-		mockApps.On("GetByUserID", user.ID).Return(&store.Application{ID: "app-1", UserID: user.ID, Status: store.StatusDraft}, nil).Once()
-		mockSettings.On("GetApplicationSchema").Return([]store.ApplicationSchemaField{{ID: "first_name", Type: "text"}}, nil).Once()
-		mockScans.On("GetTotalPointsByUserID", user.ID).Return(0, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(&store.Application{ID: "app-1", UserID: user.ID, Status: store.StatusDraft}, nil).Once()
+		mockSettings.On("GetApplicationSchema", mock.Anything).Return([]store.ApplicationSchemaField{{ID: "first_name", Type: "text"}}, nil).Once()
+		mockScans.On("GetTotalPointsByUserID", mock.Anything, user.ID).Return(0, nil).Once()
 
 		assert.Equal(t, []string{"first_name"}, getMe(t, app, user))
-		mockSettings.AssertNotCalled(t, "GetTravelApplicationsEnabled")
+		mockSettings.AssertNotCalled(t, "GetTravelApplicationsEnabled", mock.Anything)
 	})
 
 	t.Run("returns 500 when the setting cannot be read", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 		user := newTestUser()
 
-		mockApps.On("GetByUserID", user.ID).Return(&store.Application{ID: "app-1", UserID: user.ID, Status: store.StatusDraft}, nil).Once()
-		mockSettings.On("GetApplicationSchema").Return(newTravelSchema(), nil).Once()
-		mockSettings.On("GetTravelApplicationsEnabled").Return(false, assert.AnError).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(&store.Application{ID: "app-1", UserID: user.ID, Status: store.StatusDraft}, nil).Once()
+		mockSettings.On("GetApplicationSchema", mock.Anything).Return(newTravelSchema(), nil).Once()
+		mockSettings.On("GetTravelApplicationsEnabled", mock.Anything).Return(false, assert.AnError).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -154,8 +155,8 @@ func TestSubmitApplicationWithTravelClosed(t *testing.T) {
 
 	t.Run("drops travel answers from an earlier draft and requests no travel", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 		user := newTestUser()
 
 		// Ticked while travel was open, follow-ups left blank: neither the
@@ -164,15 +165,15 @@ func TestSubmitApplicationWithTravelClosed(t *testing.T) {
 			ID: "app-1", UserID: user.ID, Status: store.StatusDraft,
 			Responses: json.RawMessage(`{"first_name":"Ada","travel_reimbursement":true,"travel_origin":"Austin"}`),
 		}
-		mockApps.On("GetByUserID", user.ID).Return(draft, nil).Once()
-		mockSettings.On("GetApplicationSchema").Return(newTravelSchema(), nil).Once()
-		mockSettings.On("GetTravelApplicationsEnabled").Return(false, nil).Once()
-		mockApps.On("Update", mock.MatchedBy(func(a *store.Application) bool {
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(draft, nil).Once()
+		mockSettings.On("GetApplicationSchema", mock.Anything).Return(newTravelSchema(), nil).Once()
+		mockSettings.On("GetTravelApplicationsEnabled", mock.Anything).Return(false, nil).Once()
+		mockApps.On("Update", mock.Anything, mock.MatchedBy(func(a *store.Application) bool {
 			var got map[string]interface{}
 			return json.Unmarshal(a.Responses, &got) == nil &&
 				assert.ObjectsAreEqual(map[string]interface{}{"first_name": "Ada"}, got)
 		})).Return(nil).Once()
-		mockApps.On("Submit", draft, "").Return(nil).Once()
+		mockApps.On("Submit", mock.Anything, draft, "").Return(nil).Once()
 
 		checkResponseCode(t, http.StatusOK, submit(t, app, user))
 
@@ -182,51 +183,51 @@ func TestSubmitApplicationWithTravelClosed(t *testing.T) {
 
 	t.Run("does not rewrite a draft without travel answers", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 		user := newTestUser()
 
 		draft := &store.Application{
 			ID: "app-1", UserID: user.ID, Status: store.StatusDraft,
 			Responses: json.RawMessage(`{"first_name":"Ada"}`),
 		}
-		mockApps.On("GetByUserID", user.ID).Return(draft, nil).Once()
-		mockSettings.On("GetApplicationSchema").Return(newTravelSchema(), nil).Once()
-		mockSettings.On("GetTravelApplicationsEnabled").Return(false, nil).Once()
-		mockApps.On("Submit", draft, "").Return(nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(draft, nil).Once()
+		mockSettings.On("GetApplicationSchema", mock.Anything).Return(newTravelSchema(), nil).Once()
+		mockSettings.On("GetTravelApplicationsEnabled", mock.Anything).Return(false, nil).Once()
+		mockApps.On("Submit", mock.Anything, draft, "").Return(nil).Once()
 
 		checkResponseCode(t, http.StatusOK, submit(t, app, user))
 
-		mockApps.AssertNotCalled(t, "Update", mock.Anything)
+		mockApps.AssertNotCalled(t, "Update", mock.Anything, mock.Anything)
 		mockApps.AssertExpectations(t)
 	})
 
 	t.Run("returns 500 and does not submit when stripping fails to save", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockApps := app.store.Application.(*store.MockApplicationStore)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockApps := app.store.Application.(*storemock.MockApplicationStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 		user := newTestUser()
 
 		draft := &store.Application{
 			ID: "app-1", UserID: user.ID, Status: store.StatusDraft,
 			Responses: json.RawMessage(`{"first_name":"Ada","travel_reimbursement":false}`),
 		}
-		mockApps.On("GetByUserID", user.ID).Return(draft, nil).Once()
-		mockSettings.On("GetApplicationSchema").Return(newTravelSchema(), nil).Once()
-		mockSettings.On("GetTravelApplicationsEnabled").Return(false, nil).Once()
-		mockApps.On("Update", mock.Anything).Return(assert.AnError).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(draft, nil).Once()
+		mockSettings.On("GetApplicationSchema", mock.Anything).Return(newTravelSchema(), nil).Once()
+		mockSettings.On("GetTravelApplicationsEnabled", mock.Anything).Return(false, nil).Once()
+		mockApps.On("Update", mock.Anything, mock.Anything).Return(assert.AnError).Once()
 
 		checkResponseCode(t, http.StatusInternalServerError, submit(t, app, user))
 
-		mockApps.AssertNotCalled(t, "Submit", mock.Anything, mock.Anything)
+		mockApps.AssertNotCalled(t, "Submit", mock.Anything, mock.Anything, mock.Anything)
 	})
 }
 
 func TestTravelApplicationsEnabledSettings(t *testing.T) {
 	t.Run("should return whether travel applications are open", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockSettings.On("GetTravelApplicationsEnabled").Return(false, nil).Once()
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockSettings.On("GetTravelApplicationsEnabled", mock.Anything).Return(false, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -244,8 +245,8 @@ func TestTravelApplicationsEnabledSettings(t *testing.T) {
 
 	t.Run("should return 500 when the store fails", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockSettings.On("GetTravelApplicationsEnabled").Return(false, assert.AnError).Once()
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockSettings.On("GetTravelApplicationsEnabled", mock.Anything).Return(false, assert.AnError).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -257,8 +258,8 @@ func TestTravelApplicationsEnabledSettings(t *testing.T) {
 
 	t.Run("should close travel applications", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockSettings.On("SetTravelApplicationsEnabled", false).Return(nil).Once()
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockSettings.On("SetTravelApplicationsEnabled", mock.Anything, false).Return(nil).Once()
 
 		req, err := http.NewRequest(http.MethodPut, "/", strings.NewReader(`{"enabled":false}`))
 		require.NoError(t, err)
@@ -278,7 +279,7 @@ func TestTravelApplicationsEnabledSettings(t *testing.T) {
 
 	t.Run("should return 400 for a malformed body", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 		req, err := http.NewRequest(http.MethodPut, "/", strings.NewReader(`{"enabled":"no"}`))
 		require.NoError(t, err)
@@ -287,13 +288,13 @@ func TestTravelApplicationsEnabledSettings(t *testing.T) {
 
 		rr := executeRequest(req, http.HandlerFunc(app.setTravelApplicationsEnabled))
 		checkResponseCode(t, http.StatusBadRequest, rr.Code)
-		mockSettings.AssertNotCalled(t, "SetTravelApplicationsEnabled", mock.Anything)
+		mockSettings.AssertNotCalled(t, "SetTravelApplicationsEnabled", mock.Anything, mock.Anything)
 	})
 
 	t.Run("should return 500 when the store fails to save", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockSettings.On("SetTravelApplicationsEnabled", true).Return(assert.AnError).Once()
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockSettings.On("SetTravelApplicationsEnabled", mock.Anything, true).Return(assert.AnError).Once()
 
 		req, err := http.NewRequest(http.MethodPut, "/", strings.NewReader(`{"enabled":true}`))
 		require.NoError(t, err)

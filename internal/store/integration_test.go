@@ -949,6 +949,64 @@ func TestIntegrationGenerateFromSchedulePreservesLeaseState(t *testing.T) {
 	}
 }
 
+// TestIntegrationDelay pins that a bulk delay moves only pending rows.
+func TestIntegrationDelay(t *testing.T) {
+	db := integrationDB(t)
+	defer db.Close()
+	seedIntegration(t, db)
+	ctx := context.Background()
+	const adminID = "44444444-4444-4444-4444-444444444444"
+	const eventID = "eeeeeeee-0000-0000-0000-000000000001"
+
+	stmts := []string{
+		`TRUNCATE scheduled_notifications, schedule CASCADE`,
+		`INSERT INTO schedule (id, event_name, location, start_time, end_time) VALUES
+		  ('` + eventID + `', 'Opening Ceremony', 'Main Hall', NOW() + interval '2 hour', NOW() + interval '3 hour')`,
+		`INSERT INTO scheduled_notifications (id, title, body, scheduled_at, schedule_id, created_by, sent_at, claimed_at, attempts, failed_at) VALUES
+		  ('dddddddd-0000-0000-0000-00000000000a', 'failed',    'x', '2030-01-01T10:00:00Z', NULL,             '` + adminID + `', NULL,  NULL,  5, NOW()),
+		  ('dddddddd-0000-0000-0000-00000000000b', 'in-flight', 'x', '2030-01-01T10:00:00Z', NULL,             '` + adminID + `', NULL,  NOW(), 1, NULL),
+		  ('dddddddd-0000-0000-0000-00000000000c', 'sent',      'x', '2030-01-01T10:00:00Z', NULL,             '` + adminID + `', NOW(), NULL,  1, NULL),
+		  ('dddddddd-0000-0000-0000-00000000000d', 'reminder',  'x', '2030-01-01T10:00:00Z', '` + eventID + `', '` + adminID + `', NULL,  NULL,  0, NULL),
+		  ('dddddddd-0000-0000-0000-00000000000e', 'manual',    'x', '2030-01-01T10:00:00Z', NULL,             '` + adminID + `', NULL,  NULL,  0, NULL),
+		  ('dddddddd-0000-0000-0000-00000000000f', 'unpicked',  'x', '2030-01-01T10:00:00Z', NULL,             '` + adminID + `', NULL,  NULL,  0, NULL)`,
+	}
+	for _, stmt := range stmts {
+		if _, err := db.ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("seed failed: %v\n%s", err, stmt)
+		}
+	}
+
+	s := &ScheduledNotificationsStore{db: db}
+	delayed, err := s.Delay(ctx, []string{
+		"dddddddd-0000-0000-0000-00000000000a",
+		"dddddddd-0000-0000-0000-00000000000b",
+		"dddddddd-0000-0000-0000-00000000000c",
+		"dddddddd-0000-0000-0000-00000000000d",
+		"dddddddd-0000-0000-0000-00000000000e",
+	}, 25*time.Minute)
+	if err != nil {
+		t.Fatalf("Delay failed: %v", err)
+	}
+	if delayed != 2 {
+		t.Errorf("delayed = %d, want 2 (reminder, manual)", delayed)
+	}
+
+	all, err := s.List(ctx)
+	if err != nil {
+		t.Fatalf("List failed: %v", err)
+	}
+	base := time.Date(2030, 1, 1, 10, 0, 0, 0, time.UTC)
+	for _, n := range all {
+		want := base
+		if n.Title == "reminder" || n.Title == "manual" {
+			want = base.Add(25 * time.Minute)
+		}
+		if !n.ScheduledAt.Equal(want) {
+			t.Errorf("%s scheduled_at = %s, want %s", n.Title, n.ScheduledAt.UTC(), want)
+		}
+	}
+}
+
 // The EXISTS subquery joining walk_ins is only exercised here -- the handler
 // suite runs on MockStore, so a typo in it would ship unnoticed.
 func TestIntegrationGetCheckInEligibility(t *testing.T) {
@@ -1183,5 +1241,77 @@ func TestIntegrationUserTheme(t *testing.T) {
 
 	if err := s.UpdateTheme(ctx, aliceID, Theme("blue")); err == nil {
 		t.Error("an unknown theme should violate users_theme_check")
+	}
+}
+
+func TestIntegrationWithdrawAndForfeitRSVP(t *testing.T) {
+	db := integrationDB(t)
+	defer db.Close()
+	seedIntegration(t, db)
+	seedCheckIns(t, db) // Alice checked in; Bob accepted and confirmed but not checked in
+	s := &ApplicationsStore{db: db}
+	ctx := context.Background()
+	const (
+		alice = "aaaaaaaa-0000-0000-0000-000000000001"
+		bob   = "aaaaaaaa-0000-0000-0000-000000000002"
+		carol = "aaaaaaaa-0000-0000-0000-000000000003"
+	)
+
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, query, args...); err != nil {
+			t.Fatalf("%v\n%s", err, query)
+		}
+	}
+	rsvpOf := func(id string) RSVPStatus {
+		t.Helper()
+		var status RSVPStatus
+		if err := db.QueryRowContext(ctx, `SELECT rsvp_status FROM applications WHERE id = $1`, id).Scan(&status); err != nil {
+			t.Fatal(err)
+		}
+		return status
+	}
+
+	exec(`UPDATE applications SET rsvp_responses = '{"shirt":"M"}' WHERE id = $1`, bob)
+
+	withdrawn := &Application{ID: bob}
+	if err := s.WithdrawRSVP(ctx, withdrawn); err != nil {
+		t.Fatalf("withdraw confirmed: %v", err)
+	}
+	if withdrawn.RSVPStatus != RSVPWithdrawn {
+		t.Errorf("withdraw returned %q, want withdrawn", withdrawn.RSVPStatus)
+	}
+	var kept bool
+	if err := db.QueryRowContext(ctx,
+		`SELECT rsvp_responses = '{"shirt":"M"}'::jsonb FROM applications WHERE id = $1`, bob,
+	).Scan(&kept); err != nil || !kept {
+		t.Errorf("withdraw dropped the rsvp answers (err %v)", err)
+	}
+	if err := s.WithdrawRSVP(ctx, &Application{ID: bob}); !errors.Is(err, ErrConflict) {
+		t.Errorf("withdraw twice: got %v, want ErrConflict", err)
+	}
+	if err := s.WithdrawRSVP(ctx, &Application{ID: alice}); !errors.Is(err, ErrConflict) {
+		t.Errorf("withdraw after check-in: got %v, want ErrConflict", err)
+	}
+	if got := rsvpOf(alice); got != RSVPConfirmed {
+		t.Errorf("checked-in alice is %q, want confirmed", got)
+	}
+
+	// Bob is released and pending; Carol is accepted but not yet released;
+	// Alice already confirmed. Only Bob may be forfeited.
+	exec(`UPDATE applications SET rsvp_status = 'pending', released_status = 'accepted' WHERE id = $1`, bob)
+	exec(`UPDATE applications SET status = 'accepted', released_status = NULL WHERE id = $1`, carol)
+
+	n, err := s.ForfeitPendingRSVPs(ctx, []string{alice, bob, carol})
+	if err != nil {
+		t.Fatalf("forfeit: %v", err)
+	}
+	if n != 1 {
+		t.Errorf("forfeited %d, want 1", n)
+	}
+	for id, want := range map[string]RSVPStatus{alice: RSVPConfirmed, bob: RSVPForfeited, carol: RSVPPending} {
+		if got := rsvpOf(id); got != want {
+			t.Errorf("%s is %q, want %q", id, got, want)
+		}
 	}
 }

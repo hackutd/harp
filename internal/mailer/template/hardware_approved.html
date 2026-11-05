@@ -1,0 +1,21 @@
+{{define "title"}}Your hardware is ready{{end}}
+{{define "preheader"}}Pick it up at the hardware desk by {{.PickupBy}} and bring a driver's license.{{end}}
+{{define "heading"}}Your hardware is ready to pick up{{end}}
+{{define "content"}}
+<p style="{{template "p-style"}}">Hi {{if .Name}}{{.Name}}{{else}}there{{end}}!</p>
+<p style="{{template "p-style"}}">
+  Your team's <strong>{{.HackathonName}}</strong> hardware request was approved. We're holding it at the hardware
+  desk <strong>for one hour</strong>.
+</p>
+{{template "details-open"}}
+{{template "row" (accentRow "Pick up by" .PickupBy)}}
+{{range .Hardware}}{{template "row" (row .Name (printf "%d" .Quantity))}}{{end}}
+{{template "details-close"}}
+<p style="{{template "p-style"}}">
+  One of you must leave a <strong>driver's license</strong> at the desk when you
+  pick up. You get it back once everything is returned. If nobody comes by
+  then, the hardware goes back on the shelf.
+</p>
+{{if .Note}}<p style="{{template "p-style"}}"><strong>From the hardware desk:</strong> {{.Note}}</p>{{end}}
+{{template "button" (button .PortalURL "Open Harp")}}
+{{end}}

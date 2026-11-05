@@ -3,6 +3,7 @@ import {
   IconBellFilled,
   IconCalendarMonth,
   IconCalendarMonthFilled,
+  IconCpu,
   IconHome,
   IconHomeFilled,
   IconTicket,
@@ -75,8 +76,19 @@ const DIRECTORY_ITEM: NavItem = {
   end: false,
 };
 
+// Hardware opens with the directory (same RSVP rule), so it rides on the
+// directory status rather than fetching its own.
+const HARDWARE_ITEM: NavItem = {
+  label: "Hardware & 3D prints",
+  to: "/app/hardware",
+  icon: IconCpu,
+  activeIcon: IconCpu,
+  end: false,
+};
+
 // The mobile tab bar drops Notifications (the dashboard feed links to it), so
-// the remaining tabs keep room for their labels.
+// the remaining tabs keep room for their labels, and Hardware, which is a
+// desktop page: the desk runs from laptops and the catalog wants columns.
 const NOTIFICATIONS_PATH = "/app/notifications";
 
 export default function HackerLayout() {
@@ -103,12 +115,15 @@ export default function HackerLayout() {
     ? [
         NAV_ITEMS[0],
         { ...DIRECTORY_ITEM, badge: directory.pending_requests },
+        HARDWARE_ITEM,
         ...NAV_ITEMS.slice(1),
       ]
     : NAV_ITEMS;
   // On phones the directory is a swipeable card stack, named to match.
   const tabItems = navItems
-    .filter((item) => item.to !== NOTIFICATIONS_PATH)
+    .filter(
+      (item) => item.to !== NOTIFICATIONS_PATH && item.to !== HARDWARE_ITEM.to,
+    )
     .map((item) =>
       item.to === DIRECTORY_ITEM.to ? { ...item, label: "Explore" } : item,
     );

@@ -87,10 +87,10 @@ func TestGetPublicSchedule(t *testing.T) {
 
     t.Run("returns 200 with schedule items", func(t *testing.T) {
         app := newTestApplication(t)
-        mockSchedule := app.store.Schedule.(*store.MockScheduleStore)
+        mockSchedule := app.store.Schedule.(*storemock.MockScheduleStore)
         mux := app.mount()
 
-        mockSchedule.On("List").Return([]store.ScheduleItem{ /* ... */ }, nil).Once()
+        mockSchedule.On("List", mock.Anything).Return([]store.ScheduleItem{ /* ... */ }, nil).Once()
 
         req, _ := http.NewRequest(http.MethodGet, "/v1/public/schedule", nil)
         req.Header.Set("X-API-Key", "test-api-key")    // matches newTestApplication config

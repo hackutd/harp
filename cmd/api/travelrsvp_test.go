@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/hackutd/harp/internal/gcs"
 	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -57,16 +58,16 @@ func validTestReceiptPath(userID string) string {
 
 func TestGetMyTravelRSVP(t *testing.T) {
 	app := newTestApplication(t)
-	mockApps := app.store.Application.(*store.MockApplicationStore)
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
+	mockApps := app.store.Application.(*storemock.MockApplicationStore)
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 	t.Run("should return travel rsvp state with schema for eligible application", func(t *testing.T) {
 		user := newTestUser()
 		eligible := newTravelEligibleApplication(user.ID)
 
-		mockApps.On("GetByUserID", user.ID).Return(eligible, nil).Once()
-		mockSettings.On("GetTravelRSVPSchema").Return(newTravelRSVPSchema(), nil).Once()
-		mockSettings.On("GetTravelRSVPEnabled").Return(true, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(eligible, nil).Once()
+		mockSettings.On("GetTravelRSVPSchema", mock.Anything).Return(newTravelRSVPSchema(), nil).Once()
+		mockSettings.On("GetTravelRSVPEnabled", mock.Anything).Return(true, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -95,7 +96,7 @@ func TestGetMyTravelRSVP(t *testing.T) {
 		submitted.Status = store.StatusSubmitted
 		submitted.ReleasedStatus = nil
 
-		mockApps.On("GetByUserID", user.ID).Return(submitted, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(submitted, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -112,7 +113,7 @@ func TestGetMyTravelRSVP(t *testing.T) {
 		noRSVP := newTravelEligibleApplication(user.ID)
 		noRSVP.RSVPStatus = store.RSVPPending
 
-		mockApps.On("GetByUserID", user.ID).Return(noRSVP, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(noRSVP, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -130,7 +131,7 @@ func TestGetMyTravelRSVP(t *testing.T) {
 		notApproved.TravelStatus = store.TravelPending
 		rerelease(notApproved)
 
-		mockApps.On("GetByUserID", user.ID).Return(notApproved, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(notApproved, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -145,7 +146,7 @@ func TestGetMyTravelRSVP(t *testing.T) {
 	t.Run("should return 404 when application does not exist", func(t *testing.T) {
 		user := newTestUser()
 
-		mockApps.On("GetByUserID", user.ID).Return(nil, store.ErrNotFound).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(nil, store.ErrNotFound).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -160,8 +161,8 @@ func TestGetMyTravelRSVP(t *testing.T) {
 
 func TestSubmitMyTravelRSVP(t *testing.T) {
 	app := newTestApplication(t)
-	mockApps := app.store.Application.(*store.MockApplicationStore)
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
+	mockApps := app.store.Application.(*storemock.MockApplicationStore)
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 	newRequest := func(t *testing.T, body string, user *store.User) *http.Request {
 		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(body))
@@ -174,12 +175,12 @@ func TestSubmitMyTravelRSVP(t *testing.T) {
 		user := newTestUser()
 		eligible := newTravelEligibleApplication(user.ID)
 
-		mockApps.On("GetByUserID", user.ID).Return(eligible, nil).Once()
-		mockSettings.On("GetTravelRSVPSchema").Return(newTravelRSVPSchema(), nil).Once()
-		mockApps.On("SubmitTravelRSVP", mock.MatchedBy(func(a *store.Application) bool {
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(eligible, nil).Once()
+		mockSettings.On("GetTravelRSVPSchema", mock.Anything).Return(newTravelRSVPSchema(), nil).Once()
+		mockApps.On("SubmitTravelRSVP", mock.Anything, mock.MatchedBy(func(a *store.Application) bool {
 			return a.TravelRSVPStatus == store.RSVPConfirmed && len(a.TravelReceiptPaths) == 0
 		})).Return(nil).Once()
-		mockSettings.On("GetTravelRSVPEnabled").Return(true, nil).Once()
+		mockSettings.On("GetTravelRSVPEnabled", mock.Anything).Return(true, nil).Once()
 
 		rr := executeRequest(
 			newRequest(t, `{"status":"confirmed","responses":{"travel_rsvp_mode":"Driving","payment_method":"Zelle"}}`, user),
@@ -202,13 +203,13 @@ func TestSubmitMyTravelRSVP(t *testing.T) {
 		eligible := newTravelEligibleApplication(user.ID)
 		receiptPath := validTestReceiptPath(user.ID)
 
-		mockApps.On("GetByUserID", user.ID).Return(eligible, nil).Once()
-		mockSettings.On("GetTravelRSVPSchema").Return(newTravelRSVPSchema(), nil).Once()
-		mockApps.On("SubmitTravelRSVP", mock.MatchedBy(func(a *store.Application) bool {
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(eligible, nil).Once()
+		mockSettings.On("GetTravelRSVPSchema", mock.Anything).Return(newTravelRSVPSchema(), nil).Once()
+		mockApps.On("SubmitTravelRSVP", mock.Anything, mock.MatchedBy(func(a *store.Application) bool {
 			return a.TravelRSVPStatus == store.RSVPConfirmed &&
 				len(a.TravelReceiptPaths) == 1 && a.TravelReceiptPaths[0] == receiptPath
 		})).Return(nil).Once()
-		mockSettings.On("GetTravelRSVPEnabled").Return(true, nil).Once()
+		mockSettings.On("GetTravelRSVPEnabled", mock.Anything).Return(true, nil).Once()
 
 		body := `{"status":"confirmed","responses":{"travel_rsvp_mode":"Flying","flight_numbers":"AA123","payment_method":"Zelle"},"receipt_paths":["` + receiptPath + `"]}`
 		rr := executeRequest(
@@ -225,12 +226,12 @@ func TestSubmitMyTravelRSVP(t *testing.T) {
 		user := newTestUser()
 		eligible := newTravelEligibleApplication(user.ID)
 
-		mockApps.On("GetByUserID", user.ID).Return(eligible, nil).Once()
-		mockSettings.On("GetTravelRSVPSchema").Return(newTravelRSVPSchema(), nil).Once()
-		mockApps.On("SubmitTravelRSVP", mock.MatchedBy(func(a *store.Application) bool {
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(eligible, nil).Once()
+		mockSettings.On("GetTravelRSVPSchema", mock.Anything).Return(newTravelRSVPSchema(), nil).Once()
+		mockApps.On("SubmitTravelRSVP", mock.Anything, mock.MatchedBy(func(a *store.Application) bool {
 			return a.TravelRSVPStatus == store.RSVPDeclined && string(a.TravelRSVPResponses) == `{}` && len(a.TravelReceiptPaths) == 0
 		})).Return(nil).Once()
-		mockSettings.On("GetTravelRSVPEnabled").Return(true, nil).Once()
+		mockSettings.On("GetTravelRSVPEnabled", mock.Anything).Return(true, nil).Once()
 
 		rr := executeRequest(
 			newRequest(t, `{"status":"declined"}`, user),
@@ -246,8 +247,8 @@ func TestSubmitMyTravelRSVP(t *testing.T) {
 		user := newTestUser()
 		eligible := newTravelEligibleApplication(user.ID)
 
-		mockApps.On("GetByUserID", user.ID).Return(eligible, nil).Once()
-		mockSettings.On("GetTravelRSVPSchema").Return(newTravelRSVPSchema(), nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(eligible, nil).Once()
+		mockSettings.On("GetTravelRSVPSchema", mock.Anything).Return(newTravelRSVPSchema(), nil).Once()
 
 		body := `{"status":"confirmed","responses":{"travel_rsvp_mode":"Flying","flight_numbers":"AA123","payment_method":"Zelle"}}`
 		rr := executeRequest(
@@ -270,8 +271,8 @@ func TestSubmitMyTravelRSVP(t *testing.T) {
 		user := newTestUser()
 		eligible := newTravelEligibleApplication(user.ID)
 
-		mockApps.On("GetByUserID", user.ID).Return(eligible, nil).Once()
-		mockSettings.On("GetTravelRSVPSchema").Return(newTravelRSVPSchema(), nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(eligible, nil).Once()
+		mockSettings.On("GetTravelRSVPSchema", mock.Anything).Return(newTravelRSVPSchema(), nil).Once()
 
 		body := `{"status":"confirmed","responses":{"travel_rsvp_mode":"Flying","payment_method":"Zelle"},"receipt_paths":["` + validTestReceiptPath(user.ID) + `"]}`
 		rr := executeRequest(
@@ -294,10 +295,10 @@ func TestSubmitMyTravelRSVP(t *testing.T) {
 		user := newTestUser()
 		eligible := newTravelEligibleApplication(user.ID)
 
-		mockApps.On("GetByUserID", user.ID).Return(eligible, nil).Once()
-		mockSettings.On("GetTravelRSVPSchema").Return(newTravelRSVPSchema(), nil).Once()
-		mockApps.On("SubmitTravelRSVP", mock.AnythingOfType("*store.Application")).Return(nil).Once()
-		mockSettings.On("GetTravelRSVPEnabled").Return(true, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(eligible, nil).Once()
+		mockSettings.On("GetTravelRSVPSchema", mock.Anything).Return(newTravelRSVPSchema(), nil).Once()
+		mockApps.On("SubmitTravelRSVP", mock.Anything, mock.AnythingOfType("*store.Application")).Return(nil).Once()
+		mockSettings.On("GetTravelRSVPEnabled", mock.Anything).Return(true, nil).Once()
 
 		rr := executeRequest(
 			newRequest(t, `{"status":"confirmed","responses":{"travel_rsvp_mode":"Driving","payment_method":"Venmo"}}`, user),
@@ -313,8 +314,8 @@ func TestSubmitMyTravelRSVP(t *testing.T) {
 		user := newTestUser()
 		eligible := newTravelEligibleApplication(user.ID)
 
-		mockApps.On("GetByUserID", user.ID).Return(eligible, nil).Once()
-		mockSettings.On("GetTravelRSVPSchema").Return(newTravelRSVPSchema(), nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(eligible, nil).Once()
+		mockSettings.On("GetTravelRSVPSchema", mock.Anything).Return(newTravelRSVPSchema(), nil).Once()
 
 		body := `{"status":"confirmed","responses":{"travel_rsvp_mode":"Driving","payment_method":"Zelle"},"receipt_paths":["hackathons/x/travel-receipts/other-user/` + testReceiptObjectID + `.pdf"]}`
 		rr := executeRequest(
@@ -333,7 +334,7 @@ func TestSubmitMyTravelRSVP(t *testing.T) {
 		notApproved.TravelStatus = store.TravelRejected
 		rerelease(notApproved)
 
-		mockApps.On("GetByUserID", user.ID).Return(notApproved, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(notApproved, nil).Once()
 
 		rr := executeRequest(
 			newRequest(t, `{"status":"confirmed"}`, user),
@@ -349,7 +350,7 @@ func TestSubmitMyTravelRSVP(t *testing.T) {
 		alreadyConfirmed := newTravelEligibleApplication(user.ID)
 		alreadyConfirmed.TravelRSVPStatus = store.RSVPConfirmed
 
-		mockApps.On("GetByUserID", user.ID).Return(alreadyConfirmed, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(alreadyConfirmed, nil).Once()
 
 		rr := executeRequest(
 			newRequest(t, `{"status":"declined"}`, user),
@@ -364,9 +365,9 @@ func TestSubmitMyTravelRSVP(t *testing.T) {
 		user := newTestUser()
 		eligible := newTravelEligibleApplication(user.ID)
 
-		mockApps.On("GetByUserID", user.ID).Return(eligible, nil).Once()
-		mockSettings.On("GetTravelRSVPSchema").Return([]store.ApplicationSchemaField{}, nil).Once()
-		mockApps.On("SubmitTravelRSVP", mock.AnythingOfType("*store.Application")).Return(store.ErrConflict).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(eligible, nil).Once()
+		mockSettings.On("GetTravelRSVPSchema", mock.Anything).Return([]store.ApplicationSchemaField{}, nil).Once()
+		mockApps.On("SubmitTravelRSVP", mock.Anything, mock.AnythingOfType("*store.Application")).Return(store.ErrConflict).Once()
 
 		rr := executeRequest(
 			newRequest(t, `{"status":"confirmed"}`, user),
@@ -381,8 +382,8 @@ func TestSubmitMyTravelRSVP(t *testing.T) {
 
 func TestGenerateTravelReceiptUploadURL(t *testing.T) {
 	app := newTestApplication(t)
-	mockApps := app.store.Application.(*store.MockApplicationStore)
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
+	mockApps := app.store.Application.(*storemock.MockApplicationStore)
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 	mockGCS := app.gcsClient.(*gcs.MockClient)
 
 	newRequest := func(t *testing.T, body string, user *store.User) *http.Request {
@@ -396,8 +397,8 @@ func TestGenerateTravelReceiptUploadURL(t *testing.T) {
 		user := newTestUser()
 		eligible := newTravelEligibleApplication(user.ID)
 
-		mockApps.On("GetByUserID", user.ID).Return(eligible, nil).Once()
-		mockSettings.On("GetHackathonName").Return("HackUTD 2026", nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(eligible, nil).Once()
+		mockSettings.On("GetHackathonName", mock.Anything).Return("HackUTD 2026", nil).Once()
 		mockGCS.On(
 			"GenerateUploadURL",
 			mock.Anything,
@@ -428,8 +429,8 @@ func TestGenerateTravelReceiptUploadURL(t *testing.T) {
 		user := newTestUser()
 		eligible := newTravelEligibleApplication(user.ID)
 
-		mockApps.On("GetByUserID", user.ID).Return(eligible, nil).Once()
-		mockSettings.On("GetHackathonName").Return("HackUTD 2026", nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(eligible, nil).Once()
+		mockSettings.On("GetHackathonName", mock.Anything).Return("HackUTD 2026", nil).Once()
 		mockGCS.On(
 			"GenerateImageUploadURL",
 			mock.Anything,
@@ -454,7 +455,7 @@ func TestGenerateTravelReceiptUploadURL(t *testing.T) {
 		user := newTestUser()
 		eligible := newTravelEligibleApplication(user.ID)
 
-		mockApps.On("GetByUserID", user.ID).Return(eligible, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(eligible, nil).Once()
 
 		rr := executeRequest(
 			newRequest(t, `{"content_type":"application/zip"}`, user),
@@ -471,7 +472,7 @@ func TestGenerateTravelReceiptUploadURL(t *testing.T) {
 		notApproved.TravelStatus = store.TravelPending
 		rerelease(notApproved)
 
-		mockApps.On("GetByUserID", user.ID).Return(notApproved, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(notApproved, nil).Once()
 
 		rr := executeRequest(
 			newRequest(t, `{"content_type":"application/pdf"}`, user),
@@ -487,7 +488,7 @@ func TestGenerateTravelReceiptUploadURL(t *testing.T) {
 		alreadyConfirmed := newTravelEligibleApplication(user.ID)
 		alreadyConfirmed.TravelRSVPStatus = store.RSVPConfirmed
 
-		mockApps.On("GetByUserID", user.ID).Return(alreadyConfirmed, nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(alreadyConfirmed, nil).Once()
 
 		rr := executeRequest(
 			newRequest(t, `{"content_type":"application/pdf"}`, user),
@@ -501,7 +502,7 @@ func TestGenerateTravelReceiptUploadURL(t *testing.T) {
 
 func TestGetTravelReceiptURLs(t *testing.T) {
 	app := newTestApplication(t)
-	mockApps := app.store.Application.(*store.MockApplicationStore)
+	mockApps := app.store.Application.(*storemock.MockApplicationStore)
 	mockGCS := app.gcsClient.(*gcs.MockClient)
 
 	t.Run("should return signed urls for all receipts", func(t *testing.T) {
@@ -510,7 +511,7 @@ func TestGetTravelReceiptURLs(t *testing.T) {
 		application.TravelRSVPStatus = store.RSVPConfirmed
 		application.TravelReceiptPaths = store.StringArray{receiptPath}
 
-		mockApps.On("GetByID", "app-1").Return(application, nil).Once()
+		mockApps.On("GetByID", mock.Anything, "app-1").Return(application, nil).Once()
 		mockGCS.On("GenerateDownloadURL", mock.Anything, receiptPath).Return("https://download.example.com", nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
@@ -538,7 +539,7 @@ func TestGetTravelReceiptURLs(t *testing.T) {
 	t.Run("should return 404 when application has no receipts", func(t *testing.T) {
 		application := newTravelEligibleApplication("user-1")
 
-		mockApps.On("GetByID", "app-1").Return(application, nil).Once()
+		mockApps.On("GetByID", mock.Anything, "app-1").Return(application, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -587,7 +588,7 @@ func TestTravelRSVPEnabledMiddleware(t *testing.T) {
 
 	t.Run("should return 403 when travel rsvps are disabled", func(t *testing.T) {
 		app := newTestApplication(t)
-		app.store.Settings.(*store.MockSettingsStore).On("GetTravelRSVPEnabled").Return(false, nil).Once()
+		app.store.Settings.(*storemock.MockSettingsStore).On("GetTravelRSVPEnabled", mock.Anything).Return(false, nil).Once()
 
 		handler := app.TravelRSVPEnabledMiddleware(ok)
 		req, err := http.NewRequest(http.MethodPost, "/", nil)
@@ -600,7 +601,7 @@ func TestTravelRSVPEnabledMiddleware(t *testing.T) {
 
 	t.Run("should allow access when travel rsvps are enabled", func(t *testing.T) {
 		app := newTestApplication(t)
-		app.store.Settings.(*store.MockSettingsStore).On("GetTravelRSVPEnabled").Return(true, nil).Once()
+		app.store.Settings.(*storemock.MockSettingsStore).On("GetTravelRSVPEnabled", mock.Anything).Return(true, nil).Once()
 
 		handler := app.TravelRSVPEnabledMiddleware(ok)
 		req, err := http.NewRequest(http.MethodPost, "/", nil)
@@ -627,8 +628,8 @@ func TestTravelRSVPEnabledMiddleware(t *testing.T) {
 func TestTravelRSVPSchemaSettings(t *testing.T) {
 	t.Run("should return travel rsvp schema", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockSettings.On("GetTravelRSVPSchema").Return(newTravelRSVPSchema(), nil).Once()
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockSettings.On("GetTravelRSVPSchema", mock.Anything).Return(newTravelRSVPSchema(), nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -648,8 +649,8 @@ func TestTravelRSVPSchemaSettings(t *testing.T) {
 
 	t.Run("should update travel rsvp schema", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockSettings.On("UpdateTravelRSVPSchema", mock.AnythingOfType("[]store.ApplicationSchemaField")).Return(nil).Once()
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockSettings.On("UpdateTravelRSVPSchema", mock.Anything, mock.AnythingOfType("[]store.ApplicationSchemaField")).Return(nil).Once()
 
 		body := `{"fields":[{"id":"travel_rsvp_mode","type":"select","label":"Mode","required":true,"options":["Driving","Flying"],"display_order":0,"section_order":0}]}`
 		req, err := http.NewRequest(http.MethodPut, "/", strings.NewReader(body))
@@ -681,8 +682,8 @@ func TestTravelRSVPSchemaSettings(t *testing.T) {
 
 	t.Run("should set travel rsvp enabled", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSettings := app.store.Settings.(*store.MockSettingsStore)
-		mockSettings.On("SetTravelRSVPEnabled", false).Return(nil).Once()
+		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+		mockSettings.On("SetTravelRSVPEnabled", mock.Anything, false).Return(nil).Once()
 
 		req, err := http.NewRequest(http.MethodPut, "/", strings.NewReader(`{"enabled":false}`))
 		require.NoError(t, err)
@@ -698,14 +699,14 @@ func TestTravelRSVPSchemaSettings(t *testing.T) {
 
 func TestResetApplicationTravelRSVP(t *testing.T) {
 	app := newTestApplication(t)
-	mockApps := app.store.Application.(*store.MockApplicationStore)
+	mockApps := app.store.Application.(*storemock.MockApplicationStore)
 	mockGCS := app.gcsClient.(*gcs.MockClient)
 
 	t.Run("should clear the travel rsvp and delete the detached receipts", func(t *testing.T) {
 		receiptPath := validTestReceiptPath("user-1")
 		reset := newTravelEligibleApplication("user-1")
 
-		mockApps.On("ResetTravelRSVP", "app-1").Return(reset, []string{receiptPath}, nil).Once()
+		mockApps.On("ResetTravelRSVP", mock.Anything, "app-1").Return(reset, []string{receiptPath}, nil).Once()
 		mockGCS.On("DeleteObject", mock.Anything, receiptPath).Return(nil).Once()
 
 		req, err := http.NewRequest(http.MethodPost, "/", nil)
@@ -736,7 +737,7 @@ func TestResetApplicationTravelRSVP(t *testing.T) {
 		receiptPath := validTestReceiptPath("user-1")
 		reset := newTravelEligibleApplication("user-1")
 
-		mockApps.On("ResetTravelRSVP", "app-1").Return(reset, []string{receiptPath}, nil).Once()
+		mockApps.On("ResetTravelRSVP", mock.Anything, "app-1").Return(reset, []string{receiptPath}, nil).Once()
 		mockGCS.On("DeleteObject", mock.Anything, receiptPath).Return(assert.AnError).Once()
 
 		req, err := http.NewRequest(http.MethodPost, "/", nil)
@@ -754,7 +755,7 @@ func TestResetApplicationTravelRSVP(t *testing.T) {
 	})
 
 	t.Run("should return 404 when application not found", func(t *testing.T) {
-		mockApps.On("ResetTravelRSVP", "nonexistent").Return(nil, nil, store.ErrNotFound).Once()
+		mockApps.On("ResetTravelRSVP", mock.Anything, "nonexistent").Return(nil, nil, store.ErrNotFound).Once()
 
 		req, err := http.NewRequest(http.MethodPost, "/", nil)
 		require.NoError(t, err)

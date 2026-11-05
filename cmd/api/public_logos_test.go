@@ -5,12 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"testing"
 	"time"
 
 	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
@@ -35,31 +38,16 @@ func testSponsorWithLogo() *store.Sponsor {
 	}
 }
 
-func testTrackWithLogo() *store.Track {
-	return &store.Track{
-		ID:              "track-1",
-		Title:           "Best Use of Acme",
-		SponsorName:     "Acme",
-		Prizes:          store.TrackPrizes{{Place: "1st", Prize: "Widget"}},
-		LogoData:        base64.StdEncoding.EncodeToString(testLogoBytes),
-		LogoContentType: "image/webp",
-		HasLogo:         true,
-		DisplayOrder:    1,
-		CreatedAt:       testLogoUpdatedAt(),
-		UpdatedAt:       testLogoUpdatedAt(),
-	}
-}
-
 func TestGetPublicSponsorsLogoURL(t *testing.T) {
 	t.Run("returns logo_url instead of inline logo data", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSponsors := app.store.Sponsors.(*store.MockSponsorsStore)
+		mockSponsors := app.store.Sponsors.(*storemock.MockSponsorsStore)
 		mux := app.mount()
 
 		withLogo := testSponsorWithLogo()
 		noLogo := &store.Sponsor{ID: "sponsor-2", Name: "NoLogo", Tier: "silver", DisplayOrder: 2}
-		mockSponsors.On("List").Return([]store.Sponsor{*withLogo, *noLogo}, nil).Once()
-		app.store.Settings.(*store.MockSettingsStore).On("GetSponsorTierOrder").Return(store.DefaultSponsorTierOrder, nil).Once()
+		mockSponsors.On("List", mock.Anything).Return([]store.Sponsor{*withLogo, *noLogo}, nil).Once()
+		app.store.Settings.(*storemock.MockSettingsStore).On("GetSponsorTierOrder", mock.Anything).Return(store.DefaultSponsorTierOrder, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/v1/public/sponsors", nil)
 		require.NoError(t, err)
@@ -96,10 +84,10 @@ func TestGetPublicSponsorsLogoURL(t *testing.T) {
 
 	t.Run("returns 500 on store error", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSponsors := app.store.Sponsors.(*store.MockSponsorsStore)
+		mockSponsors := app.store.Sponsors.(*storemock.MockSponsorsStore)
 		mux := app.mount()
 
-		mockSponsors.On("List").Return(nil, errors.New("db error")).Once()
+		mockSponsors.On("List", mock.Anything).Return(nil, errors.New("db error")).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/v1/public/sponsors", nil)
 		require.NoError(t, err)
@@ -112,22 +100,55 @@ func TestGetPublicSponsorsLogoURL(t *testing.T) {
 	})
 }
 
-func TestGetPublicTracksLogoURL(t *testing.T) {
-	t.Run("returns logo_url instead of inline logo data", func(t *testing.T) {
-		app := newTestApplication(t)
-		mockTracks := app.store.Tracks.(*store.MockTracksStore)
-		mux := app.mount()
-
-		withLogo := testTrackWithLogo()
-		noLogo := &store.Track{ID: "track-2", Title: "NoLogo", DisplayOrder: 2}
-		mockTracks.On("List").Return([]store.Track{*withLogo, *noLogo}, nil).Once()
+func TestGetPublicTracks(t *testing.T) {
+	get := func(t *testing.T, app *application, sponsors []store.Sponsor, tierOrder []string) *httptest.ResponseRecorder {
+		t.Helper()
+		app.store.Sponsors.(*storemock.MockSponsorsStore).On("List", mock.Anything).Return(sponsors, nil).Once()
+		app.store.Settings.(*storemock.MockSettingsStore).On("GetSponsorTierOrder", mock.Anything).Return(tierOrder, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/v1/public/tracks", nil)
 		require.NoError(t, err)
 		req.Header.Set("X-API-Key", "test-api-key")
-
-		rr := executeRequest(req, mux)
+		rr := executeRequest(req, app.mount())
 		checkResponseCode(t, http.StatusOK, rr.Code)
+		return rr
+	}
+
+	t.Run("lists sponsors with a challenge, hidden ones included, in wall order", func(t *testing.T) {
+		app := newTestApplication(t)
+		sponsor := func(id, tier, title string, hidden bool) store.Sponsor {
+			return store.Sponsor{ID: id, Name: id, Tier: tier, ChallengeTitle: title, Hidden: hidden, DisplayOrder: 7}
+		}
+		rr := get(t, app, []store.Sponsor{
+			sponsor("hackutd", "HackUTD", "Best Overall", true),
+			sponsor("gold", "Gold", "Best Fintech", false),
+			sponsor("no-challenge", "Title", "", false),
+			sponsor("title", "Title", "Best Mobile", false),
+		}, []string{"Title", "Gold"})
+
+		var body struct {
+			Data PublicTrackListResponse `json:"data"`
+		}
+		require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &body))
+		var got []string
+		for i, tr := range body.Data.Tracks {
+			assert.Equal(t, i, tr.DisplayOrder, "display_order is the position, so the site's sort keeps wall order")
+			assert.Equal(t, tr.ID, tr.SponsorName)
+			assert.Equal(t, tr.ID == "hackutd", tr.Organizer, "hidden rows are organizer tracks")
+			got = append(got, tr.ID+":"+tr.Title)
+		}
+		assert.Equal(t, []string{"title:Best Mobile", "gold:Best Fintech", "hackutd:Best Overall"}, got)
+	})
+
+	t.Run("links the sponsor's logo and never inlines it", func(t *testing.T) {
+		app := newTestApplication(t)
+		withLogo := testSponsorWithLogo()
+		withLogo.ChallengeTitle = "Best Use of Acme"
+		withLogo.ChallengeStatement = "Build with Acme."
+		withLogo.ChallengeResourcesURL = "https://acme.example/docs"
+		withLogo.ChallengePrizes = store.TrackPrizes{{Place: "1st", Prize: "Widget"}}
+		noLogo := store.Sponsor{ID: "sponsor-2", Name: "NoLogo", Tier: "silver", ChallengeTitle: "Best Hack"}
+		rr := get(t, app, []store.Sponsor{*withLogo, noLogo}, store.DefaultSponsorTierOrder)
 
 		var raw struct {
 			Data struct {
@@ -138,7 +159,6 @@ func TestGetPublicTracksLogoURL(t *testing.T) {
 		require.Len(t, raw.Data.Tracks, 2)
 		for _, tr := range raw.Data.Tracks {
 			assert.NotContains(t, tr, "logo_data")
-			assert.NotContains(t, tr, "logo_content_type")
 			assert.Contains(t, tr, "logo_url")
 		}
 		assert.JSONEq(t, `[]`, string(raw.Data.Tracks[1]["prizes"]))
@@ -147,12 +167,20 @@ func TestGetPublicTracksLogoURL(t *testing.T) {
 			Data PublicTrackListResponse `json:"data"`
 		}
 		require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &body))
-		wantURL := "http://localhost:8080/v1/public/tracks/track-1/logo?v=" +
-			strconv.FormatInt(testLogoUpdatedAt().Unix(), 10)
-		assert.Equal(t, wantURL, body.Data.Tracks[0].LogoURL)
+		first := body.Data.Tracks[0]
+		assert.Equal(t, "http://localhost:8080/v1/public/sponsors/sponsor-1/logo?v="+
+			strconv.FormatInt(testLogoUpdatedAt().Unix(), 10), first.LogoURL)
+		assert.Equal(t, "Acme", first.SponsorName)
+		assert.Equal(t, "Build with Acme.", first.Description)
+		assert.Equal(t, "https://acme.example/docs", first.ResourcesURL)
+		assert.Equal(t, store.TrackPrizes{{Place: "1st", Prize: "Widget"}}, first.Prizes)
 		assert.Equal(t, "", body.Data.Tracks[1].LogoURL)
+	})
 
-		mockTracks.AssertExpectations(t)
+	t.Run("returns an empty list when no sponsor has a challenge", func(t *testing.T) {
+		app := newTestApplication(t)
+		rr := get(t, app, []store.Sponsor{{ID: "s", Name: "S", Tier: "Gold"}}, store.DefaultSponsorTierOrder)
+		assert.JSONEq(t, `{"data":{"tracks":[]}}`, rr.Body.String())
 	})
 }
 
@@ -161,10 +189,10 @@ func TestGetPublicSponsorLogo(t *testing.T) {
 
 	t.Run("serves image bytes without API key", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSponsors := app.store.Sponsors.(*store.MockSponsorsStore)
+		mockSponsors := app.store.Sponsors.(*storemock.MockSponsorsStore)
 		mux := app.mount()
 
-		mockSponsors.On("GetByID", "sponsor-1").Return(testSponsorWithLogo(), nil).Once()
+		mockSponsors.On("GetByID", mock.Anything, "sponsor-1").Return(testSponsorWithLogo(), nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/v1/public/sponsors/sponsor-1/logo?v="+version, nil)
 		require.NoError(t, err)
@@ -182,10 +210,10 @@ func TestGetPublicSponsorLogo(t *testing.T) {
 
 	t.Run("is not immutable when version is missing or stale", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSponsors := app.store.Sponsors.(*store.MockSponsorsStore)
+		mockSponsors := app.store.Sponsors.(*storemock.MockSponsorsStore)
 		mux := app.mount()
 
-		mockSponsors.On("GetByID", "sponsor-1").Return(testSponsorWithLogo(), nil).Twice()
+		mockSponsors.On("GetByID", mock.Anything, "sponsor-1").Return(testSponsorWithLogo(), nil).Twice()
 
 		for _, path := range []string{
 			"/v1/public/sponsors/sponsor-1/logo",
@@ -205,10 +233,10 @@ func TestGetPublicSponsorLogo(t *testing.T) {
 
 	t.Run("returns 304 when If-None-Match matches", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSponsors := app.store.Sponsors.(*store.MockSponsorsStore)
+		mockSponsors := app.store.Sponsors.(*storemock.MockSponsorsStore)
 		mux := app.mount()
 
-		mockSponsors.On("GetByID", "sponsor-1").Return(testSponsorWithLogo(), nil).Once()
+		mockSponsors.On("GetByID", mock.Anything, "sponsor-1").Return(testSponsorWithLogo(), nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/v1/public/sponsors/sponsor-1/logo?v="+version, nil)
 		require.NoError(t, err)
@@ -224,10 +252,10 @@ func TestGetPublicSponsorLogo(t *testing.T) {
 
 	t.Run("returns 404 when sponsor has no logo", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSponsors := app.store.Sponsors.(*store.MockSponsorsStore)
+		mockSponsors := app.store.Sponsors.(*storemock.MockSponsorsStore)
 		mux := app.mount()
 
-		mockSponsors.On("GetByID", "sponsor-2").Return(&store.Sponsor{ID: "sponsor-2", Name: "NoLogo"}, nil).Once()
+		mockSponsors.On("GetByID", mock.Anything, "sponsor-2").Return(&store.Sponsor{ID: "sponsor-2", Name: "NoLogo"}, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/v1/public/sponsors/sponsor-2/logo", nil)
 		require.NoError(t, err)
@@ -240,10 +268,10 @@ func TestGetPublicSponsorLogo(t *testing.T) {
 
 	t.Run("returns 404 when sponsor does not exist", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSponsors := app.store.Sponsors.(*store.MockSponsorsStore)
+		mockSponsors := app.store.Sponsors.(*storemock.MockSponsorsStore)
 		mux := app.mount()
 
-		mockSponsors.On("GetByID", "missing").Return(nil, store.ErrNotFound).Once()
+		mockSponsors.On("GetByID", mock.Anything, "missing").Return(nil, store.ErrNotFound).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/v1/public/sponsors/missing/logo", nil)
 		require.NoError(t, err)
@@ -256,10 +284,10 @@ func TestGetPublicSponsorLogo(t *testing.T) {
 
 	t.Run("returns 500 on store error", func(t *testing.T) {
 		app := newTestApplication(t)
-		mockSponsors := app.store.Sponsors.(*store.MockSponsorsStore)
+		mockSponsors := app.store.Sponsors.(*storemock.MockSponsorsStore)
 		mux := app.mount()
 
-		mockSponsors.On("GetByID", "sponsor-1").Return(nil, errors.New("db error")).Once()
+		mockSponsors.On("GetByID", mock.Anything, "sponsor-1").Return(nil, errors.New("db error")).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/v1/public/sponsors/sponsor-1/logo", nil)
 		require.NoError(t, err)
@@ -268,61 +296,5 @@ func TestGetPublicSponsorLogo(t *testing.T) {
 		checkResponseCode(t, http.StatusInternalServerError, rr.Code)
 
 		mockSponsors.AssertExpectations(t)
-	})
-}
-
-func TestGetPublicTrackLogo(t *testing.T) {
-	version := strconv.FormatInt(testLogoUpdatedAt().Unix(), 10)
-
-	t.Run("serves image bytes without API key", func(t *testing.T) {
-		app := newTestApplication(t)
-		mockTracks := app.store.Tracks.(*store.MockTracksStore)
-		mux := app.mount()
-
-		mockTracks.On("GetByID", "track-1").Return(testTrackWithLogo(), nil).Once()
-
-		req, err := http.NewRequest(http.MethodGet, "/v1/public/tracks/track-1/logo?v="+version, nil)
-		require.NoError(t, err)
-
-		rr := executeRequest(req, mux)
-		checkResponseCode(t, http.StatusOK, rr.Code)
-		assert.Equal(t, "image/webp", rr.Header().Get("Content-Type"))
-		assert.Equal(t, "public, max-age=31536000, immutable", rr.Header().Get("Cache-Control"))
-		assert.Equal(t, `"`+version+`"`, rr.Header().Get("ETag"))
-		assert.Equal(t, testLogoBytes, rr.Body.Bytes())
-
-		mockTracks.AssertExpectations(t)
-	})
-
-	t.Run("returns 404 when track has no logo", func(t *testing.T) {
-		app := newTestApplication(t)
-		mockTracks := app.store.Tracks.(*store.MockTracksStore)
-		mux := app.mount()
-
-		mockTracks.On("GetByID", "track-2").Return(&store.Track{ID: "track-2", Title: "NoLogo"}, nil).Once()
-
-		req, err := http.NewRequest(http.MethodGet, "/v1/public/tracks/track-2/logo", nil)
-		require.NoError(t, err)
-
-		rr := executeRequest(req, mux)
-		checkResponseCode(t, http.StatusNotFound, rr.Code)
-
-		mockTracks.AssertExpectations(t)
-	})
-
-	t.Run("returns 404 when track does not exist", func(t *testing.T) {
-		app := newTestApplication(t)
-		mockTracks := app.store.Tracks.(*store.MockTracksStore)
-		mux := app.mount()
-
-		mockTracks.On("GetByID", "missing").Return(nil, store.ErrNotFound).Once()
-
-		req, err := http.NewRequest(http.MethodGet, "/v1/public/tracks/missing/logo", nil)
-		require.NoError(t, err)
-
-		rr := executeRequest(req, mux)
-		checkResponseCode(t, http.StatusNotFound, rr.Code)
-
-		mockTracks.AssertExpectations(t)
 	})
 }

@@ -20,12 +20,52 @@ var allowedLogoContentTypes = map[string]bool{
 
 const maxLogoBytes = 1 * 1024 * 1024 // 1MB decoded limit
 
+// Prize limits match the marketing site's validator for /v1/public/tracks.
+type TrackPrizePayload struct {
+	Place string `json:"place" validate:"required,min=1,max=50"`
+	Prize string `json:"prize" validate:"required,min=1,max=200"`
+}
+
 type SponsorPayload struct {
-	Name         string `json:"name" validate:"required,min=1,max=100"`
-	Tier         string `json:"tier" validate:"required,min=1,max=50"`
-	WebsiteURL   string `json:"website_url" validate:"omitempty,http_url"`
-	Description  string `json:"description"`
-	DisplayOrder int    `json:"display_order" validate:"min=0"`
+	Name                  string              `json:"name" validate:"required,min=1,max=100"`
+	Tier                  string              `json:"tier" validate:"required,min=1,max=50"`
+	WebsiteURL            string              `json:"website_url" validate:"omitempty,http_url"`
+	Description           string              `json:"description"`
+	DisplayOrder          int                 `json:"display_order" validate:"min=0"`
+	Hidden                bool                `json:"hidden"`
+	ChallengeTitle        string              `json:"challenge_title" validate:"max=200"`
+	ChallengeStatement    string              `json:"challenge_statement"`
+	ChallengeResourcesURL string              `json:"challenge_resources_url" validate:"omitempty,http_url"`
+	ChallengePrizes       []TrackPrizePayload `json:"challenge_prizes" validate:"max=10,dive"`
+}
+
+// toSponsor builds the store row. A challenge is keyed on its title, so the
+// other challenge fields are refused without one rather than silently hidden.
+func (p SponsorPayload) toSponsor(id string) (*store.Sponsor, error) {
+	title := strings.TrimSpace(p.ChallengeTitle)
+	if title == "" && (p.ChallengeStatement != "" || p.ChallengeResourcesURL != "" || len(p.ChallengePrizes) > 0) {
+		return nil, errors.New("challenge needs a title")
+	}
+
+	// Never nil: the challenge_prizes column is NOT NULL.
+	prizes := make(store.TrackPrizes, 0, len(p.ChallengePrizes))
+	for _, prize := range p.ChallengePrizes {
+		prizes = append(prizes, store.TrackPrize{Place: prize.Place, Prize: prize.Prize})
+	}
+
+	return &store.Sponsor{
+		ID:                    id,
+		Name:                  p.Name,
+		Tier:                  p.Tier,
+		WebsiteURL:            p.WebsiteURL,
+		Description:           p.Description,
+		DisplayOrder:          p.DisplayOrder,
+		Hidden:                p.Hidden,
+		ChallengeTitle:        title,
+		ChallengeStatement:    p.ChallengeStatement,
+		ChallengeResourcesURL: p.ChallengeResourcesURL,
+		ChallengePrizes:       prizes,
+	}, nil
 }
 
 type SponsorListResponse struct {
@@ -297,12 +337,10 @@ func (app *application) createSponsorHandler(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	sponsor := &store.Sponsor{
-		Name:         payload.Name,
-		Tier:         payload.Tier,
-		WebsiteURL:   payload.WebsiteURL,
-		Description:  payload.Description,
-		DisplayOrder: payload.DisplayOrder,
+	sponsor, err := payload.toSponsor("")
+	if err != nil {
+		app.badRequestResponse(w, r, err)
+		return
 	}
 
 	if err := app.store.Sponsors.Create(r.Context(), sponsor); err != nil {
@@ -350,13 +388,10 @@ func (app *application) updateSponsorHandler(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	sponsor := &store.Sponsor{
-		ID:           id,
-		Name:         payload.Name,
-		Tier:         payload.Tier,
-		WebsiteURL:   payload.WebsiteURL,
-		Description:  payload.Description,
-		DisplayOrder: payload.DisplayOrder,
+	sponsor, err := payload.toSponsor(id)
+	if err != nil {
+		app.badRequestResponse(w, r, err)
+		return
 	}
 
 	if err := app.store.Sponsors.Update(r.Context(), sponsor); err != nil {

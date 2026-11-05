@@ -10,6 +10,7 @@ import (
 
 	"github.com/hackutd/harp/internal/ratelimiter"
 	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -545,7 +546,7 @@ func TestApplicationsEnabledMiddleware(t *testing.T) {
 	})
 
 	t.Run("should return 403 when applications are disabled", func(t *testing.T) {
-		app.store.Settings.(*store.MockSettingsStore).On("GetApplicationsEnabled", mock.Anything).Return(false, nil).Once()
+		app.store.Settings.(*storemock.MockSettingsStore).On("GetApplicationsEnabled", mock.Anything).Return(false, nil).Once()
 
 		handler := app.ApplicationsEnabledMiddleware(ok)
 
@@ -559,7 +560,7 @@ func TestApplicationsEnabledMiddleware(t *testing.T) {
 	})
 
 	t.Run("should allow request when applications are enabled", func(t *testing.T) {
-		app.store.Settings.(*store.MockSettingsStore).On("GetApplicationsEnabled", mock.Anything).Return(true, nil).Once()
+		app.store.Settings.(*storemock.MockSettingsStore).On("GetApplicationsEnabled", mock.Anything).Return(true, nil).Once()
 
 		handler := app.ApplicationsEnabledMiddleware(ok)
 
@@ -585,7 +586,7 @@ func TestApplicationsEnabledMiddleware(t *testing.T) {
 	})
 
 	t.Run("should return 500 when store errors", func(t *testing.T) {
-		app.store.Settings.(*store.MockSettingsStore).On("GetApplicationsEnabled", mock.Anything).Return(false, fmt.Errorf("db error")).Once()
+		app.store.Settings.(*storemock.MockSettingsStore).On("GetApplicationsEnabled", mock.Anything).Return(false, fmt.Errorf("db error")).Once()
 
 		handler := app.ApplicationsEnabledMiddleware(ok)
 

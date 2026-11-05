@@ -80,6 +80,12 @@ const HackerLayout = lazy(() =>
   }),
 );
 const HackerFAQPage = lazy(() => import("@/pages/hacker/faq/FAQPage"));
+const HackerHardwarePage = lazy(
+  () => import("@/pages/hacker/hardware/HardwarePage"),
+);
+const HackerHardwareRequestsPage = lazy(
+  () => import("@/pages/hacker/hardware/RequestsPage"),
+);
 const HackerNotionPage = lazy(() => import("@/pages/hacker/notion/NotionPage"));
 const SuperAdminUserManagementPage = lazy(
   () => import("@/pages/superadmin/user-management/UserManagementPage"),
@@ -129,7 +135,10 @@ const AdminGradingPage = lazy(
 );
 const SponsorsPage = lazy(() => import("@/pages/admin/sponsors/SponsorsPage"));
 const FAQAdminPage = lazy(() => import("@/pages/admin/faq/FAQPage"));
-const TracksPage = lazy(() => import("@/pages/admin/tracks/TracksPage"));
+const HardwareAdminPage = lazy(
+  () => import("@/pages/admin/hardware/HardwarePage"),
+);
+const PrintsAdminPage = lazy(() => import("@/pages/admin/prints/PrintsPage"));
 
 export const router = createBrowserRouter([
   {
@@ -238,6 +247,22 @@ export const router = createBrowserRouter([
             element: (
               <Suspense fallback={<HackerPageLoader />}>
                 <HackerDirectoryPage />
+              </Suspense>
+            ),
+          },
+          {
+            path: "hardware",
+            element: (
+              <Suspense fallback={<HackerPageLoader />}>
+                <HackerHardwarePage />
+              </Suspense>
+            ),
+          },
+          {
+            path: "hardware/requests",
+            element: (
+              <Suspense fallback={<HackerPageLoader />}>
+                <HackerHardwareRequestsPage />
               </Suspense>
             ),
           },
@@ -393,10 +418,18 @@ export const router = createBrowserRouter([
             ),
           },
           {
-            path: "tracks",
+            path: "hardware",
             element: (
               <Suspense fallback={<PageLoader />}>
-                <TracksPage />
+                <HardwareAdminPage />
+              </Suspense>
+            ),
+          },
+          {
+            path: "prints",
+            element: (
+              <Suspense fallback={<PageLoader />}>
+                <PrintsAdminPage />
               </Suspense>
             ),
           },

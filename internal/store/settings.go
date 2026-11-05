@@ -153,6 +153,11 @@ const SettingsKeyCheckInRequiresRSVP = "check_in_requires_rsvp"
 const SettingsKeyTravelRSVPSchema = "travel_rsvp_schema"
 const SettingsKeyTravelRSVPEnabled = "travel_rsvp_enabled"
 const SettingsKeyTravelApplicationsEnabled = "travel_applications_enabled"
+const SettingsKeyHardwareRequestSchema = "hardware_request_schema"
+const SettingsKeyHardwareRequestsEnabled = "hardware_requests_enabled"
+const SettingsKeyPrintRequestSchema = "print_request_schema"
+const SettingsKeyPrintRequestsEnabled = "print_requests_enabled"
+const SettingsKeyPrintBedSize = "print_bed_size"
 const SettingsKeyReviewsPerApplication = "reviews_per_application"
 const SettingsKeyReviewAssignmentToggle = "review_assignment_toggle"
 const SettingsKeyScanTypes = "scan_types"
@@ -160,7 +165,6 @@ const SettingsKeyScanStats = "scan_stats"
 const SettingsKeyAdminScheduleEditEnabled = "admin_schedule_edit_enabled"
 const SettingsKeyAdminSponsorEditEnabled = "admin_sponsor_edit_enabled"
 const SettingsKeyAdminFAQEditEnabled = "admin_faq_edit_enabled"
-const SettingsKeyAdminTrackEditEnabled = "admin_track_edit_enabled"
 const SettingsKeyHackathonDateRange = "hackathon_date_range"
 const SettingsKeyMealGroups = "meal_groups"
 const SettingsKeySponsorTierOrder = "sponsor_tier_order"
@@ -334,6 +338,95 @@ func (s *SettingsStore) UpdateTravelRSVPSchema(ctx context.Context, fields []App
 
 	s.invalidate(SettingsKeyTravelRSVPSchema)
 	return nil
+}
+
+// GetHardwareRequestSchema returns the questions on the hardware request form.
+func (s *SettingsStore) GetHardwareRequestSchema(ctx context.Context) ([]ApplicationSchemaField, error) {
+	return s.getFormSchema(ctx, SettingsKeyHardwareRequestSchema)
+}
+
+// UpdateHardwareRequestSchema replaces the questions on the hardware request form.
+func (s *SettingsStore) UpdateHardwareRequestSchema(ctx context.Context, fields []ApplicationSchemaField) error {
+	return s.setSetting(ctx, SettingsKeyHardwareRequestSchema, fields)
+}
+
+// getFormSchema reads an editable form's questions; none when unset.
+func (s *SettingsStore) getFormSchema(ctx context.Context, key string) ([]ApplicationSchemaField, error) {
+	value, found, err := s.getCachedRaw(ctx, key)
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		return []ApplicationSchemaField{}, nil
+	}
+
+	var fields []ApplicationSchemaField
+	if err := json.Unmarshal(value, &fields); err != nil {
+		return nil, err
+	}
+
+	return fields, nil
+}
+
+// GetHardwareRequestsEnabled returns whether checked-in hackers can ask to
+// borrow hardware. Defaults to false: the desk opens when a super admin says so.
+func (s *SettingsStore) GetHardwareRequestsEnabled(ctx context.Context) (bool, error) {
+	return s.getBoolSetting(ctx, SettingsKeyHardwareRequestsEnabled, false)
+}
+
+// SetHardwareRequestsEnabled opens or closes hardware requests.
+func (s *SettingsStore) SetHardwareRequestsEnabled(ctx context.Context, enabled bool) error {
+	return s.setSetting(ctx, SettingsKeyHardwareRequestsEnabled, enabled)
+}
+
+// GetPrintRequestSchema returns the questions on the 3D print request form.
+func (s *SettingsStore) GetPrintRequestSchema(ctx context.Context) ([]ApplicationSchemaField, error) {
+	return s.getFormSchema(ctx, SettingsKeyPrintRequestSchema)
+}
+
+// UpdatePrintRequestSchema replaces the questions on the 3D print request form.
+func (s *SettingsStore) UpdatePrintRequestSchema(ctx context.Context, fields []ApplicationSchemaField) error {
+	return s.setSetting(ctx, SettingsKeyPrintRequestSchema, fields)
+}
+
+// GetPrintRequestsEnabled returns whether checked-in hackers can send 3D
+// prints. Defaults to false, like hardware requests.
+func (s *SettingsStore) GetPrintRequestsEnabled(ctx context.Context) (bool, error) {
+	return s.getBoolSetting(ctx, SettingsKeyPrintRequestsEnabled, false)
+}
+
+// SetPrintRequestsEnabled opens or closes 3D print requests.
+func (s *SettingsStore) SetPrintRequestsEnabled(ctx context.Context, enabled bool) error {
+	return s.setSetting(ctx, SettingsKeyPrintRequestsEnabled, enabled)
+}
+
+// PrintBedSize is the largest build volume at the print desk, in millimetres.
+// The print form warns when a model won't fit it.
+type PrintBedSize struct {
+	X float64 `json:"x" validate:"gt=0,lte=2000"`
+	Y float64 `json:"y" validate:"gt=0,lte=2000"`
+	Z float64 `json:"z" validate:"gt=0,lte=2000"`
+}
+
+// DefaultPrintBedSize is a common 256 mm cube (Bambu Lab X1/P1).
+var DefaultPrintBedSize = PrintBedSize{X: 256, Y: 256, Z: 256}
+
+// GetPrintBedSize returns the print desk's bed size, DefaultPrintBedSize when unset.
+func (s *SettingsStore) GetPrintBedSize(ctx context.Context) (PrintBedSize, error) {
+	value, found, err := s.getCachedRaw(ctx, SettingsKeyPrintBedSize)
+	if err != nil || !found {
+		return DefaultPrintBedSize, err
+	}
+	var bed PrintBedSize
+	if err := json.Unmarshal(value, &bed); err != nil {
+		return DefaultPrintBedSize, err
+	}
+	return bed, nil
+}
+
+// SetPrintBedSize records the print desk's bed size.
+func (s *SettingsStore) SetPrintBedSize(ctx context.Context, bed PrintBedSize) error {
+	return s.setSetting(ctx, SettingsKeyPrintBedSize, bed)
 }
 
 // GetReviewsPerApplication returns the configured number of reviews per application
@@ -1102,14 +1195,6 @@ func (s *SettingsStore) GetAdminFAQEditEnabled(ctx context.Context) (bool, error
 
 func (s *SettingsStore) SetAdminFAQEditEnabled(ctx context.Context, enabled bool) error {
 	return s.setSetting(ctx, SettingsKeyAdminFAQEditEnabled, enabled)
-}
-
-func (s *SettingsStore) GetAdminTrackEditEnabled(ctx context.Context) (bool, error) {
-	return s.getBoolSetting(ctx, SettingsKeyAdminTrackEditEnabled, true)
-}
-
-func (s *SettingsStore) SetAdminTrackEditEnabled(ctx context.Context, enabled bool) error {
-	return s.setSetting(ctx, SettingsKeyAdminTrackEditEnabled, enabled)
 }
 
 // getStringSetting returns the string value stored under key, or an empty

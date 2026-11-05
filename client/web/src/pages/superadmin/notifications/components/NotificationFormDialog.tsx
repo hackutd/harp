@@ -13,29 +13,32 @@ import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
+  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import type { UserRole } from "@/types";
 
 import type {
+  MealGroupOption,
   ScheduledNotification,
   ScheduledNotificationPayload,
 } from "../types";
 import {
+  decodeNotificationTarget,
   defaultScheduledLocal,
+  encodeNotificationTarget,
   getScheduledAtError,
   minimumScheduledLocal,
   normalizeNotificationUrlInput,
+  TARGET_ALL,
   toLocalInputValue,
 } from "../utils";
 
-const TARGET_ALL = "__all";
-type TargetOption = UserRole | typeof TARGET_ALL;
-
-const ROLE_OPTIONS: { value: TargetOption; label: string }[] = [
+const ROLE_OPTIONS: { value: string; label: string }[] = [
   { value: TARGET_ALL, label: "All users" },
   { value: "hacker", label: "Hackers" },
   { value: "admin", label: "Admins" },
@@ -44,6 +47,7 @@ const ROLE_OPTIONS: { value: TargetOption; label: string }[] = [
 
 interface NotificationFormProps {
   notification: ScheduledNotification | null;
+  mealGroups: MealGroupOption[];
   saving: boolean;
   onSubmit: (payload: ScheduledNotificationPayload) => Promise<boolean>;
   onCancel: () => void;
@@ -51,6 +55,7 @@ interface NotificationFormProps {
 
 function NotificationForm({
   notification,
+  mealGroups,
   saving,
   onSubmit,
   onCancel,
@@ -58,9 +63,11 @@ function NotificationForm({
   const [title, setTitle] = useState(notification?.title ?? "");
   const [body, setBody] = useState(notification?.body ?? "");
   const [url, setUrl] = useState(notification?.url ?? "");
-  const [target, setTarget] = useState<TargetOption>(
-    notification?.target_role ?? TARGET_ALL,
+  const [target, setTarget] = useState(() =>
+    encodeNotificationTarget(notification),
   );
+  const isMealGroupTarget =
+    !!decodeNotificationTarget(target).target_meal_group;
   const [scheduledAt, setScheduledAt] = useState<string>(
     notification?.scheduled_at
       ? toLocalInputValue(notification.scheduled_at)
@@ -88,7 +95,7 @@ function NotificationForm({
       title: title.trim(),
       body: body.trim(),
       url: urlValidation.url,
-      target_role: target === TARGET_ALL ? null : (target as UserRole),
+      ...decodeNotificationTarget(target),
       scheduled_at: scheduled.toISOString(),
     });
     if (ok) {
@@ -145,11 +152,13 @@ function NotificationForm({
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor="notif-target">Target audience</Label>
-          <Select
-            value={target}
-            onValueChange={(v) => setTarget(v as TargetOption)}
-          >
-            <SelectTrigger id="notif-target">
+          <Select value={target} onValueChange={setTarget}>
+            <SelectTrigger
+              id="notif-target"
+              aria-describedby={
+                isMealGroupTarget ? "notif-target-hint" : undefined
+              }
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -158,8 +167,35 @@ function NotificationForm({
                   {opt.label}
                 </SelectItem>
               ))}
+              {mealGroups.length > 0 && (
+                <>
+                  <SelectSeparator />
+                  <SelectGroup>
+                    <SelectLabel>Meal groups</SelectLabel>
+                    {mealGroups.map((group) => (
+                      <SelectItem
+                        key={group.name}
+                        value={encodeNotificationTarget({
+                          target_role: "hacker",
+                          target_meal_group: group.name,
+                        })}
+                      >
+                        Group {group.name} ({group.count}{" "}
+                        {group.count === 1 ? "hacker" : "hackers"})
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </>
+              )}
             </SelectContent>
           </Select>
+          {isMealGroupTarget && (
+            <p id="notif-target-hint" className="text-sm text-muted-foreground">
+              Recipients are resolved at send time, and only people with push
+              enabled are reached. Schedule after check-in closes so everyone
+              has a group.
+            </p>
+          )}
         </div>
         <div className="space-y-2">
           <Label htmlFor="notif-time">Scheduled time</Label>
@@ -211,6 +247,7 @@ interface NotificationFormDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   notification: ScheduledNotification | null;
+  mealGroups: MealGroupOption[];
   saving: boolean;
   onSubmit: (payload: ScheduledNotificationPayload) => Promise<boolean>;
 }
@@ -219,6 +256,7 @@ export function NotificationFormDialog({
   open,
   onOpenChange,
   notification,
+  mealGroups,
   saving,
   onSubmit,
 }: NotificationFormDialogProps) {
@@ -234,6 +272,7 @@ export function NotificationFormDialog({
           <NotificationForm
             key={notification?.id ?? "new"}
             notification={notification}
+            mealGroups={mealGroups}
             saving={saving}
             onSubmit={onSubmit}
             onCancel={() => onOpenChange(false)}

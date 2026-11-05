@@ -93,6 +93,7 @@ func main() {
 			},
 			publicAPIKey:    env.GetString("PUBLIC_API_KEY", ""),
 			ctfSharedSecret: env.GetString("HARP_SHARED_SECRET", ""),
+			scanCodeKey:     []byte(env.GetString("SCAN_CODE_SECRET", "")),
 		},
 		rateLimiter: ratelimiter.Config{
 			// Limit 20 requests every 5 seconds per signed-in user. Requests
@@ -136,7 +137,6 @@ func main() {
 			privateKeyBase64:      env.GetString("APPLE_WALLET_PRIVATE_KEY_BASE64", ""),
 			wwdrCertificateBase64: env.GetString("APPLE_WALLET_WWDR_CERTIFICATE_BASE64", ""),
 			iconPath:              env.GetString("APPLE_WALLET_ICON_PATH", "client/web/public/pwa-192x192.png"),
-			portalURL:             frontendURL,
 		},
 		observability: observabilityConfig{
 			projectID: env.GetString("GOOGLE_CLOUD_PROJECT", ""),
@@ -157,6 +157,17 @@ func main() {
 
 	if clientIPCIDRsErr != nil {
 		logger.Fatalw("invalid CLIENT_IP_HEADER_TRUSTED_CIDRS", "error", clientIPCIDRsErr)
+	}
+
+	// A revision that fails to boot never takes traffic, so a deploy that
+	// forgot the secret leaves the old one serving instead of signing codes
+	// with a known key.
+	if len(cfg.auth.scanCodeKey) == 0 {
+		if cfg.env != "development" {
+			logger.Fatal("SCAN_CODE_SECRET is required: it signs the QR codes staff scan")
+		}
+		cfg.auth.scanCodeKey = []byte(devScanCodeSecret)
+		logger.Warn("SCAN_CODE_SECRET is unset; signing QR codes with the development key")
 	}
 
 	cfg.observability.projectID = resolveGCPProjectID(context.Background(), cfg.observability.projectID)
@@ -312,6 +323,7 @@ func main() {
 	app.dispatcherCancel = cancelDispatcher
 	app.pushClient = newPushHTTPClient()
 	go app.runNotificationDispatcher(dispatcherCtx)
+	go app.runHardwareLapseSweeper(dispatcherCtx)
 
 	if err := app.run(mux); err != nil {
 		logger.Fatalw("server exited with error", "error", err)

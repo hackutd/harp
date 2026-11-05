@@ -5,17 +5,21 @@ import { errorAlert } from "@/shared/lib/api";
 
 import {
   createScheduledNotification,
+  delayScheduledNotifications,
   deleteScheduledNotification,
+  fetchMealGroups,
+  fetchMealGroupStats,
   fetchScheduledNotifications,
   generateNotificationsFromSchedule,
   updateScheduledNotification,
 } from "./api";
 import type {
   GenerateScheduleNotificationsPayload,
+  MealGroupOption,
   ScheduledNotification,
   ScheduledNotificationPayload,
 } from "./types";
-import { sortScheduledNotifications } from "./utils";
+import { buildMealGroupOptions, sortScheduledNotifications } from "./utils";
 
 interface FetchNotificationsOptions {
   signal?: AbortSignal;
@@ -24,16 +28,19 @@ interface FetchNotificationsOptions {
 
 interface NotificationsState {
   notifications: ScheduledNotification[];
+  mealGroups: MealGroupOption[];
   loading: boolean;
   saving: boolean;
 
   fetch: (options?: FetchNotificationsOptions) => Promise<void>;
+  fetchMealGroups: (signal?: AbortSignal) => Promise<void>;
   create: (payload: ScheduledNotificationPayload) => Promise<boolean>;
   update: (
     id: string,
     payload: ScheduledNotificationPayload,
   ) => Promise<boolean>;
   remove: (id: string) => Promise<boolean>;
+  delay: (ids: string[], minutes: number) => Promise<boolean>;
   generateFromSchedule: (
     payload: GenerateScheduleNotificationsPayload,
   ) => Promise<boolean>;
@@ -43,8 +50,28 @@ let fetchSeq = 0;
 
 export const useNotificationsStore = create<NotificationsState>((set, get) => ({
   notifications: [],
+  mealGroups: [],
   loading: false,
   saving: false,
+
+  fetchMealGroups: async (signal) => {
+    const [groupsRes, statsRes] = await Promise.all([
+      fetchMealGroups(signal),
+      fetchMealGroupStats(signal),
+    ]);
+    if (signal?.aborted) return;
+
+    if (groupsRes.status !== 200 || !groupsRes.data) {
+      if (groupsRes.status !== 0) {
+        errorAlert(groupsRes, "Failed to load meal groups");
+      }
+      return;
+    }
+    // Counts are a nicety: without them the groups are still targetable.
+    const stats =
+      statsRes.status === 200 && statsRes.data ? statsRes.data.stats : {};
+    set({ mealGroups: buildMealGroupOptions(groupsRes.data.groups, stats) });
+  },
 
   fetch: async (options = {}) => {
     const { signal, silent = false } = options;
@@ -138,6 +165,28 @@ export const useNotificationsStore = create<NotificationsState>((set, get) => ({
     if (res.status === 409) {
       await get().fetch({ silent: true });
     }
+    return false;
+  },
+
+  delay: async (ids, minutes) => {
+    set({ saving: true });
+    const res = await delayScheduledNotifications(ids, minutes);
+    if (res.status === 200 && res.data) {
+      const { delayed, skipped } = res.data;
+      await get().fetch({ silent: true });
+      set({ saving: false });
+      const note = skipped > 0 ? ` (${skipped} already sent or sending)` : "";
+      if (delayed === 0) {
+        toast.info(`Nothing pushed back${note}`);
+      } else {
+        toast.success(
+          `Pushed back ${delayed} notification${delayed === 1 ? "" : "s"} by ${minutes} min${note}`,
+        );
+      }
+      return true;
+    }
+    set({ saving: false });
+    errorAlert(res, "Failed to push back notifications");
     return false;
   },
 

@@ -20,6 +20,11 @@ const (
 	KeyQR                 = "qr_email"
 	KeyWalkInQueued       = "walk_in_queued"
 	KeyWalkInAccepted     = "walk_in_accepted"
+	KeyHardwareApproved   = "hardware_approved"
+	KeyHardwareRejected   = "hardware_rejected"
+	KeyPrintChanges       = "print_changes_requested"
+	KeyPrintRejected      = "print_rejected"
+	KeyPrintReady         = "print_ready"
 )
 
 // Template is an editable email. Subject and HTML are Go templates executed
@@ -44,9 +49,12 @@ type Template struct {
 // TemplateData is what every template can reference. Fields a send has no
 // value for are left empty.
 type TemplateData struct {
-	Name          string
-	Email         string
-	UserID        string
+	Name   string
+	Email  string
+	UserID string
+	// QRCode is what an attached QR encodes: the person's signed code link.
+	// Emails that attach one are refused without it.
+	QRCode        string
 	HackathonName string
 	PortalURL     string
 	// From is the sender name the email goes out under.
@@ -56,6 +64,20 @@ type TemplateData struct {
 	Expires   string
 	// Position is only set on the walk-in queued email.
 	Position int
+	// Hardware, PickupBy and Note are only set on the hardware decision
+	// emails: what was approved, when the hold lapses, and the desk's note.
+	Hardware []HardwareLine
+	PickupBy string
+	Note     string
+	// PrintFile is only set on the 3D print emails: the STL's file name. The
+	// desk's message goes in Note.
+	PrintFile string
+}
+
+// HardwareLine is one item on a hardware decision email.
+type HardwareLine struct {
+	Name     string
+	Quantity int
 }
 
 // TemplateFunc returns the saved template for key, or nil when the built-in
@@ -105,6 +127,16 @@ var Builtins = []Builtin{
 		Default: builtinTemplate(KeyWalkInQueued, "You're #{{.Position}} in the {{.HackathonName}} walk-in queue"), qr: qrNever},
 	{Key: KeyWalkInAccepted, Name: "Walk-in admitted", Kind: KindAutomatic, Description: "Sent when a walk-in is let in from the queue.",
 		Default: builtinTemplate(KeyWalkInAccepted, "You're in for {{.HackathonName}}"), qr: qrNever},
+	{Key: KeyHardwareApproved, Name: "Hardware approved", Kind: KindAutomatic, Description: "Sent to every teammate when a hardware request is approved: pick up within the hour with a driver's license.",
+		Default: builtinTemplate(KeyHardwareApproved, "Your hardware is ready to pick up")},
+	{Key: KeyHardwareRejected, Name: "Hardware not approved", Kind: KindAutomatic, Description: "Sent to every teammate when a hardware request is turned down.",
+		Default: builtinTemplate(KeyHardwareRejected, "Your {{.HackathonName}} hardware request")},
+	{Key: KeyPrintChanges, Name: "3D print needs changes", Kind: KindAutomatic, Description: "Sent to every teammate when the print desk sends a file back to be fixed, with the desk's message.",
+		Default: builtinTemplate(KeyPrintChanges, "Your 3D print needs changes")},
+	{Key: KeyPrintRejected, Name: "3D print not printed", Kind: KindAutomatic, Description: "Sent to every teammate when a 3D print is turned down.",
+		Default: builtinTemplate(KeyPrintRejected, "Your {{.HackathonName}} 3D print")},
+	{Key: KeyPrintReady, Name: "3D print ready", Kind: KindAutomatic, Description: "Sent to every teammate when their 3D print is done and waiting at the desk.",
+		Default: builtinTemplate(KeyPrintReady, "Your 3D print is ready to pick up")},
 }
 
 // CampaignStarter is the content a new custom email starts from.
@@ -175,6 +207,10 @@ func SampleData(userID, email string) TemplateData {
 		MagicLink: "https://example.com/auth/verify?token=sample-sign-in-token",
 		Expires:   "15 minutes",
 		Position:  7,
+		Hardware:  []HardwareLine{{Name: "Raspberry Pi 5", Quantity: 1}, {Name: "830-point breadboard", Quantity: 2}},
+		PickupBy:  "3:42 PM",
+		Note:      "Questions? Find us at the hardware desk.",
+		PrintFile: "phone-mount.stl",
 	}
 }
 

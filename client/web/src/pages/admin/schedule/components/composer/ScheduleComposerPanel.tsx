@@ -189,7 +189,7 @@ export function ScheduleComposerPanel({
             label, keeping the title close under it. */}
         <div
           className={cn(
-            "absolute top-1 right-2.5 flex items-center gap-0.5",
+            "absolute top-1 right-1 flex items-center gap-0.5",
             !pinned && "hidden",
           )}
         >
@@ -492,6 +492,17 @@ export function ScheduleComposerPanel({
       onFocusCapture={onPin}
       onPointerEnter={onHoverEnter}
       onPointerLeave={onHoverLeave}
+      // The card's own bar isn't outside it: the bar's click pins or closes
+      // the card, which dismissing on pointer down would turn into a reopen.
+      onInteractOutside={(event) => {
+        if (
+          isEditing &&
+          (event.target as Element).closest(
+            `[data-event-id="${session.itemID}"]`,
+          )
+        )
+          event.preventDefault();
+      }}
       onEscapeKeyDown={(event) => {
         // Escape while confirming a delete only backs out of it.
         if (confirmingDelete) {

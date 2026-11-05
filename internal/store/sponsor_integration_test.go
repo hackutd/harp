@@ -653,6 +653,46 @@ func TestIntegrationSponsorRenameTier(t *testing.T) {
 	}
 }
 
+func TestIntegrationSponsorChallenge(t *testing.T) {
+	db := integrationDB(t)
+	defer db.Close()
+	ctx := context.Background()
+	if _, err := db.ExecContext(ctx, `TRUNCATE sponsors CASCADE`); err != nil {
+		t.Fatal(err)
+	}
+	sponsors := &SponsorsStore{db: db}
+
+	sp := &Sponsor{Name: "HackUTD", Tier: "HackUTD", Hidden: true,
+		ChallengeTitle: "Best Overall", ChallengeStatement: "Build anything.",
+		ChallengeResourcesURL: "https://hackutd.co",
+		ChallengePrizes:       TrackPrizes{{Place: "1st", Prize: "$1000"}}}
+	if err := sponsors.Create(ctx, sp); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := sponsors.GetByID(ctx, sp.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Hidden || got.ChallengeTitle != "Best Overall" || got.ChallengeStatement != "Build anything." ||
+		got.ChallengeResourcesURL != "https://hackutd.co" || len(got.ChallengePrizes) != 1 || got.ChallengePrizes[0].Prize != "$1000" {
+		t.Fatalf("after create: got %+v", got)
+	}
+
+	// Removing the challenge and unhiding clears every field.
+	sp.Hidden, sp.ChallengeTitle, sp.ChallengeStatement, sp.ChallengeResourcesURL, sp.ChallengePrizes = false, "", "", "", nil
+	if err := sponsors.Update(ctx, sp); err != nil {
+		t.Fatal(err)
+	}
+	list, err := sponsors.List(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 || list[0].Hidden || list[0].ChallengeTitle != "" || list[0].ChallengePrizes == nil || len(list[0].ChallengePrizes) != 0 {
+		t.Fatalf("after clearing: got %+v", list)
+	}
+}
+
 func TestIntegrationSponsorTeamListMembers(t *testing.T) {
 	db := integrationDB(t)
 	defer db.Close()

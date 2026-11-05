@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
-import { useSearchParams } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 
 import { PageLoader } from "@/components/PageLoader";
 import { PaginationControls } from "@/components/PaginationControls";
@@ -18,6 +18,7 @@ import {
   useDebouncedChange,
   useRedactApplicants,
 } from "@/shared/hooks";
+import { cn } from "@/shared/lib/utils";
 import { usePointsConfigStore, useUserStore } from "@/shared/stores";
 
 import { ApplicationDetailPanel } from "./components/ApplicationDetailPanel";
@@ -25,6 +26,7 @@ import { ApplicationsOverview } from "./components/ApplicationsOverview";
 import { ApplicationsTable } from "./components/ApplicationsTable";
 import { AttendanceFilterTabs } from "./components/AttendanceFilterTabs";
 import { FilterModeToggle } from "./components/FilterModeToggle";
+import { ForfeitSpotsButton } from "./components/ForfeitSpotsButton";
 import { StatusFilterTabs } from "./components/StatusFilterTabs";
 import { useApplicationDetail } from "./hooks/useApplicationDetail";
 import { useApplicationTimeline } from "./hooks/useApplicationTimeline";
@@ -53,6 +55,7 @@ export default function ApplicantsPage() {
   const currentRSVPStatus = useApplicationsStore((s) => s.currentRSVPStatus);
   const currentCheckedIn = useApplicationsStore((s) => s.currentCheckedIn);
   const currentSearch = useApplicationsStore((s) => s.currentSearch);
+  const currentSortBy = useApplicationsStore((s) => s.currentSortBy);
   const stats = useApplicationsStore((s) => s.stats);
   const statsLoading = useApplicationsStore((s) => s.statsLoading);
   const fetchApplications = useApplicationsStore((s) => s.fetchApplications);
@@ -82,6 +85,50 @@ export default function ApplicantsPage() {
   const eventTimeline = useEventTimeline();
   // Super admins get the review tools in place of the status table.
   const reviewing = isSuperAdmin && filterMode === "status";
+  // Super admins can give up the spots of hackers who never RSVP'd.
+  const forfeiting = isSuperAdmin && filterMode === "event";
+  const [checkedIds, setCheckedIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const handleCheckedChange = useCallback((ids: string[], checked: boolean) => {
+    setCheckedIds((prev) => {
+      const next = new Set(prev);
+      for (const id of ids) {
+        if (checked) next.add(id);
+        else next.delete(id);
+      }
+      return next;
+    });
+  }, []);
+  // Grades the table's current filters in its order, starting at appId.
+  const navigate = useNavigate();
+  const startGrading = useCallback(
+    (appId: string) => {
+      const params = new URLSearchParams();
+      params.set("status", currentStatus ?? "all");
+      if (currentRSVPStatus) params.set("rsvp_status", currentRSVPStatus);
+      if (currentCheckedIn !== null) {
+        params.set("checked_in", String(currentCheckedIn));
+      }
+      params.set("sort_by", currentSortBy ?? "created_at");
+      if (currentSearch) params.set("search", currentSearch);
+      params.set("app", appId);
+      navigate(`/admin/applicants/reviews/grade?${params.toString()}`);
+    },
+    [
+      currentStatus,
+      currentRSVPStatus,
+      currentCheckedIn,
+      currentSortBy,
+      currentSearch,
+      navigate,
+    ],
+  );
+  const handleForfeited = useCallback(() => {
+    setCheckedIds(new Set());
+    fetchApplications();
+    fetchStats();
+  }, [fetchApplications, fetchStats]);
 
   const [searchInput, setSearchInput] = useState(currentSearch);
   const [selectedApplicationId, setSelectedApplicationId] = useState<
@@ -143,6 +190,7 @@ export default function ApplicantsPage() {
 
   const handleViewChange = useCallback(
     (view: AttendanceView | null) => {
+      setCheckedIds(new Set());
       fetchApplications(
         view
           ? ATTENDANCE_VIEW_FILTERS[view]
@@ -156,6 +204,7 @@ export default function ApplicantsPage() {
   const handleModeChange = useCallback(
     (mode: FilterMode) => {
       setFilterMode(mode);
+      setCheckedIds(new Set());
       fetchApplications({ status: null, rsvp_status: null, checked_in: null });
     },
     [fetchApplications],
@@ -257,37 +306,62 @@ export default function ApplicantsPage() {
         ) : (
           <Card className="@container/table overflow-hidden flex flex-col w-full">
             {/* @container/table: the summary line only fits a wide card. */}
-            <CardHeader className="shrink-0 hidden @3xl/table:grid">
-              <CardDescription className="font-light flex items-center gap-1.5">
-                <span>{applications.length} application(s) on this page</span>
-                {/* An attendance view implies its status, so it stands alone. */}
-                {currentView ? (
-                  <>
-                    <span>filtered by</span>
-                    <Badge variant="secondary">
-                      {ATTENDANCE_VIEW_LABELS[currentView]}
-                    </Badge>
-                  </>
-                ) : (
-                  currentStatus && (
+            {/* The give-up button keeps the header up on a narrow card. */}
+            <CardHeader
+              className={cn(
+                "shrink-0",
+                !forfeiting && "hidden @3xl/table:grid",
+              )}
+            >
+              <div className="flex items-center justify-between">
+                <CardDescription className="font-light hidden items-center gap-1.5 @3xl/table:flex">
+                  <span>{applications.length} application(s) on this page</span>
+                  {/* An attendance view implies its status, so it stands alone. */}
+                  {currentView ? (
                     <>
                       <span>filtered by</span>
-                      <Badge className={getStatusColor(currentStatus)}>
-                        {currentStatus}
+                      <Badge variant="secondary">
+                        {ATTENDANCE_VIEW_LABELS[currentView]}
                       </Badge>
                     </>
-                  )
+                  ) : (
+                    currentStatus && (
+                      <>
+                        <span>filtered by</span>
+                        <Badge className={getStatusColor(currentStatus)}>
+                          {currentStatus}
+                        </Badge>
+                      </>
+                    )
+                  )}
+                  {currentSearch && <span>matching "{currentSearch}"</span>}
+                </CardDescription>
+                {forfeiting && (
+                  // Same offsets as the review card's header buttons.
+                  <div className="-my-1.5 -mr-3.5 ml-auto flex items-center gap-2">
+                    <ForfeitSpotsButton
+                      applicationIds={[...checkedIds]}
+                      onForfeited={handleForfeited}
+                    />
+                  </div>
                 )}
-                {currentSearch && <span>matching "{currentSearch}"</span>}
-              </CardDescription>
+              </div>
             </CardHeader>
-            <hr className="border-border -mb-2 hidden @3xl/table:block" />
+            <hr
+              className={cn(
+                "border-border -mb-2",
+                !forfeiting && "hidden @3xl/table:block",
+              )}
+            />
             <CardContent className="p-0 flex-1 overflow-auto">
               <ApplicationsTable
                 applications={applications}
                 loading={loading}
                 selectedId={selectedApplicationId}
                 onSelectApplication={setSelectedApplicationId}
+                checkedIds={forfeiting ? checkedIds : null}
+                onCheckedChange={handleCheckedChange}
+                onGrade={isSuperAdmin ? startGrading : undefined}
               />
             </CardContent>
           </Card>
@@ -300,6 +374,11 @@ export default function ApplicantsPage() {
         open={!!selectedApplicationId}
         onClose={handleClosePanel}
         {...adjacent}
+        onGrade={
+          isSuperAdmin && selectedApplicationId
+            ? () => startGrading(selectedApplicationId)
+            : undefined
+        }
       />
     </div>
   );

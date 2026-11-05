@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"sort"
@@ -35,7 +36,7 @@ const notificationFeedLimit = 50
 // getNotificationFeedHandler returns sent notifications visible to the current user.
 //
 //	@Summary		Get notification feed
-//	@Description	Returns sent notifications targeted at the current user's role (or all roles), newest first
+//	@Description	Returns sent notifications targeted at the current user's role (or all roles), newest first. Notifications for a meal group are only included for hackers in that group.
 //	@Tags			hackers
 //	@Produce		json
 //	@Success		200	{object}	NotificationFeedResponse
@@ -50,7 +51,18 @@ func (app *application) getNotificationFeedHandler(w http.ResponseWriter, r *htt
 		return
 	}
 
-	notifications, err := app.store.ScheduledNotifications.ListSentForRole(r.Context(), user.Role, notificationFeedLimit)
+	// Only hackers have a meal group; everyone else sees no group-targeted ones.
+	var mealGroup *string
+	if user.Role == store.RoleHacker {
+		group, err := app.store.Application.GetMealGroupByUserID(r.Context(), user.ID)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			app.internalServerError(w, r, err)
+			return
+		}
+		mealGroup = group
+	}
+
+	notifications, err := app.store.ScheduledNotifications.ListSentForUser(r.Context(), user.Role, mealGroup, notificationFeedLimit)
 	if err != nil {
 		app.internalServerError(w, r, err)
 		return
@@ -241,4 +253,39 @@ func mergeNotificationFeed(feed []store.ScheduledNotification, personal []store.
 		feed = feed[:limit]
 	}
 	return feed
+}
+
+// userPushTimeout bounds one background push to a single user's devices.
+const userPushTimeout = 30 * time.Second
+
+// notifyUser puts a notification in one user's feed and pushes it to their
+// devices. Both are best effort: whatever prompted it already happened. ttl is
+// how long a push service may hold the message for an offline device.
+func (app *application) notifyUser(ctx context.Context, userID, title, body, url string, ttl time.Duration) {
+	n := &store.UserNotification{UserID: userID, Title: title, Body: body, URL: &url}
+	if err := app.store.UserNotifications.Create(ctx, n); err != nil {
+		app.logger.Warnw("failed to record user notification", "user_id", userID, "error", err)
+		return
+	}
+	if !app.pushConfigured() {
+		return
+	}
+	subs, err := app.store.PushSubscriptions.ListByUserIDs(ctx, []string{userID})
+	if err != nil || len(subs) == 0 {
+		if err != nil {
+			app.logger.Warnw("failed to load push subscriptions", "user_id", userID, "error", err)
+		}
+		return
+	}
+
+	app.backgroundJobs.Add(1)
+	go func() {
+		defer app.backgroundJobs.Done()
+		ctx, cancel := context.WithTimeout(context.Background(), userPushTimeout)
+		defer cancel()
+		payload := pushPayload{ID: "user-" + n.ID, Title: title, Body: body, URL: &url}
+		if _, err := app.sendPushToSubscriptions(ctx, subs, payload, app.webpushOptions(ttl)); err != nil {
+			app.logger.Warnw("user push failed", "user_id", userID, "error", err)
+		}
+	}()
 }

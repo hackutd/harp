@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/hackutd/harp/internal/store"
@@ -19,14 +20,76 @@ type UpdateApplicationPayload struct {
 	ResumePath *string         `json:"resume_path"`
 }
 
+// HackerApplication is the hacker's own application. It leaves out the review
+// internals of store.Application (votes, review counts and the AI assessment),
+// which hackers never see.
+type HackerApplication struct {
+	ID         string                  `json:"id"`
+	UserID     string                  `json:"user_id"`
+	Status     store.ApplicationStatus `json:"status"`
+	Responses  json.RawMessage         `json:"responses" swaggertype:"object"`
+	ResumePath *string                 `json:"resume_path"`
+
+	SubmittedAt *time.Time `json:"submitted_at"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
+	MealGroup   *string    `json:"meal_group"`
+
+	RSVPStatus      store.RSVPStatus `json:"rsvp_status"`
+	RSVPResponses   json.RawMessage  `json:"rsvp_responses" swaggertype:"object"`
+	RSVPSubmittedAt *time.Time       `json:"rsvp_submitted_at"`
+
+	TravelStatus              store.TravelStatus `json:"travel_status"`
+	TravelApprovedAmountCents *int64             `json:"travel_approved_amount_cents"`
+
+	TravelRSVPStatus      store.RSVPStatus  `json:"travel_rsvp_status"`
+	TravelRSVPResponses   json.RawMessage   `json:"travel_rsvp_responses" swaggertype:"object"`
+	TravelRSVPSubmittedAt *time.Time        `json:"travel_rsvp_submitted_at"`
+	TravelReceiptPaths    store.StringArray `json:"travel_receipt_paths" swaggertype:"array,string"`
+}
+
+func hackerApplication(a *store.Application) HackerApplication {
+	return HackerApplication{
+		ID:                        a.ID,
+		UserID:                    a.UserID,
+		Status:                    a.Status,
+		Responses:                 a.Responses,
+		ResumePath:                a.ResumePath,
+		SubmittedAt:               a.SubmittedAt,
+		CreatedAt:                 a.CreatedAt,
+		UpdatedAt:                 a.UpdatedAt,
+		MealGroup:                 a.MealGroup,
+		RSVPStatus:                a.RSVPStatus,
+		RSVPResponses:             a.RSVPResponses,
+		RSVPSubmittedAt:           a.RSVPSubmittedAt,
+		TravelStatus:              a.TravelStatus,
+		TravelApprovedAmountCents: a.TravelApprovedAmountCents,
+		TravelRSVPStatus:          a.TravelRSVPStatus,
+		TravelRSVPResponses:       a.TravelRSVPResponses,
+		TravelRSVPSubmittedAt:     a.TravelRSVPSubmittedAt,
+		TravelReceiptPaths:        a.TravelReceiptPaths,
+	}
+}
+
 // ApplicationWithSchema embeds the schema in the response for the hacker
 type ApplicationWithSchema struct {
-	*store.Application
+	HackerApplication
 	ApplicationSchema []store.ApplicationSchemaField `json:"application_schema"`
 	// Points is the user's total scan points; populated on read endpoints only.
 	Points         int          `json:"points"`
 	PromotedWalkIn bool         `json:"promoted_walk_in"`
 	WalkInQueue    *WalkInQueue `json:"walk_in_queue"`
+	// CheckedIn is whether the hacker has a check-in scan; set by
+	// GET /applications/me only.
+	CheckedIn bool `json:"checked_in"`
+}
+
+// AdminApplicationWithSchema is the full application with its schema, for
+// admins.
+type AdminApplicationWithSchema struct {
+	*store.Application
+	ApplicationSchema []store.ApplicationSchemaField `json:"application_schema"`
+	Points            int                            `json:"points"`
 }
 
 // WalkInQueue is the user's live position in the walk-in queue.
@@ -45,16 +108,12 @@ func isDecided(status store.ApplicationStatus) bool {
 
 // showReleasedDecision rewrites the application to what its hacker may see:
 // the decision and travel decision the last decision release published, never
-// one set since. A decision no release has covered reads as submitted, an
-// undecided or unreleased travel decision as pending, and review votes are
-// always withheld. A draft shows as is, since reopening is meant for the
+// one set since. A decision no release has covered reads as submitted and an
+// undecided or unreleased travel decision as pending. A draft shows as is, since reopening is meant for the
 // hacker to act on. It mutates the in-memory copy only: callers must not
 // persist an application after this. Status gates that run afterwards (RSVP,
 // travel RSVP) see the released decision.
 func showReleasedDecision(a *store.Application) {
-	a.AcceptVotes, a.RejectVotes, a.WaitlistVotes = 0, 0, 0
-	a.TravelYesVotes, a.TravelNoVotes = 0, 0
-
 	if a.Status != store.StatusDraft {
 		switch {
 		case a.ReleasedStatus != nil:
@@ -113,6 +172,29 @@ func (app *application) userPoints(r *http.Request, userID string) int {
 	}
 
 	return points
+}
+
+// userCheckedIn reports whether the user has a scan of any check-in type,
+// inactive types included as in the scanner's own gate. It only changes the
+// status card, so a lookup failure is logged and reported as not checked in.
+func (app *application) userCheckedIn(r *http.Request, userID string) bool {
+	scanTypes, err := app.store.Settings.GetScanTypes(r.Context())
+	if err != nil {
+		app.requestLogger(r).Warnw("failed to fetch scan types for check-in status", "user_id", userID, "error", err)
+		return false
+	}
+	var checkInTypes []string
+	for _, st := range scanTypes {
+		if st.Category == store.ScanCategoryCheckIn {
+			checkInTypes = append(checkInTypes, st.Name)
+		}
+	}
+	checkedIn, err := app.store.Scans.HasCheckIn(r.Context(), userID, checkInTypes)
+	if err != nil {
+		app.requestLogger(r).Warnw("failed to fetch check-in status", "user_id", userID, "error", err)
+		return false
+	}
+	return checkedIn
 }
 
 // getOrCreateApplicationHandler returns or creates the user's hackathon application
@@ -185,11 +267,13 @@ func (app *application) getOrCreateApplicationHandler(w http.ResponseWriter, r *
 	}
 
 	response := ApplicationWithSchema{
-		Application:       application,
+		HackerApplication: hackerApplication(application),
 		ApplicationSchema: schema,
 		Points:            app.userPoints(r, user.ID),
 		PromotedWalkIn:    walkInState == store.WalkInPromoted,
 		WalkInQueue:       walkInQueue,
+		// Only an accepted hacker can check in, so no one else needs the lookup.
+		CheckedIn: application.Status == store.StatusAccepted && app.userCheckedIn(r, user.ID),
 	}
 
 	if err := app.jsonResponse(w, http.StatusOK, response); err != nil {
@@ -278,7 +362,7 @@ func (app *application) updateApplicationHandler(w http.ResponseWriter, r *http.
 	}
 
 	response := ApplicationWithSchema{
-		Application:       application,
+		HackerApplication: hackerApplication(application),
 		ApplicationSchema: schema,
 		Points:            app.userPoints(r, user.ID),
 	}
@@ -294,7 +378,7 @@ func (app *application) updateApplicationHandler(w http.ResponseWriter, r *http.
 //	@Description	Submits the authenticated user's application for review. All required schema fields must be filled and acknowledgments must be accepted. Application must be in draft status.
 //	@Tags			hackers
 //	@Produce		json
-//	@Success		200	{object}	store.Application
+//	@Success		200	{object}	HackerApplication
 //	@Failure		400	{object}	object{error=string,fields=[]string}	"Missing required fields; fields lists the offending schema field ids"
 //	@Failure		401	{object}	object{error=string}
 //	@Failure		404	{object}	object{error=string}
@@ -380,7 +464,7 @@ func (app *application) submitApplicationHandler(w http.ResponseWriter, r *http.
 		return
 	}
 
-	if err := app.jsonResponse(w, http.StatusOK, application); err != nil {
+	if err := app.jsonResponse(w, http.StatusOK, hackerApplication(application)); err != nil {
 		app.internalServerError(w, r, err)
 	}
 }
@@ -723,7 +807,7 @@ func (app *application) getEventTimelineHandler(w http.ResponseWriter, r *http.R
 //	@Param			cursor				query		string	false	"Pagination cursor"
 //	@Param			status				query		string	false	"Filter by status (draft, submitted, accepted, rejected, waitlisted)"
 //	@Param			travel_status		query		string	false	"Filter by travel status (not_requested, pending, approved, rejected)"
-//	@Param			rsvp_status			query		string	false	"Filter by RSVP status (pending, confirmed, declined)"
+//	@Param			rsvp_status			query		string	false	"Filter by RSVP status (pending, confirmed, declined, forfeited, withdrawn)"
 //	@Param			travel_rsvp_status	query		string	false	"Filter by travel form status (pending, confirmed, declined)"
 //	@Param			has_receipts		query		boolean	false	"Filter by whether at least one receipt was submitted"
 //	@Param			travel_requested	query		boolean	false	"Filter by whether travel reimbursement was requested"
@@ -782,7 +866,8 @@ func (app *application) listApplicationsHandler(w http.ResponseWriter, r *http.R
 	parseRSVPStatus := func(value string) (*store.RSVPStatus, bool) {
 		status := store.RSVPStatus(value)
 		switch status {
-		case store.RSVPPending, store.RSVPConfirmed, store.RSVPDeclined:
+		case store.RSVPPending, store.RSVPConfirmed, store.RSVPDeclined,
+			store.RSVPForfeited, store.RSVPWithdrawn:
 			return &status, true
 		default:
 			return nil, false
@@ -1027,7 +1112,7 @@ func (app *application) setApplicationTravelStatus(w http.ResponseWriter, r *htt
 //	@Tags			admin/applications
 //	@Produce		json
 //	@Param			applicationID	path		string	true	"Application ID"
-//	@Success		200				{object}	ApplicationWithSchema
+//	@Success		200				{object}	AdminApplicationWithSchema
 //	@Failure		400				{object}	object{error=string}
 //	@Failure		401				{object}	object{error=string}
 //	@Failure		403				{object}	object{error=string}
@@ -1058,7 +1143,7 @@ func (app *application) getApplication(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	response := ApplicationWithSchema{
+	response := AdminApplicationWithSchema{
 		Application:       application,
 		ApplicationSchema: schema,
 		Points:            app.userPoints(r, application.UserID),

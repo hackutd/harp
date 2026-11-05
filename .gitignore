@@ -50,7 +50,11 @@ lerna-debug.log*
 # Claude
 .claude/settings.local.json
 
-# Generated docs
+# Generated Swagger docs (task gen-docs)
+docs/docs.go
 docs/swagger.json
 docs/swagger.yaml
+
+# Generated store mocks (task gen-mocks)
+internal/store/storemock/mock_store.go
 

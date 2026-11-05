@@ -1,0 +1,19 @@
+# Generates the testify mocks for the store interfaces into
+# internal/store/storemock/mock_store.go, which is gitignored. Run
+# `task gen-mocks` after cloning and after changing any interface in
+# internal/store/storage.go; CI generates it fresh before tests.
+all: false
+log-level: warn
+template: testify
+template-data:
+  unroll-variadic: false
+formatter: goimports
+force-file-write: true
+packages:
+  github.com/hackutd/harp/internal/store:
+    config:
+      dir: internal/store/storemock
+      filename: mock_store.go
+      pkgname: storemock
+      include-interface-regex: "Repository$"
+      structname: 'Mock{{ .InterfaceName | trimSuffix "Repository" }}Store'

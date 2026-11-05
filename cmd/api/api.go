@@ -130,6 +130,8 @@ type authConfig struct {
 	basic           basicConfig
 	publicAPIKey    string
 	ctfSharedSecret string
+	// scanCodeKey signs person QR codes (SCAN_CODE_SECRET).
+	scanCodeKey []byte
 }
 
 type basicConfig struct {
@@ -159,7 +161,6 @@ const swaggerTagsSorter = `(a, b) => {
 		"admin/schedule",
 		"admin/sponsors",
 		"admin/faq",
-		"admin/tracks",
 		"superadmin/applications",
 		"superadmin/emails",
 		"superadmin/hacker-links",
@@ -215,7 +216,6 @@ func (app *application) mount() http.Handler {
 			// Logo bytes are keyless: the URLs go straight into <img> tags and
 			// image optimizers, which cannot send X-API-Key.
 			r.Get("/sponsors/{sponsorID}/logo", app.getPublicSponsorLogoHandler)
-			r.Get("/tracks/{trackID}/logo", app.getPublicTrackLogoHandler)
 			r.Get("/email/banner.jpg", app.getEmailBannerHandler)
 			r.Get("/email/assets/{assetID}", app.getEmailAssetHandler)
 
@@ -315,6 +315,25 @@ func (app *application) mount() http.Handler {
 
 			// Hacker-only: sponsors sit outside the role hierarchy, so this
 			// keeps them from creating an application or a wallet pass.
+			// Hardware lending: browsing follows the directory's RSVP gate,
+			// checked in the handlers; photos load for any signed-in user.
+			r.Route("/hardware", func(r chi.Router) {
+				r.Get("/", app.getHardwarePageHandler)
+				r.Post("/requests", app.createHardwareRequestHandler)
+				r.Post("/requests/{requestID}/cancel", app.cancelHardwareRequestHandler)
+				r.Get("/items/{itemID}/photo", app.getHardwarePhotoHandler)
+			})
+			// 3D prints share the hardware page and its gate.
+			r.Route("/prints", func(r chi.Router) {
+				r.Get("/", app.getPrintsPageHandler)
+				r.Post("/", app.createPrintJobHandler)
+				r.Post("/upload-url", app.printUploadURLHandler)
+				r.Post("/{jobID}/file", app.replacePrintFileHandler)
+				r.Post("/{jobID}/reply", app.replyPrintJobHandler)
+				r.Get("/{jobID}/preview", app.getPrintPreviewHandler)
+				r.Post("/{jobID}/cancel", app.cancelPrintJobHandler)
+			})
+
 			r.Group(func(r chi.Router) {
 				r.Use(app.RequireRoleMiddleware(store.RoleHacker))
 				r.Get("/wallet/apple-pass/status", app.getAppleWalletStatusHandler)
@@ -336,6 +355,8 @@ func (app *application) mount() http.Handler {
 					r.Use(app.RSVPEnabledMiddleware)
 					r.Post("/me/rsvp", app.submitMyRSVPHandler)
 				})
+				// Giving a spot back stays open after RSVPs close
+				r.Post("/me/rsvp/withdraw", app.withdrawMyRSVPHandler)
 
 				// Travel RSVP (proof of travel) mirrors the RSVP gating with its own toggle
 				r.Get("/me/travel-rsvp", app.getMyTravelRSVPHandler)
@@ -460,18 +481,29 @@ func (app *application) mount() http.Handler {
 						})
 					})
 
-					// Challenge tracks
-					r.Route("/tracks", func(r chi.Router) {
-						r.Get("/", app.listTracksHandler)
-						r.Get("/edit-permission", app.getTrackEditPermissionHandler)
-
-						r.Group(func(r chi.Router) {
-							r.Use(app.AdminTrackEditPermissionMiddleware)
-							r.Post("/", app.createTrackHandler)
-							r.Put("/{trackID}", app.updateTrackHandler)
-							r.Delete("/{trackID}", app.deleteTrackHandler)
-							r.Put("/{trackID}/logo", app.uploadTrackLogoHandler)
-						})
+					r.Route("/hardware", func(r chi.Router) {
+						r.Get("/items", app.listHardwareItemsAdminHandler)
+						r.Post("/items", app.createHardwareItemHandler)
+						r.Put("/items/{itemID}", app.updateHardwareItemHandler)
+						r.Delete("/items/{itemID}", app.deleteHardwareItemHandler)
+						r.Put("/items/{itemID}/photo", app.uploadHardwarePhotoHandler)
+						r.Delete("/items/{itemID}/photo", app.deleteHardwarePhotoHandler)
+						r.Get("/requests", app.listHardwareRequestsHandler)
+						r.Post("/requests/{requestID}/approve", app.approveHardwareRequestHandler)
+						r.Post("/requests/{requestID}/reject", app.rejectHardwareRequestHandler)
+						r.Post("/requests/{requestID}/checkout", app.checkoutHardwareRequestHandler)
+						r.Post("/requests/{requestID}/return", app.returnHardwareRequestHandler)
+					})
+					r.Route("/prints", func(r chi.Router) {
+						r.Get("/", app.listPrintJobsHandler)
+						r.Get("/{jobID}/file", app.downloadPrintFileHandler)
+						r.Post("/{jobID}/{action}", app.printActionHandler)
+					})
+					r.Route("/printers", func(r chi.Router) {
+						r.Get("/", app.listPrintersHandler)
+						r.Post("/", app.createPrinterHandler)
+						r.Put("/{printerID}", app.updatePrinterHandler)
+						r.Delete("/{printerID}", app.deletePrinterHandler)
 					})
 				})
 			})
@@ -506,6 +538,16 @@ func (app *application) mount() http.Handler {
 						r.Put("/check-in-requires-rsvp", app.setCheckInRequiresRSVP)
 						r.Get("/travel-rsvp-schema", app.getTravelRSVPSchema)
 						r.Put("/travel-rsvp-schema", app.updateTravelRSVPSchema)
+						r.Get("/hardware-request-schema", app.getHardwareRequestSchema)
+						r.Put("/hardware-request-schema", app.updateHardwareRequestSchema)
+						r.Get("/hardware-requests-enabled", app.getHardwareRequestsEnabled)
+						r.Put("/hardware-requests-enabled", app.setHardwareRequestsEnabled)
+						r.Get("/print-request-schema", app.getPrintRequestSchema)
+						r.Put("/print-request-schema", app.updatePrintRequestSchema)
+						r.Get("/print-requests-enabled", app.getPrintRequestsEnabled)
+						r.Put("/print-requests-enabled", app.setPrintRequestsEnabled)
+						r.Get("/print-bed-size", app.getPrintBedSize)
+						r.Put("/print-bed-size", app.setPrintBedSize)
 						r.Get("/travel-rsvp-enabled", app.getTravelRSVPEnabled)
 						r.Put("/travel-rsvp-enabled", app.setTravelRSVPEnabled)
 						r.Get("/reviews-per-app", app.getReviewsPerApp)
@@ -517,8 +559,6 @@ func (app *application) mount() http.Handler {
 						r.Post("/admin-sponsor-edit-toggle", app.setAdminSponsorEditToggle)
 						r.Get("/admin-faq-edit-toggle", app.getAdminFAQEditToggle)
 						r.Post("/admin-faq-edit-toggle", app.setAdminFAQEditToggle)
-						r.Get("/admin-track-edit-toggle", app.getAdminTrackEditToggle)
-						r.Post("/admin-track-edit-toggle", app.setAdminTrackEditToggle)
 						r.Get("/hackathon-date-range", app.getHackathonDateRange)
 						r.Post("/hackathon-date-range", app.setHackathonDateRange)
 						r.Post("/points-name", app.setPointsName)
@@ -572,6 +612,7 @@ func (app *application) mount() http.Handler {
 						r.Post("/{applicationID}/resume-upload-url", app.adminResumeUploadURLHandler)
 						r.Delete("/{applicationID}/resume", app.adminDeleteResumeHandler)
 						// Repair hatches for the one-shot hacker RSVPs
+						r.Post("/rsvp/forfeit", app.forfeitRSVPsHandler)
 						r.Post("/{applicationID}/rsvp/reset", app.resetApplicationRSVPHandler)
 						r.Post("/{applicationID}/travel-rsvp/reset", app.resetApplicationTravelRSVPHandler)
 					})
@@ -627,6 +668,7 @@ func (app *application) mount() http.Handler {
 						r.Get("/", app.listScheduledNotificationsHandler)
 						r.Post("/", app.createScheduledNotificationHandler)
 						r.Post("/from-schedule", app.generateScheduleNotificationsHandler)
+						r.Post("/delay", app.delayScheduledNotificationsHandler)
 						r.Patch("/{notificationID}", app.updateScheduledNotificationHandler)
 						r.Delete("/{notificationID}", app.deleteScheduledNotificationHandler)
 					})

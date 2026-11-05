@@ -225,7 +225,7 @@ func (app *application) deleteResumeHandler(w http.ResponseWriter, r *http.Reque
 	}
 
 	response := ApplicationWithSchema{
-		Application:       application,
+		HackerApplication: hackerApplication(application),
 		ApplicationSchema: schema,
 		Points:            app.userPoints(r, user.ID),
 	}

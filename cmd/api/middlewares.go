@@ -111,12 +111,13 @@ func (app *application) rateLimiterFor(w http.ResponseWriter, r *http.Request) (
 	return app.ipRateLimiter, "ip:" + clientIP(r)
 }
 
-// isPhotoRequest matches the photo redirects, GET /v1/directory/{userID}/photo
-// and GET /v1/users/me/photo.
+// isPhotoRequest matches the photo routes a page loads dozens of at once:
+// GET /v1/directory/{userID}/photo, GET /v1/hardware/items/{itemID}/photo and
+// GET /v1/users/me/photo.
 func isPhotoRequest(r *http.Request) bool {
 	p := r.URL.Path
 	return r.Method == http.MethodGet && strings.HasSuffix(p, "/photo") &&
-		(strings.HasPrefix(p, "/v1/directory/") || p == "/v1/users/me/photo")
+		(strings.HasPrefix(p, "/v1/directory/") || strings.HasPrefix(p, "/v1/hardware/items/") || p == "/v1/users/me/photo")
 }
 
 // cloudflareIPRanges is Cloudflare's published edge ranges
@@ -536,34 +537,6 @@ func (app *application) AdminFAQEditPermissionMiddleware(next http.Handler) http
 
 		if user.Role == store.RoleAdmin && !enabled {
 			app.forbiddenResponse(w, r, fmt.Errorf("admin FAQ editing is disabled"))
-			return
-		}
-
-		next.ServeHTTP(w, r)
-	})
-}
-
-func (app *application) AdminTrackEditPermissionMiddleware(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		user := getUserFromContext(r.Context())
-		if user == nil {
-			app.unauthorizedErrorResponse(w, r, fmt.Errorf("user not in context"))
-			return
-		}
-
-		if user.Role == store.RoleSuperAdmin {
-			next.ServeHTTP(w, r)
-			return
-		}
-
-		enabled, err := app.store.Settings.GetAdminTrackEditEnabled(r.Context())
-		if err != nil {
-			app.internalServerError(w, r, err)
-			return
-		}
-
-		if user.Role == store.RoleAdmin && !enabled {
-			app.forbiddenResponse(w, r, fmt.Errorf("admin track editing is disabled"))
 			return
 		}
 

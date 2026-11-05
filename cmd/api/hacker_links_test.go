@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -37,11 +38,11 @@ func newTestHackerLink(id string) store.HackerLink {
 
 func TestListHackerLinks(t *testing.T) {
 	app := newTestApplication(t)
-	mockLinks := app.store.HackerLinks.(*store.MockHackerLinksStore)
+	mockLinks := app.store.HackerLinks.(*storemock.MockHackerLinksStore)
 
 	t.Run("should list all hacker links", func(t *testing.T) {
 		links := []store.HackerLink{newTestHackerLink("link-1"), newTestHackerLink("link-2")}
-		mockLinks.On("List").Return(links, nil).Once()
+		mockLinks.On("List", mock.Anything).Return(links, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -64,11 +65,11 @@ func TestListHackerLinks(t *testing.T) {
 
 func TestGetHackerLinks(t *testing.T) {
 	app := newTestApplication(t)
-	mockLinks := app.store.HackerLinks.(*store.MockHackerLinksStore)
+	mockLinks := app.store.HackerLinks.(*storemock.MockHackerLinksStore)
 
 	t.Run("should return hacker links for an authenticated hacker", func(t *testing.T) {
 		links := []store.HackerLink{newTestHackerLink("link-1")}
-		mockLinks.On("List").Return(links, nil).Once()
+		mockLinks.On("List", mock.Anything).Return(links, nil).Once()
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
 		require.NoError(t, err)
@@ -90,11 +91,11 @@ func TestGetHackerLinks(t *testing.T) {
 
 func TestCreateHackerLink(t *testing.T) {
 	app := newTestApplication(t)
-	mockLinks := app.store.HackerLinks.(*store.MockHackerLinksStore)
+	mockLinks := app.store.HackerLinks.(*storemock.MockHackerLinksStore)
 
 	t.Run("should create a hacker link", func(t *testing.T) {
-		mockLinks.On("Create", mock.AnythingOfType("*store.HackerLink")).Run(func(args mock.Arguments) {
-			link := args.Get(0).(*store.HackerLink)
+		mockLinks.On("Create", mock.Anything, mock.AnythingOfType("*store.HackerLink")).Run(func(args mock.Arguments) {
+			link := args.Get(1).(*store.HackerLink)
 			link.ID = "new-link"
 		}).Return(nil).Once()
 
@@ -161,11 +162,11 @@ func TestCreateHackerLink(t *testing.T) {
 
 func TestUpdateHackerLink(t *testing.T) {
 	app := newTestApplication(t)
-	mockLinks := app.store.HackerLinks.(*store.MockHackerLinksStore)
+	mockLinks := app.store.HackerLinks.(*storemock.MockHackerLinksStore)
 
 	t.Run("should update a hacker link", func(t *testing.T) {
-		mockLinks.On("Update", mock.AnythingOfType("*store.HackerLink")).Run(func(args mock.Arguments) {
-			link := args.Get(0).(*store.HackerLink)
+		mockLinks.On("Update", mock.Anything, mock.AnythingOfType("*store.HackerLink")).Run(func(args mock.Arguments) {
+			link := args.Get(1).(*store.HackerLink)
 			link.CreatedAt = time.Now()
 			link.UpdatedAt = time.Now()
 		}).Return(nil).Once()
@@ -191,7 +192,7 @@ func TestUpdateHackerLink(t *testing.T) {
 	})
 
 	t.Run("should return 404 if hacker link not found", func(t *testing.T) {
-		mockLinks.On("Update", mock.AnythingOfType("*store.HackerLink")).Return(store.ErrNotFound).Once()
+		mockLinks.On("Update", mock.Anything, mock.AnythingOfType("*store.HackerLink")).Return(store.ErrNotFound).Once()
 
 		body := `{"label":"Updated","url":"https://example.com","icon":"link","display_order":2}`
 		req, err := http.NewRequest(http.MethodPut, "/", strings.NewReader(body))
@@ -209,10 +210,10 @@ func TestUpdateHackerLink(t *testing.T) {
 
 func TestDeleteHackerLink(t *testing.T) {
 	app := newTestApplication(t)
-	mockLinks := app.store.HackerLinks.(*store.MockHackerLinksStore)
+	mockLinks := app.store.HackerLinks.(*storemock.MockHackerLinksStore)
 
 	t.Run("should delete a hacker link", func(t *testing.T) {
-		mockLinks.On("Delete", "link-to-delete").Return(nil).Once()
+		mockLinks.On("Delete", mock.Anything, "link-to-delete").Return(nil).Once()
 
 		req, err := http.NewRequest(http.MethodDelete, "/", nil)
 		require.NoError(t, err)
@@ -226,7 +227,7 @@ func TestDeleteHackerLink(t *testing.T) {
 	})
 
 	t.Run("should return 404 if hacker link not found", func(t *testing.T) {
-		mockLinks.On("Delete", "nonexistent").Return(store.ErrNotFound).Once()
+		mockLinks.On("Delete", mock.Anything, "nonexistent").Return(store.ErrNotFound).Once()
 
 		req, err := http.NewRequest(http.MethodDelete, "/", nil)
 		require.NoError(t, err)

@@ -8,7 +8,10 @@ import type {
 
 const api = vi.hoisted(() => ({
   createScheduledNotification: vi.fn(),
+  delayScheduledNotifications: vi.fn(),
   deleteScheduledNotification: vi.fn(),
+  fetchMealGroups: vi.fn(),
+  fetchMealGroupStats: vi.fn(),
   fetchScheduledNotifications: vi.fn(),
   generateNotificationsFromSchedule: vi.fn(),
   updateScheduledNotification: vi.fn(),
@@ -16,7 +19,10 @@ const api = vi.hoisted(() => ({
 
 vi.mock("./api", () => ({
   createScheduledNotification: api.createScheduledNotification,
+  delayScheduledNotifications: api.delayScheduledNotifications,
   deleteScheduledNotification: api.deleteScheduledNotification,
+  fetchMealGroups: api.fetchMealGroups,
+  fetchMealGroupStats: api.fetchMealGroupStats,
   fetchScheduledNotifications: api.fetchScheduledNotifications,
   generateNotificationsFromSchedule: api.generateNotificationsFromSchedule,
   updateScheduledNotification: api.updateScheduledNotification,
@@ -42,6 +48,7 @@ function notification(
     body: "body",
     url: null,
     target_role: null,
+    target_meal_group: null,
     scheduled_at: "2026-03-14T15:00:00Z",
     sent_at: null,
     recipient_count: 0,
@@ -62,6 +69,7 @@ const payload: ScheduledNotificationPayload = {
   body: "Don't forget",
   url: null,
   target_role: "hacker",
+  target_meal_group: null,
   scheduled_at: "2026-03-14T16:00:00Z",
 };
 
@@ -96,6 +104,63 @@ describe("notification store: fetch", () => {
     await useNotificationsStore.getState().fetch({ silent: true });
     expect(useNotificationsStore.getState().loading).toBe(false);
     expect(errorAlert).not.toHaveBeenCalled();
+  });
+});
+
+describe("notification store: fetchMealGroups", () => {
+  it("pairs configured groups with their counts in configured order", async () => {
+    api.fetchMealGroups.mockResolvedValue({
+      status: 200,
+      data: { groups: ["B", "A"] },
+    });
+    api.fetchMealGroupStats.mockResolvedValue({
+      status: 200,
+      data: { stats: { A: 4 } },
+    });
+    await useNotificationsStore.getState().fetchMealGroups();
+    expect(useNotificationsStore.getState().mealGroups).toEqual([
+      { name: "B", count: 0 },
+      { name: "A", count: 4 },
+    ]);
+  });
+
+  it("still offers the groups when the counts fail to load", async () => {
+    api.fetchMealGroups.mockResolvedValue({
+      status: 200,
+      data: { groups: ["A"] },
+    });
+    api.fetchMealGroupStats.mockResolvedValue({ status: 500 });
+    await useNotificationsStore.getState().fetchMealGroups();
+    expect(useNotificationsStore.getState().mealGroups).toEqual([
+      { name: "A", count: 0 },
+    ]);
+    expect(errorAlert).not.toHaveBeenCalled();
+  });
+
+  it("alerts and keeps the previous groups when the groups fail to load", async () => {
+    useNotificationsStore.setState({ mealGroups: [{ name: "A", count: 1 }] });
+    const res = { status: 500, error: "boom" };
+    api.fetchMealGroups.mockResolvedValue(res);
+    api.fetchMealGroupStats.mockResolvedValue({ status: 500 });
+    await useNotificationsStore.getState().fetchMealGroups();
+    expect(useNotificationsStore.getState().mealGroups).toEqual([
+      { name: "A", count: 1 },
+    ]);
+    expect(errorAlert).toHaveBeenCalledWith(res, "Failed to load meal groups");
+  });
+
+  it("ignores the result once aborted", async () => {
+    const controller = new AbortController();
+    api.fetchMealGroups.mockImplementation(async () => {
+      controller.abort();
+      return { status: 200, data: { groups: ["A"] } };
+    });
+    api.fetchMealGroupStats.mockResolvedValue({
+      status: 200,
+      data: { stats: {} },
+    });
+    await useNotificationsStore.getState().fetchMealGroups(controller.signal);
+    expect(useNotificationsStore.getState().mealGroups).toEqual([]);
   });
 });
 
@@ -249,5 +314,46 @@ describe("notification store: generation", () => {
     });
     expect(ok).toBe(true);
     expect(toast.info).toHaveBeenCalled();
+  });
+});
+
+describe("delay", () => {
+  it("refetches and reports how many moved and skipped", async () => {
+    api.delayScheduledNotifications.mockResolvedValue({
+      status: 200,
+      data: { delayed: 2, skipped: 1 },
+    });
+    api.fetchScheduledNotifications.mockResolvedValue({
+      status: 200,
+      data: listResult,
+    });
+
+    const ok = await useNotificationsStore
+      .getState()
+      .delay(["1", "2", "3"], 15);
+
+    expect(ok).toBe(true);
+    expect(api.delayScheduledNotifications).toHaveBeenCalledWith(
+      ["1", "2", "3"],
+      15,
+    );
+    expect(api.fetchScheduledNotifications).toHaveBeenCalled();
+    expect(toast.success).toHaveBeenCalledWith(
+      "Pushed back 2 notifications by 15 min (1 already sent or sending)",
+    );
+    expect(useNotificationsStore.getState().saving).toBe(false);
+  });
+
+  it("alerts and keeps the list on failure", async () => {
+    api.delayScheduledNotifications.mockResolvedValue({
+      status: 400,
+      error: "bad",
+    });
+
+    const ok = await useNotificationsStore.getState().delay(["1"], 15);
+
+    expect(ok).toBe(false);
+    expect(errorAlert).toHaveBeenCalled();
+    expect(useNotificationsStore.getState().saving).toBe(false);
   });
 });

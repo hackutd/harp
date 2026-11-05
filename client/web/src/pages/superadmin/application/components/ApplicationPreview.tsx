@@ -1,5 +1,7 @@
 import {
   IconCircleCheck,
+  IconCpu,
+  IconPrinter,
   IconReceipt,
   IconTrash,
   IconUpload,
@@ -20,7 +22,11 @@ const RESUME_PREVIEW_MAX_MB = 5;
 interface ApplicationPreviewProps {
   fields: ApplicationSchemaField[];
   sections: SectionDef[];
-  systemBlock?: "rsvp_decision" | "travel_receipts";
+  systemBlock?:
+    | "rsvp_decision"
+    | "travel_receipts"
+    | "hardware_request"
+    | "print_request";
 }
 
 function PreviewSection({
@@ -247,6 +253,45 @@ export function ApplicationPreview({
               Confirm spot
             </Button>
           </div>
+        </div>
+      )}
+
+      {systemBlock === "hardware_request" && (
+        <div className="space-y-3 rounded-lg border p-4">
+          <div className="flex items-center gap-2">
+            <IconCpu className="size-4 text-muted-foreground" />
+            <h3 className="font-medium">Items and team</h3>
+            <span
+              className={`ml-auto rounded-full px-2 py-0.5 text-[10px] ${BADGE_COLORS.neutral}`}
+            >
+              Built in
+            </span>
+          </div>
+          <p className="text-sm text-muted-foreground">
+            Hackers pick items and quantities from the catalog and list up to
+            three teammates by the email they use on Harp. Both come first on
+            the form and can&apos;t be removed.
+          </p>
+        </div>
+      )}
+
+      {systemBlock === "print_request" && (
+        <div className="space-y-3 rounded-lg border p-4">
+          <div className="flex items-center gap-2">
+            <IconPrinter className="size-4 text-muted-foreground" />
+            <h3 className="font-medium">Model, copies and team</h3>
+            <span
+              className={`ml-auto rounded-full px-2 py-0.5 text-[10px] ${BADGE_COLORS.neutral}`}
+            >
+              Built in
+            </span>
+          </div>
+          <p className="text-sm text-muted-foreground">
+            Hackers upload one STL, which they see in 3D with its size checked
+            against the bed, pick up to four copies, and list up to three
+            teammates by the email they use on Harp. These come first on the
+            form and can&apos;t be removed.
+          </p>
         </div>
       )}
 

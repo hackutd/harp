@@ -1208,6 +1208,13 @@ body.theme-dark [data-slot="tooltip-content"] {
   color: var(--color-ink);
 }
 
+/* The shortcut chip (⌘B) defaults to background-coloured text for the
+   inverted chip, which vanishes on this dark one. */
+body.theme-dark [data-slot="tooltip-content"] [data-slot="kbd"] {
+  background-color: rgb(255 255 255 / 10%);
+  color: var(--color-ink);
+}
+
 body.theme-dark [data-slot="tooltip-content"] .fill-foreground {
   fill: var(--color-surface-2);
 }
@@ -1701,6 +1708,11 @@ body.theme-dark
 .polaroid-photo {
   aspect-ratio: 4 / 5;
   background: var(--paper-photo, #d9d6cf);
+}
+
+/* Hardware cards: the same print with a shorter photo. */
+.polaroid-photo.polaroid-photo-short {
+  aspect-ratio: 4 / 3;
 }
 
 /* Dark mode: a night-sky print, near-black paper with a hairline edge. */

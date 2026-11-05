@@ -31,7 +31,12 @@ export type ApplicationStatus =
   | "rejected"
   | "waitlisted";
 
-export type RSVPStatus = "pending" | "confirmed" | "declined";
+export type RSVPStatus =
+  | "pending"
+  | "confirmed"
+  | "declined"
+  | "forfeited"
+  | "withdrawn";
 
 export type TravelStatus =
   | "not_requested"
@@ -58,6 +63,8 @@ export interface User {
    * signed up: the sponsor portal they can switch to. Absent for everyone else.
    */
   sponsorAccess?: SponsorAccessOffer;
+  /** Signs this user's QR code (its k parameter); staff scanners need it. */
+  scanKey?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -99,6 +106,8 @@ export interface Application extends AIAssessment {
   promoted_walk_in?: boolean;
   /** Live spot while waiting in the walk-in queue. Only on /applications/me. */
   walk_in_queue?: { position: number; length: number } | null;
+  /** Has a check-in scan; only ever true while accepted. Only on GET /applications/me. */
+  checked_in?: boolean;
   responses: Record<string, unknown>;
   /** Embedded on application GET/PATCH and resume DELETE responses. */
   application_schema?: ApplicationSchemaField[];
@@ -107,6 +116,7 @@ export interface Application extends AIAssessment {
   /** Assigned at check-in; null until the hacker has checked in. */
   meal_group: string | null;
   resume_path: string | null;
+  // Admin responses only: hacker endpoints leave out the votes, review counts and AI assessment.
   accept_votes: number;
   reject_votes: number;
   waitlist_votes: number;

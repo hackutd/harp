@@ -6,14 +6,16 @@ import (
 	"testing"
 
 	"github.com/hackutd/harp/internal/store"
+	"github.com/hackutd/harp/internal/store/storemock"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
 func TestGetFormsOverview(t *testing.T) {
 	app := newTestApplication(t)
-	mockApplications := app.store.Application.(*store.MockApplicationStore)
-	mockSettings := app.store.Settings.(*store.MockSettingsStore)
+	mockApplications := app.store.Application.(*storemock.MockApplicationStore)
+	mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
 	stats := &store.FormOperationsStats{
 		Applications: store.ApplicationFormStats{
@@ -39,17 +41,17 @@ func TestGetFormsOverview(t *testing.T) {
 		},
 	}
 
-	mockApplications.On("GetFormOperationsStats").Return(stats, nil).Once()
-	mockSettings.On("GetMany", []string{
+	mockApplications.On("GetFormOperationsStats", mock.Anything).Return(stats, nil).Once()
+	mockSettings.On("GetMany", mock.Anything, []string{
 		store.SettingsKeyApplicationsEnabled,
 		store.SettingsKeyRSVPEnabled,
 		store.SettingsKeyTravelRSVPEnabled,
 		store.SettingsKeyApplicationDueDate,
 	}).Return(map[string]json.RawMessage{}, nil).Once()
-	mockSettings.On("GetApplicationsEnabled").Return(true, nil).Once()
-	mockSettings.On("GetRSVPEnabled").Return(true, nil).Once()
-	mockSettings.On("GetTravelRSVPEnabled").Return(false, nil).Once()
-	mockSettings.On("GetApplicationDueDate").Return("2026-10-01T05:00:00Z", nil).Once()
+	mockSettings.On("GetApplicationsEnabled", mock.Anything).Return(true, nil).Once()
+	mockSettings.On("GetRSVPEnabled", mock.Anything).Return(true, nil).Once()
+	mockSettings.On("GetTravelRSVPEnabled", mock.Anything).Return(false, nil).Once()
+	mockSettings.On("GetApplicationDueDate", mock.Anything).Return("2026-10-01T05:00:00Z", nil).Once()
 
 	req, err := http.NewRequest(http.MethodGet, "/", nil)
 	require.NoError(t, err)

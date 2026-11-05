@@ -38,11 +38,11 @@ func (g *guardedClient) check(toEmail string) error {
 	return nil
 }
 
-func (g *guardedClient) SendQREmail(toEmail, toName, userID string) error {
+func (g *guardedClient) SendQREmail(toEmail, toName, qrCode string) error {
 	if err := g.check(toEmail); err != nil {
 		return err
 	}
-	return g.Client.SendQREmail(toEmail, toName, userID)
+	return g.Client.SendQREmail(toEmail, toName, qrCode)
 }
 
 func (g *guardedClient) SendWalkInQueuedEmail(toEmail string, position int) error {
@@ -71,6 +71,20 @@ func (g *guardedClient) SendDecisionsReleasedEmail(toEmail, toName string) error
 		return err
 	}
 	return g.Client.SendDecisionsReleasedEmail(toEmail, toName)
+}
+
+func (g *guardedClient) SendHardwareDecisionEmail(toEmail, toName string, approved bool, data TemplateData) error {
+	if err := g.check(toEmail); err != nil {
+		return err
+	}
+	return g.Client.SendHardwareDecisionEmail(toEmail, toName, approved, data)
+}
+
+func (g *guardedClient) SendPrintEmail(toEmail, toName, key string, data TemplateData) error {
+	if err := g.check(toEmail); err != nil {
+		return err
+	}
+	return g.Client.SendPrintEmail(toEmail, toName, key, data)
 }
 
 func (g *guardedClient) SendTemplate(toEmail, toName string, t Template, data TemplateData) error {

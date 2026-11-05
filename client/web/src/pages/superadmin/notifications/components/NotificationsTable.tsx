@@ -1,6 +1,7 @@
 import {
   IconAlertTriangle,
   IconCalendarTime,
+  IconClockPlus,
   IconPencil,
   IconPlus,
   IconTrash,
@@ -26,6 +27,7 @@ import {
   CardDescription,
   CardHeader,
 } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Table,
   TableBody,
@@ -38,16 +40,20 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 import type {
   GenerateScheduleNotificationsPayload,
+  MealGroupOption,
   ScheduledNotification,
   ScheduledNotificationPayload,
 } from "../types";
+import { formatNotificationTarget } from "../utils";
 import { GenerateFromScheduleDialog } from "./GenerateFromScheduleDialog";
 import { NotificationFormDialog } from "./NotificationFormDialog";
+import { PushBackDialog } from "./PushBackDialog";
 
 type NotificationTab = "scheduled" | "failed" | "sent";
 
 interface NotificationsTableProps {
   notifications: ScheduledNotification[];
+  mealGroups: MealGroupOption[];
   saving: boolean;
   onCreate: (payload: ScheduledNotificationPayload) => Promise<boolean>;
   onUpdate: (
@@ -55,15 +61,10 @@ interface NotificationsTableProps {
     payload: ScheduledNotificationPayload,
   ) => Promise<boolean>;
   onDelete: (id: string) => Promise<boolean>;
+  onDelay: (ids: string[], minutes: number) => Promise<boolean>;
   onGenerateFromSchedule: (
     payload: GenerateScheduleNotificationsPayload,
   ) => Promise<boolean>;
-}
-
-function formatTarget(role: string | null): string {
-  if (!role) return "All users";
-  if (role === "super_admin") return "Super Admins";
-  return role.charAt(0).toUpperCase() + role.slice(1) + "s";
 }
 
 function formatDateTime(iso: string): string {
@@ -82,10 +83,12 @@ const tableClasses =
 
 export function NotificationsTable({
   notifications,
+  mealGroups,
   saving,
   onCreate,
   onUpdate,
   onDelete,
+  onDelay,
   onGenerateFromSchedule,
 }: NotificationsTableProps) {
   const [formOpen, setFormOpen] = useState(false);
@@ -95,6 +98,8 @@ export function NotificationsTable({
     useState<ScheduledNotification | null>(null);
   const [tab, setTab] = useState<NotificationTab>("scheduled");
   const [sentLimit, setSentLimit] = useState(SENT_PAGE_SIZE);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [pushBackOpen, setPushBackOpen] = useState(false);
 
   const { scheduled, failed, sent } = useMemo(() => {
     const scheduled: ScheduledNotification[] = [];
@@ -124,6 +129,21 @@ export function NotificationsTable({
   };
 
   const visibleSent = sent.slice(0, sentLimit);
+
+  // Derived from the live list so rows that sent or vanished since drop out.
+  const selectedIds = scheduled
+    .filter((n) => selected.has(n.id))
+    .map((n) => n.id);
+  const allSelected =
+    scheduled.length > 0 && selectedIds.length === scheduled.length;
+
+  const toggleSelected = (id: string, checked: boolean) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
 
   return (
     <Card className="flex h-full min-h-0 flex-col overflow-hidden">
@@ -184,6 +204,18 @@ export function NotificationsTable({
               </CardDescription>
             </div>
             <div className="flex items-center gap-2">
+              {tab === "scheduled" && selectedIds.length > 0 && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setPushBackOpen(true)}
+                  disabled={saving}
+                  className="cursor-pointer font-light"
+                >
+                  <IconClockPlus className="mr-1 size-4" />
+                  Push back ({selectedIds.length})
+                </Button>
+              )}
               <Button
                 variant="outline"
                 size="sm"
@@ -213,6 +245,23 @@ export function NotificationsTable({
               <Table className={tableClasses}>
                 <TableHeader className="sticky top-0 z-10 bg-card">
                   <TableRow>
+                    <TableHead className="w-10">
+                      <Checkbox
+                        checked={allSelected}
+                        disabled={scheduled.length === 0}
+                        onCheckedChange={(checked) =>
+                          setSelected(
+                            new Set(
+                              checked === true
+                                ? scheduled.map((n) => n.id)
+                                : [],
+                            ),
+                          )
+                        }
+                        aria-label="Select all scheduled notifications"
+                        className="cursor-pointer"
+                      />
+                    </TableHead>
                     <TableHead>Title</TableHead>
                     <TableHead>Target</TableHead>
                     <TableHead>Scheduled</TableHead>
@@ -223,7 +272,7 @@ export function NotificationsTable({
                   {scheduled.length === 0 ? (
                     <TableRow>
                       <TableCell
-                        colSpan={4}
+                        colSpan={5}
                         className="h-24 text-center text-muted-foreground"
                       >
                         No scheduled notifications
@@ -233,15 +282,26 @@ export function NotificationsTable({
                     scheduled.map((n) => (
                       <TableRow
                         key={n.id}
+                        data-state={selected.has(n.id) ? "selected" : undefined}
                         className="hover:bg-muted/50 [&>td]:py-3"
                       >
+                        <TableCell>
+                          <Checkbox
+                            checked={selected.has(n.id)}
+                            onCheckedChange={(checked) =>
+                              toggleSelected(n.id, checked === true)
+                            }
+                            aria-label={`Select ${n.title}`}
+                            className="cursor-pointer"
+                          />
+                        </TableCell>
                         <TableCell className="max-w-xs">
                           <div>{n.title}</div>
                           <div className="truncate text-xs text-muted-foreground">
                             {n.body}
                           </div>
                         </TableCell>
-                        <TableCell>{formatTarget(n.target_role)}</TableCell>
+                        <TableCell>{formatNotificationTarget(n)}</TableCell>
                         <TableCell className="tabular-nums text-muted-foreground">
                           {formatDateTime(n.scheduled_at)}
                         </TableCell>
@@ -311,7 +371,7 @@ export function NotificationsTable({
                             {n.body}
                           </div>
                         </TableCell>
-                        <TableCell>{formatTarget(n.target_role)}</TableCell>
+                        <TableCell>{formatNotificationTarget(n)}</TableCell>
                         <TableCell className="tabular-nums text-muted-foreground">
                           {formatDateTime(n.scheduled_at)}
                         </TableCell>
@@ -395,7 +455,7 @@ export function NotificationsTable({
                             {n.body}
                           </div>
                         </TableCell>
-                        <TableCell>{formatTarget(n.target_role)}</TableCell>
+                        <TableCell>{formatNotificationTarget(n)}</TableCell>
                         <TableCell className="tabular-nums text-muted-foreground">
                           {formatDateTime(n.sent_at ?? n.scheduled_at)}
                         </TableCell>
@@ -449,10 +509,23 @@ export function NotificationsTable({
         onGenerate={onGenerateFromSchedule}
       />
 
+      <PushBackDialog
+        open={pushBackOpen}
+        onOpenChange={setPushBackOpen}
+        count={selectedIds.length}
+        saving={saving}
+        onSubmit={async (minutes) => {
+          const ok = await onDelay(selectedIds, minutes);
+          if (ok) setSelected(new Set());
+          return ok;
+        }}
+      />
+
       <NotificationFormDialog
         open={formOpen}
         onOpenChange={setFormOpen}
         notification={editing}
+        mealGroups={mealGroups}
         saving={saving}
         onSubmit={async (payload) => {
           if (editing) {

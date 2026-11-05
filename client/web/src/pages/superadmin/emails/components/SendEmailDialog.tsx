@@ -55,11 +55,19 @@ import {
   visibleStatusLabel,
 } from "../utils";
 
-const RSVP_STATUSES: RSVPStatus[] = ["pending", "confirmed", "declined"];
+// Only the event RSVP can be forfeited or withdrawn; the travel form can't.
+const TRAVEL_RSVP_STATUSES: RSVPStatus[] = ["pending", "confirmed", "declined"];
+const RSVP_STATUSES: RSVPStatus[] = [
+  ...TRAVEL_RSVP_STATUSES,
+  "forfeited",
+  "withdrawn",
+];
 const RSVP_LABELS: Record<RSVPStatus, string> = {
   pending: "Pending",
   confirmed: "Confirmed",
   declined: "Declined",
+  forfeited: "Expired",
+  withdrawn: "Withdrawn",
 };
 
 interface SendEmailDialogProps {
@@ -210,7 +218,7 @@ function SendEmailDialogBody({
             />
             <CheckboxGroup
               legend="Travel RSVP"
-              options={RSVP_STATUSES}
+              options={TRAVEL_RSVP_STATUSES}
               label={(s) => RSVP_LABELS[s]}
               value={form.travel_rsvp}
               onChange={(travel_rsvp) => update({ travel_rsvp })}
