@@ -216,7 +216,7 @@ func (s *CodesStore) UpdatePoolSchema(ctx context.Context, sponsorID string, fie
 	if err != nil {
 		return err
 	}
-	res, err := s.db.ExecContext(ctx, `UPDATE code_pools SET request_schema = $2 WHERE sponsor_id = $1`, sponsorID, raw)
+	res, err := s.db.ExecContext(ctx, `UPDATE code_pools SET request_schema = $2 WHERE sponsor_id = $1`, sponsorID, string(raw))
 	return rowsAffectedOrNotFound(res, err)
 }
 
@@ -248,7 +248,7 @@ func (s *CodesStore) ImportCodes(ctx context.Context, sponsorID string, codes []
 
 	res, err := s.db.ExecContext(ctx, `
 		INSERT INTO sponsor_codes (sponsor_id, code)
-		SELECT $1, unnest($2::text[])
+		SELECT $1::uuid, unnest($2::text[])
 		ON CONFLICT (sponsor_id, code) DO NOTHING
 	`, sponsorID, codes)
 	if isForeignKeyViolation(err) {
