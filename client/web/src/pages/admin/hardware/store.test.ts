@@ -55,6 +55,8 @@ function request(id: string): HardwareRequest {
   return {
     id,
     requester_id: "u1",
+    team_id: null,
+    team_name: null,
     status: "pending",
     expired: false,
     responses: {},

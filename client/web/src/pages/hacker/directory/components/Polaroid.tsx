@@ -117,14 +117,32 @@ export const Polaroid = memo(function Polaroid({
           faded && "opacity-45",
         )}
       >
-        <p
-          className={cn(
-            "truncate leading-tight font-medium",
-            full ? "text-2xl" : "text-base",
+        <div className="flex items-start justify-between gap-2">
+          <p
+            className={cn(
+              "min-w-0 truncate leading-tight font-medium",
+              full ? "text-2xl" : "text-base",
+            )}
+          >
+            {memberName(member)}
+          </p>
+          {member.team_name && (
+            <span
+              title={member.team_name}
+              className={cn(
+                "mt-0.5 inline-flex max-w-[45%] shrink-0 items-center gap-1 text-right opacity-70",
+                full ? "text-sm" : "text-xs",
+              )}
+            >
+              <IconUsers
+                className="size-3.5 shrink-0"
+                strokeWidth={1.75}
+                aria-hidden
+              />
+              <span className="truncate">{member.team_name}</span>
+            </span>
           )}
-        >
-          {memberName(member)}
-        </p>
+        </div>
         <p
           className={cn(
             "mt-1 flex items-center gap-1.5 truncate opacity-70",

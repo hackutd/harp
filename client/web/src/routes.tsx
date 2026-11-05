@@ -139,6 +139,13 @@ const HardwareAdminPage = lazy(
   () => import("@/pages/admin/hardware/HardwarePage"),
 );
 const PrintsAdminPage = lazy(() => import("@/pages/admin/prints/PrintsPage"));
+const TeamsAdminPage = lazy(() => import("@/pages/admin/teams/TeamsPage"));
+const CodeRequestsAdminPage = lazy(
+  () => import("@/pages/admin/code-requests/CodeRequestsPage"),
+);
+const SuperAdminCodesPage = lazy(
+  () => import("@/pages/superadmin/codes/CodesPage"),
+);
 
 export const router = createBrowserRouter([
   {
@@ -431,6 +438,32 @@ export const router = createBrowserRouter([
               <Suspense fallback={<PageLoader />}>
                 <PrintsAdminPage />
               </Suspense>
+            ),
+          },
+          {
+            path: "teams",
+            element: (
+              <Suspense fallback={<PageLoader />}>
+                <TeamsAdminPage />
+              </Suspense>
+            ),
+          },
+          {
+            path: "code-requests",
+            element: (
+              <Suspense fallback={<PageLoader />}>
+                <CodeRequestsAdminPage />
+              </Suspense>
+            ),
+          },
+          {
+            path: "sa/codes",
+            element: (
+              <RequireSuperAdmin>
+                <Suspense fallback={<PageLoader />}>
+                  <SuperAdminCodesPage />
+                </Suspense>
+              </RequireSuperAdmin>
             ),
           },
           // Super Admin routes (nested under admin layout, guarded individually)

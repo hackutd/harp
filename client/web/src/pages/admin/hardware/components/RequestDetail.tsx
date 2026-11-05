@@ -20,6 +20,7 @@ import {
   hardwareStage,
   memberName,
   STAGE_LABELS,
+  teamLabel,
 } from "@/shared/lib/hardware";
 import { cn } from "@/shared/lib/utils";
 import type { ApplicationSchemaField } from "@/types";
@@ -89,8 +90,9 @@ export function RequestDetail({
         <div>
           <Badge className={STAGE_BADGES[stage]}>{STAGE_LABELS[stage]}</Badge>
           <h2 className="mt-2 text-lg font-medium">
-            {request.members[0] ? memberName(request.members[0]) : "Team"}
-            {request.members.length > 1 &&
+            {teamLabel(request)}
+            {!request.team_name &&
+              request.members.length > 1 &&
               ` and ${request.members.length - 1} more`}
           </h2>
           {stage === "held" && request.pickup_by && (

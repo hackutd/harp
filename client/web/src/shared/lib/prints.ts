@@ -19,6 +19,8 @@ export type Size3 = [number, number, number];
 export interface PrintJob {
   id: string;
   requester_id: string | null;
+  team_id: string | null;
+  team_name: string | null;
   status: PrintJobStatus;
   file_name: string;
   /** Names the uploaded file; a ?v of it lets the browser cache the STL. */

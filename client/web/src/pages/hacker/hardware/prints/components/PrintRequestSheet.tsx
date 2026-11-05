@@ -26,9 +26,8 @@ import {
 } from "@/shared/lib/schema-utils";
 
 import { SchemaStepRenderer } from "../../../apply/steps/SchemaStepRenderer";
+import { TeamSummary } from "../../../team/components/TeamSummary";
 import { QuantityStepper } from "../../components/ItemCard";
-import { TeamEmailsField } from "../../components/TeamEmailsField";
-import { useTeamEmails } from "../../useTeamEmails";
 import {
   createPrintJob,
   replacePrintFile,
@@ -45,9 +44,6 @@ interface PrintRequestSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   page: PrintsPageData;
-  userEmail: string;
-  /** Teammates from the last request or print, offered as a shortcut. */
-  suggestedTeam: string[];
   /** A print the desk sent back: the sheet takes a fixed file, a note, or both. */
   fixing: PrintJob | null;
   onSaved: (job: PrintJob) => void;
@@ -57,8 +53,6 @@ export function PrintRequestSheet({
   open,
   onOpenChange,
   page,
-  userEmail,
-  suggestedTeam,
   fixing,
   onSaved,
 }: PrintRequestSheetProps) {
@@ -70,7 +64,6 @@ export function PrintRequestSheet({
   const [note, setNote] = useState("");
   // How much of the file has gone up; null before the upload starts.
   const [progress, setProgress] = useState<number | null>(null);
-  const team = useTeamEmails(userEmail, page.max_team_size);
   const { schema } = page;
   // A fix re-uploads a print already in line, so only a new one is limited.
   const blockedReason = fixing ? null : printBlockedReason(page);
@@ -103,9 +96,6 @@ export function PrintRequestSheet({
       setSubmitting(true);
       res = await replyPrintJob(fixing.id, message);
     } else {
-      const teammates = fixing ? [] : team.commit();
-      if (!teammates) return;
-
       setSubmitting(true);
       setProgress(null);
       const upload = await uploadStl(
@@ -137,7 +127,6 @@ export function PrintRequestSheet({
           file_path,
           file_name: picked.file.name,
           copies,
-          team_emails: teammates,
           responses,
         });
       }
@@ -154,12 +143,11 @@ export function PrintRequestSheet({
       setPicked(null);
       setCopies(1);
       setNote("");
-      team.reset();
       form.reset(buildDefaultValues(schema));
       onSaved(res.data.job);
     } else {
-      // The server names the reason: closed, not checked in, a teammate
-      // without an RSVP, too many prints in progress, a broken file.
+      // The server names the reason: closed, not checked in, too many prints
+      // in progress, a broken file.
       errorAlert(res);
     }
   };
@@ -252,12 +240,7 @@ export function PrintRequestSheet({
                   />
                 </section>
 
-                <TeamEmailsField
-                  team={team}
-                  userEmail={userEmail}
-                  suggested={suggestedTeam}
-                  description="Use the email each teammate signs in to Harp with. Everyone listed gets updates and can pick it up."
-                />
+                <TeamSummary />
 
                 {sections.map((section) => (
                   <SchemaStepRenderer

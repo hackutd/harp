@@ -9,8 +9,8 @@ import {
   type HardwareRequest,
   hardwareStage,
   lineQuantity,
-  memberName,
   STAGE_LABELS,
+  teamLabel,
 } from "@/shared/lib/hardware";
 import { cn } from "@/shared/lib/utils";
 
@@ -134,7 +134,7 @@ export function RequestsTab() {
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="truncate text-sm font-medium">
-                          {req.members[0] ? memberName(req.members[0]) : "Team"}
+                          {teamLabel(req)}
                           {req.members.length > 1 && (
                             <span className="font-normal text-muted-foreground">
                               {" "}

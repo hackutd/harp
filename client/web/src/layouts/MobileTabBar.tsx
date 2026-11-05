@@ -57,7 +57,7 @@ export function MobileTabBar({ items }: { items: NavItem[] }) {
               opacity: index >= 0 ? 1 : 0,
             }}
           />
-          {items.map(({ label, to, icon, activeIcon, end, badge }) => (
+          {items.map(({ label, to, icon, activeIcon, end, badge, dot }) => (
             <NavLink key={to} to={to} end={end} className="zero-tabbar-item">
               {({ isActive }) => {
                 const Icon = isActive ? (activeIcon ?? icon) : icon;
@@ -68,10 +68,10 @@ export function MobileTabBar({ items }: { items: NavItem[] }) {
                       strokeWidth={isActive ? 2 : 1.75}
                     />
                     <span className="zero-tabbar-label">{label}</span>
-                    {!!badge && (
+                    {(!!badge || dot) && (
                       <span
                         role="status"
-                        aria-label={`${badge} waiting`}
+                        aria-label={badge ? `${badge} waiting` : dot}
                         className="absolute top-2 left-[calc(50%+0.4rem)] size-2 rounded-full bg-tide"
                       />
                     )}

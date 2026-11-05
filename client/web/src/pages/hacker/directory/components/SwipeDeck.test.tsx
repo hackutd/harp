@@ -12,6 +12,7 @@ const bo: DirectoryMember = {
   first_name: "Bo",
   role: "hacker",
   company: null,
+  team_name: null,
   display_name: null,
   pronouns: null,
   title: null,

@@ -80,11 +80,11 @@ func (g *guardedClient) SendHardwareDecisionEmail(toEmail, toName string, approv
 	return g.Client.SendHardwareDecisionEmail(toEmail, toName, approved, data)
 }
 
-func (g *guardedClient) SendPrintEmail(toEmail, toName, key string, data TemplateData) error {
+func (g *guardedClient) SendKeyEmail(toEmail, toName, key string, data TemplateData) error {
 	if err := g.check(toEmail); err != nil {
 		return err
 	}
-	return g.Client.SendPrintEmail(toEmail, toName, key, data)
+	return g.Client.SendKeyEmail(toEmail, toName, key, data)
 }
 
 func (g *guardedClient) SendTemplate(toEmail, toName string, t Template, data TemplateData) error {

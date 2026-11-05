@@ -88,6 +88,8 @@ describe("CartSheet", () => {
       ({
         id,
         requester_id: "u1",
+        team_id: null,
+        team_name: null,
         status,
         expired: false,
         responses: {},

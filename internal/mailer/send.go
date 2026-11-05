@@ -88,7 +88,7 @@ func (s *sender) SendHardwareDecisionEmail(toEmail, toName string, approved bool
 	return s.sendKey(key, toEmail, toName, data)
 }
 
-func (s *sender) SendPrintEmail(toEmail, toName, key string, data TemplateData) error {
+func (s *sender) SendKeyEmail(toEmail, toName, key string, data TemplateData) error {
 	data.Name, data.Email = toName, toEmail
 	return s.sendKey(key, toEmail, toName, data)
 }

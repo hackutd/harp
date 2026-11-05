@@ -521,7 +521,9 @@ func (s *UsersStore) MarkNotificationsSeen(ctx context.Context, userID string) e
 type DeletedUserPaths struct {
 	Resumes        []string
 	TravelReceipts []string
-	Photos         []string
+	// Photos are the user's own and, if they were the last on their team, the
+	// team's.
+	Photos []string
 }
 
 // Delete permanently removes a user and everything belonging to them, returning
@@ -581,6 +583,16 @@ func (s *UsersStore) Delete(ctx context.Context, userID string) (*DeletedUserPat
 
 	if err := removeReviewAssignmentEntry(ctx, tx, userID); err != nil {
 		return nil, err
+	}
+
+	// Leave the team the way leaving by hand does, so a team this empties
+	// goes too rather than lingering with its name and live invites.
+	teamPhoto, err := leaveTeam(ctx, tx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if teamPhoto != nil && *teamPhoto != "" {
+		paths.Photos = append(paths.Photos, *teamPhoto)
 	}
 
 	result, err := tx.ExecContext(ctx, `DELETE FROM users WHERE id = $1`, userID)

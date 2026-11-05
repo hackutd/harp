@@ -10,11 +10,8 @@ import {
   entryId,
   entryPhase,
   filterItems,
-  isEmail,
   isOpenRequest,
-  lastTeam,
   matchesEntry,
-  parseEmails,
   pastEntries,
   pruneCart,
   setCartQuantity,
@@ -115,30 +112,14 @@ describe("cart", () => {
   });
 });
 
-describe("emails", () => {
-  it("splits pasted lists and dedupes", () => {
-    expect(parseEmails("A@x.com, b@x.com\nb@x.com  c@x.com;")).toEqual([
-      "a@x.com",
-      "b@x.com",
-      "c@x.com",
-    ]);
-  });
-
-  it.each([
-    ["ada@utdallas.edu", true],
-    ["ada@", false],
-    ["ada utdallas.edu", false],
-  ])("%s is an email: %s", (text, valid) => {
-    expect(isEmail(text)).toBe(valid);
-  });
-});
-
 function makeRequest(
   overrides: Partial<HardwareRequest> = {},
 ): HardwareRequest {
   return {
     id: "req-1",
     requester_id: "u1",
+    team_id: null,
+    team_name: null,
     status: "pending",
     expired: false,
     responses: {},
@@ -245,35 +226,6 @@ describe("desk entries", () => {
       "picked",
       "returned",
     ]);
-  });
-});
-
-describe("lastTeam", () => {
-  it("takes the newest request or print's team, without you", () => {
-    const requests = [
-      makeRequest({
-        created_at: "2026-11-07T18:00:00Z",
-        members: [member("me@test.com"), member("old@test.com")],
-      }),
-    ];
-    const jobs = [
-      makePrintJob({
-        created_at: "2026-11-07T19:00:00Z",
-        members: [
-          member("Me@Test.com"),
-          member("bo@test.com"),
-          member("cy@test.com"),
-        ],
-      }),
-    ];
-    expect(lastTeam(requests, jobs, "me@test.com")).toEqual([
-      "bo@test.com",
-      "cy@test.com",
-    ]);
-  });
-
-  it("is empty before the first request", () => {
-    expect(lastTeam([], [], "me@test.com")).toEqual([]);
   });
 });
 

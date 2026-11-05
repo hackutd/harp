@@ -113,6 +113,8 @@ type HardwareRequestLine struct {
 type HardwareRequest struct {
 	ID          string                `json:"id"`
 	RequesterID *string               `json:"requester_id"`
+	TeamID      *string               `json:"team_id"`
+	TeamName    *string               `json:"team_name"`
 	Status      HardwareRequestStatus `json:"status"`
 	// Expired is an approval whose pickup window has passed.
 	Expired           bool                    `json:"expired"`
@@ -426,9 +428,9 @@ func (s *HardwareStore) ResolveTeam(ctx context.Context, emails []string) ([]Har
 	return team, rows.Err()
 }
 
-// CreateRequest files a pending request for a team. Every line must name a
-// visible item; ErrNotFound otherwise.
-func (s *HardwareStore) CreateRequest(ctx context.Context, requesterID string, memberIDs []string, lines []HardwareLineQuantity, responses json.RawMessage) (*HardwareRequest, error) {
+// CreateRequest files a pending request for a team; memberIDs is who is on it
+// now. Every line must name a visible item; ErrNotFound otherwise.
+func (s *HardwareStore) CreateRequest(ctx context.Context, requesterID, teamID string, memberIDs []string, lines []HardwareLineQuantity, responses json.RawMessage) (*HardwareRequest, error) {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
@@ -454,8 +456,8 @@ func (s *HardwareStore) CreateRequest(ctx context.Context, requesterID string, m
 
 	var id string
 	if err := tx.QueryRowContext(ctx,
-		`INSERT INTO hardware_requests (requester_id, responses) VALUES ($1, $2) RETURNING id`,
-		requesterID, responses).Scan(&id); err != nil {
+		`INSERT INTO hardware_requests (requester_id, team_id, responses) VALUES ($1, $2, $3) RETURNING id`,
+		requesterID, teamID, responses).Scan(&id); err != nil {
 		return nil, err
 	}
 	if _, err := tx.ExecContext(ctx, `
@@ -478,11 +480,12 @@ func (s *HardwareStore) CreateRequest(ctx context.Context, requesterID string, m
 }
 
 const hardwareRequestSelect = `
-	SELECT r.id, r.requester_id, r.status, r.status = 'approved' AND r.pickup_by <= now(), r.responses,
+	SELECT r.id, r.requester_id, r.team_id, t.name, r.status, r.status = 'approved' AND r.pickup_by <= now(), r.responses,
 	       d.email, r.decided_at, r.pickup_by, r.decision_note,
 	       c.email, r.checked_out_at, r.license_user_id, r.license_slot, r.checkout_notes,
 	       r.returned_at, r.license_returned_at, r.return_notes, r.created_at, r.updated_at
 	FROM hardware_requests r
+	LEFT JOIN teams t ON t.id = r.team_id
 	LEFT JOIN users d ON d.id = r.decided_by
 	LEFT JOIN users c ON c.id = r.checked_out_by`
 
@@ -491,7 +494,7 @@ func scanHardwareRequests(rows *sql.Rows) ([]HardwareRequest, error) {
 	requests := []HardwareRequest{}
 	for rows.Next() {
 		var r HardwareRequest
-		if err := rows.Scan(&r.ID, &r.RequesterID, &r.Status, &r.Expired, &r.Responses,
+		if err := rows.Scan(&r.ID, &r.RequesterID, &r.TeamID, &r.TeamName, &r.Status, &r.Expired, &r.Responses,
 			&r.DecidedByEmail, &r.DecidedAt, &r.PickupBy, &r.DecisionNote,
 			&r.CheckedOutByEmail, &r.CheckedOutAt, &r.LicenseUserID, &r.LicenseSlot, &r.CheckoutNotes,
 			&r.ReturnedAt, &r.LicenseReturnedAt, &r.ReturnNotes, &r.CreatedAt, &r.UpdatedAt); err != nil {
@@ -589,13 +592,15 @@ func (s *HardwareStore) GetRequest(ctx context.Context, id string) (*HardwareReq
 	return &requests[0], nil
 }
 
-// ListForUser returns the requests userID is on, newest first.
+// ListForUser returns the requests userID is on, or that their team filed
+// before they joined (those count toward their cap), newest first.
 func (s *HardwareStore) ListForUser(ctx context.Context, userID string) ([]HardwareRequest, error) {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
 	rows, err := s.db.QueryContext(ctx, hardwareRequestSelect+`
 		WHERE r.id IN (SELECT request_id FROM hardware_request_members WHERE user_id = $1)
+		   OR r.team_id = (SELECT team_id FROM team_members WHERE user_id = $1)
 		ORDER BY r.created_at DESC`, userID)
 	if err != nil {
 		return nil, err
@@ -607,18 +612,17 @@ func (s *HardwareStore) ListForUser(ctx context.Context, userID string) ([]Hardw
 	return requests, s.attachTeamsAndLines(ctx, requests)
 }
 
-// CountOpenForUser is how many undecided or held requests userID is on. It
-// bounds how many a hacker can file.
-func (s *HardwareStore) CountOpenForUser(ctx context.Context, userID string) (int, error) {
+// CountOpenForTeam is how many undecided or held requests teamID has. It
+// bounds how many a team can file.
+func (s *HardwareStore) CountOpenForTeam(ctx context.Context, teamID string) (int, error) {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
 	var n int
 	err := s.db.QueryRowContext(ctx, `
 		SELECT COUNT(*) FROM hardware_requests r
-		WHERE r.status IN ('pending', 'approved')
-		  AND r.id IN (SELECT request_id FROM hardware_request_members WHERE user_id = $1)
-	`, userID).Scan(&n)
+		WHERE r.status IN ('pending', 'approved') AND r.team_id = $1
+	`, teamID).Scan(&n)
 	return n, err
 }
 
@@ -669,7 +673,7 @@ func (s *HardwareStore) List(ctx context.Context, filter, q string) ([]HardwareR
 
 	rows, err := s.db.QueryContext(ctx, hardwareRequestSelect+`
 		WHERE `+where+`
-		  AND ($1 = '' OR EXISTS (
+		  AND ($1 = '' OR t.name ILIKE '%' || $1 || '%' OR EXISTS (
 		      SELECT 1 FROM hardware_request_members m
 		      JOIN users u ON u.id = m.user_id
 		      LEFT JOIN applications a ON a.user_id = m.user_id
@@ -839,7 +843,8 @@ func (s *HardwareStore) Reject(ctx context.Context, id, adminID, note string) (*
 	return s.GetRequest(ctx, id)
 }
 
-// Cancel withdraws a request for a team member, before pickup.
+// Cancel withdraws a request for someone on it or on its team now, before
+// pickup.
 func (s *HardwareStore) Cancel(ctx context.Context, id, userID string) (*HardwareRequest, error) {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
@@ -851,8 +856,10 @@ func (s *HardwareStore) Cancel(ctx context.Context, id, userID string) (*Hardwar
 	defer tx.Rollback()
 
 	var member bool
-	if err := tx.QueryRowContext(ctx,
-		`SELECT EXISTS (SELECT 1 FROM hardware_request_members WHERE request_id = $1 AND user_id = $2)`,
+	if err := tx.QueryRowContext(ctx, `
+		SELECT EXISTS (SELECT 1 FROM hardware_request_members WHERE request_id = $1 AND user_id = $2)
+		    OR EXISTS (SELECT 1 FROM hardware_requests r JOIN team_members m ON m.team_id = r.team_id
+		               WHERE r.id = $1 AND m.user_id = $2)`,
 		id, userID).Scan(&member); err != nil {
 		return nil, err
 	}

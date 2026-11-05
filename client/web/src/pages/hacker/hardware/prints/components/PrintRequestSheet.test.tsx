@@ -20,7 +20,6 @@ const page: PrintsPageData = {
   schema: [],
   requests_open: true,
   checked_in: true,
-  max_team_size: 4,
   max_active_jobs: 2,
   max_copies: 4,
   max_file_bytes: 50 << 20,
@@ -53,8 +52,6 @@ describe("PrintRequestSheet fixing a print", () => {
         open
         onOpenChange={vi.fn()}
         page={page}
-        userEmail="ada@test.com"
-        suggestedTeam={[]}
         fixing={fixing}
         onSaved={onSaved}
       />,

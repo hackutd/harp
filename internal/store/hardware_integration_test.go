@@ -89,17 +89,21 @@ func TestIntegrationHardwareLifecycle(t *testing.T) {
 		}
 	}
 
-	if _, err := s.CreateRequest(ctx, hwAlice, []string{hwAlice}, []HardwareLineQuantity{{hidden.ID, 1}}, json.RawMessage(`{}`)); !errors.Is(err, ErrHardwareUnknownItem) {
+	team := seedTeam(t, s.db, "Robots", hwAlice, hwCarol)
+	if _, err := s.CreateRequest(ctx, hwAlice, team, []string{hwAlice}, []HardwareLineQuantity{{hidden.ID, 1}}, json.RawMessage(`{}`)); !errors.Is(err, ErrHardwareUnknownItem) {
 		t.Fatalf("requesting a hidden item: err = %v, want ErrHardwareUnknownItem", err)
 	}
 
-	req, err := s.CreateRequest(ctx, hwAlice, []string{hwAlice, hwCarol},
+	req, err := s.CreateRequest(ctx, hwAlice, team, []string{hwAlice, hwCarol},
 		[]HardwareLineQuantity{{pi.ID, 2}, {wires.ID, 4}}, json.RawMessage(`{"project_idea":"robot"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(req.Members) != 2 || req.Members[0].UserID != hwAlice || !req.Members[0].CheckedIn {
 		t.Fatalf("members = %+v, want Alice (checked in) first, then Carol", req.Members)
+	}
+	if req.TeamName == nil || *req.TeamName != "Robots" {
+		t.Fatalf("team name = %v, want Robots", req.TeamName)
 	}
 	if mine, err := s.ListForUser(ctx, hwCarol); err != nil || len(mine) != 1 {
 		t.Fatalf("Carol's requests = %v, %v; want the team's one", mine, err)
@@ -126,8 +130,8 @@ func TestIntegrationHardwareLifecycle(t *testing.T) {
 	if got := itemByName(t, s, "Raspberry Pi 5"); got.Held != 1 || got.Available() != 2 {
 		t.Fatalf("held: %+v, want 1 held, 2 available", got)
 	}
-	if n, err := s.CountOpenForUser(ctx, hwCarol); err != nil || n != 1 {
-		t.Fatalf("Carol's open requests = %d, %v; want 1", n, err)
+	if n, err := s.CountOpenForTeam(ctx, team); err != nil || n != 1 {
+		t.Fatalf("the team's open requests = %d, %v; want 1", n, err)
 	}
 	// Changing a live hold is reported as such, so the team isn't emailed again.
 	if _, changedLive, err := s.Approve(ctx, req.ID, hwAdmin, []HardwareLineQuantity{{pi.ID, 2}, {wires.ID, 4}}, "two Pis"); err != nil || !changedLive {
@@ -240,6 +244,35 @@ func TestIntegrationHardwareLifecycle(t *testing.T) {
 	}
 }
 
+// Someone who joins after the team filed sees its requests, which count toward
+// their cap, and can cancel one; before joining they can't.
+func TestIntegrationHardwareLateJoiner(t *testing.T) {
+	s := seedHardwareIntegration(t)
+	ctx := context.Background()
+
+	wires := &HardwareItem{Name: "Jumper wires", Quantity: 10, Consumable: true}
+	if err := s.CreateItem(ctx, wires); err != nil {
+		t.Fatal(err)
+	}
+	team := seedTeam(t, s.db, "Robots", hwAlice)
+	req, err := s.CreateRequest(ctx, hwAlice, team, []string{hwAlice}, []HardwareLineQuantity{{wires.ID, 1}}, json.RawMessage(`{}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Cancel(ctx, req.ID, hwBob); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("an outsider cancelling: err = %v, want ErrNotFound", err)
+	}
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO team_members (team_id, user_id) VALUES ($1, $2)`, team, hwBob); err != nil {
+		t.Fatal(err)
+	}
+	if mine, err := s.ListForUser(ctx, hwBob); err != nil || len(mine) != 1 || mine[0].ID != req.ID {
+		t.Fatalf("Bob's requests after joining = %+v, %v; want the team's one", mine, err)
+	}
+	if cancelled, err := s.Cancel(ctx, req.ID, hwBob); err != nil || cancelled.Status != HardwareRequestCancelled {
+		t.Fatalf("Bob cancelling = %+v, %v", cancelled, err)
+	}
+}
+
 // Two desks approving the last unit for different teams at once: exactly one
 // wins, the other is told the stock is gone.
 func TestIntegrationHardwareApproveRace(t *testing.T) {
@@ -252,7 +285,8 @@ func TestIntegrationHardwareApproveRace(t *testing.T) {
 	}
 	var reqs []string
 	for _, member := range []string{hwAlice, hwCarol} {
-		r, err := s.CreateRequest(ctx, member, []string{member}, []HardwareLineQuantity{{pi.ID, 1}}, json.RawMessage(`{}`))
+		team := seedTeam(t, s.db, "Team "+member, member)
+		r, err := s.CreateRequest(ctx, member, team, []string{member}, []HardwareLineQuantity{{pi.ID, 1}}, json.RawMessage(`{}`))
 		if err != nil {
 			t.Fatal(err)
 		}

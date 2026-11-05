@@ -7,7 +7,9 @@ import {
   IconClipboardList,
   IconCpu,
   IconDoorEnter,
+  IconGift,
   IconHeartHandshake,
+  IconKey,
   IconLink,
   IconMail,
   IconMessage,
@@ -16,6 +18,7 @@ import {
   IconSpeakerphone,
   IconUserCheck,
   IconUsers,
+  IconUsersGroup,
 } from "@tabler/icons-react";
 import { useLayoutEffect, useState } from "react";
 import { Outlet, useNavigate } from "react-router";
@@ -57,6 +60,13 @@ const EVENT_NAV: SidebarNavItem[] = [
   { label: "FAQ", to: "/admin/faq", icon: IconMessage, end: false },
   { label: "Hardware", to: "/admin/hardware", icon: IconCpu, end: false },
   { label: "3D prints", to: "/admin/prints", icon: IconPrinter, end: false },
+  { label: "Teams", to: "/admin/teams", icon: IconUsersGroup, end: false },
+  {
+    label: "Sponsor codes",
+    to: "/admin/code-requests",
+    icon: IconGift,
+    end: false,
+  },
 ];
 
 const SUPER_ADMIN_NAV: SidebarNavItem[] = [
@@ -91,6 +101,7 @@ const SUPER_ADMIN_NAV: SidebarNavItem[] = [
     icon: IconSpeakerphone,
     end: false,
   },
+  { label: "Codes", to: "/admin/sa/codes", icon: IconKey, end: false },
   {
     label: "Sponsor Portal",
     to: "/admin/sa/sponsor-portal",

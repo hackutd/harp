@@ -27,8 +27,8 @@ import (
 // and hand it over. The whole team hears about each step.
 
 const (
-	// printMaxActiveJobs caps the prints in motion any one hacker can be on,
-	// so a team can't take over a handful of printers.
+	// printMaxActiveJobs caps the prints in motion a team can have, so one
+	// team can't take over a handful of printers.
 	printMaxActiveJobs = 2
 	printMaxCopies     = 4
 	// printPushTTL: a print update is stale once the day has moved on.
@@ -305,7 +305,6 @@ type PrintsPageResponse struct {
 	// RequestsOpen and CheckedIn both have to hold to send a print.
 	RequestsOpen  bool               `json:"requests_open"`
 	CheckedIn     bool               `json:"checked_in"`
-	MaxTeamSize   int                `json:"max_team_size"`
 	MaxActiveJobs int                `json:"max_active_jobs"`
 	MaxCopies     int                `json:"max_copies"`
 	MaxFileBytes  int                `json:"max_file_bytes"`
@@ -371,7 +370,6 @@ func (app *application) getPrintsPageHandler(w http.ResponseWriter, r *http.Requ
 		Schema:        schema,
 		RequestsOpen:  open,
 		CheckedIn:     elig.CheckedIn,
-		MaxTeamSize:   hardwareMaxTeamSize,
 		MaxActiveJobs: printMaxActiveJobs,
 		MaxCopies:     printMaxCopies,
 		MaxFileBytes:  gcs.MaxModelSizeBytes,
@@ -448,12 +446,10 @@ func (app *application) printUploadURLHandler(w http.ResponseWriter, r *http.Req
 }
 
 type CreatePrintJobPayload struct {
-	FilePath string `json:"file_path" validate:"required,max=512"`
-	FileName string `json:"file_name" validate:"required,max=200"`
-	Copies   int    `json:"copies" validate:"min=1,max=4"`
-	// TeamEmails are the teammates; the caller is always on the team.
-	TeamEmails []string        `json:"team_emails" validate:"max=10,dive,required,email,max=254"`
-	Responses  json.RawMessage `json:"responses" swaggertype:"object"`
+	FilePath  string          `json:"file_path" validate:"required,max=512"`
+	FileName  string          `json:"file_name" validate:"required,max=200"`
+	Copies    int             `json:"copies" validate:"min=1,max=4"`
+	Responses json.RawMessage `json:"responses" swaggertype:"object"`
 }
 
 type PrintJobResponse struct {
@@ -463,16 +459,16 @@ type PrintJobResponse struct {
 // createPrintJobHandler sends an uploaded STL to the print desk.
 //
 //	@Summary		Send a 3D print
-//	@Description	Files a pending print of an STL uploaded through POST /prints/upload-url, for the caller and up to three teammates with a confirmed RSVP. The caller must be checked in and prints open; nobody on the team can already be on two prints in progress. The file is checked to be a valid STL and its size recorded.
+//	@Description	Files a pending print of an STL uploaded through POST /prints/upload-url, for the caller's team as it stands now (a caller with no team gets one of their own). The caller must be checked in and prints open; the team can have at most two prints in progress. The file is checked to be a valid STL and its size recorded.
 //	@Tags			prints
 //	@Accept			json
 //	@Produce		json
-//	@Param			job	body		CreatePrintJobPayload	true	"File, copies, teammates and answers"
+//	@Param			job	body		CreatePrintJobPayload	true	"File, copies and answers"
 //	@Success		201	{object}	PrintJobResponse
 //	@Failure		400	{object}	object{error=string}
 //	@Failure		401	{object}	object{error=string}
 //	@Failure		403	{object}	object{error=string}	"Prints closed, or the caller isn't checked in; the message says which"
-//	@Failure		409	{object}	object{error=string}	"Someone on the team is already on the most prints allowed"
+//	@Failure		409	{object}	object{error=string}	"The team already has the most prints in progress allowed"
 //	@Failure		500	{object}	object{error=string}
 //	@Security		CookieAuth
 //	@Router			/prints [post]
@@ -509,24 +505,19 @@ func (app *application) createPrintJobHandler(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	memberIDs, memberEmails, ok := app.resolveTeam(w, r, user, req.TeamEmails)
-	if !ok {
+	team, err := app.ensureTeam(r.Context(), user)
+	if err != nil {
+		app.teamStoreError(w, r, err)
 		return
 	}
-	active, err := app.store.Prints.ActiveCounts(r.Context(), memberIDs)
+	active, err := app.store.Prints.CountActiveForTeam(r.Context(), team.ID)
 	if err != nil {
 		app.internalServerError(w, r, err)
 		return
 	}
-	for i, id := range memberIDs {
-		if active[id] >= printMaxActiveJobs {
-			who := memberEmails[i] + " is"
-			if id == user.ID {
-				who = "you're"
-			}
-			app.conflictResponse(w, r, fmt.Errorf("%s already on %d prints in progress; wait for one to be picked up", who, active[id]))
-			return
-		}
+	if active >= printMaxActiveJobs {
+		app.conflictResponse(w, r, fmt.Errorf("your team already has %d prints in progress; wait for one to be picked up", active))
+		return
 	}
 
 	fullSchema, err := app.store.Settings.GetPrintRequestSchema(r.Context())
@@ -556,7 +547,7 @@ func (app *application) createPrintJobHandler(w http.ResponseWriter, r *http.Req
 	if !ok {
 		return
 	}
-	created, err := app.store.Prints.CreateJob(r.Context(), user.ID, memberIDs, file, req.Copies, stored)
+	created, err := app.store.Prints.CreateJob(r.Context(), user.ID, team.ID, teamMemberIDs(team, user.ID), file, req.Copies, stored)
 	if err != nil {
 		app.printStoreError(w, r, err)
 		return
@@ -732,6 +723,15 @@ func (app *application) getPrintPreviewHandler(w http.ResponseWriter, r *http.Re
 		return
 	}
 	onTeam := slices.ContainsFunc(job.Members, func(m store.PrintJobMember) bool { return m.UserID == user.ID })
+	// Someone who joined the team after it sent the print sees it in their list too.
+	if !onTeam && job.TeamID != nil && !isOrganizer(user) {
+		team, err := app.store.Teams.GetForUser(r.Context(), user.ID)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			app.internalServerError(w, r, err)
+			return
+		}
+		onTeam = err == nil && team.ID == *job.TeamID
+	}
 	if !onTeam && !isOrganizer(user) {
 		app.notFoundResponse(w, r, errors.New("print not found"))
 		return
@@ -822,7 +822,7 @@ func (app *application) notifyPrintJob(ctx context.Context, job *store.PrintJob,
 		app.backgroundJobs.Add(1)
 		go func() {
 			defer app.backgroundJobs.Done()
-			if err := app.mailer.SendPrintEmail(m.Email, name, emailKey, data); err != nil {
+			if err := app.mailer.SendKeyEmail(m.Email, name, emailKey, data); err != nil {
 				app.logger.Errorw("failed to send print email", "error", err, "user_id", m.UserID, "key", emailKey)
 			}
 		}()

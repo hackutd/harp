@@ -4,13 +4,15 @@ import {
   IconRefresh,
 } from "@tabler/icons-react";
 import { useState } from "react";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 
 import { Button } from "@/components/ui/button";
+import { isSolo } from "@/shared/lib/teams";
 import { cn } from "@/shared/lib/utils";
 import { useAcceptanceTicketStore } from "@/shared/stores";
 import type { Application } from "@/types";
 
+import { useTeamStore } from "../team/store";
 import {
   GIVEN_UP_RSVP,
   isGivenUpRSVP,
@@ -140,6 +142,9 @@ export function ApplicationStatusCards({
   onRefreshWalkInQueue,
 }: ApplicationStatusCardsProps) {
   const navigate = useNavigate();
+  const soloTeam = useTeamStore(
+    (s) => !!s.data && s.data.invites.length === 0 && isSolo(s.data.team),
+  );
   const playTicket = useAcceptanceTicketStore((s) => s.play);
   const [refreshing, setRefreshing] = useState(false);
   useAcceptanceTicketOnce(application);
@@ -310,23 +315,38 @@ export function ApplicationStatusCards({
               </div>
             )}
             {application.rsvp_status === "confirmed" && (
-              <button
-                type="button"
-                onClick={() => navigate("/app/rsvp")}
-                className={`${statusCardShell} group mt-4 flex w-full items-center justify-between gap-4 text-left transition-colors hover:bg-surface-2`}
-              >
-                <span className="block">
-                  <span className={pillClass("success")}>Spot claimed</span>
-                  <span className="mt-3 block text-sm font-light text-ink/65">
-                    Your RSVP is confirmed. We can&apos;t wait to see you at the
-                    event!
+              <>
+                <button
+                  type="button"
+                  onClick={() => navigate("/app/rsvp")}
+                  className={`${statusCardShell} group mt-4 flex w-full items-center justify-between gap-4 text-left transition-colors hover:bg-surface-2`}
+                >
+                  <span className="block">
+                    <span className={pillClass("success")}>Spot claimed</span>
+                    <span className="mt-3 block text-sm font-light text-ink/65">
+                      Your RSVP is confirmed. We can&apos;t wait to see you at
+                      the event!
+                    </span>
                   </span>
-                </span>
-                <IconChevronRight
-                  className="size-5 shrink-0 text-ink transition-transform group-hover:translate-x-1"
-                  strokeWidth={1.75}
-                />
-              </button>
+                  <IconChevronRight
+                    className="size-5 shrink-0 text-ink transition-transform group-hover:translate-x-1"
+                    strokeWidth={1.75}
+                  />
+                </button>
+                {/* Waiting invites get their own cards on the dashboard. */}
+                {soloTeam && (
+                  <Link
+                    to="/app/profile?editTeam=1#team"
+                    className="group mt-3 flex w-fit items-center gap-1 text-sm font-light text-ink/75 hover:text-ink"
+                  >
+                    Next: form your team
+                    <IconChevronRight
+                      className="size-4 transition-transform group-hover:translate-x-0.5"
+                      strokeWidth={1.75}
+                    />
+                  </Link>
+                )}
+              </>
             )}
             {isGivenUpRSVP(application.rsvp_status) && (
               <div className={`mt-4 ${statusCardShell}`}>

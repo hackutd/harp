@@ -18,6 +18,7 @@ import { hackerLinkIcon } from "@/shared/lib/hacker-link-icons";
 import { useUserStore } from "@/shared/stores";
 import type { Application, HackerLink, NotificationFeedItem } from "@/types";
 
+import { SponsorCodeCards } from "../codes/components/SponsorCodeCards";
 import { ApplicationStatusCards } from "../components/ApplicationStatusCards";
 import { SkyCardStack } from "../components/SkyCardStack";
 import { PILL_BASE, TONE_STYLES } from "../components/tones";
@@ -26,6 +27,7 @@ import { YourHardwareAndPrints } from "../hardware/components/YourHardwareAndPri
 import { getNotificationFeed } from "../notifications/api";
 import { NotificationRow } from "../notifications/components/NotificationRow";
 import { isUnseen, notificationHref } from "../notifications/utils";
+import { TeamInviteCards } from "../team/components/TeamInviteCards";
 import type { HackathonConfig } from "./api";
 import {
   fetchApplicationsEnabled,
@@ -149,6 +151,7 @@ export default function DashboardPage() {
   // Organizers find it themselves: their welcome isn't an RSVP thank-you.
   const directory = useDirectoryStore((s) => s.status);
   const hacker = useUserStore((s) => s.user?.role === "hacker");
+  const superAdmin = useUserStore((s) => s.user?.role === "super_admin");
   const sendToDirectory = hacker && !!directory?.access && !directory.welcomed;
   useEffect(() => {
     if (sendToDirectory) navigate("/app/directory", { replace: true });
@@ -421,6 +424,12 @@ export default function DashboardPage() {
             )}
           </div>
         )}
+        {/* Team invites wait here for an answer; sponsor codes appear once
+            the hacker is checked in. */}
+        {hacker && directory?.access && (
+          <TeamInviteCards sky className="mt-4" />
+        )}
+        {(hacker || superAdmin) && <SponsorCodeCards />}
       </SkyCardStack>
 
       {/* Important dates */}

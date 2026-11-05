@@ -15,6 +15,7 @@ function member(user_id: string): DirectoryMember {
     first_name: user_id,
     role: "hacker",
     company: null,
+    team_name: null,
     display_name: user_id,
     pronouns: null,
     title: null,

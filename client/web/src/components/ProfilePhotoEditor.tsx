@@ -13,6 +13,8 @@ interface ProfilePhotoEditorProps {
   /** Content under the photo (name, email). */
   children?: ReactNode;
   className?: string;
+  actionClassName?: string;
+  afterAction?: ReactNode;
 }
 
 // The user's one photo, edited on the Profile page. The sidebar shows the
@@ -22,6 +24,8 @@ export function ProfilePhotoEditor({
   fallback,
   children,
   className,
+  actionClassName,
+  afterAction,
 }: ProfilePhotoEditorProps) {
   const { photoUrl, custom, googleUrl, busy, upload, remove } =
     useProfilePhoto();
@@ -74,10 +78,14 @@ export function ProfilePhotoEditor({
         type="button"
         disabled={busy}
         onClick={() => setFraming(true)}
-        className="mt-4 h-11 rounded-full border border-ink/15 px-6 text-sm font-normal text-ink transition-colors hover:bg-surface-2 active:scale-[0.98] disabled:opacity-50"
+        className={cn(
+          "mt-4 h-11 rounded-full border border-ink/15 px-6 text-sm font-normal text-ink transition-colors hover:bg-surface-2 active:scale-[0.98] disabled:opacity-50",
+          actionClassName,
+        )}
       >
         {photoUrl ? "Edit photo" : "Add photo"}
       </button>
+      {afterAction}
     </div>
   );
 }

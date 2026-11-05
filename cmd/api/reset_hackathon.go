@@ -139,11 +139,14 @@ func (app *application) resetHackathonHandler(w http.ResponseWriter, r *http.Req
 }
 
 // isHackathonUploadPath reports whether a stored object is a per-cycle hacker
-// upload — a resume, a travel receipt, a shared ticket or a 3D print — and so
-// belongs to a reset's cleanup.
+// upload — a resume, a travel receipt, a shared ticket, a 3D print or a team
+// photo (a reset deletes every team) — and so belongs to a reset's cleanup.
 // Profile photos are not: they belong to the user.
 func isHackathonUploadPath(objectPath string) bool {
 	if _, ok := resumeStoragePrefixFromPath(objectPath); ok {
+		return true
+	}
+	if _, ok := teamPhotoObjectTeam(objectPath); ok {
 		return true
 	}
 	if _, ok := printObjectOwner(objectPath); ok {
@@ -179,7 +182,7 @@ func (app *application) deleteHackathonUploads(resetPaths *store.ResetPaths) {
 		}
 		uniquePaths[path] = struct{}{}
 	}
-	for _, pathPrefix := range []string{legacyResumeStoragePrefix, hackathonStorageRootPrefix} {
+	for _, pathPrefix := range []string{legacyResumeStoragePrefix, hackathonStorageRootPrefix, teamPhotoFolder + "/"} {
 		prefixPaths, err := app.gcsClient.ListObjects(ctx, pathPrefix)
 		if err != nil {
 			app.logger.Errorw("failed to list uploaded objects for cleanup", "prefix", pathPrefix, "error", err)

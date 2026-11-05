@@ -12,7 +12,6 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { cn } from "@/shared/lib/utils";
-import { useUserStore } from "@/shared/stores";
 
 import { PrinterStrip } from "../prints/components/PrinterStrip";
 import { PrintRequestSheet } from "../prints/components/PrintRequestSheet";
@@ -26,7 +25,6 @@ import {
   entryId,
   hardwareBlockedReason,
   hardwareLimitReason,
-  lastTeam,
   setCartQuantity,
 } from "../utils";
 import { CartSheet } from "./CartSheet";
@@ -55,7 +53,6 @@ export function DeskCorner({
   onCartOpenChange,
 }: DeskCornerProps) {
   const navigate = useNavigate();
-  const userEmail = useUserStore((s) => s.user?.email ?? "");
   const { hardware, prints, loading, setHardware, setPrints, reloadPrints } =
     desk;
 
@@ -70,10 +67,6 @@ export function DeskCorner({
     jobs.flatMap((j) =>
       j.status === "printing" && j.printer_id ? [j.printer_id] : [],
     ),
-  );
-  const suggestedTeam = useMemo(
-    () => lastTeam(requests, jobs, userEmail),
-    [requests, jobs, userEmail],
   );
   const cartUnits = cartCount(cart);
   const blockedReason =
@@ -193,10 +186,7 @@ export function DeskCorner({
           onCartChange={onCartChange}
           blockedReason={blockedReason}
           schema={hardware.schema}
-          maxTeamSize={hardware.max_team_size}
           maxOpenRequests={hardware.max_open_requests}
-          userEmail={userEmail}
-          suggestedTeam={suggestedTeam}
           onSubmitted={(request) => {
             setRequestSheetOpen(false);
             onCartChange({});
@@ -212,8 +202,6 @@ export function DeskCorner({
           open={printSheetOpen}
           onOpenChange={setPrintSheetOpen}
           page={prints}
-          userEmail={userEmail}
-          suggestedTeam={suggestedTeam}
           fixing={null}
           onSaved={(job) => {
             setPrintSheetOpen(false);

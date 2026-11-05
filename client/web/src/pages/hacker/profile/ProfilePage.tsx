@@ -5,7 +5,7 @@ import {
   IconTicket,
 } from "@tabler/icons-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 
 import { AdminPortalButton } from "@/components/AdminPortalButton";
 import { HackerSkeleton } from "@/components/HackerSkeleton";
@@ -21,6 +21,7 @@ import {
 import type { Application } from "@/types";
 
 import { ticketFor } from "../components/ticket";
+import { useDirectoryStore } from "../directory/store";
 import {
   AppearanceRow,
   InstallAppRow,
@@ -29,6 +30,9 @@ import {
   SettingsGroup,
   SignOutRow,
 } from "../settings";
+import { TeamInviteCards } from "../team/components/TeamInviteCards";
+import { CreateTeamButton, TeamSection } from "../team/components/TeamSection";
+import { useTeamStore } from "../team/store";
 
 const PAGE_CLASS = "mx-auto max-w-2xl px-5 pt-10 pb-8 md:max-w-5xl md:px-8";
 
@@ -100,9 +104,35 @@ function ProfileSkeleton() {
 }
 
 export default function ProfilePage() {
+  const navigate = useNavigate();
+  // A code card's "Create team" lands here with the dialog open; read once,
+  // then dropped from the URL so a refresh doesn't reopen it.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [openCreateTeam] = useState(
+    () => searchParams.get("createTeam") === "1",
+  );
+  useEffect(() => {
+    if (!searchParams.has("createTeam")) return;
+    setSearchParams(
+      (params) => {
+        const next = new URLSearchParams(params);
+        next.delete("createTeam");
+        return next;
+      },
+      { replace: true },
+    );
+  }, [searchParams, setSearchParams]);
+  const teamLoaded = useTeamStore((s) => s.loaded);
+  const teamData = useTeamStore((s) => s.data);
   const user = useUserStore((s) => s.user);
   const openSettings = useSettingsDialogStore((s) => s.setOpen);
   const playTicket = useAcceptanceTicketStore((s) => s.play);
+  // Teams open with the directory: hackers with a confirmed RSVP. Super
+  // admins see a preview they can't change.
+  const teamsPreview = user?.role === "super_admin";
+  const teamsOpen = useDirectoryStore(
+    (s) => user?.role === "hacker" && !!s.status?.access,
+  );
 
   const pointsName = usePointsConfigStore((s) => s.pointsName);
   const pointsEnabled = usePointsConfigStore((s) => s.pointsEnabled);
@@ -149,6 +179,21 @@ export default function ProfilePage() {
         <ProfilePhotoEditor
           fallback={initials(name, user?.email)}
           className="md:w-64 md:shrink-0"
+          actionClassName="h-8 w-28 px-3 text-xs"
+          afterAction={
+            (teamsOpen || teamsPreview) &&
+            teamLoaded &&
+            teamData &&
+            !teamData.team ? (
+              <div className="mt-2">
+                <CreateTeamButton
+                  preview={teamsPreview}
+                  defaultOpen={openCreateTeam}
+                  onCreated={() => navigate("/app/profile?editTeam=1#team")}
+                />
+              </div>
+            ) : undefined
+          }
         >
           <h1 className="truncate text-2xl font-light tracking-tight text-ink">
             {name ?? "Hacker"}
@@ -204,6 +249,13 @@ export default function ProfilePage() {
           </button>
         </nav>
       </div>
+
+      {(teamsOpen || teamsPreview) && (
+        <div className="mt-8 space-y-4">
+          <TeamInviteCards />
+          <TeamSection preview={teamsPreview} hideEmpty />
+        </div>
+      )}
 
       <div className="mt-8">
         <SettingsGroup title="Application" className={GROUP_CLASS}>

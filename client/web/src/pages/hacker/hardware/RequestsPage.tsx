@@ -7,7 +7,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { errorAlert } from "@/shared/lib/api";
 import type { PrintJob } from "@/shared/lib/prints";
 import { cn } from "@/shared/lib/utils";
-import { useUserStore } from "@/shared/stores";
 
 import { cancelHardwareRequest } from "./api";
 import { DeskCorner } from "./components/DeskCorner";
@@ -44,7 +43,6 @@ const PHASES: EntryPhase[] = ["action", "active", "done"];
  */
 export default function RequestsPage() {
   const [params, setParams] = useSearchParams();
-  const userEmail = useUserStore((s) => s.user?.email ?? "");
   const { cart, setCart, trimCart } = useCart();
   const [cartOpen, setCartOpen] = useState(false);
   const desk = useHardwareDesk(trimCart);
@@ -259,8 +257,6 @@ export default function RequestsPage() {
           open={fixing !== null}
           onOpenChange={(open) => !open && setFixing(null)}
           page={prints}
-          userEmail={userEmail}
-          suggestedTeam={[]}
           fixing={fixing}
           onSaved={(job) => {
             setFixing(null);

@@ -25,6 +25,8 @@ const (
 	KeyPrintChanges       = "print_changes_requested"
 	KeyPrintRejected      = "print_rejected"
 	KeyPrintReady         = "print_ready"
+	KeyTeamInvite         = "team_invite"
+	KeyCodeApproved       = "code_approved"
 )
 
 // Template is an editable email. Subject and HTML are Go templates executed
@@ -72,6 +74,15 @@ type TemplateData struct {
 	// PrintFile is only set on the 3D print emails: the STL's file name. The
 	// desk's message goes in Note.
 	PrintFile string
+	// TeamName and InvitedBy are set on the team invite email; TeamName also
+	// on the sponsor code email.
+	TeamName  string
+	InvitedBy string
+	// Sponsor, Code and CodeLink are only set on the sponsor code email: who
+	// the code is from, the code, and where to redeem it.
+	Sponsor  string
+	Code     string
+	CodeLink string
 }
 
 // HardwareLine is one item on a hardware decision email.
@@ -137,6 +148,10 @@ var Builtins = []Builtin{
 		Default: builtinTemplate(KeyPrintRejected, "Your {{.HackathonName}} 3D print")},
 	{Key: KeyPrintReady, Name: "3D print ready", Kind: KindAutomatic, Description: "Sent to every teammate when their 3D print is done and waiting at the desk.",
 		Default: builtinTemplate(KeyPrintReady, "Your 3D print is ready to pick up")},
+	{Key: KeyTeamInvite, Name: "Team invite", Kind: KindAutomatic, Description: "Sent when a teammate invites a hacker to join their team. They accept on Harp.",
+		Default: builtinTemplate(KeyTeamInvite, "{{.InvitedBy}} invited you to {{.TeamName}}")},
+	{Key: KeyCodeApproved, Name: "Sponsor code approved", Kind: KindAutomatic, Description: "Sent to every teammate when organizers approve a sponsor code request (NVIDIA and the like), with the code.",
+		Default: builtinTemplate(KeyCodeApproved, "Your {{.Sponsor}} code is here")},
 }
 
 // CampaignStarter is the content a new custom email starts from.
@@ -211,6 +226,11 @@ func SampleData(userID, email string) TemplateData {
 		PickupBy:  "3:42 PM",
 		Note:      "Questions? Find us at the hardware desk.",
 		PrintFile: "phone-mount.stl",
+		TeamName:  "Byte Me",
+		InvitedBy: "Sam",
+		Sponsor:   "NVIDIA",
+		Code:      "SAMPLE-CODE-1234",
+		CodeLink:  "https://example.com/redeem",
 	}
 }
 

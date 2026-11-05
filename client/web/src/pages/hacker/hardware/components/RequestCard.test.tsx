@@ -12,6 +12,8 @@ function makeRequest(
   return {
     id: "req-1",
     requester_id: "u1",
+    team_id: null,
+    team_name: null,
     status: "pending",
     expired: false,
     responses: {},

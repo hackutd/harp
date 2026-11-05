@@ -7,6 +7,7 @@ import {
   IconCircleX,
   IconDoorEnter,
   IconDots,
+  IconFolder,
   IconGift,
   IconScan,
   IconShoppingCart,
@@ -42,7 +43,7 @@ const CATEGORY_ICONS: Record<ScanTypeCategory, TablerIcon> = {
 
 const CATEGORY_LABELS: Record<ScanTypeCategory, string> = {
   check_in: "Check-in",
-  meal: "Meal",
+  meal: "Meals",
   swag: "Swag",
   other: "Other",
   walk_in: "Walk-in",
@@ -115,6 +116,12 @@ export function ScannerView() {
   });
 
   const activeTypes = scanTypes.filter((st) => st.is_active);
+  const groupedTypes = new Map<ScanTypeCategory, ScanType[]>();
+  for (const scanType of activeTypes) {
+    const group = groupedTypes.get(scanType.category) ?? [];
+    group.push(scanType);
+    groupedTypes.set(scanType.category, group);
+  }
   const statsMap = new Map(stats.map((s) => [s.scan_type, s.count]));
 
   if (activeScanType) {
@@ -290,40 +297,74 @@ export function ScannerView() {
           No active scan types configured. Ask a super admin to set them up.
         </p>
       ) : (
-        <div className="mt-6 divide-y divide-ink/10 rounded-xl border border-ink/10">
-          {activeTypes.map((scanType: ScanType) => {
-            const Icon = CATEGORY_ICONS[scanType.category] ?? IconUserCheck;
-            const count = statsMap.get(scanType.name) ?? 0;
-            return (
-              <button
-                key={scanType.name}
-                type="button"
-                onClick={() => setActiveScanType(scanType)}
-                className="flex w-full items-center gap-3 px-5 py-4 text-left transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-ink/5 active:scale-[0.99]"
-              >
-                <Icon
-                  className="size-4.5 shrink-0 text-ink"
+        <div className="mt-6 space-y-3">
+          {Array.from(groupedTypes, ([category, types]) => (
+            <details
+              key={category}
+              className="group/folder overflow-hidden rounded-xl border border-ink/10"
+            >
+              <summary className="flex cursor-pointer list-none items-center gap-3 px-5 py-4 text-left transition-colors hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink/50 [&::-webkit-details-marker]:hidden">
+                <IconFolder
+                  className="size-5 shrink-0 text-ink"
                   strokeWidth={1.5}
                 />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-normal text-ink">
-                    {scanType.display_name}
+                  <span className="block text-sm font-normal text-ink">
+                    {CATEGORY_LABELS[category] ?? category}
                   </span>
                   <span className="block text-xs font-light text-ink/65">
-                    {CATEGORY_LABELS[scanType.category] ?? scanType.category} ·{" "}
-                    {count} scanned
+                    {types.length} {types.length === 1 ? "option" : "options"}
                   </span>
                 </span>
-                {pointsEnabled && scanType.points > 0 && (
-                  <PointsPill scanType={scanType} />
-                )}
                 <IconChevronRight
-                  className="size-4 shrink-0 text-ink/65"
+                  aria-hidden
+                  className="size-4 shrink-0 text-ink/65 transition-transform group-open/folder:rotate-90 motion-reduce:transition-none"
                   strokeWidth={1.5}
                 />
-              </button>
-            );
-          })}
+              </summary>
+              <ul className="mr-3 mb-3 ml-7.5">
+                {types.map((scanType: ScanType) => {
+                  const Icon =
+                    CATEGORY_ICONS[scanType.category] ?? IconUserCheck;
+                  const count = statsMap.get(scanType.name) ?? 0;
+                  return (
+                    <li
+                      key={scanType.name}
+                      className="relative pl-6 before:absolute before:top-0 before:left-0 before:h-full before:border-l before:border-ink/15 last:before:h-1/2 after:absolute after:top-1/2 after:left-0 after:w-4 after:border-t after:border-ink/15"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setActiveScanType(scanType)}
+                        className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left transition-colors hover:bg-ink/5 active:scale-[0.99]"
+                      >
+                        <Icon
+                          className="size-4.5 shrink-0 text-ink"
+                          strokeWidth={1.5}
+                        />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-normal text-ink">
+                            {scanType.display_name}
+                          </span>
+                          <span className="block text-xs font-light text-ink/65">
+                            {CATEGORY_LABELS[scanType.category] ??
+                              scanType.category}{" "}
+                            · {count} scanned
+                          </span>
+                        </span>
+                        {pointsEnabled && scanType.points > 0 && (
+                          <PointsPill scanType={scanType} />
+                        )}
+                        <IconChevronRight
+                          className="size-4 shrink-0 text-ink/65"
+                          strokeWidth={1.5}
+                        />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </details>
+          ))}
         </div>
       )}
     </div>

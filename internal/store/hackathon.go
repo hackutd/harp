@@ -99,6 +99,15 @@ func (s *HackathonStore) Reset(ctx context.Context, opts ResetOptions) (*ResetPa
 		if _, err := tx.ExecContext(ctx, "TRUNCATE TABLE print_jobs CASCADE"); err != nil {
 			return nil, err
 		}
+		// Teams are this cycle's too. DELETE, not TRUNCATE: claimed sponsor
+		// codes reference them, and only DELETE keeps those rows (so their
+		// codes are never handed out again).
+		if _, err := tx.ExecContext(ctx, "TRUNCATE TABLE code_requests"); err != nil {
+			return nil, err
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM teams"); err != nil {
+			return nil, err
+		}
 
 		// Do not leave the public form open against an empty application table.
 		// A full reset also closes it through resetHackathonConfig below, but the
