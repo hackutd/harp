@@ -68,6 +68,14 @@ type application struct {
 	photoThumbs singleflight.Group
 	// dbPinger backs the health check's database probe; nil skips the probe.
 	dbPinger dbPinger
+	// chatClient calls the Gemini model behind /v1/chat.
+	chatClient *http.Client
+	// notionClient reads the public Notion hackerpack when a super admin
+	// refreshes the assistant's copy of it.
+	notionClient *http.Client
+	// chatLimiter is the per-user hourly question budget for /v1/chat,
+	// separate from the request limiters above.
+	chatLimiter chatRateLimiter
 }
 
 type dbPinger interface {
@@ -93,6 +101,7 @@ type config struct {
 	observability    observabilityConfig
 	aiDetectorURL    string
 	aiDetectorToken  string
+	chat             chatConfig
 }
 
 // clientIPConfig selects the trusted source of the client address used for
@@ -166,6 +175,7 @@ const swaggerTagsSorter = `(a, b) => {
 		"admin/sponsors",
 		"admin/faq",
 		"superadmin/applications",
+		"superadmin/chat",
 		"superadmin/emails",
 		"superadmin/hacker-links",
 		"superadmin/referrals",
@@ -319,7 +329,8 @@ func (app *application) mount() http.Handler {
 			})
 
 			// Hacker-only: sponsors sit outside the role hierarchy, so this
-			// keeps them from creating an application or a wallet pass.
+			// keeps them from creating an application or a wallet pass, or
+			// spending model calls on the hacker assistant.
 			// Hardware lending: browsing follows the directory's RSVP gate,
 			// checked in the handlers; photos load for any signed-in user.
 			r.Route("/hardware", func(r chi.Router) {
@@ -366,6 +377,8 @@ func (app *application) mount() http.Handler {
 				r.Use(app.RequireRoleMiddleware(store.RoleHacker))
 				r.Get("/wallet/apple-pass/status", app.getAppleWalletStatusHandler)
 				r.Get("/wallet/apple-pass", app.getAppleWalletPassHandler)
+				r.Get("/chat/status", app.getChatStatusHandler)
+				r.Post("/chat", app.chatHandler)
 			})
 
 			r.With(app.RequireRoleMiddleware(store.RoleHacker)).Route("/applications", func(r chi.Router) {
@@ -555,6 +568,25 @@ func (app *application) mount() http.Handler {
 						r.Post("/", app.createHackerLinkHandler)
 						r.Put("/{linkID}", app.updateHackerLinkHandler)
 						r.Delete("/{linkID}", app.deleteHackerLinkHandler)
+					})
+
+					// Hacker chat assistant: its budget and the facts it answers from
+					r.Route("/chat", func(r chi.Router) {
+						r.Get("/settings", app.getChatSettingsHandler)
+						r.Put("/settings", app.updateChatSettingsHandler)
+						r.Get("/facts", app.listChatFactsHandler)
+						r.Post("/facts", app.createChatFactHandler)
+						r.Put("/facts/{factID}", app.updateChatFactHandler)
+						r.Delete("/facts/{factID}", app.deleteChatFactHandler)
+						r.Get("/starters", app.listChatStartersHandler)
+						r.Post("/starters", app.createChatStarterHandler)
+						r.Put("/starters/{starterID}", app.updateChatStarterHandler)
+						r.Delete("/starters/{starterID}", app.deleteChatStarterHandler)
+						r.Get("/hackerpack", app.getChatHackerpackHandler)
+						r.Put("/hackerpack", app.updateChatHackerpackURLHandler)
+						r.Post("/hackerpack/refresh", app.refreshChatHackerpackHandler)
+						r.Get("/blocks", app.listChatBlocksHandler)
+						r.Delete("/blocks/{userID}", app.deleteChatBlockHandler)
 					})
 
 					// Configs

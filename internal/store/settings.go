@@ -180,6 +180,7 @@ const SettingsKeyPriorityDeadline = "priority_deadline"
 const SettingsKeyPrivacyPolicyURL = "privacy_policy_url"
 const SettingsKeyTermsURL = "terms_url"
 const SettingsKeySponsorPortal = "sponsor_portal"
+const SettingsKeyChatRequestsPerHour = "chat_requests_per_hour"
 
 type HackathonDateRange struct {
 	StartDate *string `json:"start_date"`
@@ -979,6 +980,101 @@ func (s *SettingsStore) SetPointsName(ctx context.Context, name string) error {
 // Defaults to false if the setting row does not exist.
 func (s *SettingsStore) GetPointsEnabled(ctx context.Context) (bool, error) {
 	return s.getBoolSetting(ctx, SettingsKeyPointsEnabled, false)
+}
+
+// DefaultChatRequestsPerHour is the hacker chat assistant's question budget
+// when no super admin has set one.
+const DefaultChatRequestsPerHour = 2
+
+// SettingsKeyChatEnabled is the super admin's switch for the hacker chat
+// assistant. It defaults to on, so the assistant follows the hourly budget
+// and server config alone until someone turns it off.
+const SettingsKeyChatEnabled = "chat_enabled"
+
+// GetChatEnabled reports whether a super admin has left the assistant on.
+func (s *SettingsStore) GetChatEnabled(ctx context.Context) (bool, error) {
+	return s.getBoolSetting(ctx, SettingsKeyChatEnabled, true)
+}
+
+func (s *SettingsStore) SetChatEnabled(ctx context.Context, enabled bool) error {
+	return s.setSetting(ctx, SettingsKeyChatEnabled, enabled)
+}
+
+// SettingsKeyChatHackerpack holds the hackerpack's Notion pages as text, as
+// of the last manual refresh on the Chatbot page.
+const SettingsKeyChatHackerpack = "chat_hackerpack"
+
+// SettingsKeyChatHackerpackURL is the public Notion link the Chatbot page's
+// refresh reads the hackerpack from.
+const SettingsKeyChatHackerpackURL = "chat_hackerpack_url"
+
+// ChatHackerpack is the text the hacker chat assistant answers from, read
+// from the Notion hacker links when a super admin last refreshed it.
+type ChatHackerpack struct {
+	RefreshedAt time.Time `json:"refreshed_at"`
+	// SourceURL is the link this copy was read from, so the page can tell
+	// when the saved link has changed since.
+	SourceURL string               `json:"source_url"`
+	Pages     []ChatHackerpackPage `json:"pages"`
+}
+
+// ChatHackerpackPage is one Notion page rendered as plain text.
+type ChatHackerpackPage struct {
+	Title string `json:"title"`
+	URL   string `json:"url"`
+	Text  string `json:"text"`
+}
+
+// GetChatHackerpack returns the stored hackerpack text, or nil when it has
+// never been refreshed.
+func (s *SettingsStore) GetChatHackerpack(ctx context.Context) (*ChatHackerpack, error) {
+	value, found, err := s.getCachedRaw(ctx, SettingsKeyChatHackerpack)
+	if err != nil || !found {
+		return nil, err
+	}
+
+	var hackerpack ChatHackerpack
+	if err := json.Unmarshal(value, &hackerpack); err != nil {
+		return nil, err
+	}
+	return &hackerpack, nil
+}
+
+func (s *SettingsStore) SetChatHackerpack(ctx context.Context, hackerpack *ChatHackerpack) error {
+	return s.setSetting(ctx, SettingsKeyChatHackerpack, hackerpack)
+}
+
+// GetChatHackerpackURL returns the hackerpack's Notion link (empty when unset).
+func (s *SettingsStore) GetChatHackerpackURL(ctx context.Context) (string, error) {
+	return s.getStringSetting(ctx, SettingsKeyChatHackerpackURL)
+}
+
+func (s *SettingsStore) SetChatHackerpackURL(ctx context.Context, url string) error {
+	return s.setSetting(ctx, SettingsKeyChatHackerpackURL, url)
+}
+
+// GetChatRequestsPerHour returns how many questions each user may ask the
+// hacker chat assistant per hour. 0 means the assistant is turned off.
+func (s *SettingsStore) GetChatRequestsPerHour(ctx context.Context) (int, error) {
+	value, found, err := s.getCachedRaw(ctx, SettingsKeyChatRequestsPerHour)
+	if err != nil {
+		return 0, err
+	}
+	if !found {
+		return DefaultChatRequestsPerHour, nil
+	}
+
+	var count int
+	if err := json.Unmarshal(value, &count); err != nil {
+		return 0, err
+	}
+	return count, nil
+}
+
+// SetChatRequestsPerHour updates the hacker chat assistant's hourly question
+// budget; 0 turns the assistant off.
+func (s *SettingsStore) SetChatRequestsPerHour(ctx context.Context, count int) error {
+	return s.setSetting(ctx, SettingsKeyChatRequestsPerHour, count)
 }
 
 // SetPointsEnabled updates whether the points system is enabled. When disabled

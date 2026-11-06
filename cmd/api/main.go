@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"expvar"
+	"net/http"
 	"os"
 	"runtime"
+	"strings"
 	"time"
 
 	_ "github.com/hackutd/harp/docs"
@@ -145,6 +147,12 @@ func main() {
 		},
 		aiDetectorURL:   env.GetString("AI_DETECTOR_URL", ""),
 		aiDetectorToken: env.GetString("AI_DETECTOR_TOKEN", ""),
+		chat: chatConfig{
+			baseURL:       geminiAPIBaseURL,
+			apiKey:        env.GetString("GEMINI_API_KEY", ""),
+			model:         strings.TrimSpace(env.GetString("CHAT_MODEL", "")),
+			thinkingLevel: strings.ToLower(strings.TrimSpace(env.GetString("CHAT_THINKING_LEVEL", ""))),
+		},
 	}
 
 	// Init Logger
@@ -168,6 +176,17 @@ func main() {
 		}
 		cfg.auth.scanCodeKey = []byte(devScanCodeSecret)
 		logger.Warn("SCAN_CODE_SECRET is unset; signing QR codes with the development key")
+	}
+
+	chatLocation, err := time.LoadLocation(env.GetString("CHAT_TIMEZONE", "UTC"))
+	if err != nil {
+		logger.Fatalw("invalid CHAT_TIMEZONE", "error", err)
+	}
+	cfg.chat.location = chatLocation
+	switch cfg.chat.thinkingLevel {
+	case "", "minimal", "low", "medium", "high":
+	default:
+		logger.Fatalw("CHAT_THINKING_LEVEL must be minimal, low, medium, high or empty", "value", cfg.chat.thinkingLevel)
 	}
 
 	cfg.observability.projectID = resolveGCPProjectID(context.Background(), cfg.observability.projectID)
@@ -279,6 +298,10 @@ func main() {
 		cfg.rateLimiter.RequestPerTimeFrame*6,
 		cfg.rateLimiter.TimeFrame,
 	)
+	// The chat question budget is always on, even when RATE_LIMITER_ENABLED
+	// is off: every answer is a paid model call. Its per-hour limit is a
+	// super admin setting passed on every Reserve, so none is set here.
+	chatLimiter := ratelimiter.NewFixedWindowLimiter(0, chatRateLimitWindow)
 
 	// Apple Wallet signing is optional. If explicitly enabled, invalid or
 	// incomplete signing material is a deployment error.
@@ -304,6 +327,9 @@ func main() {
 		inviteNotices:     ratelimiter.NewFixedWindowLimiter(1, time.Hour),
 		sessionUserID:     supertokensSessionUserID,
 		dbPinger:          db,
+		chatClient:        &http.Client{Timeout: chatUpstreamTimeout},
+		notionClient:      &http.Client{Timeout: chatNotionRequestTimeout},
+		chatLimiter:       chatLimiter,
 	}
 
 	// Emails edited on the super admin Emails page replace the built-ins.

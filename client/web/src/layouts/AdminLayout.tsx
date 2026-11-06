@@ -13,6 +13,7 @@ import {
   IconLink,
   IconMail,
   IconMessage,
+  IconMessageChatbot,
   IconPrinter,
   IconScan,
   IconSpeakerphone,
@@ -93,6 +94,12 @@ const SUPER_ADMIN_NAV: SidebarNavItem[] = [
     label: "Hacker Links",
     to: "/admin/sa/hacker-links",
     icon: IconLink,
+    end: false,
+  },
+  {
+    label: "Chatbot",
+    to: "/admin/sa/chatbot",
+    icon: IconMessageChatbot,
     end: false,
   },
   {

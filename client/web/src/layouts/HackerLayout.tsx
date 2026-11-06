@@ -20,6 +20,7 @@ import { InstallPromptHost } from "@/components/InstallPromptHost";
 import { PushPromptHost } from "@/components/PushPromptHost";
 import { SponsorAccessPromptHost } from "@/components/SponsorAccessPromptHost";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { ChatWidget, useChatPagePadding } from "@/pages/hacker/chat";
 import { AcceptanceTicketDialog } from "@/pages/hacker/components/AcceptanceTicket";
 import { useDirectoryStore } from "@/pages/hacker/directory/store";
 import { useNotificationsStore } from "@/pages/hacker/notifications/store";
@@ -172,6 +173,9 @@ export default function HackerLayout() {
   // The application wizard has its own fixed bottom bar, so the mobile tab
   // bar is hidden there to avoid overlap.
   const hideMobileNav = location.pathname.startsWith("/app/apply");
+  // Extra bottom room on pages that scroll, so their last lines can clear
+  // the chat launcher.
+  const chatPadding = useChatPagePadding();
 
   return (
     <SidebarProvider
@@ -199,7 +203,7 @@ export default function HackerLayout() {
       <SidebarInset
         className={cn(
           "zero-hacker-surface bg-canvas",
-          hideMobileNav ? "pb-0" : MOBILE_TAB_BAR_PADDING,
+          chatPadding ?? (hideMobileNav ? "pb-0" : MOBILE_TAB_BAR_PADDING),
         )}
       >
         <div key={location.pathname} className="animate-page-enter">
@@ -208,6 +212,8 @@ export default function HackerLayout() {
       </SidebarInset>
 
       {!hideMobileNav && <MobileTabBar items={tabItems} />}
+
+      <ChatWidget />
     </SidebarProvider>
   );
 }

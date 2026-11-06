@@ -108,6 +108,9 @@ const SuperAdminEmailsPage = lazy(
 const SuperAdminHackerLinksPage = lazy(
   () => import("@/pages/superadmin/hacker-links/HackerLinksPage"),
 );
+const SuperAdminChatbotPage = lazy(
+  () => import("@/pages/superadmin/chatbot/ChatbotPage"),
+);
 const SuperAdminReferralsPage = lazy(
   () => import("@/pages/superadmin/referrals/ReferralsPage"),
 );
@@ -575,6 +578,16 @@ export const router = createBrowserRouter([
               <RequireSuperAdmin>
                 <Suspense fallback={<PageLoader />}>
                   <SuperAdminHackerLinksPage />
+                </Suspense>
+              </RequireSuperAdmin>
+            ),
+          },
+          {
+            path: "sa/chatbot",
+            element: (
+              <RequireSuperAdmin>
+                <Suspense fallback={<PageLoader />}>
+                  <SuperAdminChatbotPage />
                 </Suspense>
               </RequireSuperAdmin>
             ),

@@ -495,6 +495,21 @@
   animation: page-enter 0.28s ease-out;
 }
 
+/* Poyo, the chat launcher, walks into the corner from off the right edge.
+   The duration matches POYO_WALK_MS in pages/hacker/chat/poyo.ts. */
+@keyframes poyo-walk-in {
+  from {
+    transform: translateX(calc(100% + 1.5rem));
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+.animate-poyo-walk-in {
+  animation: poyo-walk-in 2240ms linear both;
+}
+
 /* Reduced-motion celebration badge entrance */
 @keyframes celebration-fade-in {
   from {
