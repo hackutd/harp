@@ -215,44 +215,53 @@ export function PrintRequestSheet({
 
         <FormProvider {...form}>
           <form onSubmit={submit} className="mt-6 space-y-8">
-            <StlPicker
-              value={picked}
-              onChange={setPicked}
-              bed={page.bed}
-              maxBytes={page.max_file_bytes}
-            />
+            {/* Greyed out and locked while the team can't send, so nobody
+                fills it in for nothing. */}
+            <fieldset
+              disabled={!!blockedReason}
+              className="min-w-0 space-y-8 disabled:pointer-events-none disabled:opacity-50"
+            >
+              <StlPicker
+                value={picked}
+                onChange={setPicked}
+                bed={page.bed}
+                maxBytes={page.max_file_bytes}
+              />
 
-            {!fixing && (
-              <>
-                <section className="flex items-center justify-between gap-3">
-                  <div>
-                    <h3 className="text-sm font-medium text-ink/65">Copies</h3>
-                    <p className="mt-1 text-xs font-light text-ink/55">
-                      Up to {page.max_copies} of the same model.
-                    </p>
-                  </div>
-                  <QuantityStepper
-                    name="copy"
-                    quantity={copies}
-                    min={1}
-                    max={page.max_copies}
-                    onChange={setCopies}
-                  />
-                </section>
+              {!fixing && (
+                <>
+                  <section className="flex items-center justify-between gap-3">
+                    <div>
+                      <h3 className="text-sm font-medium text-ink/65">
+                        Copies
+                      </h3>
+                      <p className="mt-1 text-xs font-light text-ink/55">
+                        Up to {page.max_copies} of the same model.
+                      </p>
+                    </div>
+                    <QuantityStepper
+                      name="copy"
+                      quantity={copies}
+                      min={1}
+                      max={page.max_copies}
+                      onChange={setCopies}
+                    />
+                  </section>
 
-                <TeamSummary />
+                  <TeamSummary />
 
-                {sections.map((section) => (
-                  <SchemaStepRenderer
-                    key={section.id}
-                    sectionLabel={section.label}
-                    fields={grouped[section.id] ?? []}
-                    headingClassName="text-lg"
-                    dense
-                  />
-                ))}
-              </>
-            )}
+                  {sections.map((section) => (
+                    <SchemaStepRenderer
+                      key={section.id}
+                      sectionLabel={section.label}
+                      fields={grouped[section.id] ?? []}
+                      headingClassName="text-lg"
+                      dense
+                    />
+                  ))}
+                </>
+              )}
+            </fieldset>
 
             <Button
               type="submit"
