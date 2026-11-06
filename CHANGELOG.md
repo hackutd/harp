@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.26.1](https://github.com/hackutd/harp/compare/v0.26.0...v0.26.1) (2026-11-06)
+
+
+### Bug Fixes
+
+* **teams:** match the Create team title's top and left space ([1d482ba](https://github.com/hackutd/harp/commit/1d482ba7a4a9914c2328860f094451600523217a))
+
 ## [0.26.0](https://github.com/hackutd/harp/compare/v0.25.0...v0.26.0) (2026-11-06)
 
 
