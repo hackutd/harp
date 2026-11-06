@@ -56,23 +56,29 @@ type ScansStore struct {
 	db *sql.DB
 }
 
+// insertCountedScan inserts a scan and bumps its scan_stats counter in one
+// statement. Every scan shares that settings row, so taking its lock inside a
+// single statement, rather than across round trips in a transaction, keeps
+// scanners at a meal rush from queueing on each other.
+const insertCountedScan = `
+	WITH inserted AS (
+		INSERT INTO scans (user_id, scan_type, scanned_by, points, repeatable)
+		VALUES ($1, $2, $3, $4, $5)
+		RETURNING id, scanned_at, created_at
+	), counted AS (
+		UPDATE settings
+		SET value = jsonb_set(value, ARRAY[$2::text], to_jsonb(COALESCE((value->>$2::text)::int, 0) + 1)),
+		    updated_at = NOW()
+		WHERE key = 'scan_stats'
+	)
+	SELECT id, scanned_at, created_at FROM inserted
+`
+
 func (s *ScansStore) Create(ctx context.Context, scan *Scan) error {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-
-	query := `
-		INSERT INTO scans (user_id, scan_type, scanned_by, points)
-		VALUES ($1, $2, $3, $4)
-		RETURNING id, scanned_at, created_at
-	`
-
-	err = tx.QueryRowContext(ctx, query, scan.UserID, scan.ScanType, scan.ScannedBy, scan.Points).
+	err := s.db.QueryRowContext(ctx, insertCountedScan, scan.UserID, scan.ScanType, scan.ScannedBy, scan.Points, false).
 		Scan(&scan.ID, &scan.ScannedAt, &scan.CreatedAt)
 	if err != nil {
 		var pgErr *pgconn.PgError
@@ -86,12 +92,7 @@ func (s *ScansStore) Create(ctx context.Context, scan *Scan) error {
 		}
 		return err
 	}
-
-	if err := incrementScanStat(ctx, tx, scan.ScanType); err != nil {
-		return err
-	}
-
-	return tx.Commit()
+	return nil
 }
 
 // CreatePurchase inserts a repeatable scan with negative points after verifying
@@ -124,23 +125,13 @@ func (s *ScansStore) CreatePurchase(ctx context.Context, scan *Scan) (int, error
 		return balance, ErrInsufficientPoints
 	}
 
-	query := `
-		INSERT INTO scans (user_id, scan_type, scanned_by, points, repeatable)
-		VALUES ($1, $2, $3, $4, TRUE)
-		RETURNING id, scanned_at, created_at
-	`
-
-	err = tx.QueryRowContext(ctx, query, scan.UserID, scan.ScanType, scan.ScannedBy, scan.Points).
+	err = tx.QueryRowContext(ctx, insertCountedScan, scan.UserID, scan.ScanType, scan.ScannedBy, scan.Points, true).
 		Scan(&scan.ID, &scan.ScannedAt, &scan.CreatedAt)
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23503" {
 			return 0, ErrNotFound
 		}
-		return 0, err
-	}
-
-	if err := incrementScanStat(ctx, tx, scan.ScanType); err != nil {
 		return 0, err
 	}
 

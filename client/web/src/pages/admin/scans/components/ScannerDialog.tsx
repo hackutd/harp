@@ -169,6 +169,12 @@ export function ScannerDialog() {
                   <p className="max-w-full px-4 text-center text-xl font-semibold break-words">
                     {person.name}
                   </p>
+                  {person.under_18 && (
+                    <p className="inline-flex items-center gap-1.5 rounded-full bg-amber-200 px-3 py-1 text-sm font-medium text-amber-900">
+                      <IconAlertTriangle aria-hidden className="size-4" />
+                      Under 18 (on application)
+                    </p>
+                  )}
                 </>
               ) : (
                 <tone.Icon className="size-12" />

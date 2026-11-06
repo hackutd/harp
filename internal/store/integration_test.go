@@ -670,7 +670,7 @@ func TestIntegrationDeleteHacker(t *testing.T) {
 		t.Errorf("got %d of the hacker's own scans left, want 0", remaining)
 	}
 
-	// incrementScanStat never counts down, so the cascade above would otherwise
+	// insertCountedScan never counts down, so the cascade above would otherwise
 	// leave scan_stats permanently overcounted.
 	var stats []byte
 	if err := db.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = 'scan_stats'`).Scan(&stats); err != nil {
@@ -1368,5 +1368,48 @@ func TestIntegrationAdmit(t *testing.T) {
 
 	if state, err := walkIns.State(ctx, bob); err != nil || state != WalkInPromoted {
 		t.Errorf("bob's walk-in state = %v (err %v), want promoted out of the queue", state, err)
+	}
+}
+
+// TestIntegrationScanStatsCountedWithScan pins insertCountedScan: one statement
+// records a scan and counts it, a repeat is refused and counts nothing, and
+// repeatable purchases count every time.
+func TestIntegrationScanStatsCountedWithScan(t *testing.T) {
+	db := integrationDB(t)
+	defer db.Close()
+	seedIntegration(t, db)
+	ctx := context.Background()
+	if _, err := db.ExecContext(ctx, `UPDATE settings SET value = '{}' WHERE key = 'scan_stats'`); err != nil {
+		t.Fatal(err)
+	}
+
+	s := &ScansStore{db: db}
+	const alice, bob = "11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222"
+	admin := "44444444-4444-4444-4444-444444444444"
+	for _, userID := range []string{alice, bob} {
+		if err := s.Create(ctx, &Scan{UserID: userID, ScanType: "lunch", ScannedBy: &admin, Points: 5}); err != nil {
+			t.Fatalf("lunch scan for %s: %v", userID, err)
+		}
+	}
+	if err := s.Create(ctx, &Scan{UserID: alice, ScanType: "lunch", ScannedBy: &admin}); !errors.Is(err, ErrConflict) {
+		t.Fatalf("repeat lunch scan: err = %v, want ErrConflict", err)
+	}
+	// Alice's lunch left her 5 points, enough for two 1-point stickers.
+	for range 2 {
+		if _, err := s.CreatePurchase(ctx, &Scan{UserID: alice, ScanType: "sticker", ScannedBy: &admin, Points: -1}); err != nil {
+			t.Fatalf("sticker purchase: %v", err)
+		}
+	}
+
+	var raw []byte
+	if err := db.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = 'scan_stats'`).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]int
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got["lunch"] != 2 || got["sticker"] != 2 {
+		t.Errorf("scan_stats = %v, want lunch 2 and sticker 2", got)
 	}
 }

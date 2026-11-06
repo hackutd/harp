@@ -549,33 +549,6 @@ func (s *SettingsStore) GetScanStats(ctx context.Context) (map[string]int, error
 	return stats, nil
 }
 
-// incrementScanStat atomically increments the counter for a scan type within an existing transaction.
-func incrementScanStat(ctx context.Context, tx *sql.Tx, scanType string) error {
-	query := `SELECT value FROM settings WHERE key = $1 FOR UPDATE`
-
-	var value []byte
-	err := tx.QueryRowContext(ctx, query, SettingsKeyScanStats).Scan(&value)
-	if err != nil {
-		return err
-	}
-
-	var stats map[string]int
-	if err := json.Unmarshal(value, &stats); err != nil {
-		return err
-	}
-
-	stats[scanType]++
-
-	updated, err := json.Marshal(stats)
-	if err != nil {
-		return err
-	}
-
-	updateQuery := `UPDATE settings SET value = $1, updated_at = NOW() WHERE key = $2`
-	_, err = tx.ExecContext(ctx, updateQuery, updated, SettingsKeyScanStats)
-	return err
-}
-
 // resetScanStats resets the scan stats within an existing transaction.
 func resetScanStats(ctx context.Context, tx *sql.Tx) error {
 	query := `UPDATE settings SET value = '{}', updated_at = NOW() WHERE key = $1`
@@ -639,9 +612,9 @@ func removeReviewAssignmentEntry(ctx context.Context, tx *sql.Tx, userID string)
 // rebalanceScanStats recomputes the scan_stats counter cache from the
 // authoritative scans table within an existing transaction, and returns the
 // recomputed counts. The settings row is locked FOR UPDATE to serialize against
-// concurrent incrementScanStat calls.
+// concurrent scan inserts (insertCountedScan).
 //
-// incrementScanStat has no decrement path, so any operation that deletes scan
+// insertCountedScan has no decrement path, so any operation that deletes scan
 // rows must call this or the cache stays permanently overcounted.
 func rebalanceScanStats(ctx context.Context, tx *sql.Tx) (map[string]int, error) {
 	if _, err := tx.ExecContext(ctx, `SELECT value FROM settings WHERE key = $1 FOR UPDATE`, SettingsKeyScanStats); err != nil {

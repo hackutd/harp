@@ -69,7 +69,7 @@ func TestCreateScan(t *testing.T) {
 		mockScans.On("HasCheckIn", mock.Anything, "user-1", []string{"check_in"}).Return(false, nil).Once()
 		mockApps.On("GetCheckInEligibility", mock.Anything, "user-1").Return(&store.CheckInEligibility{Status: store.StatusAccepted, RSVPStatus: store.RSVPConfirmed}, nil).Once()
 		mockSettings.On("GetMealGroups", mock.Anything).Return(groups, nil).Once()
-		mockApps.On("GetByUserID", mock.Anything, "user-1").Return(hackerApp, nil).Twice() // naming the person, then the meal group
+		mockApps.On("GetByUserID", mock.Anything, "user-1").Return(hackerApp, nil).Once() // one read names them and holds their meal group
 		mockApps.On("SetMealGroup", mock.Anything, "app-1", mock.AnythingOfType("string")).
 			Return(&groups[0], nil).Once()
 		mockScans.On("Create", mock.Anything, mock.MatchedBy(func(s *store.Scan) bool {
@@ -107,14 +107,11 @@ func TestCreateScan(t *testing.T) {
 		mockScans := app.store.Scans.(*storemock.MockScansStore)
 		mockApps := app.store.Application.(*storemock.MockApplicationStore)
 
-		mealGroup := "A"
-
 		mockSettings.On("GetScanTypes", mock.Anything).Return(scanTypes, nil).Once()
 		mockScans.On("HasCheckIn", mock.Anything, "user-1", []string{"check_in"}).Return(true, nil).Once()
 		mockScans.On("Create", mock.Anything, mock.MatchedBy(func(s *store.Scan) bool {
 			return s.Points == 5
 		})).Return(nil).Once()
-		mockApps.On("GetMealGroupByUserID", mock.Anything, "user-1").Return(&mealGroup, nil).Once()
 
 		expectScannedPerson(app, "user-1")
 
@@ -145,15 +142,13 @@ func TestCreateScan(t *testing.T) {
 		mockScans := app.store.Scans.(*storemock.MockScansStore)
 		mockApps := app.store.Application.(*storemock.MockApplicationStore)
 
-		groups := []string{"A", "B"}
 		existing := "B"
 		hackerApp := &store.Application{ID: "app-1", UserID: "user-1", MealGroup: &existing}
 
 		mockSettings.On("GetScanTypes", mock.Anything).Return(scanTypes, nil).Once()
 		mockScans.On("HasCheckIn", mock.Anything, "user-1", []string{"check_in"}).Return(false, nil).Once()
 		mockApps.On("GetCheckInEligibility", mock.Anything, "user-1").Return(&store.CheckInEligibility{Status: store.StatusAccepted, RSVPStatus: store.RSVPConfirmed}, nil).Once()
-		mockSettings.On("GetMealGroups", mock.Anything).Return(groups, nil).Once()
-		mockApps.On("GetByUserID", mock.Anything, "user-1").Return(hackerApp, nil).Twice() // naming the person, then the meal group
+		mockApps.On("GetByUserID", mock.Anything, "user-1").Return(hackerApp, nil).Once() // one read names them and holds their meal group
 		mockScans.On("Create", mock.Anything, mock.AnythingOfType("*store.Scan")).Return(nil).Once()
 
 		expectScannedPerson(app, "user-1")
@@ -177,6 +172,7 @@ func TestCreateScan(t *testing.T) {
 
 		// A hacker re-scanning at check-in must NOT be reassigned to a new group.
 		mockApps.AssertNotCalled(t, "SetMealGroup", mock.Anything, mock.Anything, mock.Anything)
+		mockSettings.AssertNotCalled(t, "GetMealGroups", mock.Anything)
 		mockSettings.AssertExpectations(t)
 		mockScans.AssertExpectations(t)
 		mockApps.AssertExpectations(t)
@@ -224,11 +220,12 @@ func TestCreateScan(t *testing.T) {
 		mockApps := app.store.Application.(*storemock.MockApplicationStore)
 
 		mealGroup := "A"
+		mockApps.On("GetByUserID", mock.Anything, "user-1").
+			Return(&store.Application{UserID: "user-1", Status: store.StatusAccepted, MealGroup: &mealGroup}, nil).Once()
 
 		mockSettings.On("GetScanTypes", mock.Anything).Return(scanTypes, nil).Once()
 		mockScans.On("HasCheckIn", mock.Anything, "user-1", []string{"check_in"}).Return(true, nil).Once()
 		mockScans.On("Create", mock.Anything, mock.AnythingOfType("*store.Scan")).Return(nil).Once()
-		mockApps.On("GetMealGroupByUserID", mock.Anything, "user-1").Return(&mealGroup, nil).Once()
 
 		expectScannedPerson(app, "user-1")
 
@@ -240,6 +237,13 @@ func TestCreateScan(t *testing.T) {
 
 		rr := executeRequest(req, http.HandlerFunc(app.createScanHandler))
 		checkResponseCode(t, http.StatusCreated, rr.Code)
+
+		var resp struct {
+			Data CreateScanResponse `json:"data"`
+		}
+		require.NoError(t, json.NewDecoder(rr.Body).Decode(&resp))
+		require.NotNil(t, resp.Data.MealGroup)
+		assert.Equal(t, mealGroup, *resp.Data.MealGroup)
 
 		mockSettings.AssertExpectations(t)
 		mockScans.AssertExpectations(t)
@@ -419,14 +423,11 @@ func TestCreateScan(t *testing.T) {
 		mockScans := app.store.Scans.(*storemock.MockScansStore)
 		mockApps := app.store.Application.(*storemock.MockApplicationStore)
 
-		mealGroup := "A"
-
 		mockSettings.On("GetScanTypes", mock.Anything).Return(shopScanTypes, nil).Once()
 		mockScans.On("HasCheckIn", mock.Anything, "user-1", []string{"check_in"}).Return(true, nil).Once()
 		mockScans.On("CreatePurchase", mock.Anything, mock.MatchedBy(func(s *store.Scan) bool {
 			return s.Points == -50
 		})).Return(70, nil).Once()
-		mockApps.On("GetMealGroupByUserID", mock.Anything, "user-1").Return(&mealGroup, nil).Once()
 
 		expectScannedPerson(app, "user-1")
 
@@ -534,7 +535,6 @@ func TestCreateScan(t *testing.T) {
 		mockWalkIns.On("Enqueue", mock.Anything, "user-1").Return(true, 7, nil).Once()
 		mockMailer.On("SendWalkInQueuedEmail", "hacker@test.com", 7).Return(nil).Maybe()
 		mockScans.On("Create", mock.Anything, mock.AnythingOfType("*store.Scan")).Return(nil).Once()
-		mockApps.On("GetMealGroupByUserID", mock.Anything, "user-1").Return((*string)(nil), store.ErrNotFound).Once()
 
 		body := scanBody(app, "user-1", "walk_in")
 		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(body))
@@ -749,7 +749,7 @@ func TestCreateScan(t *testing.T) {
 		}, nil).Once()
 		mockScans.On("Create", mock.Anything, mock.AnythingOfType("*store.Scan")).Return(nil).Once()
 		mockSettings.On("GetMealGroups", mock.Anything).Return(groups, nil).Once()
-		mockApp.On("GetByUserID", mock.Anything, "user-1").Return(hackerApp, nil).Twice() // naming the person, then the meal group
+		mockApp.On("GetByUserID", mock.Anything, "user-1").Return(hackerApp, nil).Once() // one read names them and holds their meal group
 		mockApp.On("SetMealGroup", mock.Anything, "app-1", mock.AnythingOfType("string")).Return(&groups[0], nil).Once()
 
 		expectScannedPerson(app, "user-1")
@@ -840,12 +840,9 @@ func TestCreateScan(t *testing.T) {
 		mockScans := app.store.Scans.(*storemock.MockScansStore)
 		mockApp := app.store.Application.(*storemock.MockApplicationStore)
 
-		mealGroup := "A"
-
 		mockSettings.On("GetScanTypes", mock.Anything).Return(walkInScanTypes, nil).Once()
 		mockScans.On("HasCheckIn", mock.Anything, "user-1", []string{"check_in"}).Return(true, nil).Once()
 		mockScans.On("Create", mock.Anything, mock.AnythingOfType("*store.Scan")).Return(nil).Once()
-		mockApp.On("GetMealGroupByUserID", mock.Anything, "user-1").Return(&mealGroup, nil).Once()
 
 		expectScannedPerson(app, "user-1")
 
@@ -927,12 +924,10 @@ func TestCreateScan(t *testing.T) {
 		t.Helper()
 		mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 		mockScans := app.store.Scans.(*storemock.MockScansStore)
-		mockApps := app.store.Application.(*storemock.MockApplicationStore)
 
 		mockSettings.On("GetScanTypes", mock.Anything).Return(scanTypes, nil).Once()
 		mockScans.On("HasCheckIn", mock.Anything, "user-1", []string{"check_in"}).Return(true, nil).Once()
 		mockScans.On("Create", mock.Anything, mock.Anything).Return(nil).Once()
-		mockApps.On("GetMealGroupByUserID", mock.Anything, "user-1").Return(nil, store.ErrNotFound).Once()
 
 		req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(scanBody(app, "user-1", "lunch")))
 		require.NoError(t, err)
@@ -974,6 +969,29 @@ func TestCreateScan(t *testing.T) {
 		require.NotNil(t, resp.Person)
 		assert.Equal(t, "walkin@test.com", resp.Person.Name)
 		assert.Nil(t, resp.Person.PhotoURL)
+	})
+
+	t.Run("flags an application age under 18", func(t *testing.T) {
+		for _, tc := range []struct {
+			responses string
+			want      bool
+		}{
+			{`{"first_name":"Ada","age":17}`, true},
+			{`{"first_name":"Ada","age":18}`, false},
+			{`{"first_name":"Ada"}`, false},
+			{`{"first_name":"Ada","age":"17"}`, false}, // not a number reads as no age
+		} {
+			app := newTestApplication(t)
+			app.store.Users.(*storemock.MockUsersStore).On("GetByID", mock.Anything, "user-1").
+				Return(&store.User{ID: "user-1", Email: "ada@test.com", Role: store.RoleHacker}, nil).Once()
+			app.store.Application.(*storemock.MockApplicationStore).On("GetByUserID", mock.Anything, "user-1").
+				Return(&store.Application{UserID: "user-1", Status: store.StatusAccepted, Responses: json.RawMessage(tc.responses)}, nil).Once()
+
+			resp := scanLunch(t, app)
+			require.NotNil(t, resp.Person)
+			assert.Equal(t, tc.want, resp.Person.Under18, tc.responses)
+		}
+		assert.False(t, under18(nil), "no application, no age")
 	})
 
 	t.Run("500 and nothing recorded when the person can't be loaded", func(t *testing.T) {

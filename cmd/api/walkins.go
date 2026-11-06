@@ -217,7 +217,14 @@ func (app *application) admitHackerHandler(w http.ResponseWriter, r *http.Reques
 		}
 	}
 
-	mealGroup := app.assignMealGroup(r.Context(), user.ID)
+	var mealGroup *string
+	hackerApp, err := app.store.Application.GetByUserID(r.Context(), user.ID)
+	switch {
+	case err == nil:
+		mealGroup = app.assignMealGroup(r.Context(), hackerApp)
+	case !errors.Is(err, store.ErrNotFound):
+		app.requestLogger(r).Warnw("failed to fetch application for meal group assignment", "user_id", user.ID, "error", err)
+	}
 
 	app.requestLogger(r).Infow("hacker admitted by super admin",
 		"actor_id", admin.ID,
