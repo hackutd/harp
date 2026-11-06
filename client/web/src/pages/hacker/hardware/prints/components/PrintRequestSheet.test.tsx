@@ -14,6 +14,9 @@ vi.mock("../api", () => ({
   replyPrintJob: vi.fn(),
   uploadStl: vi.fn(),
 }));
+vi.mock("../../../team/components/TeamSummary", () => ({
+  TeamSummary: () => null,
+}));
 
 const page: PrintsPageData = {
   jobs: [],
@@ -70,5 +73,36 @@ describe("PrintRequestSheet fixing a print", () => {
       "The walls are 2 mm, print it as is",
     );
     expect(onSaved).toHaveBeenCalledWith(replied);
+  });
+});
+
+describe("PrintRequestSheet sending a new print", () => {
+  const renderSheet = (overrides: Partial<PrintsPageData>) =>
+    render(
+      <PrintRequestSheet
+        open
+        onOpenChange={vi.fn()}
+        page={{ ...page, ...overrides }}
+        fixing={null}
+        onSaved={vi.fn()}
+      />,
+    );
+
+  it("locks the form while the team can't send", () => {
+    renderSheet({ requests_open: false });
+
+    expect(
+      screen.getByText("3D prints open during hacking."),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText(/Choose or drop an STL/)).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "One more copy" }),
+    ).toBeDisabled();
+  });
+
+  it("leaves the form open when the team can send", () => {
+    renderSheet({});
+
+    expect(screen.getByLabelText(/Choose or drop an STL/)).toBeEnabled();
   });
 });

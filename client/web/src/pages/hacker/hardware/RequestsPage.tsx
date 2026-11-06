@@ -138,7 +138,7 @@ export default function RequestsPage() {
   return (
     <div className="mx-auto max-w-2xl px-5 pt-4 pb-8 md:max-w-none md:px-8 md:pt-6">
       {/* Leave room for the three buttons pinned to the corner. */}
-      <div className="flex items-center gap-3 pr-36">
+      <div className="flex items-center gap-3 pr-56">
         {/* The bare chevron the application page uses, nudging left on hover. */}
         <Link
           to="/app/hardware"

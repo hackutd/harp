@@ -1,7 +1,6 @@
 import { cn } from "@/shared/lib/utils";
 
-// Round frosted buttons for the hardware page's corner: requests, print and
-// cart.
+// Round frosted buttons for the hardware page's corner: requests and cart.
 export const CORNER_BUTTON =
   "relative flex size-10 shrink-0 items-center justify-center rounded-full border border-ink/15 bg-ink/5 text-ink shadow-[inset_0_1px_0_rgb(255_255_255/0.18)] backdrop-blur-md backdrop-saturate-150 transition-colors hover:bg-ink/10 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink/40 disabled:opacity-40 data-[state=open]:bg-ink/10";
 

@@ -43,7 +43,7 @@ interface DeskCornerProps {
 
 /**
  * The three buttons pinned to the corner of the hardware pages (the team's
- * requests, sending a 3D print, and the cart) with the sheets they open.
+ * requests, the cart, and sending a 3D print) with the sheets they open.
  */
 export function DeskCorner({
   desk,
@@ -99,12 +99,31 @@ export function DeskCorner({
           <TooltipTrigger asChild>
             <button
               type="button"
+              onClick={() => onCartOpenChange(true)}
+              aria-label={`Cart, ${cartUnits} ${cartUnits === 1 ? "item" : "items"}`}
+              disabled={loading || !hardware}
+              className={CORNER_BUTTON}
+            >
+              <IconShoppingCart className="size-[1.125rem]" strokeWidth={1.5} />
+              {cartUnits > 0 && (
+                <span className={COUNT_BADGE}>{cartUnits}</span>
+              )}
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom">Your cart</TooltipContent>
+        </Tooltip>
+        {/* Last, so the one labelled button sits in the very corner. */}
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
               onClick={() => setPrintSheetOpen(true)}
               aria-label="Send a 3D print"
               disabled={loading || !prints}
-              className={CORNER_BUTTON}
+              className="flex h-10 shrink-0 items-center gap-2 rounded-full bg-tide px-4 text-sm font-normal text-white transition-colors hover:bg-tide-hover focus-visible:ring-2 focus-visible:ring-ink/40 focus-visible:outline-none active:scale-[0.98] disabled:opacity-40"
             >
               <IconPrinter className="size-[1.125rem]" strokeWidth={1.5} />
+              3D print
             </button>
           </TooltipTrigger>
           {/* Use standard tooltip colors with light text and printer artwork. */}
@@ -134,23 +153,6 @@ export function DeskCorner({
               </p>
             )}
           </TooltipContent>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <button
-              type="button"
-              onClick={() => onCartOpenChange(true)}
-              aria-label={`Cart, ${cartUnits} ${cartUnits === 1 ? "item" : "items"}`}
-              disabled={loading || !hardware}
-              className={CORNER_BUTTON}
-            >
-              <IconShoppingCart className="size-[1.125rem]" strokeWidth={1.5} />
-              {cartUnits > 0 && (
-                <span className={COUNT_BADGE}>{cartUnits}</span>
-              )}
-            </button>
-          </TooltipTrigger>
-          <TooltipContent side="bottom">Your cart</TooltipContent>
         </Tooltip>
       </div>
 

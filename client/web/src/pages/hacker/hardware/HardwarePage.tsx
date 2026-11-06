@@ -34,7 +34,7 @@ function requestTip(data: HardwarePageData): string {
 }
 
 // The hardware catalog, with the desk's three corner buttons: the team's
-// requests (their own page), sending a 3D print, and the cart.
+// requests (their own page), the cart, and sending a 3D print.
 export default function HardwarePage() {
   const { cart, setCart, trimCart } = useCart();
   const desk = useHardwareDesk(trimCart);
@@ -44,7 +44,7 @@ export default function HardwarePage() {
     // Full width on desktop, like the directory: a catalog wants columns.
     <div className="mx-auto max-w-2xl px-5 pt-4 pb-8 md:max-w-none md:px-8 md:pt-6">
       {/* Leave room for the three buttons pinned to the corner. */}
-      <div className="pr-36">
+      <div className="pr-56">
         <h1 className="text-2xl font-light tracking-tight text-ink">
           Hardware &amp; 3D prints
         </h1>
