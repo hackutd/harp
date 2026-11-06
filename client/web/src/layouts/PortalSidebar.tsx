@@ -64,8 +64,11 @@ export interface SidebarNavItem {
   end: boolean;
   /** A count shown beside the label, e.g. requests waiting; hidden at 0. */
   badge?: number;
-  /** A dot beside the label for a step left to do; the text is its label. */
-  dot?: string;
+  /**
+   * A step left to do: on the sidebar a circle with `icon` that links to
+   * `to` and says `label` on hover, on the phone tab bar a plain dot.
+   */
+  dot?: { label: string; icon: TablerIcon; to: string };
 }
 
 /** An account-menu entry that runs an action (e.g. opens a dialog). */
@@ -473,13 +476,18 @@ function NavEntry({
         </SidebarMenuBadge>
       )}
       {!item.badge && item.dot && (
-        <SidebarMenuBadge>
-          <span
-            role="status"
-            aria-label={item.dot}
-            className="size-2 rounded-full bg-tide"
-          />
-        </SidebarMenuBadge>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Link
+              to={item.dot.to}
+              aria-label={item.dot.label}
+              className="absolute top-1 right-1 flex size-6 items-center justify-center rounded-full bg-tide text-white transition-colors outline-none hover:bg-tide-hover focus-visible:ring-2 focus-visible:ring-ink/40 group-data-[collapsible=icon]:hidden"
+            >
+              <item.dot.icon aria-hidden className="size-3.5" strokeWidth={2} />
+            </Link>
+          </TooltipTrigger>
+          <TooltipContent side="right">{item.dot.label}</TooltipContent>
+        </Tooltip>
       )}
     </>
   );

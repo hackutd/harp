@@ -14,6 +14,7 @@ import type { NotificationFeedItem } from "@/types";
 
 import { getNotificationFeed, markNotificationsSeen } from "./api";
 import { NotificationRow } from "./components/NotificationRow";
+import { useNotificationsStore } from "./store";
 import { isUnseen, notificationHref } from "./utils";
 
 function groupLabel(date: Date): string {
@@ -43,6 +44,7 @@ export default function NotificationsPage() {
         setItems(res.data.notifications ?? []);
         setSeenAt(res.data.seen_at);
         void markNotificationsSeen();
+        useNotificationsStore.getState().clear();
       }
       setLoading(false);
     };
