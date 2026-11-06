@@ -40,6 +40,8 @@ export interface ScannedPerson {
   /** Their name from the application, or their email if they never applied. */
   name: string;
   photo_url?: string;
+  /** Their application gives an age under 18; the age when they applied, so check ID. */
+  under_18?: boolean;
 }
 
 export interface ScanStat {

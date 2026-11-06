@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math/rand"
@@ -53,6 +54,9 @@ type CreateScanResponse struct {
 type ScannedPerson struct {
 	Name     string  `json:"name"`
 	PhotoURL *string `json:"photo_url,omitempty"`
+	// Under18 flags an age under 18 on their application. It's the age they
+	// gave when applying, so staff check ID.
+	Under18 bool `json:"under_18,omitempty"`
 }
 
 // getScanTypesHandler returns all configured scan types
@@ -82,7 +86,7 @@ func (app *application) getScanTypesHandler(w http.ResponseWriter, r *http.Reque
 // createScanHandler records a scan for a user
 //
 //	@Summary		Create a scan (Admin)
-//	@Description	Records a scan for a user. key must be the signature from the scanned person code's k parameter, or the scan is refused before anything is looked up. Validates scan type exists and is active. Only hackers can be scanned: a sponsor's or organizer's code is refused for every type. Check-in scans require the user to be accepted and, unless the check_in_requires_rsvp setting is off, to have confirmed their RSVP; hackers promoted from the walk-in queue are exempt from the RSVP requirement. Walk-in scans refuse anyone already checked in, accepted or waiting in the queue, and return the queue position when they add someone. Other scans require the user to have checked in and still be accepted. Shop scans deduct the type's points from the user's balance and are repeatable. Every refusal names the person, and a successful scan returns their name and photo.
+//	@Description	Records a scan for a user. key must be the signature from the scanned person code's k parameter, or the scan is refused before anything is looked up. Validates scan type exists and is active. Only hackers can be scanned: a sponsor's or organizer's code is refused for every type. Check-in scans require the user to be accepted and, unless the check_in_requires_rsvp setting is off, to have confirmed their RSVP; hackers promoted from the walk-in queue are exempt from the RSVP requirement. Walk-in scans refuse anyone already checked in, accepted or waiting in the queue, and return the queue position when they add someone. Other scans require the user to have checked in and still be accepted. Shop scans deduct the type's points from the user's balance and are repeatable. Every refusal names the person, and a successful scan returns their name and photo, and under_18 when their application gives an age under 18.
 //	@Tags			admin/scans
 //	@Accept			json
 //	@Produce		json
@@ -154,10 +158,10 @@ func (app *application) createScanHandler(w http.ResponseWriter, r *http.Request
 		app.internalServerError(w, r, err)
 		return
 	}
-	person := app.scannedPerson(r.Context(), scannedUser, hackerApp)
 	// Every refusal names who was scanned, so staff can tell a wrong person
-	// from a wrong code.
-	name := person.Name
+	// from a wrong code. Their photo waits for a recorded scan: on a cache miss
+	// it costs a trip to storage that a refusal never shows.
+	name := scannedName(scannedUser, hackerApp)
 
 	// Sponsors and organizers carry a code only to connect; they never check
 	// in, eat or spend points.
@@ -356,19 +360,20 @@ func (app *application) createScanHandler(w http.ResponseWriter, r *http.Request
 
 	var mealGroup *string
 	if found.Category == store.ScanCategoryCheckIn {
-		mealGroup = app.assignMealGroup(r.Context(), req.UserID)
-	} else {
-		mealGroup, err = app.store.Application.GetMealGroupByUserID(r.Context(), req.UserID)
-		if err != nil && !errors.Is(err, store.ErrNotFound) {
-			app.requestLogger(r).Warnw("failed to fetch meal group for scan response", "user_id", req.UserID, "error", err)
-		}
+		mealGroup = app.assignMealGroup(r.Context(), hackerApp)
+	} else if hackerApp != nil {
+		mealGroup = hackerApp.MealGroup
 	}
 
 	response := CreateScanResponse{
-		Scan:          scan,
-		MealGroup:     mealGroup,
-		Balance:       balance,
-		Person:        person,
+		Scan:      scan,
+		MealGroup: mealGroup,
+		Balance:   balance,
+		Person: &ScannedPerson{
+			Name:     name,
+			PhotoURL: app.photoThumbURL(r.Context(), scannedUser.PhotoPath, scannedUser.ProfilePictureURL),
+			Under18:  under18(hackerApp),
+		},
 		QueuePosition: queuePosition,
 	}
 
@@ -377,19 +382,32 @@ func (app *application) createScanHandler(w http.ResponseWriter, r *http.Request
 	}
 }
 
-// scannedPerson names who was scanned, from their application (their email
+// scannedName names who was scanned, from their application (their email
 // when they never applied, like most walk-ins).
-func (app *application) scannedPerson(ctx context.Context, user *store.User, application *store.Application) *ScannedPerson {
-	person := &ScannedPerson{
-		Name:     user.Email,
-		PhotoURL: app.photoThumbURL(ctx, user.PhotoPath, user.ProfilePictureURL),
-	}
+func scannedName(user *store.User, application *store.Application) string {
 	if application != nil {
 		if name := hackerName(application); name != "" {
-			person.Name = name
+			return name
 		}
 	}
-	return person
+	return user.Email
+}
+
+// under18 reports an age under 18 on the application. No birth date is kept,
+// so a birthday since they applied isn't seen.
+func under18(application *store.Application) bool {
+	if application == nil {
+		return false
+	}
+	var responses struct {
+		Age *float64 `json:"age"`
+	}
+	// An age that isn't a number (an unsubmitted draft) reads as no age; the
+	// decoder would otherwise leave a zero behind it.
+	if json.Unmarshal(application.Responses, &responses) != nil || responses.Age == nil {
+		return false
+	}
+	return *responses.Age < 18
 }
 
 // notAcceptedError says why someone who isn't accepted can't check in;
@@ -409,7 +427,16 @@ func notAcceptedError(name string, status store.ApplicationStatus, queued int) e
 	}
 }
 
-func (app *application) assignMealGroup(ctx context.Context, userID string) *string {
+// assignMealGroup gives a checked-in hacker a random meal group unless they
+// have one. Without an application there's nothing to hold it.
+func (app *application) assignMealGroup(ctx context.Context, hackerApp *store.Application) *string {
+	if hackerApp == nil {
+		return nil
+	}
+	if hackerApp.MealGroup != nil {
+		return hackerApp.MealGroup // Already assigned
+	}
+
 	groups, err := app.store.Settings.GetMealGroups(ctx)
 	if err != nil {
 		app.loggerFromContext(ctx).Warnw("failed to fetch meal groups for assignment", "error", err)
@@ -418,19 +445,6 @@ func (app *application) assignMealGroup(ctx context.Context, userID string) *str
 
 	if len(groups) == 0 {
 		return nil
-	}
-
-	hackerApp, err := app.store.Application.GetByUserID(ctx, userID)
-	if err != nil {
-		// If the user doesn't have an application, we can't assign a group
-		if !errors.Is(err, store.ErrNotFound) {
-			app.loggerFromContext(ctx).Warnw("failed to fetch application for meal group assignment", "user_id", userID, "error", err)
-		}
-		return nil
-	}
-
-	if hackerApp.MealGroup != nil {
-		return hackerApp.MealGroup // Already assigned
 	}
 
 	selectedGroup := groups[rand.Intn(len(groups))]

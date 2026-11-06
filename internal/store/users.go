@@ -608,7 +608,7 @@ func (s *UsersStore) Delete(ctx context.Context, userID string) (*DeletedUserPat
 		return nil, ErrNotFound
 	}
 
-	// The user's own scans were just cascaded away and incrementScanStat only
+	// The user's own scans were just cascaded away and insertCountedScan only
 	// ever counts up, so the cache has to be rebuilt from the table.
 	if _, err := rebalanceScanStats(ctx, tx); err != nil {
 		return nil, err

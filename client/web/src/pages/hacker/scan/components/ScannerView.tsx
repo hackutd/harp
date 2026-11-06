@@ -231,6 +231,16 @@ export function ScannerView() {
                     <p className="max-w-full text-xl font-normal break-words text-ink">
                       {person.name}
                     </p>
+                    {person.under_18 && (
+                      <p className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/15 px-3 py-1 text-sm font-medium text-amber-300 theme-light:text-amber-700">
+                        <IconAlertTriangle
+                          aria-hidden
+                          className="size-4"
+                          strokeWidth={1.75}
+                        />
+                        Under 18 (on application)
+                      </p>
+                    )}
                   </>
                 ) : (
                   tone && (

@@ -216,6 +216,7 @@ func TestAdmitHacker(t *testing.T) {
 		mockUsers.On("GetByEmail", mock.Anything, hacker.Email).Return(hacker, nil).Once()
 		mockSettings.On("GetScanTypes", mock.Anything).Return(scanTypes, nil).Once()
 		mockApps.On("Admit", mock.Anything, hacker.ID, admin.ID).Return(nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, hacker.ID).Return(&store.Application{ID: "app-1", UserID: hacker.ID}, nil).Once()
 		mockScans.On("HasCheckIn", mock.Anything, hacker.ID, checkInTypes).Return(false, nil).Once()
 		mockScans.On("Create", mock.Anything, mock.MatchedBy(func(s *store.Scan) bool {
 			return s.UserID == hacker.ID && s.ScanType == "check_in" && s.Points == 10 && *s.ScannedBy == admin.ID
@@ -249,6 +250,7 @@ func TestAdmitHacker(t *testing.T) {
 		mockUsers.On("GetByEmail", mock.Anything, hacker.Email).Return(hacker, nil).Once()
 		mockSettings.On("GetScanTypes", mock.Anything).Return(scanTypes, nil).Once()
 		mockApps.On("Admit", mock.Anything, hacker.ID, mock.Anything).Return(nil).Once()
+		mockApps.On("GetByUserID", mock.Anything, hacker.ID).Return(&store.Application{ID: "app-1", UserID: hacker.ID}, nil).Once()
 		mockScans.On("HasCheckIn", mock.Anything, hacker.ID, checkInTypes).Return(true, nil).Once()
 		mockSettings.On("GetMealGroups", mock.Anything).Return([]string{}, nil).Once()
 
