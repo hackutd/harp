@@ -404,7 +404,7 @@ export function CreateTeamButton({
           Create team
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[85dvh] overflow-y-auto rounded-xl border-ink/10 bg-surface p-8 text-ink sm:max-w-xl">
+      <DialogContent className="max-h-[85dvh] overflow-y-auto rounded-xl border-ink/10 bg-surface p-8 pt-2.5 text-ink sm:max-w-xl">
         <DialogHeader>
           <DialogTitle className="text-lg font-light tracking-tight">
             Create team
