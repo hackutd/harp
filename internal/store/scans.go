@@ -20,12 +20,17 @@ const (
 	ScanCategoryOther   ScanTypeCategory = "other"
 	ScanCategoryWalkIn  ScanTypeCategory = "walk_in"
 	ScanCategoryShop    ScanTypeCategory = "shop"
+	// Event categories: they behave like meal and swag, and only sort the
+	// scanner's folders.
+	ScanCategoryCTF      ScanTypeCategory = "ctf"
+	ScanCategoryWorkshop ScanTypeCategory = "workshop"
+	ScanCategoryFun      ScanTypeCategory = "fun"
 )
 
 type ScanType struct {
 	Name        string           `json:"name" validate:"required,min=1,max=50"`
 	DisplayName string           `json:"display_name" validate:"required,min=1,max=100"`
-	Category    ScanTypeCategory `json:"category" validate:"required,oneof=check_in meal swag other walk_in shop"`
+	Category    ScanTypeCategory `json:"category" validate:"required,oneof=check_in meal swag other walk_in shop ctf workshop fun"`
 	IsActive    bool             `json:"is_active"`
 	Points      int              `json:"points" validate:"min=0"`
 }

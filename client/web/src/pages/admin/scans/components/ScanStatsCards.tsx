@@ -1,7 +1,10 @@
 import {
+  IconConfetti,
   IconDoorEnter,
   IconDots,
+  IconFlag,
   IconGift,
+  IconPresentation,
   IconShoppingBag,
   IconToolsKitchen2,
   IconUserCheck,
@@ -26,6 +29,9 @@ const categoryIcons: Record<ScanTypeCategory, typeof IconUserCheck> = {
   shop: IconShoppingBag,
   other: IconDots,
   walk_in: IconDoorEnter,
+  ctf: IconFlag,
+  workshop: IconPresentation,
+  fun: IconConfetti,
 };
 
 interface ScanStatsCardsProps {

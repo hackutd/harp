@@ -1,7 +1,10 @@
 import {
+  IconConfetti,
   IconDoorEnter,
   IconDots,
+  IconFlag,
   IconGift,
+  IconPresentation,
   IconShoppingCart,
   IconToolsKitchen2,
   IconUserCheck,
@@ -51,6 +54,9 @@ export const categoryIcons: Record<ScanTypeCategory, typeof IconUserCheck> = {
   other: IconDots,
   walk_in: IconDoorEnter,
   shop: IconShoppingCart,
+  ctf: IconFlag,
+  workshop: IconPresentation,
+  fun: IconConfetti,
 };
 
 export const categoryColors: Record<ScanTypeCategory, string> = {
@@ -60,6 +66,9 @@ export const categoryColors: Record<ScanTypeCategory, string> = {
   other: BADGE_COLORS.neutral,
   walk_in: BADGE_COLORS.green,
   shop: BADGE_COLORS.red,
+  ctf: BADGE_COLORS.green,
+  workshop: BADGE_COLORS.blue,
+  fun: BADGE_COLORS.purple,
 };
 
 export const categoryOptions = [
@@ -69,4 +78,7 @@ export const categoryOptions = [
   { value: "other", label: "Other" },
   { value: "walk_in", label: "Walk-In" },
   { value: "shop", label: "Shop" },
+  { value: "ctf", label: "CTF" },
+  { value: "workshop", label: "Workshop" },
+  { value: "fun", label: "Fun event" },
 ] as const;
