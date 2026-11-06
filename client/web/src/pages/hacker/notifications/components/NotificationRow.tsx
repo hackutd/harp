@@ -18,7 +18,7 @@ export function NotificationRow({
   const content = (
     <>
       {unseen && (
-        <span className="absolute top-1/2 right-4 size-2 -translate-y-1/2 rounded-full bg-(--notify-accent)">
+        <span className="absolute top-1/2 right-4 size-2 -translate-y-1/2 rounded-full bg-tide">
           <span className="sr-only">New</span>
         </span>
       )}

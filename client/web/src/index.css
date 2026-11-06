@@ -132,9 +132,6 @@
     var(--hacker-ice)
   );
   --hacker-blue: #0081e6;
-  /* Dashboard accent: the unread dot on
-     notifications (the light blue of the custom cursor). */
-  --notify-accent: #5ef6ff;
   --hacker-navy: #001e4d;
 
   /* Badge green (shared/lib/badge-colors.ts): the schedule green, a step

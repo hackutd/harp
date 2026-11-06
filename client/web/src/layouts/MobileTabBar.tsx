@@ -71,7 +71,7 @@ export function MobileTabBar({ items }: { items: NavItem[] }) {
                     {(!!badge || dot) && (
                       <span
                         role="status"
-                        aria-label={badge ? `${badge} waiting` : dot}
+                        aria-label={badge ? `${badge} waiting` : dot?.label}
                         className="absolute top-2 left-[calc(50%+0.4rem)] size-2 rounded-full bg-tide"
                       />
                     )}

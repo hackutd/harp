@@ -22,6 +22,7 @@ import { SponsorAccessPromptHost } from "@/components/SponsorAccessPromptHost";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { AcceptanceTicketDialog } from "@/pages/hacker/components/AcceptanceTicket";
 import { useDirectoryStore } from "@/pages/hacker/directory/store";
+import { useNotificationsStore } from "@/pages/hacker/notifications/store";
 import { UserSettingsDialog } from "@/pages/hacker/settings";
 import { useTeamStore } from "@/pages/hacker/team/store";
 import { themeClass, useApplyPortalTheme, useTheme } from "@/shared/hooks";
@@ -92,6 +93,13 @@ const HARDWARE_ITEM: NavItem = {
 // desktop page: the desk runs from laptops and the catalog wants columns.
 const NOTIFICATIONS_PATH = "/app/notifications";
 
+// On Profile until the hacker has a team; opens the profile's team section.
+const CREATE_TEAM_DOT: NavItem["dot"] = {
+  label: "Create team",
+  icon: IconUsers,
+  to: "/app/profile?editTeam=1#team",
+};
+
 export default function HackerLayout() {
   const location = useLocation();
   const theme = useTheme();
@@ -112,8 +120,8 @@ export default function HackerLayout() {
     return () => controller.abort();
   }, [fetchDirectoryStatus, location.pathname]);
 
-  // Teams open on the same RSVP rule; Profile carries a dot until the
-  // hacker has created or joined a team.
+  // Teams open on the same RSVP rule; Profile carries a Create team circle
+  // until the hacker has created or joined a team.
   const hasDirectory = !!directory?.access;
   const loadTeam = useTeamStore((s) => s.load);
   const noTeam = useTeamStore((s) => !!s.data && !s.data.team);
@@ -123,6 +131,18 @@ export default function HackerLayout() {
     void loadTeam(controller.signal);
     return () => controller.abort();
   }, [hasDirectory, loadTeam]);
+
+  // Unread count for the Notifications badge, re-read on every navigation
+  // like the directory status. The page itself clears it.
+  const unread = useNotificationsStore((s) => s.unread);
+  const loadUnread = useNotificationsStore((s) => s.load);
+  const onNotifications = location.pathname === NOTIFICATIONS_PATH;
+  useEffect(() => {
+    if (onNotifications) return;
+    const controller = new AbortController();
+    void loadUnread(controller.signal);
+    return () => controller.abort();
+  }, [loadUnread, location.pathname, onNotifications]);
 
   const navItems: NavItem[] = (
     directory?.access
@@ -135,8 +155,10 @@ export default function HackerLayout() {
       : NAV_ITEMS
   ).map((item) =>
     noTeam && item.to === "/app/profile"
-      ? { ...item, dot: "Form your team" }
-      : item,
+      ? { ...item, dot: CREATE_TEAM_DOT }
+      : item.to === NOTIFICATIONS_PATH
+        ? { ...item, badge: unread }
+        : item,
   );
   // On phones the directory is a swipeable card stack, named to match.
   const tabItems = navItems
