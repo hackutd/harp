@@ -300,6 +300,7 @@ func (app *application) mount() http.Handler {
 				r.Group(func(r chi.Router) {
 					r.Use(app.DirectoryAccessMiddleware)
 					r.Get("/", app.listDirectoryHandler)
+					r.Get("/teams", app.listDirectoryTeamsHandler)
 					r.Get("/{userID}", app.getDirectoryMemberHandler)
 					r.Get("/sponsors/{sponsorID}", app.getDirectoryBoothHandler)
 					r.Put("/sponsors/{sponsorID}/share", app.shareDirectoryBoothHandler)

@@ -340,3 +340,91 @@ func TestIntegrationDirectoryFilters(t *testing.T) {
 		t.Errorf("discover = %v, want everyone but Rae", got)
 	}
 }
+
+func TestIntegrationDirectoryTeams(t *testing.T) {
+	s := seedDirectoryIntegration(t)
+	ctx := context.Background()
+
+	// Alice's card is listed, Carol hid hers, and Bob has none.
+	ally, cee := "Ally", "Cee"
+	if err := s.UpsertProfile(ctx, dirAlice, &DirectoryProfile{DisplayName: &ally}, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UpsertProfile(ctx, dirCarol, &DirectoryProfile{DisplayName: &cee}, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetHiddenBySelf(ctx, dirCarol, true); err != nil {
+		t.Fatal(err)
+	}
+	owls := seedTeam(t, s.db, "Night Owls", dirAlice, dirCarol, dirBob)
+	zeta := seedTeam(t, s.db, "zeta", dirAdmin)
+
+	names := func(includeHidden bool, q string) []string {
+		t.Helper()
+		teams, total, err := s.ListTeams(ctx, dirRae, includeHidden, q, 12, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if total != len(teams) {
+			t.Errorf("ListTeams(%q) total = %d, want %d", q, total, len(teams))
+		}
+		out := []string{}
+		for _, team := range teams {
+			out = append(out, team.Name)
+		}
+		return out
+	}
+	for _, tc := range []struct {
+		q             string
+		includeHidden bool
+		want          []string
+	}{
+		{"", false, []string{"Night Owls", "zeta"}},
+		{"owls", false, []string{"Night Owls"}},
+		{"ally", false, []string{"Night Owls"}},
+		// A hidden card's name only finds its team for organizers.
+		{"cee", false, []string{}},
+		{"cee", true, []string{"Night Owls"}},
+		// Bob has no card, so his application name isn't searched.
+		{"bob", true, []string{}},
+		{"%", false, []string{}},
+	} {
+		if got := names(tc.includeHidden, tc.q); !slices.Equal(got, tc.want) {
+			t.Errorf("ListTeams(q=%q, hidden=%v) = %v, want %v", tc.q, tc.includeHidden, got, tc.want)
+		}
+	}
+
+	// Your own team comes first.
+	mine, _, err := s.ListTeams(ctx, dirAdmin, false, "", 12, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(mine) != 2 || mine[0].ID != zeta {
+		t.Errorf("as zeta's member: %+v, want zeta first", mine)
+	}
+
+	// An unanswered invite fills the fourth spot: Night Owls is full and sorts last.
+	if _, err := (&TeamsStore{db: s.db}).Invite(ctx, owls, dirAlice, dirRae); err != nil {
+		t.Fatal(err)
+	}
+	teams, _, err := s.ListTeams(ctx, dirRae, false, "", 12, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(teams) != 2 || teams[0].ID != zeta || teams[1].ID != owls || !teams[1].Full || teams[1].Size != 3 || teams[0].Full {
+		t.Errorf("after the invite: %+v", teams)
+	}
+
+	// Members come through the directory's own rules.
+	members := listDirectory(t, s, dirRae, false, DirectoryFilter{TeamIDs: []string{owls, zeta}})
+	if got := ids(members); !slices.Equal(got, []string{dirAlice}) {
+		t.Errorf("visible team members = %v, want only Alice", got)
+	} else if members[0].TeamID == nil || *members[0].TeamID != owls {
+		t.Errorf("Alice's TeamID = %v, want %s", members[0].TeamID, owls)
+	}
+	got := ids(listDirectory(t, s, dirRae, true, DirectoryFilter{TeamIDs: []string{owls}}))
+	slices.Sort(got)
+	if !slices.Equal(got, []string{dirAlice, dirCarol}) {
+		t.Errorf("organizer's team members = %v, want Alice and Carol", got)
+	}
+}

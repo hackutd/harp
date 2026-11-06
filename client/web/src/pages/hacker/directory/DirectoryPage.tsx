@@ -18,7 +18,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 
 import { ConnectScanner } from "@/components/ConnectScanner";
 import { SpotlightTour, type TourStep } from "@/components/SpotlightTour";
@@ -47,11 +47,14 @@ import { useDebouncedChange, useIsMobile } from "@/shared/hooks";
 import { cn } from "@/shared/lib/utils";
 import { useUserStore } from "@/shared/stores";
 
+import { CreateTeamButton } from "../team/components/TeamSection";
+import { useTeamStore } from "../team/store";
 import { DirectoryWelcome } from "./components/DirectoryWelcome";
 import { ExploreIntro } from "./components/ExploreIntro";
 import { MemberDialog } from "./components/MemberDialog";
 import { Polaroid } from "./components/Polaroid";
 import { type FeedItem, SwipeDeck } from "./components/SwipeDeck";
+import { TeamsList } from "./components/TeamsList";
 import { FIELD_CLASS, PACE_LEVELS, PRESET_INTERESTS } from "./constants";
 import { directoryQueryKey, useDirectoryStore } from "./store";
 import type {
@@ -108,6 +111,12 @@ function tourSteps(hacker: boolean): TourStep[] {
         ? "Add a headshot, pronouns, an icebreaker, your top skills, interests, weekend pace, and how people can reach you."
         : "Add a headshot, your title, an icebreaker, your skills, interests, and how people can reach you. You'll be listed once you save it.",
     },
+    // Skipped once you're on a team, when the button is gone.
+    {
+      target: '[data-tour="create-team"]',
+      title: "Start a team",
+      body: "Name your team, then invite up to three teammates by their Harp email. The Teams tab shows every team and who's on it.",
+    },
     ...SHARED_TOUR_STEPS,
   ];
 }
@@ -145,6 +154,7 @@ const TABS: { value: DirectoryTab; label: string }[] = [
   { value: "all", label: "Explore" },
   { value: "requests", label: "Requests" },
   { value: "connections", label: "Connections" },
+  { value: "teams", label: "Teams" },
   { value: "booth", label: "Booth visitors" },
 ];
 
@@ -183,6 +193,9 @@ export default function DirectoryPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const userId = useUserStore((s) => s.user?.id);
   const role = useUserStore((s) => s.user?.role);
+  const navigate = useNavigate();
+  // Loaded by the hacker layout; organizers and sponsors never have it.
+  const noTeam = useTeamStore((s) => !!s.data && !s.data.team);
   const base = useDirectoryBase();
   const dir = useDirectoryStore((s) => s.page);
   const opened = useDirectoryStore((s) => s.opened);
@@ -284,18 +297,34 @@ export default function DirectoryPage() {
         ? "You · not listed yet"
         : "You";
 
-  const queryKey = directoryQueryKey({
-    ...directoryWindow(page, pageSize, meSlot),
-    seed,
-    query: debouncedQuery,
-    interests,
-    paces,
-    teammates,
-    roles,
-    companies,
-    // Explore is for meeting new people, so it skips your connections.
-    tab: isMobile && tab === "all" ? "discover" : tab,
-  });
+  const queryKey = directoryQueryKey(
+    tab === "teams"
+      ? // Teams load on their own; one card keeps yours and the open-card lookup.
+        {
+          offset: 0,
+          limit: 1,
+          seed,
+          query: "",
+          interests: [],
+          paces: [],
+          teammates: [],
+          roles: [],
+          companies: [],
+          tab: "all",
+        }
+      : {
+          ...directoryWindow(page, pageSize, meSlot),
+          seed,
+          query: debouncedQuery,
+          interests,
+          paces,
+          teammates,
+          roles,
+          companies,
+          // Explore is for meeting new people, so it skips your connections.
+          tab: isMobile && tab === "all" ? "discover" : tab,
+        },
+  );
   // The store keeps the last page (another tab, or an earlier visit), so its
   // cards only show once they answer this exact query.
   const current = useDirectoryStore((s) => s.pageKey === queryKey);
@@ -384,30 +413,33 @@ export default function DirectoryPage() {
       data-tour="tabs"
       className="flex shrink-0 gap-2 overflow-x-auto [scrollbar-width:none] max-md:min-w-0 max-md:flex-1 md:mt-4"
     >
-      {TABS.filter((t) => t.value !== "booth" || role === "sponsor").map(
-        (t) => (
-          <button
-            key={t.value}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.value}
-            onClick={() => setParam("tab", t.value === "all" ? null : t.value)}
-            className={chipClass(tab === t.value)}
-          >
-            {t.label}
-            {t.value === "requests" && incoming > 0 && (
-              <span
-                className={cn(
-                  "flex min-w-5 items-center justify-center rounded-full px-1.5 text-xs",
-                  tab === t.value ? "bg-white text-tide" : "bg-tide text-white",
-                )}
-              >
-                {incoming}
-              </span>
-            )}
-          </button>
-        ),
-      )}
+      {TABS.filter((t) =>
+        // Booth visitors are a sponsor's; teams are everyone else's.
+        t.value === "booth"
+          ? role === "sponsor"
+          : t.value !== "teams" || role !== "sponsor",
+      ).map((t) => (
+        <button
+          key={t.value}
+          type="button"
+          role="tab"
+          aria-selected={tab === t.value}
+          onClick={() => setParam("tab", t.value === "all" ? null : t.value)}
+          className={chipClass(tab === t.value)}
+        >
+          {t.label}
+          {t.value === "requests" && incoming > 0 && (
+            <span
+              className={cn(
+                "flex min-w-5 items-center justify-center rounded-full px-1.5 text-xs",
+                tab === t.value ? "bg-white text-tide" : "bg-tide text-white",
+              )}
+            >
+              {incoming}
+            </span>
+          )}
+        </button>
+      ))}
     </div>
   );
 
@@ -499,6 +531,14 @@ export default function DirectoryPage() {
                 Edit my profile
               </Link>
             </Button>
+            {noTeam && (
+              <div data-tour="create-team" className="ml-2">
+                <CreateTeamButton
+                  className="h-10 w-auto px-4 text-sm"
+                  onCreated={() => navigate("/app/profile?editTeam=1#team")}
+                />
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -532,15 +572,17 @@ export default function DirectoryPage() {
                 className={cn(FIELD_CLASS, "h-11 rounded-full pl-10")}
               />
             </div>
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={randomize}
-              aria-label="Randomize"
-              className="size-11 shrink-0 rounded-full border-ink/15 bg-transparent text-ink hover:bg-surface-2"
-            >
-              <IconArrowsShuffle className="size-5" strokeWidth={1.5} />
-            </Button>
+            {tab !== "teams" && (
+              <Button
+                variant="outline"
+                size="icon"
+                onClick={randomize}
+                aria-label="Randomize"
+                className="size-11 shrink-0 rounded-full border-ink/15 bg-transparent text-ink hover:bg-surface-2"
+              >
+                <IconArrowsShuffle className="size-5" strokeWidth={1.5} />
+              </Button>
+            )}
           </div>
           <div className="mt-4 flex shrink-0 items-center gap-2">
             {tabList}
@@ -568,28 +610,34 @@ export default function DirectoryPage() {
               <Input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search names, skills, interests"
+                placeholder={
+                  tab === "teams"
+                    ? "Search teams or members"
+                    : "Search names, skills, interests"
+                }
                 aria-label="Search the directory"
                 className={cn(FIELD_CLASS, "h-11 rounded-full pl-10")}
               />
             </div>
-            <PopoverTrigger asChild>
-              <button
-                type="button"
-                data-tour="filters"
-                className={cn(
-                  chipClass(filtersOpen || filterCount > 0),
-                  "h-11",
-                )}
-              >
-                <IconAdjustmentsHorizontal
-                  className="size-4"
-                  strokeWidth={1.5}
-                />
-                <span className="hidden sm:inline">Filters</span>
-                {filterCount > 0 && <span>{filterCount}</span>}
-              </button>
-            </PopoverTrigger>
+            {tab !== "teams" && (
+              <PopoverTrigger asChild>
+                <button
+                  type="button"
+                  data-tour="filters"
+                  className={cn(
+                    chipClass(filtersOpen || filterCount > 0),
+                    "h-11",
+                  )}
+                >
+                  <IconAdjustmentsHorizontal
+                    className="size-4"
+                    strokeWidth={1.5}
+                  />
+                  <span className="hidden sm:inline">Filters</span>
+                  {filterCount > 0 && <span>{filterCount}</span>}
+                </button>
+              </PopoverTrigger>
+            )}
           </PopoverAnchor>
           {/* Floats over the grid so opening it doesn't push the cards down. */}
           <PopoverContent
@@ -705,7 +753,13 @@ export default function DirectoryPage() {
 
       {!isMobile && tabList}
 
-      {!current ? (
+      {tab === "teams" ? (
+        <TeamsList
+          query={debouncedQuery}
+          me={me}
+          onOpen={(id) => setParam("user", id)}
+        />
+      ) : !current ? (
         isMobile ? (
           <Skeleton className="mt-3 min-h-0 flex-1 rounded-sm" />
         ) : (

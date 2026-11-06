@@ -1,5 +1,9 @@
 import { type HardwareRequestMember, memberName } from "./hardware";
 
+/** A row in a team's member tree: a line down the left, a branch to the row. */
+export const TEAM_BRANCH_CLASS =
+  "relative pl-6 before:absolute before:top-0 before:left-0 before:h-full before:border-l before:border-ink/15 last:before:h-1/2 after:absolute after:top-1/2 after:left-0 after:w-4 after:border-t after:border-ink/15";
+
 /** Someone on a team, shaped like a hardware request member. */
 export interface TeamMember extends HardwareRequestMember {
   photo_url?: string;

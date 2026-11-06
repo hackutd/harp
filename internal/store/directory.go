@@ -87,8 +87,9 @@ type DirectoryMember struct {
 	Role string `json:"role"`
 	// Company is the sponsor's company, recorded when they last saved their card.
 	Company *string `json:"company"`
-	// TeamName is the hacker's team, if they're on one.
+	// TeamName and TeamID are the hacker's team, if they're on one.
 	TeamName *string `json:"team_name"`
+	TeamID   *string `json:"team_id"`
 	DirectoryProfile
 	Discord           *string              `json:"discord"`
 	Hidden            bool                 `json:"hidden"`
@@ -174,6 +175,8 @@ type DirectoryFilter struct {
 	// (who shared at BoothSponsorID's booth) or empty for everyone.
 	Tab            string
 	BoothSponsorID string
+	// TeamIDs narrows to members of these teams.
+	TeamIDs []string
 	// Seed shuffles the order per browsing session, steady across pages.
 	Seed   string
 	Limit  int
@@ -258,6 +261,73 @@ func (s *DirectoryStore) Summarize(ctx context.Context, viewerID string) (*Direc
 	return sum, rows.Err()
 }
 
+// DirectoryTeam is a team as the directory's Teams tab lists it. Members come
+// separately, through ListMembers, so hidden cards stay hidden.
+type DirectoryTeam struct {
+	ID        string
+	Name      string
+	PhotoPath *string
+	// Size counts members; Full also counts unanswered invites, as the cap does.
+	Size int
+	Full bool
+}
+
+// ListTeams returns one page of teams, the viewer's own first and then open
+// ones, searched by team name
+// or a member's display name. Like ListMembers, a hidden card's name only
+// matches with includeHidden (organizers).
+func (s *DirectoryStore) ListTeams(ctx context.Context, viewerID string, includeHidden bool, q string, limit, offset int) ([]DirectoryTeam, int, error) {
+	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
+	defer cancel()
+
+	// $1 is the viewer, for the order and for directoryListed.
+	args := []any{viewerID}
+	param := func(v any) string {
+		args = append(args, v)
+		return fmt.Sprintf("$%d", len(args))
+	}
+	where := ""
+	if q = strings.TrimSpace(q); q != "" {
+		hidden := ""
+		if !includeHidden {
+			hidden = " AND NOT " + directoryHidden
+		}
+		like := param("%" + likeEscaper.Replace(q) + "%")
+		where = `WHERE t.name ILIKE ` + like + ` OR EXISTS (
+			SELECT 1 ` + directoryJoins + `
+			JOIN team_members tm ON tm.user_id = u.id
+			WHERE tm.team_id = t.id AND ` + directoryListed + `
+				AND p.display_name <> ''` + hidden + ` AND p.display_name ILIKE ` + like + `)`
+	}
+
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT t.id, t.name, t.photo_path, n.members, n.members + n.invites >= `+param(TeamMaxSize)+` AS is_full,
+			COUNT(*) OVER ()
+		FROM teams t
+		CROSS JOIN LATERAL (SELECT
+			(SELECT COUNT(*) FROM team_members WHERE team_id = t.id) AS members,
+			(SELECT COUNT(*) FROM team_invites WHERE team_id = t.id) AS invites) n
+		`+where+`
+		ORDER BY EXISTS (SELECT 1 FROM team_members WHERE team_id = t.id AND user_id = $1::uuid) DESC,
+			is_full, lower(t.name), t.id
+		LIMIT `+param(limit)+` OFFSET `+param(offset), args...)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+
+	teams := []DirectoryTeam{}
+	total := 0
+	for rows.Next() {
+		var t DirectoryTeam
+		if err := rows.Scan(&t.ID, &t.Name, &t.PhotoPath, &t.Size, &t.Full, &total); err != nil {
+			return nil, 0, err
+		}
+		teams = append(teams, t)
+	}
+	return teams, total, rows.Err()
+}
+
 // queryMembers lists members matching f, or just onlyUserID (the viewer
 // included) when set, with the total before paging.
 func (s *DirectoryStore) queryMembers(ctx context.Context, viewerID string, includeHidden bool, onlyUserID *string, f DirectoryFilter) ([]DirectoryMember, int, error) {
@@ -304,6 +374,9 @@ func (s *DirectoryStore) queryMembers(ctx context.Context, viewerID string, incl
 	if len(f.Interests) > 0 {
 		conds = append(conds, "p.interests ?| "+param(f.Interests)+"::text[]")
 	}
+	if len(f.TeamIDs) > 0 {
+		conds = append(conds, "tm.team_id = ANY("+param(f.TeamIDs)+"::uuid[])")
+	}
 	if q := strings.TrimSpace(f.Query); q != "" {
 		// skills and interests match as JSON text, so "rust" finds ["Go","Rust"].
 		conds = append(conds, `concat_ws(' ', COALESCE(NULLIF(p.display_name, ''), a.responses->>'first_name'),
@@ -338,9 +411,12 @@ func (s *DirectoryStore) queryMembers(ctx context.Context, viewerID string, incl
 				THEN COALESCE(NULLIF(a.rsvp_responses->>'discord_username', ''), p.discord_username) END,
 			CASE WHEN u.id = $1 OR c.status = 'accepted'
 				THEN COALESCE(p.contacts, '[]') ELSE '[]' END,
-			(SELECT t.name::text FROM team_members tm JOIN teams t ON t.id = tm.team_id WHERE tm.user_id = u.id),
+			tt.name::text, tm.team_id,
 			COUNT(*) OVER ()
 		`+directoryJoins+`
+		-- team_members is keyed on user_id, so these add no rows.
+		LEFT JOIN team_members tm ON tm.user_id = u.id
+		LEFT JOIN teams tt ON tt.id = tm.team_id
 		CROSS JOIN LATERAL (SELECT CASE WHEN u.role IN ('admin', 'super_admin') THEN 'organizer' ELSE u.role::text END AS role) dr
 		LEFT JOIN directory_connections c
 			ON LEAST(c.requester_id, c.addressee_id) = LEAST(u.id, $1::uuid)
@@ -372,7 +448,7 @@ func (s *DirectoryStore) queryMembers(ctx context.Context, viewerID string, incl
 			&m.PhotoPath, &m.ProfilePictureURL, &m.Hidden,
 			&m.HiddenBySelf,
 			&connID, &connStatus, &connOutgoing, &connNote, &connCreated,
-			&m.Discord, &contacts, &m.TeamName, &total,
+			&m.Discord, &contacts, &m.TeamName, &m.TeamID, &total,
 		); err != nil {
 			return nil, 0, err
 		}

@@ -43,6 +43,7 @@ import {
   inviteeName,
   memberName,
   type Team,
+  TEAM_BRANCH_CLASS,
 } from "@/shared/lib/teams";
 import { cn } from "@/shared/lib/utils";
 import { useUserStore } from "@/shared/stores";
@@ -62,8 +63,6 @@ const CARD =
   "rounded-xl bg-surface p-5 theme-light:border theme-light:border-ink/10";
 const PRIMARY_BUTTON =
   "h-11 rounded-full bg-tide px-5 text-sm font-normal text-white hover:bg-tide-hover";
-const TEAM_BRANCH_CLASS =
-  "relative pl-6 before:absolute before:top-0 before:left-0 before:h-full before:border-l before:border-ink/15 last:before:h-1/2 after:absolute after:top-1/2 after:left-0 after:w-4 after:border-t after:border-ink/15";
 
 /** Shown to a super admin previewing the team section. */
 const TEAMS_PREVIEW_NOTE =
