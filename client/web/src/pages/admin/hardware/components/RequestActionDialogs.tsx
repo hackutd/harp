@@ -385,7 +385,7 @@ function ReturnForm({ request, onDone }: FormProps) {
     ),
   );
   const [licenseBack, setLicenseBack] = useState(!request.license_returned_at);
-  const [close, setClose] = useState(true);
+  const [closeChoice, setCloseChoice] = useState<boolean | null>(null);
   const [notes, setNotes] = useState(request.return_notes ?? "");
   const holder = request.members.find(
     (m) => m.user_id === request.license_user_id,
@@ -394,6 +394,9 @@ function ReturnForm({ request, onDone }: FormProps) {
     (sum, l) => sum + Math.max(0, outstanding(l) - (qty[l.item_id] ?? 0)),
     0,
   );
+  // Closing writes off whatever is still out, so it only starts ticked when
+  // everything is back. A tick or untick by hand sticks.
+  const close = closeChoice ?? missing === 0;
 
   return (
     <form
@@ -449,7 +452,7 @@ function ReturnForm({ request, onDone }: FormProps) {
       <label className="flex items-center gap-2 text-sm">
         <Checkbox
           checked={close}
-          onCheckedChange={(v) => setClose(v === true)}
+          onCheckedChange={(v) => setCloseChoice(v === true)}
         />
         Close the request
       </label>
