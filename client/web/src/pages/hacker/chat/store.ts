@@ -2,13 +2,10 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
 import { getSchedule } from "@/pages/hacker/schedule/api";
+import { SCHEDULE_QUESTION } from "@/shared/lib/chat";
 
 import { fetchChatStatus, sendChat } from "./api";
-import {
-  SCHEDULE_QUESTION,
-  SCHEDULE_UNAVAILABLE,
-  scheduleAnswer,
-} from "./schedule";
+import { SCHEDULE_UNAVAILABLE, scheduleAnswer } from "./schedule";
 import type { ChatEntry, ChatError, ChatMessage, ChatStarter } from "./types";
 
 /** Longest question the server accepts. */
@@ -226,6 +223,18 @@ export const useChatStore = create<ChatState>()(
                 s.blockedUntil ?? new Date(Date.now() + BLOCK_MS).toISOString(),
             }));
             void get().loadStatus();
+            return;
+          }
+
+          // Refused as an injection attempt, with a warning: the question
+          // leaves the thread and isn't handed back, since asking it again
+          // (or sending it along as history) would block the chat.
+          if (res.status === 422) {
+            set((s) => ({
+              messages: s.messages.filter((m) => m.id !== question.id),
+              sending: false,
+              error: { kind: "failed", message: res.error ?? FAILED_MESSAGE },
+            }));
             return;
           }
 

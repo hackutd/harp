@@ -22,7 +22,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { SCHEDULE_QUESTION } from "@/pages/hacker/chat/schedule";
+import { SCHEDULE_QUESTION } from "@/shared/lib/chat";
 
 import { useChatbotStore } from "../store";
 import type { ChatStarter } from "../types";
@@ -46,8 +46,11 @@ const EMPTY_FORM: FormState = { question: "", answer: "", display_order: "0" };
  * never calls the model or spends the hourly budget.
  */
 export function StartersCard() {
-  const { starters, saving, createStarter, updateStarter, deleteStarter } =
-    useChatbotStore();
+  const starters = useChatbotStore((s) => s.starters);
+  const saving = useChatbotStore((s) => s.saving);
+  const createStarter = useChatbotStore((s) => s.createStarter);
+  const updateStarter = useChatbotStore((s) => s.updateStarter);
+  const deleteStarter = useChatbotStore((s) => s.deleteStarter);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingID, setEditingID] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);

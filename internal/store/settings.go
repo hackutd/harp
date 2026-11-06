@@ -1009,7 +1009,8 @@ const SettingsKeyChatHackerpack = "chat_hackerpack"
 const SettingsKeyChatHackerpackURL = "chat_hackerpack_url"
 
 // ChatHackerpack is the text the hacker chat assistant answers from, read
-// from the Notion hacker links when a super admin last refreshed it.
+// from the saved Notion link (chat_hackerpack_url) when a super admin last
+// refreshed it.
 type ChatHackerpack struct {
 	RefreshedAt time.Time `json:"refreshed_at"`
 	// SourceURL is the link this copy was read from, so the page can tell

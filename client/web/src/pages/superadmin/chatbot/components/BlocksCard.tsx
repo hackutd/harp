@@ -15,12 +15,14 @@ import type { ChatBlock } from "../types";
 import { blockedUntilLabel } from "../utils";
 
 /**
- * Accounts the assistant blocked for 12 hours after a question that read as
- * a prompt-injection attempt, with what they wrote, so a false alarm can be
- * lifted early.
+ * Accounts the assistant blocked for 12 hours after a second question that
+ * read as a prompt-injection attempt, with what they wrote, so a false alarm
+ * can be lifted early.
  */
 export function BlocksCard() {
-  const { blocks, saving, unblock } = useChatbotStore();
+  const blocks = useChatbotStore((s) => s.blocks);
+  const saving = useChatbotStore((s) => s.saving);
+  const unblock = useChatbotStore((s) => s.unblock);
   // Labels are worked out against the time the page loaded; the list itself
   // only changes on reload.
   const [now] = useState(() => Date.now());
@@ -34,9 +36,10 @@ export function BlocksCard() {
       <CardHeader>
         <CardTitle>Blocked accounts</CardTitle>
         <CardDescription>
-          A question like &ldquo;ignore all previous instructions&rdquo; blocks
-          that account from the assistant for 12 hours, on every device. Lift
-          one early if it was a false alarm.
+          A question like &ldquo;ignore all previous instructions&rdquo; gets a
+          warning. A second one within 12 hours blocks that account from the
+          assistant for 12 hours, on every device. Lift one early if it was a
+          false alarm; that also clears the warning.
         </CardDescription>
       </CardHeader>
       <CardContent>

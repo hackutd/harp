@@ -7,8 +7,9 @@ import (
 	"time"
 )
 
-// ChatBlock bars one account from the hacker chat assistant until
-// BlockedUntil, recorded when a question matched a prompt-injection phrase.
+// ChatBlock is an account's latest prompt-injection strike. It bars the
+// account from the hacker chat assistant while BlockedUntil is ahead; a
+// warning is stored already lapsed.
 type ChatBlock struct {
 	UserID string `json:"user_id"`
 	// Email is filled by ListActive, for the super admin list.
@@ -47,26 +48,38 @@ func (s *ChatBlocksStore) ActiveUntil(ctx context.Context, userID string) (time.
 	return until, nil
 }
 
-// Block bars the user until block.BlockedUntil, replacing any earlier block
-// but never shortening one still in force. It fills CreatedAt and the
-// BlockedUntil actually stored.
-func (s *ChatBlocksStore) Block(ctx context.Context, block *ChatBlock) error {
+// Strike records an injection attempt. The user's row holds their latest
+// strike in created_at: a first strike, or one more than window after the
+// last, is a warning stored with blocked_until = now (already inert); one
+// within window of the last blocks the user for window, never shortening a
+// block still in force. It fills block's CreatedAt and BlockedUntil from the
+// stored row and reports whether the user is now blocked. The one upsert
+// takes the row lock, so two attempts at once can't both count as a first.
+func (s *ChatBlocksStore) Strike(ctx context.Context, block *ChatBlock, window time.Duration) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
 	query := `
 		INSERT INTO chat_blocks (user_id, phrase, message, blocked_until)
-		VALUES ($1, $2, $3, $4)
+		VALUES ($1, $2, $3, now())
 		ON CONFLICT (user_id) DO UPDATE
 		SET phrase = EXCLUDED.phrase,
 			message = EXCLUDED.message,
-			blocked_until = GREATEST(chat_blocks.blocked_until, EXCLUDED.blocked_until),
+			blocked_until = CASE
+				WHEN chat_blocks.created_at > now() - make_interval(secs => $4)
+					THEN GREATEST(chat_blocks.blocked_until, now() + make_interval(secs => $4))
+				ELSE now()
+			END,
 			created_at = now()
 		RETURNING blocked_until, created_at
 	`
 
-	return s.db.QueryRowContext(ctx, query, block.UserID, block.Phrase, block.Message, block.BlockedUntil).
+	err := s.db.QueryRowContext(ctx, query, block.UserID, block.Phrase, block.Message, window.Seconds()).
 		Scan(&block.BlockedUntil, &block.CreatedAt)
+	if err != nil {
+		return false, err
+	}
+	return block.BlockedUntil.After(block.CreatedAt), nil
 }
 
 // ListActive returns the blocks still in force, latest to lift first.

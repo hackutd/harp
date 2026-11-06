@@ -1,8 +1,5 @@
 import type { ScheduleItem } from "@/types";
 
-/** The built-in starter, answered from the schedule without the model. */
-export const SCHEDULE_QUESTION = "What's happening now, and what's next?";
-
 export const SCHEDULE_UNAVAILABLE =
   "I couldn't load the schedule just now. The Schedule page has every event.";
 

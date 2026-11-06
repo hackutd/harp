@@ -69,11 +69,14 @@ export function ChatWidget() {
           }}
           overlayClassName="bg-transparent!"
           // Same layer as dialogs, so one opened from inside (or a toast)
-          // still lands on top. Like the portal's dialogs, the card is flat
-          // in dark and keeps a soft shadow on the white light canvas. No
-          // zoom, or the phone sheet grows out of the middle of the screen.
+          // still lands on top. Frosted glass over the page; the blur sits
+          // here rather than on ChatPanel because a fading ancestor would cut
+          // it off until the open animation ends. Like the portal's dialogs,
+          // the card is flat in dark and keeps a soft shadow on the white
+          // light canvas. No zoom, or the phone sheet grows out of the middle
+          // of the screen.
           className={cn(
-            "inset-0 flex max-w-none translate-x-0 translate-y-0 gap-0 overflow-hidden rounded-none border-0 bg-transparent p-0 shadow-none data-[state=closed]:zoom-out-100! data-[state=open]:zoom-in-100! motion-reduce:animate-none sm:max-w-none md:inset-auto md:right-6 md:h-[560px] md:w-[380px] md:rounded-xl md:border md:border-ink/10 md:shadow-lg md:data-[state=open]:slide-in-from-bottom-2 theme-dark:shadow-none",
+            "chat-glass inset-0 flex max-w-none translate-x-0 translate-y-0 gap-0 overflow-hidden rounded-none border-0 bg-surface/40 p-0 backdrop-blur-xl backdrop-saturate-[1.8] shadow-none data-[state=closed]:zoom-out-100! data-[state=open]:zoom-in-100! motion-reduce:animate-none sm:max-w-none md:inset-auto md:right-6 md:h-[560px] md:w-[380px] md:rounded-xl md:border md:border-ink/10 md:shadow-lg md:data-[state=open]:slide-in-from-bottom-2 theme-dark:shadow-none",
             placement.popover,
             placement.docked && "lg:hidden",
           )}
@@ -85,8 +88,16 @@ export function ChatWidget() {
 
       {/* Placement is described in ../layout.ts. The right edge lines up
           with the tab bar capsule (inset-x-3). Below dialogs, sheets and the
-          spotlight tour (z-50), level with the tab bar. */}
-      <div className={cn("fixed right-3 z-40 md:right-6", placement.launcher)}>
+          spotlight tour (z-50), level with the tab bar. He fades out while
+          the chat is open, where Poyo appears inside it instead; the
+          header's close button takes over. */}
+      <div
+        className={cn(
+          "fixed right-3 z-40 transition-[opacity,visibility] duration-300 motion-reduce:transition-none md:right-6",
+          placement.launcher,
+          open && "invisible opacity-0",
+        )}
+      >
         <PoyoLauncher
           ref={launcherRef}
           open={open}
@@ -157,7 +168,7 @@ function PoyoLauncher({ ref, open, onClick }: PoyoLauncherProps) {
         if (e.currentTarget.matches(":focus-visible")) setHovered(true);
       }}
       onBlur={() => setHovered(false)}
-      aria-label={open ? "Close assistant" : "Ask Poyo, the event assistant"}
+      aria-label="Ask Poyo, the event assistant"
       aria-expanded={open}
       aria-controls={open ? PANEL_ID : undefined}
       className={cn(
@@ -171,7 +182,7 @@ function PoyoLauncher({ ref, open, onClick }: PoyoLauncherProps) {
         aria-hidden
         className="pointer-events-none absolute top-1/2 right-full mr-1.5 -translate-y-1/2 rounded-full border border-ink/10 bg-surface px-2.5 py-1 text-xs font-light whitespace-nowrap text-ink opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
       >
-        {open ? "Close chat" : "Ask Poyo"}
+        Ask Poyo
       </span>
       {/* Grounds him in the corner on the light canvas. */}
       <span
@@ -190,7 +201,7 @@ function PoyoLauncher({ ref, open, onClick }: PoyoLauncherProps) {
       <span
         aria-hidden
         className={cn(
-          "absolute top-1 left-0 flex size-4.5 items-center justify-center rounded-full bg-tide text-white ring-2 ring-canvas transition-opacity duration-300",
+          "absolute top-1 right-0 flex size-4.5 items-center justify-center rounded-full bg-tide text-white ring-2 ring-canvas transition-opacity duration-300",
           (arrival !== "here" || open) && "opacity-0",
         )}
       >

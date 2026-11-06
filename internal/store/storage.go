@@ -297,7 +297,7 @@ type ChatFactsRepository interface {
 
 type ChatBlocksRepository interface {
 	ActiveUntil(ctx context.Context, userID string) (time.Time, error)
-	Block(ctx context.Context, block *ChatBlock) error
+	Strike(ctx context.Context, block *ChatBlock, window time.Duration) (bool, error)
 	ListActive(ctx context.Context) ([]ChatBlock, error)
 	Unblock(ctx context.Context, userID string) error
 }

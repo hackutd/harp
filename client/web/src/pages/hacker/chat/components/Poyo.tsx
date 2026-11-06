@@ -30,8 +30,15 @@ export function PoyoFigure({ state, mirrored, className }: PoyoFigureProps) {
   );
 }
 
-/** Poyo idling at whatever width the className gives him. */
-export function IdlePoyo({ className }: { className?: string }) {
-  const state = usePoyoCycle(true);
+/** Poyo idling at whatever width the className gives him; `greet` opens
+ * with a cheer. */
+export function IdlePoyo({
+  className,
+  greet,
+}: {
+  className?: string;
+  greet?: boolean;
+}) {
+  const state = usePoyoCycle(true, greet);
   return <PoyoFigure state={state} className={className} />;
 }

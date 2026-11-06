@@ -1112,6 +1112,44 @@ body.theme-dark
   box-shadow: none;
 }
 
+/* The chat popover stays frosted glass (ChatWidget), outranking the solid
+   surface above. */
+body.theme-dark .chat-glass[data-slot="dialog-content"] {
+  background-color: color-mix(in srgb, var(--color-surface) 40%, transparent);
+}
+
+/* iMessage-style tails on the chat bubbles (ChatPanel), in the bubble's own
+   colour. The outer edge leaves the bubble's side straight down, then curls
+   out to a tip a little below the bubble; the underside sweeps from the tip
+   back into the bubble's flat bottom. The shape covers the bubble's square
+   corner, which needs an opaque bubble colour. Drawn for the right side and
+   mirrored for the left. */
+.chat-tail-left,
+.chat-tail-right {
+  position: relative;
+}
+
+.chat-tail-left::after,
+.chat-tail-right::after {
+  content: "";
+  position: absolute;
+  bottom: -3px;
+  width: 19px;
+  height: 21px;
+  background-color: inherit;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 19 21'%3E%3Cpath d='M12 6C12 14 14 19 19 20.6C15.5 21.5 11.5 20.2 8.5 18H2V6Z'/%3E%3C/svg%3E")
+    0 0 / 100% 100% no-repeat;
+}
+
+.chat-tail-right::after {
+  right: -7px;
+}
+
+.chat-tail-left::after {
+  left: -7px;
+  transform: scaleX(-1);
+}
+
 /* Tooltips (sidebar icons, the toggle's shortcut hint): dark, not the
    shadcn default of an inverted white chip. */
 body.theme-dark [data-slot="tooltip-content"] {

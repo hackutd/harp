@@ -14,9 +14,13 @@ import (
 const (
 	// chatNotionRequestTimeout bounds one request to Notion's page API.
 	chatNotionRequestTimeout = 10 * time.Second
-	// chatHackerpackRefreshTimeout bounds a whole refresh: every Notion
-	// hacker link, every page under it.
+	// chatHackerpackRefreshTimeout bounds a whole refresh: the saved Notion
+	// link and every page under it. It outlasts the server's 30s
+	// WriteTimeout, so the handler extends its own write deadline.
 	chatHackerpackRefreshTimeout = 60 * time.Second
+	// chatHackerpackWriteTimeout leaves room after the crawl to save the copy
+	// and answer.
+	chatHackerpackWriteTimeout = chatHackerpackRefreshTimeout + 15*time.Second
 )
 
 type ChatHackerpackResponse struct {
@@ -124,6 +128,12 @@ func (app *application) refreshChatHackerpackHandler(w http.ResponseWriter, r *h
 	if err != nil {
 		app.badRequestResponse(w, r, errors.New("the saved hackerpack link is not a public Notion page"))
 		return
+	}
+
+	// Otherwise a slow crawl still saves, but the super admin gets a dropped
+	// connection in place of the result.
+	if err := http.NewResponseController(w).SetWriteDeadline(time.Now().Add(chatHackerpackWriteTimeout)); err != nil {
+		app.requestLogger(r).Warnw("could not extend write deadline for hackerpack refresh", "error", err)
 	}
 
 	ctx, cancel := context.WithTimeout(r.Context(), chatHackerpackRefreshTimeout)

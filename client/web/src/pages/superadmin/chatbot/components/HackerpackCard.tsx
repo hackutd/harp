@@ -28,7 +28,8 @@ import { hackerpackIsStale, hackerpackSummary } from "../utils";
 // Keyed on the saved link by the card, so the input starts from it again
 // whenever it loads or changes.
 function LinkForm({ savedUrl }: { savedUrl: string }) {
-  const { saving, saveHackerpackUrl } = useChatbotStore();
+  const saving = useChatbotStore((s) => s.saving);
+  const saveHackerpackUrl = useChatbotStore((s) => s.saveHackerpackUrl);
   const [value, setValue] = useState(savedUrl);
   const dirty = value.trim() !== savedUrl;
 
@@ -77,7 +78,9 @@ function LinkForm({ savedUrl }: { savedUrl: string }) {
  * when a super admin clicks Refresh, never on its own.
  */
 export function HackerpackCard() {
-  const { hackerpack, refreshing, refreshHackerpack } = useChatbotStore();
+  const hackerpack = useChatbotStore((s) => s.hackerpack);
+  const refreshing = useChatbotStore((s) => s.refreshing);
+  const refreshHackerpack = useChatbotStore((s) => s.refreshHackerpack);
   const [viewing, setViewing] = useState(false);
 
   const savedUrl = hackerpack?.url ?? "";

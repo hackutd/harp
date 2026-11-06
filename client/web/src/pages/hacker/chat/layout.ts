@@ -5,7 +5,10 @@ import { useChatStore } from "./store";
 export interface ChatPlacement {
   /** Bottom offset of the floating launcher. */
   launcher: string;
-  /** Bottom offset and height cap of the desktop popover. */
+  /**
+   * Bottom offset and height cap of the desktop popover. It sits where the
+   * launcher stands, since the launcher fades out while the chat is open.
+   */
   popover: string;
   /**
    * SidebarInset bottom padding that lets the page's last lines scroll clear
@@ -28,7 +31,7 @@ export interface ChatPlacement {
 const DEFAULT: ChatPlacement = {
   launcher:
     "bottom-[calc(max(1.25rem,calc(0.5rem+env(safe-area-inset-bottom)))+4.75rem)] md:bottom-6",
-  popover: "md:bottom-24 md:max-h-[calc(100svh-7.5rem)]",
+  popover: "md:bottom-6 md:max-h-[calc(100svh-3rem)]",
   pagePadding:
     "pb-[calc(max(1.25rem,calc(0.5rem+env(safe-area-inset-bottom)))+9rem)] md:pb-0",
   docked: false,
@@ -43,7 +46,7 @@ export function chatPlacement(pathname: string): ChatPlacement {
     return {
       launcher: "bottom-[calc(4.75rem+env(safe-area-inset-bottom))]",
       popover:
-        "md:bottom-[calc(9rem+env(safe-area-inset-bottom))] md:max-h-[calc(100svh-10.5rem-env(safe-area-inset-bottom))]",
+        "md:bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:max-h-[calc(100svh-6.25rem-env(safe-area-inset-bottom))]",
       pagePadding: "pb-[calc(1rem+env(safe-area-inset-bottom))]",
       docked: false,
     };

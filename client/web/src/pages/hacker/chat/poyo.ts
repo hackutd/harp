@@ -52,6 +52,9 @@ export const POYO_WALK_MS = POYO_WALK_LOOPS * POYO_LOOP_MS.walk;
 
 export const POYO_STILL_SRC = "/mascots/poyo/still.svg";
 
+/** His profile picture in the chat header: Poyo at his laptop. */
+export const POYO_AVATAR_SRC = "/mascots/poyo/avatar-laptop.png";
+
 export function poyoSrc(state: PoyoState): string {
   return `/mascots/poyo/${state}.svg`;
 }
@@ -61,15 +64,16 @@ export interface PoyoStep {
   durationMs: number;
 }
 
-/** Where every idle cycle starts: two loops of plain idle. */
+/** Where every idle cycle starts: one loop of plain idle, so a variation
+ * follows every few seconds. */
 export const POYO_IDLE_STEP: PoyoStep = {
   state: "idle",
-  durationMs: POYO_LOOP_MS.idle * 2,
+  durationMs: POYO_LOOP_MS.idle,
 };
 
 /**
  * What Poyo does after `current`. Plain idle alternates with a random
- * variation, never the one just played, so the variations stay occasional.
+ * variation, never the one just played.
  * A short variation plays twice so it doesn't read as a blip.
  */
 export function nextPoyoStep(

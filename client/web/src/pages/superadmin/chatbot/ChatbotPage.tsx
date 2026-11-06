@@ -53,7 +53,9 @@ function AssistantCard({
   enabled: boolean;
   requestsPerHour: number;
 }) {
-  const { configured, savingLimit, saveSettings } = useChatbotStore();
+  const configured = useChatbotStore((s) => s.configured);
+  const savingLimit = useChatbotStore((s) => s.savingLimit);
+  const saveSettings = useChatbotStore((s) => s.saveSettings);
   const [value, setValue] = useState(String(requestsPerHour));
 
   const parsed = Number(value);
@@ -153,17 +155,15 @@ function AssistantCard({
 }
 
 export default function ChatbotPage() {
-  const {
-    facts,
-    enabled,
-    requestsPerHour,
-    loading,
-    saving,
-    fetch,
-    createFact,
-    updateFact,
-    deleteFact,
-  } = useChatbotStore();
+  const facts = useChatbotStore((s) => s.facts);
+  const enabled = useChatbotStore((s) => s.enabled);
+  const requestsPerHour = useChatbotStore((s) => s.requestsPerHour);
+  const loading = useChatbotStore((s) => s.loading);
+  const saving = useChatbotStore((s) => s.saving);
+  const fetch = useChatbotStore((s) => s.fetch);
+  const createFact = useChatbotStore((s) => s.createFact);
+  const updateFact = useChatbotStore((s) => s.updateFact);
+  const deleteFact = useChatbotStore((s) => s.deleteFact);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingID, setEditingID] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
