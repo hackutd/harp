@@ -18,6 +18,13 @@ export interface ResetHackathonResult extends ResetHackathonOptions {
   receipts_deleted: number;
 }
 
+export interface AdmitHackerResult {
+  user_id: string;
+  email: string;
+  already_checked_in: boolean;
+  meal_group: string | null;
+}
+
 export interface MealGroupsResult {
   groups: string[];
 }

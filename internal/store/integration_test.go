@@ -1315,3 +1315,58 @@ func TestIntegrationWithdrawAndForfeitRSVP(t *testing.T) {
 		}
 	}
 }
+
+func TestIntegrationAdmit(t *testing.T) {
+	db := integrationDB(t)
+	defer db.Close()
+	seedIntegration(t, db)
+	ctx := context.Background()
+	const (
+		bob     = "22222222-2222-2222-2222-222222222222" // submitted, pending RSVP
+		dave    = "55555555-5555-5555-5555-555555555555" // signed in, never applied
+		adminID = "44444444-4444-4444-4444-444444444444"
+	)
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO users (id, supertokens_user_id, email, role)
+		VALUES ($1, 'st-5', 'dave@example.com', 'hacker')`, dave); err != nil {
+		t.Fatal(err)
+	}
+	walkIns := &WalkInsStore{db: db}
+	if _, _, err := walkIns.Enqueue(ctx, bob); err != nil {
+		t.Fatal(err)
+	}
+
+	s := &ApplicationsStore{db: db}
+	hardware := &HardwareStore{db: db}
+	for _, id := range []string{bob, dave} {
+		if err := s.Admit(ctx, id, adminID); err != nil {
+			t.Fatalf("admit %s: %v", id, err)
+		}
+		// Twice, as a retry after a failed check-in scan would.
+		if err := s.Admit(ctx, id, adminID); err != nil {
+			t.Fatalf("admit %s again: %v", id, err)
+		}
+
+		e, err := s.GetCheckInEligibility(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if e.Status != StatusAccepted || e.RSVPStatus != RSVPConfirmed {
+			t.Errorf("%s is %s/%s, want accepted/confirmed", id, e.Status, e.RSVPStatus)
+		}
+		var released ApplicationStatus
+		if err := db.QueryRowContext(ctx,
+			`SELECT released_status FROM applications WHERE user_id = $1`, id,
+		).Scan(&released); err != nil || released != StatusAccepted {
+			t.Errorf("%s released as %q (err %v), want accepted", id, released, err)
+		}
+		// The RSVP rule that gates the directory, teams, hardware, prints and codes.
+		if h, err := hardware.Eligibility(ctx, id); err != nil || !h.Member {
+			t.Errorf("%s fails the RSVP rule: %+v (err %v)", id, h, err)
+		}
+	}
+
+	if state, err := walkIns.State(ctx, bob); err != nil || state != WalkInPromoted {
+		t.Errorf("bob's walk-in state = %v (err %v), want promoted out of the queue", state, err)
+	}
+}

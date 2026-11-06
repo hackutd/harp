@@ -546,6 +546,7 @@ func (app *application) mount() http.Handler {
 				// Super admin routes
 				r.Route("/superadmin", func(r chi.Router) {
 					r.Post("/reset-hackathon", app.resetHackathonHandler)
+					r.Post("/admit", app.admitHackerHandler)
 					r.Get("/forms/summary", app.getFormsOverview)
 
 					// Hacker links

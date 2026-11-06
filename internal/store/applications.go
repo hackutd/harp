@@ -558,6 +558,48 @@ func (s *ApplicationsStore) ForfeitPendingRSVPs(ctx context.Context, ids []strin
 	return res.RowsAffected()
 }
 
+// Admit is the super admin's door bypass: whatever userID's application said,
+// it becomes an accepted, released, RSVP-confirmed one, and any walk-in queue
+// entry is marked promoted. The caller records the check-in scan.
+func (s *ApplicationsStore) Admit(ctx context.Context, userID, admittedBy string) error {
+	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
+	defer cancel()
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	// decision_release_id is cleared so undoing an earlier release can't take
+	// the acceptance back.
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO applications (user_id, status, submitted_at, responses,
+		                          released_status, decision_released_at, rsvp_status, rsvp_submitted_at)
+		VALUES ($1, 'accepted', NOW(), '{}', 'accepted', NOW(), 'confirmed', NOW())
+		ON CONFLICT (user_id) DO UPDATE
+		SET status = 'accepted',
+		    submitted_at = COALESCE(applications.submitted_at, NOW()),
+		    released_status = 'accepted',
+		    decision_release_id = NULL,
+		    decision_released_at = NOW(),
+		    rsvp_status = 'confirmed',
+		    rsvp_submitted_at = COALESCE(applications.rsvp_submitted_at, NOW()),
+		    updated_at = NOW()
+	`, userID); err != nil {
+		return err
+	}
+
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE walk_ins SET promoted_at = NOW(), promoted_by = $2
+		WHERE user_id = $1 AND promoted_at IS NULL
+	`, userID, admittedBy); err != nil {
+		return err
+	}
+
+	return tx.Commit()
+}
+
 // SubmitTravelRSVP records the hacker's one-shot travel RSVP (proof of travel).
 // The WHERE clause enforces the state machine in SQL: only accepted hackers who
 // claimed their spot and have approved travel, released as approved, with a

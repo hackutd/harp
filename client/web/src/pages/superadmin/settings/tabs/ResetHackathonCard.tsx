@@ -25,6 +25,7 @@ import { Label } from "@/components/ui/label";
 
 import { resetHackathon } from "../api";
 import type { ResetHackathonOptions } from "../types";
+import { AdmitHackerDialog } from "./AdmitHackerDialog";
 
 const RESET_ITEMS: {
   id: keyof ResetHackathonOptions;
@@ -182,10 +183,11 @@ export function ResetHackathonCard() {
           Danger Zone
         </CardTitle>
         <CardDescription className="text-zinc-400">
-          Irreversible actions that destroy data. Proceed with caution.
+          Irreversible actions that destroy or override data. Proceed with
+          caution.
         </CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="flex flex-col gap-3 sm:flex-row">
         <Dialog open={open} onOpenChange={handleOpenChange}>
           <DialogTrigger asChild>
             <Button className="w-full sm:w-auto cursor-pointer bg-white text-black hover:bg-zinc-200">
@@ -302,6 +304,7 @@ export function ResetHackathonCard() {
             </DialogFooter>
           </DialogContent>
         </Dialog>
+        <AdmitHackerDialog />
       </CardContent>
     </Card>
   );

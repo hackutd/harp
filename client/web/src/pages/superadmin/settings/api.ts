@@ -2,6 +2,7 @@ import { getRequest, postRequest, putRequest } from "@/shared/lib/api";
 import type { ApiResponse } from "@/types";
 
 import type {
+  AdmitHackerResult,
   DateSettingResult,
   EmailSettingResult,
   FromNameResult,
@@ -27,6 +28,14 @@ export async function resetHackathon(
     "/superadmin/reset-hackathon",
     options,
   );
+}
+
+// The door bypass: accepted, RSVP-confirmed and checked in, whatever their
+// application said.
+export async function admitHacker(
+  email: string,
+): Promise<ApiResponse<AdmitHackerResult>> {
+  return postRequest<AdmitHackerResult>("/superadmin/admit", { email });
 }
 
 export async function fetchMealGroups(
