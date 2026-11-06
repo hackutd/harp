@@ -28,6 +28,7 @@ export interface DirectoryMember {
   company: string | null;
   /** The hacker's team, if they're on one. */
   team_name: string | null;
+  team_id: string | null;
   display_name: string | null;
   pronouns: string | null;
   /** One-line role, organizers and sponsors only. */
@@ -77,8 +78,35 @@ export interface DirectoryProfileInput {
   discord_username?: string;
 }
 
-/** "booth" is sponsors only: hackers who shared at their booth. */
-export type DirectoryTab = "all" | "requests" | "connections" | "booth";
+/**
+ * "booth" is sponsors only: hackers who shared at their booth. "teams" is
+ * everyone but sponsors.
+ */
+export type DirectoryTab =
+  | "all"
+  | "requests"
+  | "connections"
+  | "booth"
+  | "teams";
+
+/** A team on the Teams tab. */
+export interface DirectoryTeam {
+  id: string;
+  name: string;
+  photo_url: string | null;
+  /** Everyone on the team, listed or not. */
+  size: number;
+  /** Members and unanswered invites have reached the cap. */
+  full: boolean;
+  /** Only the members whose card you could open; you are left out. */
+  members: DirectoryMember[];
+}
+
+export interface DirectoryTeamsPage {
+  teams: DirectoryTeam[];
+  total: number;
+  page_size: number;
+}
 
 /** One page of the directory, plus what the page needs about the whole of it. */
 export interface DirectoryPage {

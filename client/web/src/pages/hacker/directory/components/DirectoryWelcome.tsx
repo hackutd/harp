@@ -87,7 +87,7 @@ export function DirectoryWelcome({
           <DialogDescription className="mt-2 text-base leading-relaxed font-light text-ink/70">
             {sponsor
               ? "Meet the hackers who are coming. Set up your card, find people by skill and interest, and connect to swap contacts."
-              : "Meet everyone else who's coming. Set up your card, find people to build with, and connect to swap Discords before the weekend. Organizers and sponsors are here too; look for their badges."}
+              : "Meet everyone else who's coming. Set up your card, find people to build with, start a team, and connect to swap Discords before the weekend. Organizers and sponsors are here too; look for their badges."}
           </DialogDescription>
         </div>
         {/* No tour on phones; Explore explains its gestures itself. */}

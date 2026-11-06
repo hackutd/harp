@@ -323,6 +323,7 @@ type DirectoryRepository interface {
 	GetStatus(ctx context.Context, userID string) (*DirectoryStatus, error)
 	ListMembers(ctx context.Context, viewerID string, includeHidden bool, f DirectoryFilter) ([]DirectoryMember, int, error)
 	Summarize(ctx context.Context, viewerID string) (*DirectorySummary, error)
+	ListTeams(ctx context.Context, viewerID string, includeHidden bool, q string, limit, offset int) ([]DirectoryTeam, int, error)
 	GetMember(ctx context.Context, viewerID, userID string) (*DirectoryMember, error)
 	GetSelf(ctx context.Context, userID string) (*DirectorySelf, error)
 	UpsertProfile(ctx context.Context, userID string, p *DirectoryProfile, discordUsername, sponsorID *string) error

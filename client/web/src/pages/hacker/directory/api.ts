@@ -13,6 +13,7 @@ import type {
   DirectoryProfileInput,
   DirectoryQuery,
   DirectoryStatus,
+  DirectoryTeamsPage,
 } from "./types";
 
 export const fetchDirectoryStatus = (signal?: AbortSignal) =>
@@ -38,6 +39,17 @@ export const fetchDirectoryMember = (userId: string, signal?: AbortSignal) =>
   getRequest<DirectoryMember>(
     `/directory/${encodeURIComponent(userId)}`,
     "directory member",
+    signal,
+  );
+
+export const fetchDirectoryTeams = (
+  query: string,
+  offset: number,
+  signal?: AbortSignal,
+) =>
+  getRequest<DirectoryTeamsPage>(
+    `/directory/teams?${new URLSearchParams({ q: query, offset: String(offset) })}`,
+    "teams",
     signal,
   );
 

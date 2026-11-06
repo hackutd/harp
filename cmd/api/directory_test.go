@@ -20,6 +20,7 @@ func directoryRouter(app *application) chi.Router {
 	r := chi.NewRouter()
 	r.Use(app.DirectoryAccessMiddleware)
 	r.Get("/", app.listDirectoryHandler)
+	r.Get("/teams", app.listDirectoryTeamsHandler)
 	r.Get("/{userID}/photo", app.getDirectoryPhotoHandler)
 	r.Put("/{userID}/hidden", app.setDirectoryHiddenHandler)
 	r.Put("/me", app.updateMyDirectoryProfileHandler)
