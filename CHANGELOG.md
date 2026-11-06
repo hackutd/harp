@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.26.0](https://github.com/hackutd/harp/compare/v0.25.0...v0.26.0) (2026-11-06)
+
+
+### Features
+
+* **directory:** add a read-only Teams tab ([#345](https://github.com/hackutd/harp/issues/345)) ([16a8416](https://github.com/hackutd/harp/commit/16a8416d30330a3c26bfeceb6ca9fdcb6b8af08c))
+* **emails:** add SendGrid unsubscribe links to custom emails ([#326](https://github.com/hackutd/harp/issues/326)) ([9a47534](https://github.com/hackutd/harp/commit/9a4753418d7b9ff3ad8c2aab6b9c218aae5c1de7))
+* **hardware:** labelled 3D print button and locked print form ([#347](https://github.com/hackutd/harp/issues/347)) ([20dedfa](https://github.com/hackutd/harp/commit/20dedfadad9ec431d827f646b4fafc1bf53eef8e))
+* **hardware:** lend event hardware through team requests ([#334](https://github.com/hackutd/harp/issues/334)) ([449af4f](https://github.com/hackutd/harp/commit/449af4f455ddda1d941dc5e3930a0b4fd474e404))
+* **hardware:** share desk controls and compact printer previews ([d0c636f](https://github.com/hackutd/harp/commit/d0c636f26c6d305d2fec80354f44b44f3a3037ef))
+* **nav:** unread count on Notifications and a Create team circle ([#348](https://github.com/hackutd/harp/issues/348)) ([5a60201](https://github.com/hackutd/harp/commit/5a60201aca2ea7ec51347ccb30043cacb93435f9))
+* **notifications:** push back selected scheduled notifications ([#341](https://github.com/hackutd/harp/issues/341)) ([89abc7f](https://github.com/hackutd/harp/commit/89abc7f497c1cd3673e67ddea138950c152473a6))
+* **portal:** show checked-in status on the hacker status card ([#332](https://github.com/hackutd/harp/issues/332)) ([b1dd593](https://github.com/hackutd/harp/commit/b1dd5932c13134511641d6ca27c6bde7d5435fdd))
+* **prints:** add 3D print requests and a team requests page ([#336](https://github.com/hackutd/harp/issues/336)) ([5988ca1](https://github.com/hackutd/harp/commit/5988ca183b7abf84f5f02acc8a9094a126e4be4c))
+* **prints:** let hackers reply to the desk in text ([#344](https://github.com/hackutd/harp/issues/344)) ([6baf0f9](https://github.com/hackutd/harp/commit/6baf0f9c295088dd983116039a50115b16257e74))
+* **rsvp:** give up pending spots and let hackers withdraw ([#333](https://github.com/hackutd/harp/issues/333)) ([c314666](https://github.com/hackutd/harp/commit/c314666ca36e0dac5b12e06e7838b255f23ef956))
+* **scans:** flag under-18 hackers and cut scan round trips ([#349](https://github.com/hackutd/harp/issues/349)) ([65f68ff](https://github.com/hackutd/harp/commit/65f68ff3b7aff8a08c6df0e19c769300f18434e4))
+* **sponsors:** fold challenge tracks into sponsors ([#342](https://github.com/hackutd/harp/issues/342)) ([15149ab](https://github.com/hackutd/harp/commit/15149ab5fbf64c986502d4ef36e7b57937e29ebe))
+* **superadmin:** admit a hacker by email from the danger zone ([#346](https://github.com/hackutd/harp/issues/346)) ([a04447f](https://github.com/hackutd/harp/commit/a04447ff8116e5f7798374aba00140da0d780d2c))
+* **teams:** central teams with invites, and sponsor code pools ([#343](https://github.com/hackutd/harp/issues/343)) ([4935e4e](https://github.com/hackutd/harp/commit/4935e4e277ce76d738bc3392a3a42b7df1325b63))
+* **wallet:** official Wallet badge and a Zero Day event pass ([#338](https://github.com/hackutd/harp/issues/338)) ([9408c67](https://github.com/hackutd/harp/commit/9408c67a4c70fd555f5e2529b47fa4c8e63d292d))
+
+
+### Bug Fixes
+
+* **hardware:** size the requests panel to the request count ([#335](https://github.com/hackutd/harp/issues/335)) ([beefa09](https://github.com/hackutd/harp/commit/beefa0901bb82f9546615c24ffda1bf489d67b28))
+* **portal:** keep the custom cursor on the login page only ([#350](https://github.com/hackutd/harp/issues/350)) ([1110405](https://github.com/hackutd/harp/commit/111040563487ed08045305c0773030dbb57b8980))
+* **prints:** name the pickup spot ECSW 1.160 - Workshop ([#339](https://github.com/hackutd/harp/issues/339)) ([b7531fa](https://github.com/hackutd/harp/commit/b7531fa1aeb4e49bbec441fdaf2f91738b4d4e07))
+* sign person QR codes and confirm directory actions ([#331](https://github.com/hackutd/harp/issues/331)) ([c40c6e7](https://github.com/hackutd/harp/commit/c40c6e787029ebba0f397adf5b13756b65bba13c))
+* **wallet:** ship poster art as artwork.png and move email to a field ([#340](https://github.com/hackutd/harp/issues/340)) ([ecd0474](https://github.com/hackutd/harp/commit/ecd04743a99016994b5c4cbefc86e54d5e7ba7cd))
+
 ## [0.25.0](https://github.com/hackutd/harp/compare/v0.24.0...v0.25.0) (2026-10-28)
 
 
