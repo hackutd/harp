@@ -444,106 +444,6 @@
   }
 }
 
-/*
- * Cyberpunk 2077 cursor set, copied from zero-day-2026. Hotspots come from the
- * original .cur headers, scaled with the art from 32px down to 28px. Each value
- * falls back to the native keyword if the image fails.
- *
- * Hacker and public pages only: AdminLayout puts .admin-portal on <body> (body,
- * not the layout, so Radix portals are covered too) and keeps native cursors.
- */
-:root {
-  --cp-arrow:
-    image-set(
-        url("/cursors/cp-arrow.png") 1x,
-        url("/cursors/cp-arrow@2x.png") 2x
-      )
-      0 7,
-    auto;
-  --cp-beam:
-    image-set(url("/cursors/cp-beam.png") 1x, url("/cursors/cp-beam@2x.png") 2x)
-      15 13,
-    text;
-  --cp-hand:
-    image-set(url("/cursors/cp-link.png") 1x, url("/cursors/cp-link@2x.png") 2x)
-      5 4,
-    pointer;
-}
-
-/* Light theme: the same art recoloured to the hacker blue of the link icons. */
-body.theme-light {
-  --cp-arrow:
-    image-set(
-        url("/cursors/cp-arrow-light.png") 1x,
-        url("/cursors/cp-arrow-light@2x.png") 2x
-      )
-      0 7,
-    auto;
-  --cp-beam:
-    image-set(
-        url("/cursors/cp-beam-light.png") 1x,
-        url("/cursors/cp-beam-light@2x.png") 2x
-      )
-      15 13,
-    text;
-  --cp-hand:
-    image-set(
-        url("/cursors/cp-link-light.png") 1x,
-        url("/cursors/cp-link-light@2x.png") 2x
-      )
-      5 4,
-    pointer;
-}
-
-/* Base layer, so cursor-* utilities (not-allowed, grab, ...) still win. */
-@layer base {
-  body:not(.admin-portal) {
-    cursor: var(--cp-arrow);
-  }
-  body:not(.admin-portal) :is(input, textarea, [contenteditable="true"]) {
-    cursor: var(--cp-beam);
-  }
-  body:not(.admin-portal)
-    :is(
-      a[href],
-      label,
-      button:not(:disabled),
-      [role="button"]:not(:disabled),
-      [role="tab"]:not([data-disabled]):not([aria-disabled="true"]),
-      [role="menuitem"]:not([data-disabled]):not([aria-disabled="true"]),
-      [role="menuitemcheckbox"]:not([data-disabled]):not(
-          [aria-disabled="true"]
-        ),
-      [role="menuitemradio"]:not([data-disabled]):not([aria-disabled="true"]),
-      [role="option"]:not([data-disabled]):not([aria-disabled="true"]),
-      [role="switch"]:not(:disabled),
-      select:not(:disabled),
-      summary
-    ) {
-    cursor: var(--cp-hand);
-  }
-}
-
-/* Many components set the cursor-pointer utility explicitly, which beats the
-   base layer and would show the native hand; swap it for the custom one. */
-@layer utilities {
-  body:not(.admin-portal) .cursor-pointer:not(:disabled) {
-    cursor: var(--cp-hand);
-  }
-}
-
-/* Sonner injects unlayered CSS at runtime (cursor: pointer on the toast's
-   action, cancel and close buttons), which beats every layer above, so the
-   toasts need their own unlayered rules with higher specificity. */
-body:not(.admin-portal) [data-sonner-toast] {
-  cursor: var(--cp-arrow);
-}
-body:not(.admin-portal)
-  [data-sonner-toast]
-  :is([data-button], [data-close-button]):not([data-disabled="true"]) {
-  cursor: var(--cp-hand);
-}
-
 /* Custom fast spin animation */
 @keyframes spin-fast {
   from {
@@ -706,7 +606,7 @@ body.theme-dark .ticket-dialog[data-slot="dialog-content"] {
     0 0 0 0.6cqw #04211b,
     0 0 0 0.9cqw #0bd99a,
     0 0 3cqw rgb(0 255 168 / 0.7);
-  cursor: var(--cp-hand);
+  cursor: pointer;
   animation: ticket-button-press 0.4s ease-in-out both;
 }
 

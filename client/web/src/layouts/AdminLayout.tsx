@@ -123,8 +123,7 @@ export default function AdminLayout() {
   const theme = useTheme();
   useApplyPortalTheme(theme);
 
-  // On <body> rather than the wrapper so Radix portals are covered too. The
-  // hacker-side custom cursors in index.css are switched off under this class.
+  // On <body> rather than the wrapper so Radix portals are covered too.
   useLayoutEffect(() => {
     document.body.classList.add("admin-portal");
     return () => document.body.classList.remove("admin-portal");
