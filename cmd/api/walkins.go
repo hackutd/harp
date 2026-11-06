@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/hackutd/harp/internal/store"
@@ -20,6 +21,17 @@ type PromoteWalkInsPayload struct {
 type PromoteWalkInsResponse struct {
 	PromotedCount int          `json:"promoted_count"`
 	Promoted      []store.User `json:"promoted"`
+}
+
+type AdmitHackerPayload struct {
+	Email string `json:"email" validate:"required,email"`
+}
+
+type AdmitHackerResponse struct {
+	UserID           string  `json:"user_id"`
+	Email            string  `json:"email"`
+	AlreadyCheckedIn bool    `json:"already_checked_in"`
+	MealGroup        *string `json:"meal_group"`
 }
 
 // getWalkInsHandler returns the current walk-in queue depth and pending entries
@@ -106,6 +118,118 @@ func (app *application) promoteWalkInsHandler(w http.ResponseWriter, r *http.Req
 	if err := app.jsonResponse(w, http.StatusOK, PromoteWalkInsResponse{
 		PromotedCount: len(promoted),
 		Promoted:      promoted,
+	}); err != nil {
+		app.internalServerError(w, r, err)
+	}
+}
+
+// admitHackerHandler lets a hacker in by email, skipping every door gate
+//
+//	@Summary		Admit a hacker by email (Super Admin)
+//	@Description	The door bypass: makes the account with this email an accepted hacker, released and RSVP-confirmed whatever their application said, takes them out of the walk-in queue, and records a check-in scan unless they already have one. They can then do everything a checked-in hacker can (directory, teams, hardware, prints, codes). The account must exist, so the person signs in once first, and must be a hacker. Sends no email.
+//	@Tags			superadmin/walk-ins
+//	@Accept			json
+//	@Produce		json
+//	@Param			body	body		AdmitHackerPayload	true	"Email of the account to admit"
+//	@Success		200		{object}	AdmitHackerResponse
+//	@Failure		400		{object}	object{error=string}
+//	@Failure		401		{object}	object{error=string}
+//	@Failure		403		{object}	object{error=string}
+//	@Failure		404		{object}	object{error=string}
+//	@Failure		500		{object}	object{error=string}
+//	@Security		CookieAuth
+//	@Router			/superadmin/admit [post]
+func (app *application) admitHackerHandler(w http.ResponseWriter, r *http.Request) {
+	var req AdmitHackerPayload
+	if err := readJSON(w, r, &req); err != nil {
+		app.badRequestResponse(w, r, err)
+		return
+	}
+	if err := Validate.Struct(req); err != nil {
+		app.badRequestResponse(w, r, err)
+		return
+	}
+
+	admin := getUserFromContext(r.Context())
+	if admin == nil {
+		app.unauthorizedErrorResponse(w, r, errors.New("user not in context"))
+		return
+	}
+
+	user, err := app.store.Users.GetByEmail(r.Context(), req.Email)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeJSONError(w, http.StatusNotFound,
+				fmt.Sprintf("no HARP account uses %s: have them sign in once, then try again", req.Email))
+			return
+		}
+		app.internalServerError(w, r, err)
+		return
+	}
+	// Organizers and sponsors already get in by role, and a hacker row for one
+	// would put them in hacker-only lists.
+	if user.Role != store.RoleHacker {
+		what := "an organizer"
+		if user.Role == store.RoleSponsor {
+			what = "a sponsor"
+		}
+		app.badRequestResponse(w, r, fmt.Errorf("%s is %s, not a hacker", user.Email, what))
+		return
+	}
+
+	scanTypes, err := app.store.Settings.GetScanTypes(r.Context())
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
+	var checkIn *store.ScanType
+	var checkInTypes []string
+	for i := range scanTypes {
+		if scanTypes[i].Category != store.ScanCategoryCheckIn {
+			continue
+		}
+		checkInTypes = append(checkInTypes, scanTypes[i].Name)
+		if checkIn == nil && scanTypes[i].IsActive {
+			checkIn = &scanTypes[i]
+		}
+	}
+	if checkIn == nil {
+		app.badRequestResponse(w, r, errors.New("no check-in scan type is turned on: add one under scan types"))
+		return
+	}
+
+	if err := app.store.Application.Admit(r.Context(), user.ID, admin.ID); err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
+
+	checkedIn, err := app.store.Scans.HasCheckIn(r.Context(), user.ID, checkInTypes)
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
+	if !checkedIn {
+		scan := &store.Scan{UserID: user.ID, ScanType: checkIn.Name, ScannedBy: &admin.ID, Points: checkIn.Points}
+		// A conflict is a check-in scan landing at the same moment: they're in either way.
+		if err := app.store.Scans.Create(r.Context(), scan); err != nil && !errors.Is(err, store.ErrConflict) {
+			app.internalServerError(w, r, err)
+			return
+		}
+	}
+
+	mealGroup := app.assignMealGroup(r.Context(), user.ID)
+
+	app.requestLogger(r).Infow("hacker admitted by super admin",
+		"actor_id", admin.ID,
+		"user_id", user.ID,
+		"already_checked_in", checkedIn,
+	)
+
+	if err := app.jsonResponse(w, http.StatusOK, AdmitHackerResponse{
+		UserID:           user.ID,
+		Email:            user.Email,
+		AlreadyCheckedIn: checkedIn,
+		MealGroup:        mealGroup,
 	}); err != nil {
 		app.internalServerError(w, r, err)
 	}

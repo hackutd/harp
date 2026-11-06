@@ -4,7 +4,10 @@ export type ScanTypeCategory =
   | "swag"
   | "other"
   | "walk_in"
-  | "shop";
+  | "shop"
+  | "ctf"
+  | "workshop"
+  | "fun";
 
 export interface ScanType {
   name: string;

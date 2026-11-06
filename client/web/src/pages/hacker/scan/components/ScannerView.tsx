@@ -5,10 +5,13 @@ import {
   IconChevronRight,
   IconCircleCheck,
   IconCircleX,
+  IconConfetti,
   IconDoorEnter,
   IconDots,
+  IconFlag,
   IconFolder,
   IconGift,
+  IconPresentation,
   IconScan,
   IconShoppingCart,
   IconToolsKitchen2,
@@ -39,6 +42,9 @@ const CATEGORY_ICONS: Record<ScanTypeCategory, TablerIcon> = {
   other: IconDots,
   walk_in: IconDoorEnter,
   shop: IconShoppingCart,
+  ctf: IconFlag,
+  workshop: IconPresentation,
+  fun: IconConfetti,
 };
 
 const CATEGORY_LABELS: Record<ScanTypeCategory, string> = {
@@ -48,6 +54,9 @@ const CATEGORY_LABELS: Record<ScanTypeCategory, string> = {
   other: "Other",
   walk_in: "Walk-in",
   shop: "Shop",
+  ctf: "CTF",
+  workshop: "Workshops",
+  fun: "Fun events",
 };
 
 // Failures say which kind they are: a repeat, a refusal about the person, or

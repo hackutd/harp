@@ -91,6 +91,7 @@ type ApplicationRepository interface {
 	SubmitRSVP(ctx context.Context, app *Application) error
 	WithdrawRSVP(ctx context.Context, app *Application) error
 	ForfeitPendingRSVPs(ctx context.Context, ids []string) (int64, error)
+	Admit(ctx context.Context, userID, admittedBy string) error
 	SubmitTravelRSVP(ctx context.Context, app *Application) error
 	List(ctx context.Context, filters ApplicationListFilters, cursor *ApplicationCursor, direction PaginationDirection, limit int) (*ApplicationListResult, error)
 	GetStats(ctx context.Context) (*ApplicationStats, error)
