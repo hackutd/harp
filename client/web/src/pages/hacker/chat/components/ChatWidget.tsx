@@ -201,7 +201,7 @@ function PoyoLauncher({ ref, open, onClick }: PoyoLauncherProps) {
       <span
         aria-hidden
         className={cn(
-          "absolute top-1 right-0 flex size-4.5 items-center justify-center rounded-full bg-tide text-white transition-opacity duration-300",
+          "absolute top-0 right-1 flex size-4.5 items-center justify-center rounded-full bg-tide text-white transition-opacity duration-300",
           (arrival !== "here" || open) && "opacity-0",
         )}
       >
