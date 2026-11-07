@@ -1,6 +1,9 @@
 import {
+  IconDoorEnter,
+  IconLogin,
   IconPencil,
   IconRotate,
+  IconSend,
   IconThumbDown,
   IconThumbUp,
 } from "@tabler/icons-react";
@@ -108,6 +111,14 @@ function StatStrip({
   );
 }
 
+function formatCheckInTime(iso: string) {
+  return new Date(iso).toLocaleString([], {
+    weekday: "short",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
 function formatTravelAmount(
   cents: number | null | undefined,
   fallback: string,
@@ -122,32 +133,40 @@ function formatTravelAmount(
 }
 
 /**
- * Resets discard what the hacker submitted and cannot be undone, so each one
- * goes through a dialog that spells out what is lost.
+ * Resets and overrides that discard or skip what the hacker did go through a
+ * dialog that spells out what changes. Resets are ghost links; event-day
+ * actions are outline buttons.
  */
-function ConfirmResetButton({
+function ConfirmButton({
   label,
   title,
   description,
   disabled,
   onConfirm,
+  icon,
 }: {
   label: string;
   title: string;
   description: string;
   disabled: boolean;
   onConfirm: () => void;
+  /** Given for an event-day action; a reset shows the rotate icon. */
+  icon?: ReactNode;
 }) {
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
         <Button
           size="sm"
-          variant="ghost"
-          className="-ml-2 cursor-pointer font-normal text-muted-foreground"
+          variant={icon ? "outline" : "ghost"}
+          className={
+            icon
+              ? "w-40 cursor-pointer justify-start font-normal shadow-none"
+              : "-ml-2 cursor-pointer font-normal text-muted-foreground"
+          }
           disabled={disabled}
         >
-          <IconRotate className="h-3.5 w-3.5" />
+          {icon ?? <IconRotate className="h-3.5 w-3.5" />}
           {label}
         </Button>
       </AlertDialogTrigger>
@@ -182,6 +201,11 @@ interface GradingPanelProps {
   ) => void;
   onResetRSVP: () => void;
   onResetTravelRSVP: () => void;
+  onSetRSVP: (rsvpStatus: Exclude<RSVPStatus, "pending">) => void;
+  onRelease: () => void;
+  onCheckIn: () => void;
+  onUndoCheckIn: () => void;
+  onAdmit: () => void;
 }
 
 export const GradingPanel = memo(function GradingPanel({
@@ -194,6 +218,11 @@ export const GradingPanel = memo(function GradingPanel({
   onGradeTravel,
   onResetRSVP,
   onResetTravelRSVP,
+  onSetRSVP,
+  onRelease,
+  onCheckIn,
+  onUndoCheckIn,
+  onAdmit,
 }: GradingPanelProps) {
   const [approvalOpen, setApprovalOpen] = useState(false);
   const [approvalAmount, setApprovalAmount] = useState("");
@@ -233,6 +262,17 @@ export const GradingPanel = memo(function GradingPanel({
     : listItem.status === "rejected"
       ? "Travel cannot be decided on a rejected application."
       : null;
+  const releasable =
+    (listItem.status === "accepted" ||
+      listItem.status === "waitlisted" ||
+      listItem.status === "rejected") &&
+    listItem.released_status !== listItem.status;
+  // Already everything Admit would make them.
+  const admitted =
+    listItem.status === "accepted" &&
+    listItem.released_status === "accepted" &&
+    listItem.rsvp_status === "confirmed" &&
+    !!listItem.checked_in_at;
   const canEditCurrentApproval =
     listItem.travel_status === "approved" && listItem.status !== "rejected";
 
@@ -380,6 +420,27 @@ export const GradingPanel = memo(function GradingPanel({
                 Edit
               </Button>
             </div>
+            {/* A decision waits for a release; this one skips the wait */}
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-sm text-muted-foreground">
+                Hacker sees{" "}
+                <span className="text-foreground capitalize">
+                  {listItem.released_status ?? "no decision"}
+                </span>
+              </span>
+              {releasable && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="w-40 cursor-pointer justify-start font-normal shadow-none"
+                  disabled={grading}
+                  onClick={onRelease}
+                >
+                  <IconSend className="h-3.5 w-3.5" />
+                  Release {listItem.status}
+                </Button>
+              )}
+            </div>
           </div>
         </div>
       </section>
@@ -470,7 +531,7 @@ export const GradingPanel = memo(function GradingPanel({
                   </Button>
                 )}
                 {listItem.travel_rsvp_status !== "pending" && (
-                  <ConfirmResetButton
+                  <ConfirmButton
                     label="Reset travel form"
                     title="Reset this hacker's travel form?"
                     description="Their submitted travel details are cleared and their uploaded receipts are deleted, so they can fill the form in again — and the travel decision becomes editable. This cannot be undone."
@@ -610,29 +671,109 @@ export const GradingPanel = memo(function GradingPanel({
         </section>
       )}
 
-      {/* RSVP — one-shot, so a mistaken decline needs a reset to undo */}
-      {(listItem.status === "accepted" ||
-        listItem.rsvp_status !== "pending") && (
-        <section aria-label="RSVP" className="px-5 py-5">
-          <div className="flex items-baseline justify-between gap-3">
-            <h3 className={SECTION_TITLE}>RSVP</h3>
-            <span className="text-sm">
-              {RSVP_STATUS_LABELS[listItem.rsvp_status]}
-            </span>
+      {/* Event day — RSVP and check-in overrides that skip the scanner's gates */}
+      <section aria-label="Event day">
+        <SectionHeader
+          title="Event day"
+          aside={
+            listItem.checked_in_at
+              ? `Checked in ${formatCheckInTime(listItem.checked_in_at)}`
+              : "Not checked in"
+          }
+          ruled
+        />
+        <div className="space-y-2 px-5 py-5">
+          <div className="flex items-center justify-between gap-3">
+            <Label
+              htmlFor="grading-rsvp-override"
+              className="text-sm font-normal text-muted-foreground"
+            >
+              RSVP
+            </Label>
+            <Select
+              value={listItem.rsvp_status}
+              disabled={grading}
+              onValueChange={(value) => {
+                if (value !== listItem.rsvp_status && value !== "pending") {
+                  onSetRSVP(value as Exclude<RSVPStatus, "pending">);
+                }
+              }}
+            >
+              <SelectTrigger
+                id="grading-rsvp-override"
+                size="sm"
+                className="w-40 cursor-pointer shadow-none"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="end">
+                {/* Pending clears the answers, so it goes through Reset RSVP */}
+                {(Object.keys(RSVP_STATUS_LABELS) as RSVPStatus[]).map(
+                  (status) => (
+                    <SelectItem
+                      key={status}
+                      value={status}
+                      disabled={status === "pending"}
+                    >
+                      {RSVP_STATUS_LABELS[status]}
+                    </SelectItem>
+                  ),
+                )}
+              </SelectContent>
+            </Select>
           </div>
-          {listItem.rsvp_status !== "pending" && (
-            <div className="mt-2">
-              <ConfirmResetButton
-                label="Reset RSVP"
-                title="Reset this hacker's RSVP?"
-                description="They will be able to claim or decline their spot again. Their travel form answers and uploaded receipts are cleared with it, since those only exist under a claimed spot. This cannot be undone."
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-sm text-muted-foreground">Check-in</span>
+            {listItem.checked_in_at ? (
+              <ConfirmButton
+                label="Undo check-in"
+                icon={<IconRotate className="h-3.5 w-3.5" />}
+                title="Undo this hacker's check-in?"
+                description="Their check-in scan and the points it gave are deleted, so they have to check in again before meals, swag or the shop. Their other scans and meal group are kept."
                 disabled={grading}
-                onConfirm={onResetRSVP}
+                onConfirm={onUndoCheckIn}
+              />
+            ) : (
+              <ConfirmButton
+                label="Check in"
+                icon={<IconLogin className="h-3.5 w-3.5" />}
+                title="Check this hacker in?"
+                description={
+                  "They get the check-in points and a meal group, and can use meals, swag and the shop." +
+                  (listItem.status === "accepted" &&
+                  listItem.rsvp_status === "confirmed"
+                    ? ""
+                    : ` They're ${listItem.status} with RSVP "${RSVP_STATUS_LABELS[listItem.rsvp_status]}", which the scanner may refuse; this checks them in anyway.`)
+                }
+                disabled={grading}
+                onConfirm={onCheckIn}
+              />
+            )}
+          </div>
+          {!admitted && (
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-sm text-muted-foreground">All at once</span>
+              <ConfirmButton
+                label="Admit"
+                icon={<IconDoorEnter className="h-3.5 w-3.5" />}
+                title="Admit this hacker?"
+                description="Marks them accepted and shows it to them now, claims their spot and checks them in, whatever their application said. Sends no email."
+                disabled={grading}
+                onConfirm={onAdmit}
               />
             </div>
           )}
-        </section>
-      )}
+          {listItem.rsvp_status !== "pending" && (
+            <ConfirmButton
+              label="Reset RSVP"
+              title="Reset this hacker's RSVP?"
+              description="They will be able to claim or decline their spot again. Their travel form answers and uploaded receipts are cleared with it, since those only exist under a claimed spot. This cannot be undone."
+              disabled={grading}
+              onConfirm={onResetRSVP}
+            />
+          )}
+        </div>
+      </section>
 
       {/* Reviewer Notes */}
       <section aria-label="Reviewer notes">

@@ -695,6 +695,10 @@ func (app *application) mount() http.Handler {
 						// Repair hatches for the one-shot hacker RSVPs
 						r.Post("/rsvp/forfeit", app.forfeitRSVPsHandler)
 						r.Post("/{applicationID}/rsvp/reset", app.resetApplicationRSVPHandler)
+						r.Patch("/{applicationID}/rsvp-status", app.setApplicationRSVPStatusHandler)
+						r.Post("/{applicationID}/release", app.releaseApplicationDecisionHandler)
+						r.Post("/{applicationID}/check-in", app.checkInApplicationHandler)
+						r.Delete("/{applicationID}/check-in", app.undoCheckInHandler)
 						r.Post("/{applicationID}/travel-rsvp/reset", app.resetApplicationTravelRSVPHandler)
 					})
 

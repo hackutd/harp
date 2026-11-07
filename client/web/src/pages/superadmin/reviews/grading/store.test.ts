@@ -19,6 +19,13 @@ const gradingApi = vi.hoisted(() => ({
   updateApplicationAsAdmin: vi.fn(),
   requestApplicationResumeUploadURL: vi.fn(),
   deleteApplicationResume: vi.fn(),
+  checkInApplication: vi.fn(),
+  undoApplicationCheckIn: vi.fn(),
+}));
+
+const settingsApi = vi.hoisted(() => ({ admitHacker: vi.fn() }));
+vi.mock("@/pages/superadmin/settings/api", () => ({
+  admitHacker: settingsApi.admitHacker,
 }));
 
 const hackerApi = vi.hoisted(() => ({
@@ -40,6 +47,8 @@ vi.mock("./api", () => ({
   requestApplicationResumeUploadURL:
     gradingApi.requestApplicationResumeUploadURL,
   deleteApplicationResume: gradingApi.deleteApplicationResume,
+  checkInApplication: gradingApi.checkInApplication,
+  undoApplicationCheckIn: gradingApi.undoApplicationCheckIn,
 }));
 
 vi.mock("@/pages/hacker/apply/api", () => ({
@@ -485,5 +494,62 @@ describe("grading store: resume", () => {
     expect(ok).toBe(true);
     expect(useGradingStore.getState().detail?.resume_path).toBeNull();
     expect(useGradingStore.getState().applications[0].has_resume).toBe(false);
+  });
+});
+
+describe("grading store: event-day overrides", () => {
+  beforeEach(() => {
+    useGradingStore.getState().reset();
+    useGradingStore.setState({ applications: [app("1"), app("2")] });
+  });
+
+  it("checks in and undoes it on the right row only", async () => {
+    gradingApi.checkInApplication.mockResolvedValue({
+      status: 200,
+      data: { checked_in_at: "2026-11-07T15:00:00Z", meal_group: "A" },
+    });
+    await useGradingStore.getState().checkIn("1");
+    const [first, second] = useGradingStore.getState().applications;
+    expect(first.checked_in_at).toBe("2026-11-07T15:00:00Z");
+    expect(second.checked_in_at).toBeNull();
+    expect(useGradingStore.getState().grading).toBe(false);
+
+    gradingApi.undoApplicationCheckIn.mockResolvedValue({
+      status: 200,
+      data: { removed: 1 },
+    });
+    await useGradingStore.getState().undoCheckIn("1");
+    expect(useGradingStore.getState().applications[0].checked_in_at).toBeNull();
+  });
+
+  it("admits by the row's email and marks every step done", async () => {
+    settingsApi.admitHacker.mockResolvedValue({
+      status: 200,
+      data: {
+        user_id: "u2",
+        email: "2@example.com",
+        already_checked_in: false,
+        meal_group: null,
+      },
+    });
+    await useGradingStore.getState().admit("2");
+    expect(settingsApi.admitHacker).toHaveBeenCalledWith("2@example.com");
+    const row = useGradingStore.getState().applications[1];
+    expect(row).toMatchObject({
+      status: "accepted",
+      released_status: "accepted",
+      rsvp_status: "confirmed",
+    });
+    expect(row.checked_in_at).not.toBeNull();
+  });
+
+  it("leaves the row alone when check-in fails", async () => {
+    gradingApi.checkInApplication.mockResolvedValue({
+      status: 409,
+      error: "already checked in",
+    });
+    await useGradingStore.getState().checkIn("1");
+    expect(useGradingStore.getState().applications[0].checked_in_at).toBeNull();
+    expect(toast.error).toHaveBeenCalledWith("already checked in");
   });
 });

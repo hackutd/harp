@@ -962,6 +962,73 @@ func (s *ApplicationsStore) SetStatus(ctx context.Context, id string, status App
 	return &app, nil
 }
 
+// SetRSVPStatus is a super admin's override of the hacker's RSVP. The answers
+// are kept; a claimed or declined spot gets a submission time if it has none.
+// Returning to pending goes through ResetRSVP, which clears the answers.
+func (s *ApplicationsStore) SetRSVPStatus(ctx context.Context, id string, status RSVPStatus) (*Application, error) {
+	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
+	defer cancel()
+
+	query := `
+		UPDATE applications
+		SET rsvp_status = $2,
+		    rsvp_submitted_at = CASE WHEN $2::rsvp_status IN ('confirmed', 'declined')
+		        THEN COALESCE(rsvp_submitted_at, NOW()) ELSE rsvp_submitted_at END,
+		    updated_at = NOW()
+		WHERE id = $1
+		RETURNING ` + applicationSelectCols
+
+	var app Application
+	if err := scanApplication(s.db.QueryRowContext(ctx, query, id, status), &app); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	return &app, nil
+}
+
+// ReleaseDecision shows one application's current decision to its hacker now,
+// outside a batch release. Like Admit it clears decision_release_id, so undoing
+// an earlier release can't take it back. ErrConflict when the status is not a
+// decision (draft or submitted), ErrNotFound when there is no such application.
+func (s *ApplicationsStore) ReleaseDecision(ctx context.Context, id string) (*Application, error) {
+	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
+	defer cancel()
+
+	query := `
+		UPDATE applications a
+		SET released_status = a.status,
+		    released_travel_status = ` + releasableTravelStatusSQL + `,
+		    released_travel_amount_cents = ` + releasableTravelAmountSQL + `,
+		    decision_release_id = NULL,
+		    decision_released_at = NOW(),
+		    decision_email_sent_at = CASE WHEN a.released_status IS DISTINCT FROM a.status
+		        THEN NULL ELSE a.decision_email_sent_at END,
+		    announcement_email_sent_at = CASE WHEN a.released_status IS DISTINCT FROM a.status
+		        THEN NULL ELSE a.announcement_email_sent_at END,
+		    updated_at = NOW()
+		WHERE a.id = $1 AND a.status IN ('accepted', 'waitlisted', 'rejected')
+		RETURNING ` + applicationSelectCols
+
+	var app Application
+	err := scanApplication(s.db.QueryRowContext(ctx, query, id), &app)
+	if errors.Is(err, sql.ErrNoRows) {
+		var exists bool
+		if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM applications WHERE id = $1)`, id).Scan(&exists); err != nil {
+			return nil, err
+		}
+		if !exists {
+			return nil, ErrNotFound
+		}
+		return nil, ErrConflict
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &app, nil
+}
+
 // SetTravelStatus sets the travel reimbursement decision on an application.
 // The WHERE clause enforces the state machine in SQL:
 //   - the applicant must have requested travel (travel_status != 'not_requested')

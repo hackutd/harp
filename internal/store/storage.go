@@ -105,6 +105,8 @@ type ApplicationRepository interface {
 	SetTravelStatus(ctx context.Context, id string, status TravelStatus, approvedAmountCents *int64) (*Application, error)
 	GetFormOperationsStats(ctx context.Context) (*FormOperationsStats, error)
 	ResetRSVP(ctx context.Context, id string) (*Application, []string, error)
+	SetRSVPStatus(ctx context.Context, id string, status RSVPStatus) (*Application, error)
+	ReleaseDecision(ctx context.Context, id string) (*Application, error)
 	ResetTravelRSVP(ctx context.Context, id string) (*Application, []string, error)
 	GetDecisionEmailRecipients(ctx context.Context, statuses []ApplicationStatus, kind DecisionEmailKind, onlyUnsent bool, releaseID string) ([]DecisionEmailRecipient, error)
 	CountSubmittedByStatus(ctx context.Context, before time.Time) (map[ApplicationStatus]int, error)
@@ -215,6 +217,7 @@ type ScansRepository interface {
 	GetByUserID(ctx context.Context, userID string) ([]Scan, error)
 	GetStats(ctx context.Context) ([]ScanStat, error)
 	HasCheckIn(ctx context.Context, userID string, checkInTypes []string) (bool, error)
+	DeleteCheckIns(ctx context.Context, userID string, checkInTypes []string) (int64, error)
 	GetTotalPointsByUserID(ctx context.Context, userID string) (int, error)
 	RebalanceStats(ctx context.Context) ([]ScanStat, error)
 }
