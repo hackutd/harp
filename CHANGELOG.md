@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.30.0](https://github.com/hackutd/harp/compare/v0.29.0...v0.30.0) (2026-11-07)
+
+
+### Features
+
+* **codes:** super admin toggle to open sponsor codes when hacking starts ([#363](https://github.com/hackutd/harp/issues/363)) ([e755be8](https://github.com/hackutd/harp/commit/e755be855019a02e27770788c95dacf5c5dc37f0))
+
 ## [0.29.0](https://github.com/hackutd/harp/compare/v0.28.0...v0.29.0) (2026-11-07)
 
 
