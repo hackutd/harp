@@ -7,6 +7,7 @@ import {
   IconClipboardList,
   IconCpu,
   IconDoorEnter,
+  IconGavel,
   IconGift,
   IconHeartHandshake,
   IconKey,
@@ -109,6 +110,7 @@ const SUPER_ADMIN_NAV: SidebarNavItem[] = [
     end: false,
   },
   { label: "Codes", to: "/admin/sa/codes", icon: IconKey, end: false },
+  { label: "Jury", to: "/admin/sa/jury", icon: IconGavel, end: false },
   {
     label: "Sponsor Portal",
     to: "/admin/sa/sponsor-portal",

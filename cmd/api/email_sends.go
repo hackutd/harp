@@ -324,7 +324,7 @@ func (app *application) queueEmailSend(r *http.Request, payload SendEmailPayload
 	go func() {
 		defer app.backgroundJobs.Done()
 		defer app.emailSendInFlight.Store(false)
-		app.dispatchEmailSend(send.ID, t, recipients)
+		app.dispatchEmailSend(send.ID, t, recipients, nil)
 		app.dispatchEmailSendPush(send.ID, pushSubs)
 	}()
 
@@ -337,8 +337,9 @@ func (app *application) queueEmailSend(r *http.Request, payload SendEmailPayload
 }
 
 // dispatchEmailSend emails every recipient with bounded concurrency, recording
-// each outcome. It runs outside the request, so it must not use its context.
-func (app *application) dispatchEmailSend(sendID string, t mailer.Template, recipients []store.EmailRecipient) {
+// each outcome. fill, when set, adds a recipient's own fields to their data.
+// It runs outside the request, so it must not use its context.
+func (app *application) dispatchEmailSend(sendID string, t mailer.Template, recipients []store.EmailRecipient, fill func(*mailer.TemplateData, store.EmailRecipient)) {
 	var (
 		wg        sync.WaitGroup
 		mu        sync.Mutex
@@ -360,6 +361,9 @@ func (app *application) dispatchEmailSend(sendID string, t mailer.Template, reci
 			if rec.UserID != nil {
 				data.UserID = *rec.UserID
 				data.QRCode = app.personCode(*rec.UserID)
+			}
+			if fill != nil {
+				fill(&data, rec)
 			}
 
 			sendErr := app.mailer.SendTemplate(rec.Email, deref(rec.FirstName), t, data)

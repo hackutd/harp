@@ -149,6 +149,9 @@ const CodeRequestsAdminPage = lazy(
 const SuperAdminCodesPage = lazy(
   () => import("@/pages/superadmin/codes/CodesPage"),
 );
+const SuperAdminJuryPage = lazy(
+  () => import("@/pages/superadmin/jury/JuryPage"),
+);
 
 export const router = createBrowserRouter([
   {
@@ -465,6 +468,16 @@ export const router = createBrowserRouter([
               <RequireSuperAdmin>
                 <Suspense fallback={<PageLoader />}>
                   <SuperAdminCodesPage />
+                </Suspense>
+              </RequireSuperAdmin>
+            ),
+          },
+          {
+            path: "sa/jury",
+            element: (
+              <RequireSuperAdmin>
+                <Suspense fallback={<PageLoader />}>
+                  <SuperAdminJuryPage />
                 </Suspense>
               </RequireSuperAdmin>
             ),

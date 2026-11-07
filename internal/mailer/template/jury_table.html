@@ -1,0 +1,15 @@
+{{define "title"}}Your judging table{{end}}
+{{define "preheader"}}{{range $i, $t := .Tables}}{{if $i}}, {{end}}Table {{$t.Number}}{{end}}: set up your project there for judging.{{end}}
+{{define "heading"}}Your judging table{{end}}
+{{define "content"}}
+<p style="{{template "p-style"}}">Hi {{if .Name}}{{.Name}}{{else}}there{{end}}!</p>
+<p style="{{template "p-style"}}">
+  Judging for <strong>{{.HackathonName}}</strong> is coming up. Set up your project at
+  {{if gt (len .Tables) 1}}these tables{{else}}this table{{end}} so the judges can find you.
+</p>
+{{template "details-open"}}
+{{range .Tables}}{{template "row" (accentRow "Table" .Number)}}{{if .Project}}{{template "row" (row "Project" .Project)}}{{end}}{{end}}
+{{template "details-close"}}
+<p style="{{template "p-style"}}">Your table number is on Harp too.</p>
+{{template "button" (button .PortalURL "Open Harp")}}
+{{end}}

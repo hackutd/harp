@@ -88,6 +88,10 @@ func (s *HackathonStore) Reset(ctx context.Context, opts ResetOptions) (*ResetPa
 		if _, err := tx.ExecContext(ctx, "UPDATE directory_profiles SET welcomed_at = NULL"); err != nil {
 			return nil, err
 		}
+		// Judging tables are this cycle's projects.
+		if _, err := tx.ExecContext(ctx, "TRUNCATE TABLE jury_tables"); err != nil {
+			return nil, err
+		}
 
 		// Hardware requests are this cycle's teams borrowing; the inventory
 		// itself carries over to the next hackathon.

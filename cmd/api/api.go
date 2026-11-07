@@ -570,6 +570,10 @@ func (app *application) mount() http.Handler {
 						r.Delete("/{linkID}", app.deleteHackerLinkHandler)
 					})
 
+					// Judging tables from the jury's CSV
+					r.Get("/jury", app.getJuryHandler)
+					r.Post("/jury/import", app.importJuryHandler)
+
 					// Hacker chat assistant: its budget and the facts it answers from
 					r.Route("/chat", func(r chi.Router) {
 						r.Get("/settings", app.getChatSettingsHandler)

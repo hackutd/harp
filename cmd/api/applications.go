@@ -82,6 +82,9 @@ type ApplicationWithSchema struct {
 	// CheckedIn is whether the hacker has a check-in scan; set by
 	// GET /applications/me only.
 	CheckedIn bool `json:"checked_in"`
+	// JuryTables are the judging tables the jury's CSV puts an accepted
+	// hacker at; set by GET /applications/me only.
+	JuryTables []store.JuryTable `json:"jury_tables"`
 }
 
 // AdminApplicationWithSchema is the full application with its schema, for
@@ -197,6 +200,17 @@ func (app *application) userCheckedIn(r *http.Request, userID string) bool {
 	return checkedIn
 }
 
+// userJuryTables returns the user's judging tables. Like the check-in it only
+// changes the status card, so a lookup failure is logged and shows none.
+func (app *application) userJuryTables(r *http.Request, userID string) []store.JuryTable {
+	tables, err := app.store.Jury.ForUser(r.Context(), userID)
+	if err != nil {
+		app.requestLogger(r).Warnw("failed to fetch judging tables", "user_id", userID, "error", err)
+		return []store.JuryTable{}
+	}
+	return tables
+}
+
 // getOrCreateApplicationHandler returns or creates the user's hackathon application
 //
 //	@Summary		Get or create application
@@ -274,6 +288,10 @@ func (app *application) getOrCreateApplicationHandler(w http.ResponseWriter, r *
 		WalkInQueue:       walkInQueue,
 		// Only an accepted hacker can check in, so no one else needs the lookup.
 		CheckedIn: application.Status == store.StatusAccepted && app.userCheckedIn(r, user.ID),
+	}
+	// Only accepted hackers present at judging.
+	if application.Status == store.StatusAccepted {
+		response.JuryTables = app.userJuryTables(r, user.ID)
 	}
 
 	if err := app.jsonResponse(w, http.StatusOK, response); err != nil {

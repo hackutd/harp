@@ -37,5 +37,6 @@ func New() store.Storage {
 		Prints:                 &MockPrintsStore{},
 		Teams:                  &MockTeamsStore{},
 		Codes:                  &MockCodesStore{},
+		Jury:                   &MockJuryStore{},
 	}
 }

@@ -27,6 +27,7 @@ const (
 	KeyPrintReady         = "print_ready"
 	KeyTeamInvite         = "team_invite"
 	KeyCodeApproved       = "code_approved"
+	KeyJuryTable          = "jury_table"
 )
 
 // Template is an editable email. Subject and HTML are Go templates executed
@@ -83,6 +84,15 @@ type TemplateData struct {
 	Sponsor  string
 	Code     string
 	CodeLink string
+	// Tables is only set on the judging table email: every table the
+	// recipient is at, usually one.
+	Tables []JuryTableLine
+}
+
+// JuryTableLine is one table on the judging table email.
+type JuryTableLine struct {
+	Number  string
+	Project string
 }
 
 // HardwareLine is one item on a hardware decision email.
@@ -152,6 +162,8 @@ var Builtins = []Builtin{
 		Default: builtinTemplate(KeyTeamInvite, "{{.InvitedBy}} invited you to {{.TeamName}}")},
 	{Key: KeyCodeApproved, Name: "Sponsor code approved", Kind: KindAutomatic, Description: "Sent to every teammate when organizers approve a sponsor code request (NVIDIA and the like), with the code.",
 		Default: builtinTemplate(KeyCodeApproved, "Your {{.Sponsor}} code is here")},
+	{Key: KeyJuryTable, Name: "Judging table", Kind: KindAutomatic, Description: "Sent to everyone in the jury CSV imported on the Jury page, Harp account or not, with their table number. Re-imports only email people whose table is new or changed.",
+		Default: builtinTemplate(KeyJuryTable, "Your {{.HackathonName}} judging table"), qr: qrNever},
 }
 
 // CampaignStarter is the content a new custom email starts from.
@@ -231,6 +243,7 @@ func SampleData(userID, email string) TemplateData {
 		Sponsor:   "NVIDIA",
 		Code:      "SAMPLE-CODE-1234",
 		CodeLink:  "https://example.com/redeem",
+		Tables:    []JuryTableLine{{Number: "42", Project: "Byte Me Bot"}},
 	}
 }
 
