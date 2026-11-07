@@ -49,7 +49,7 @@ export function PoyoFigure({ state, mirrored, className }: PoyoFigureProps) {
 }
 
 /** Poyo idling at whatever width the className gives him; `greet` opens
- * with a cheer. */
+ * with a cheer. Clicking him plays a random motion. */
 export function IdlePoyo({
   className,
   greet,
@@ -57,8 +57,17 @@ export function IdlePoyo({
   className?: string;
   greet?: boolean;
 }) {
-  const state = usePoyoCycle(true, greet);
-  return <PoyoFigure state={state} className={className} />;
+  const [state, poke] = usePoyoCycle(true, greet);
+  return (
+    // Decorative: the figure is aria-hidden, so the click is a pointer-only extra.
+    <span
+      aria-hidden
+      onClick={poke}
+      className={cn("block", state !== "still" && "cursor-pointer", className)}
+    >
+      <PoyoFigure state={state} />
+    </span>
+  );
 }
 
 type Leaving = "sad" | "walking" | "gone";

@@ -91,7 +91,7 @@ export default function TravelRSVPPage() {
                 description="Configure the travel details form hackers with approved travel reimbursement fill out (travel mode, flight info, payment). Receipt uploads are built in and always shown. Whether travel forms are open is controlled from Settings → Permissions."
               />
 
-              <div className="sticky bottom-0 flex items-center gap-2 border-t bg-background pt-3">
+              <div className="sticky bottom-0 flex items-center gap-2 border-t bg-card pt-3">
                 <Button
                   variant="outline"
                   disabled={!dirty || saving}

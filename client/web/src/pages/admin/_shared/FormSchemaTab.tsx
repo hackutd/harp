@@ -136,7 +136,7 @@ export function FormSchemaTab({
                   description={editorDescription}
                 />
 
-                <div className="sticky bottom-0 flex items-center gap-2 border-t bg-background pt-3">
+                <div className="sticky bottom-0 flex items-center gap-2 border-t bg-card pt-3">
                   <Button
                     variant="outline"
                     disabled={!dirty || saving}

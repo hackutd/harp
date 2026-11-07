@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   nextPoyoStep,
@@ -13,12 +13,13 @@ import {
 /**
  * Cycles Poyo through plain idle and random variations while `active`.
  * With `greet`, he cheers once first, as soon as that animation has loaded.
- * Returns "still" under reduced motion, where nothing should move.
+ * The state is "still" under reduced motion, where nothing should move.
+ * `poke` plays a random variation now, then the cycle carries on from it.
  */
 export function usePoyoCycle(
   active: boolean,
   greet = false,
-): PoyoState | "still" {
+): [PoyoState | "still", () => void] {
   const [reduced] = useState(prefersReducedMotion);
   const [step, setStep] = useState<PoyoStep>(POYO_IDLE_STEP);
   const lastVariant = useRef<PoyoState | null>(null);
@@ -52,5 +53,13 @@ export function usePoyoCycle(
     };
   }, [active, reduced, step]);
 
-  return reduced ? "still" : step.state;
+  const poke = useCallback(() => {
+    if (!active || reduced) return;
+    // From "idle" it always picks a variation, never the one playing now.
+    const next = nextPoyoStep("idle", lastVariant.current);
+    lastVariant.current = next.state;
+    void preloadPoyo(next.state).then(() => setStep(next));
+  }, [active, reduced]);
+
+  return [reduced ? "still" : step.state, poke];
 }
