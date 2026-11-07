@@ -25,10 +25,19 @@ describe("quotaLabel", () => {
     ["one left", 1, LATER, "1 question left · resets 3:42 PM"],
     ["several left", 2, LATER, "2 questions left · resets 3:42 PM"],
     ["none left", 0, LATER, "No questions left · resets 3:42 PM"],
-    ["window already reset", 1, EARLIER, null],
     ["no reset time", 1, null, null],
-    ["unknown count", null, LATER, null],
   ])("%s", (_label, remaining, resetAt, expected) => {
-    expect(quotaLabel(remaining, resetAt, NOW)).toBe(expected);
+    expect(quotaLabel(remaining, resetAt, 5, NOW)).toBe(expected);
+  });
+
+  it.each([
+    ["no window open", null, null, 5, "5 questions left this hour"],
+    ["window already reset", 0, EARLIER, 5, "5 questions left this hour"],
+    ["one a hour", null, null, 1, "1 question left this hour"],
+    ["spent with no reset time", 0, null, 5, null],
+    ["budget not loaded", null, null, null, null],
+    ["budget of 0", null, null, 0, null],
+  ])("%s", (_label, remaining, resetAt, perHour, expected) => {
+    expect(quotaLabel(remaining, resetAt, perHour, NOW)).toBe(expected);
   });
 });

@@ -21,19 +21,25 @@ export function formatResetTime(resetAt: string): string {
   }).format(new Date(resetAt));
 }
 
+function questionsLeft(count: number): string {
+  if (count === 0) return "No questions left";
+  return `${count} ${count === 1 ? "question" : "questions"} left`;
+}
+
 /**
- * "1 question left · resets 3:42 PM". Null when the count is unknown or the
- * window it describes has already reset, since it would no longer be true.
+ * "1 question left · resets 3:42 PM" during a window, or "3 questions left
+ * this hour" when none is open or the last one has reset. Null when the count
+ * is unknown: a spent budget with no reset time, or no budget from the server.
  */
 export function quotaLabel(
   remaining: number | null,
   resetAt: string | null,
+  perHour: number | null,
   now: number,
 ): string | null {
-  if (remaining === null || !resetPending(resetAt, now)) return null;
-  const count =
-    remaining === 0
-      ? "No questions left"
-      : `${remaining} ${remaining === 1 ? "question" : "questions"} left`;
-  return `${count} · resets ${formatResetTime(resetAt)}`;
+  if (remaining !== null && resetPending(resetAt, now)) {
+    return `${questionsLeft(remaining)} · resets ${formatResetTime(resetAt)}`;
+  }
+  if (remaining !== null && !resetAt) return null;
+  return perHour ? `${questionsLeft(perHour)} this hour` : null;
 }

@@ -74,4 +74,23 @@ describe("ChatWidget", () => {
       screen.getByRole("button", { name: "Ask Poyo, the event assistant" }),
     ).toHaveFocus();
   });
+
+  it("won't open the chat while the account is blocked", async () => {
+    const user = userEvent.setup();
+    api.fetchChatStatus.mockResolvedValue({
+      status: 200,
+      data: {
+        enabled: true,
+        blocked_until: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+      },
+    });
+    renderWidget();
+
+    const launcher = await screen.findByRole("button", {
+      name: /^Poyo isn't talking to you until/,
+    });
+    expect(launcher).toHaveAttribute("aria-disabled", "true");
+    await user.click(launcher);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
 });

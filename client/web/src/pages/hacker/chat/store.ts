@@ -39,6 +39,8 @@ export interface ChatState {
   /** Prompts left in the current window, once the server has told us. */
   remaining: number | null;
   resetAt: string | null;
+  /** Each person's hourly budget, from the status check. */
+  perHour: number | null;
   /** Set while this account is blocked for a prompt-injection attempt. */
   blockedUntil: string | null;
   /** The super admins' starter questions, answered without the model. */
@@ -74,6 +76,15 @@ export function toRequestMessages(entries: ChatEntry[]): ChatMessage[] {
     role,
     content: content.slice(0, MAX_MESSAGE_LENGTH),
   }));
+}
+
+/** The thread without the unanswered question an error left on screen. */
+function answered(entries: ChatEntry[]): ChatEntry[] {
+  return entries.filter((m) => !m.failed);
+}
+
+function markFailed(entries: ChatEntry[], id: string): ChatEntry[] {
+  return entries.map((m) => (m.id === id ? { ...m, failed: true } : m));
 }
 
 function delay(ms: number): Promise<void> {
@@ -114,7 +125,7 @@ export const useChatStore = create<ChatState>()(
         const current = generation;
         set((s) => ({
           messages: [
-            ...s.messages,
+            ...answered(s.messages),
             { id: entryId(), role: "user", content: question },
           ],
           sending: true,
@@ -140,6 +151,7 @@ export const useChatStore = create<ChatState>()(
         error: null,
         remaining: null,
         resetAt: null,
+        perHour: null,
         blockedUntil: null,
         starters: [],
 
@@ -149,6 +161,11 @@ export const useChatStore = create<ChatState>()(
           if (res.status === 200 && res.data) {
             set({
               enabled: res.data.enabled,
+              // The server's count wins over what this tab last saw, since
+              // other tabs and devices spend the same budget.
+              remaining: res.data.remaining ?? null,
+              resetAt: res.data.reset_at ?? null,
+              perHour: res.data.requests_per_hour ?? null,
               blockedUntil: res.data.blocked_until ?? null,
               starters: res.data.starters ?? [],
             });
@@ -191,7 +208,7 @@ export const useChatStore = create<ChatState>()(
           }
 
           const question: ChatEntry = { id: entryId(), role: "user", content };
-          const history = [...messages, question];
+          const history = [...answered(messages), question];
           const current = generation;
           set({ messages: history, draft: "", sending: true, error: null });
 
@@ -213,11 +230,11 @@ export const useChatStore = create<ChatState>()(
           }
 
           // Blocked, either just now by this question or earlier on another
-          // device: the question leaves the thread for good, and the status
-          // check says until when.
+          // device: the question stays above Poyo's refusal but is never sent
+          // again, and the status check says until when.
           if (res.status === 403) {
             set((s) => ({
-              messages: s.messages.filter((m) => m.id !== question.id),
+              messages: markFailed(s.messages, question.id),
               sending: false,
               blockedUntil:
                 s.blockedUntil ?? new Date(Date.now() + BLOCK_MS).toISOString(),
@@ -227,22 +244,22 @@ export const useChatStore = create<ChatState>()(
           }
 
           // Refused as an injection attempt, with a warning: the question
-          // leaves the thread and isn't handed back, since asking it again
-          // (or sending it along as history) would block the chat.
+          // stays above the warning but isn't handed back, since asking it
+          // again (or sending it along as history) would block the chat.
           if (res.status === 422) {
             set((s) => ({
-              messages: s.messages.filter((m) => m.id !== question.id),
+              messages: markFailed(s.messages, question.id),
               sending: false,
               error: { kind: "failed", message: res.error ?? FAILED_MESSAGE },
             }));
             return;
           }
 
-          // The question was not answered: take it back out of the thread and
-          // return it to the input so the hacker can retry without retyping.
+          // The question was not answered: it stays above the error, and goes
+          // back into the input so the hacker can retry without retyping.
           const error = errorFor(res.status, res.error);
           set((s) => ({
-            messages: s.messages.filter((m) => m.id !== question.id),
+            messages: markFailed(s.messages, question.id),
             draft: s.draft || content,
             sending: false,
             error,
@@ -286,9 +303,11 @@ export const useChatStore = create<ChatState>()(
         ownerId: s.ownerId,
         // A question still in flight is the last entry; a reload would lose
         // its reply, so it is not kept as an unanswered turn.
-        messages: s.sending ? s.messages.slice(0, -1) : s.messages,
+        // The error that explains a failed question isn't kept either.
+        messages: answered(s.sending ? s.messages.slice(0, -1) : s.messages),
         remaining: s.remaining,
         resetAt: s.resetAt,
+        perHour: s.perHour,
         blockedUntil: s.blockedUntil,
       }),
     },

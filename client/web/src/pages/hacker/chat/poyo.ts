@@ -52,6 +52,13 @@ export const POYO_WALK_MS = POYO_WALK_LOOPS * POYO_LOOP_MS.walk;
 
 export const POYO_STILL_SRC = "/mascots/poyo/still.svg";
 
+/** Our own addition to the pack: the still pose with worried brows and a
+ * tear, for a blocked account. */
+export const POYO_SAD_SRC = "/mascots/poyo/sad.svg";
+
+/** How long he stands there sad before walking off. */
+export const POYO_SAD_MS = 1800;
+
 /** His profile picture in the chat header: Poyo at his laptop. */
 export const POYO_AVATAR_SRC = "/mascots/poyo/avatar-laptop.png";
 

@@ -13,7 +13,7 @@ const chatInjectionBlockDuration = 12 * time.Hour
 
 // chatInjectionWarning answers a first attempt, which is refused but not
 // blocked. The portal shows it as is.
-const chatInjectionWarning = "That reads like an attempt to change Poyo's rules, so Poyo didn't answer it. Another one in the next 12 hours blocks the chat for 12 hours."
+const chatInjectionWarning = "Hey, are you trying to trick me? 🤨 Do that again and I'm not talking to you for 12 hours!"
 
 // chatInjectionPatterns match the usual prompt-injection openers. They run on
 // normalizeChatGuardText's output: lowercase words separated by single spaces.

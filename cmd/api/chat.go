@@ -63,6 +63,9 @@ func (c chatConfig) configured() bool {
 // global request limiter so asking questions never eats into page loads.
 type chatRateLimiter interface {
 	Reserve(key string, limit int) (allowed bool, remaining int, resetAt time.Time)
+	// Peek reports the budget left without spending any; ok is false when no
+	// window is open.
+	Peek(key string, limit int) (remaining int, resetAt time.Time, ok bool)
 	// Release refunds a Reserve from the window ending at resetAt.
 	Release(key string, resetAt time.Time)
 }
@@ -86,6 +89,11 @@ type ChatStatusResponse struct {
 	Enabled bool `json:"enabled"`
 	// RequestsPerHour is each user's hourly question budget.
 	RequestsPerHour int `json:"requests_per_hour"`
+	// Remaining is the caller's questions left in the current window, which
+	// resets at ResetAt. Both are null when no window is open, meaning all of
+	// RequestsPerHour is left.
+	Remaining *int       `json:"remaining"`
+	ResetAt   *time.Time `json:"reset_at"`
 	// BlockedUntil is set while the caller is barred from the assistant for
 	// a prompt-injection attempt.
 	BlockedUntil *time.Time `json:"blocked_until"`
@@ -105,7 +113,7 @@ type ChatStarterView struct {
 // the caller is blocked and the starter questions.
 //
 //	@Summary		Hacker assistant availability
-//	@Description	Reports whether the hacker assistant is on (the server has GEMINI_API_KEY and CHAT_MODEL set, the super admin switch is on and the budget is above 0 questions per hour), until when the caller is blocked for a prompt-injection attempt, and the starter questions with their fixed answers. Hacker role and above; sponsors get 403.
+//	@Description	Reports whether the hacker assistant is on (the server has GEMINI_API_KEY and CHAT_MODEL set, the super admin switch is on and the budget is above 0 questions per hour), the caller's questions left this window and when it resets (both null when no window is open: the whole hourly budget is left), until when the caller is blocked for a prompt-injection attempt, and the starter questions with their fixed answers. Hacker role and above; sponsors get 403.
 //	@Tags			hackers
 //	@Produce		json
 //	@Success		200	{object}	ChatStatusResponse
@@ -148,14 +156,30 @@ func (app *application) getChatStatusHandler(w http.ResponseWriter, r *http.Requ
 		views[i] = ChatStarterView{ID: s.ID, Question: s.Question, Answer: s.Answer}
 	}
 
-	if err := app.jsonResponse(w, http.StatusOK, ChatStatusResponse{
+	response := ChatStatusResponse{
 		Enabled:         app.config.chat.configured() && on && perHour > 0,
 		RequestsPerHour: perHour,
 		BlockedUntil:    blockedUntil,
 		Starters:        views,
-	}); err != nil {
+	}
+	if remaining, resetAt, ok := app.chatLimiter.Peek("user:"+user.ID, perHour); ok {
+		reportedReset := ceilSecond(resetAt)
+		response.Remaining = &remaining
+		response.ResetAt = &reportedReset
+	}
+	if err := app.jsonResponse(w, http.StatusOK, response); err != nil {
 		app.internalServerError(w, r, err)
 	}
+}
+
+// ceilSecond rounds a reset time up to the second, in UTC, so the client
+// never unlocks before the window really resets.
+func ceilSecond(t time.Time) time.Time {
+	rounded := t.UTC().Truncate(time.Second)
+	if rounded.Before(t) {
+		rounded = rounded.Add(time.Second)
+	}
+	return rounded
 }
 
 // chatHandler answers a hacker's question from the hackerpack and the
@@ -279,11 +303,7 @@ func (app *application) chatHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Round up so the client never unlocks before the window really resets.
-	reportedReset := resetAt.UTC().Truncate(time.Second)
-	if reportedReset.Before(resetAt) {
-		reportedReset = reportedReset.Add(time.Second)
-	}
+	reportedReset := ceilSecond(resetAt)
 	response := ChatResponse{
 		Reply:     text,
 		Remaining: remaining,

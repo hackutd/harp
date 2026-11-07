@@ -3,6 +3,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -17,7 +18,7 @@ import { useUserStore } from "@/shared/stores";
 import { POYO_AVATAR_SRC, prefersReducedMotion } from "../poyo";
 import { MAX_MESSAGE_LENGTH, useChatStore } from "../store";
 import { formatResetTime, isChatLocked, quotaLabel } from "../utils";
-import { IdlePoyo, PoyoFigure } from "./Poyo";
+import { IdlePoyo, LeavingPoyo, PoyoFigure } from "./Poyo";
 
 const STARTER_BUTTON =
   "min-h-11 rounded-full px-4 py-2 text-left text-sm transition-colors active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 md:min-h-9 md:px-3.5 md:text-[13px]";
@@ -58,6 +59,7 @@ export function ChatPanel({ variant, onClose, className }: ChatPanelProps) {
   const error = useChatStore((s) => s.error);
   const remaining = useChatStore((s) => s.remaining);
   const resetAt = useChatStore((s) => s.resetAt);
+  const perHour = useChatStore((s) => s.perHour);
   const blockedUntil = useChatStore((s) => s.blockedUntil);
   const starters = useChatStore((s) => s.starters);
   const askStarter = useChatStore((s) => s.askStarter);
@@ -72,6 +74,7 @@ export function ChatPanel({ variant, onClose, className }: ChatPanelProps) {
   // Poyo cheers hello. Later replies' Poyos don't.
   const [openedOn] = useState(() => messages.at(-1)?.id);
   const [reducedMotion] = useState(prefersReducedMotion);
+  const quotaId = useId();
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -81,7 +84,7 @@ export function ChatPanel({ variant, onClose, className }: ChatPanelProps) {
   }, [bindUser, userId]);
 
   // Re-render when the window resets or the block lifts, so the lock, quota
-  // line and block screen clear on their own.
+  // line and Poyo's refusal clear on their own.
   useEffect(() => {
     const waits = [resetAt, blockedUntil]
       .map((at) => (at ? Date.parse(at) - Date.now() : NaN))
@@ -128,11 +131,16 @@ export function ChatPanel({ variant, onClose, className }: ChatPanelProps) {
       ? blockedUntil
       : null;
   const locked = isChatLocked(remaining, resetAt, now);
-  const quota = quotaLabel(remaining, resetAt, now);
+  const quota = quotaLabel(remaining, resetAt, perHour, now);
   // A rate-limit notice is stale once its window has reset.
   const showError =
     error !== null && !(error.kind === "rate_limited" && resetAt && !locked);
   const canSend = draft.trim().length > 0 && !sending && !locked && !blocked;
+  // A failed question shows only alongside the error or block that explains
+  // it.
+  const thread =
+    showError || blocked ? messages : messages.filter((m) => !m.failed);
+  const empty = thread.length === 0 && !sending && !blocked;
 
   // Poyo says what went wrong, in red, as his newest reply.
   const errorBubble = showError && error && (
@@ -146,6 +154,23 @@ export function ChatPanel({ variant, onClose, className }: ChatPanelProps) {
         )}
       >
         {error.message}
+      </p>
+    </div>
+  );
+
+  // Blocked: Poyo refuses in red, then walks off.
+  const blockBubble = blocked && (
+    <div className="mb-3 flex items-end gap-1">
+      <LeavingPoyo className={POYO_BESIDE} />
+      <p
+        role="alert"
+        className={cn(
+          BUBBLE,
+          "chat-tail-left max-w-[72%] rounded-bl-none bg-destructive text-white",
+        )}
+      >
+        How could you try and deceive me? I'm not talking to you until{" "}
+        {formatResetTime(blocked)}.
       </p>
     </div>
   );
@@ -191,18 +216,6 @@ export function ChatPanel({ variant, onClose, className }: ChatPanelProps) {
             Your little hackathon buddy
           </p>
         </div>
-        {quota && (
-          <span
-            title={quota}
-            className={cn(
-              "shrink-0 rounded-full px-2.5 py-1 text-[11px] tabular-nums",
-              remaining === 0 ? "bg-ink/8 text-ink/65" : "bg-tide/10 text-ice",
-            )}
-          >
-            <span aria-hidden>{remaining} left</span>
-            <span className="sr-only">{quota}</span>
-          </span>
-        )}
         {/* Raised so the close icon sits as far from the top edge as from
             the right; the bottom margin keeps the taller phone buttons from
             growing the row, so the avatar keeps even space all round. */}
@@ -230,18 +243,21 @@ export function ChatPanel({ variant, onClose, className }: ChatPanelProps) {
         </div>
       </header>
 
-      {/* The block screen covers everything below the header, which keeps
-          its close button. */}
-      <div className="relative flex min-h-0 flex-1 flex-col">
+      <div className="flex min-h-0 flex-1 flex-col">
         <div
           ref={listRef}
           aria-live="polite"
-          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-4 pb-8"
+          className={cn(
+            "min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-4",
+            // Replies need room for Poyo hanging below the last bubble; the
+            // welcome sits close to the input instead.
+            empty ? "pb-2" : "pb-8",
+          )}
         >
-          {messages.length === 0 && !sending ? (
-            <div className="flex h-full flex-col justify-end gap-4 pb-1">
-              {/* An unanswered first question leaves the thread, so Poyo
-                  says why here, in place of the welcome. */}
+          {empty ? (
+            <div className="flex h-full flex-col justify-end gap-4">
+              {/* An error with no question to sit under (one too long to
+                  send) shows here, in place of the welcome. */}
               {errorBubble || (
                 <div>
                   <IdlePoyo
@@ -287,11 +303,11 @@ export function ChatPanel({ variant, onClose, className }: ChatPanelProps) {
               </div>
             </div>
           ) : (
-            <div className="flex flex-col gap-3">
-              <p className="pb-1 text-center text-[11px] font-light text-ink/65">
+            <div className="flex flex-col gap-2">
+              <p className="-mt-2 pb-1 text-center text-[11px] font-light text-ink/65">
                 Double-check anything important.
               </p>
-              {messages.map((entry, i) =>
+              {thread.map((entry, i) =>
                 entry.role === "user" ? (
                   <div key={entry.id} className="flex justify-end pr-1">
                     <p
@@ -308,7 +324,10 @@ export function ChatPanel({ variant, onClose, className }: ChatPanelProps) {
                     {/* One Poyo, beside the newest reply as if still
                         talking, at the launcher's size. Older replies keep
                         his gap so the bubbles line up. */}
-                    {i === messages.length - 1 && !sending && !errorBubble ? (
+                    {i === thread.length - 1 &&
+                    !sending &&
+                    !errorBubble &&
+                    !blockBubble ? (
                       <IdlePoyo
                         greet={entry.id === openedOn}
                         className={POYO_BESIDE}
@@ -351,12 +370,20 @@ export function ChatPanel({ variant, onClose, className }: ChatPanelProps) {
                   </p>
                 </div>
               )}
-              {errorBubble}
+              {blockBubble || errorBubble}
             </div>
           )}
         </div>
 
         <div className="p-3">
+          {quota && (
+            <p
+              id={quotaId}
+              className="mb-2 px-1 text-[11px] font-light text-ink/65 tabular-nums"
+            >
+              {quota}
+            </p>
+          )}
           <form
             onSubmit={handleSubmit}
             className="flex items-end gap-2 rounded-2xl border border-ink/15 bg-transparent p-1.5 transition-colors focus-within:border-ink/40"
@@ -373,6 +400,7 @@ export function ChatPanel({ variant, onClose, className }: ChatPanelProps) {
               // a failed question can go back into an untouched input.
               readOnly={sending}
               aria-label="Ask a question"
+              aria-describedby={quota ? quotaId : undefined}
               placeholder={
                 locked && resetAt
                   ? `Out of questions until ${formatResetTime(resetAt)}`
@@ -403,19 +431,6 @@ export function ChatPanel({ variant, onClose, className }: ChatPanelProps) {
             </p>
           )}
         </div>
-
-        {blocked && (
-          <div
-            role="alert"
-            className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-destructive/80 px-6 text-center text-white backdrop-blur-[2px]"
-          >
-            <IconX className="size-20" strokeWidth={2.5} aria-hidden />
-            <p className="text-3xl font-normal tracking-tight">bro.</p>
-            <p className="text-sm font-light text-white/85">
-              You can chat with Poyo again at {formatResetTime(blocked)}.
-            </p>
-          </div>
-        )}
       </div>
     </section>
   );
