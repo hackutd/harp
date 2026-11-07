@@ -36,6 +36,19 @@ var (
 	ErrHardwareConsumableReturn = errors.New("consumables are handed out, not returned")
 )
 
+// HardwareTeamLicensesError refuses a checkout of hardware that needs every
+// teammate's driver's license when some are missing.
+type HardwareTeamLicensesError struct {
+	Missing int
+}
+
+func (e *HardwareTeamLicensesError) Error() string {
+	if e.Missing == 1 {
+		return "this hardware needs every teammate's driver's license: 1 is still missing"
+	}
+	return fmt.Sprintf("this hardware needs every teammate's driver's license: %d are still missing", e.Missing)
+}
+
 // HardwareOverReturnError refuses a return of more units than are still out.
 type HardwareOverReturnError struct {
 	Item        string
@@ -62,19 +75,22 @@ func (e *HardwareStockError) Unwrap() error { return ErrConflict }
 // HardwareItem is one kind of hardware with its stock. The counts are derived
 // from the request lines, never stored.
 type HardwareItem struct {
-	ID               string    `json:"id"`
-	Name             string    `json:"name"`
-	Category         string    `json:"category"`
-	Description      string    `json:"description"`
-	PartNumber       string    `json:"part_number"`
-	Quantity         int       `json:"quantity"`
-	Consumable       bool      `json:"consumable"`
-	Hidden           bool      `json:"hidden"`
-	HasPhoto         bool      `json:"-"`
-	PhotoData        string    `json:"-"`
-	PhotoContentType string    `json:"-"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Category    string `json:"category"`
+	Description string `json:"description"`
+	PartNumber  string `json:"part_number"`
+	Quantity    int    `json:"quantity"`
+	Consumable  bool   `json:"consumable"`
+	Hidden      bool   `json:"hidden"`
+	// RequiresTeamLicenses lends the item only against every teammate's
+	// driver's license, not just one.
+	RequiresTeamLicenses bool      `json:"requires_team_licenses"`
+	HasPhoto             bool      `json:"-"`
+	PhotoData            string    `json:"-"`
+	PhotoContentType     string    `json:"-"`
+	CreatedAt            time.Time `json:"created_at"`
+	UpdatedAt            time.Time `json:"updated_at"`
 	// Held is approved for a team that hasn't picked it up yet.
 	Held int `json:"held"`
 	// Out is lent out and not back yet.
@@ -91,23 +107,30 @@ func (i HardwareItem) Available() int {
 }
 
 type HardwareRequestMember struct {
-	UserID            string  `json:"user_id"`
-	Email             string  `json:"email"`
-	FirstName         *string `json:"first_name"`
-	LastName          *string `json:"last_name"`
-	CheckedIn         bool    `json:"checked_in"`
-	PhotoPath         *string `json:"-"`
-	ProfilePictureURL *string `json:"-"`
+	UserID    string  `json:"user_id"`
+	Email     string  `json:"email"`
+	FirstName *string `json:"first_name"`
+	LastName  *string `json:"last_name"`
+	CheckedIn bool    `json:"checked_in"`
+	// The teammate's own license, held on a checkout that needed the whole
+	// team's. Nil on the usual one-license checkout.
+	LicenseCollectedAt *time.Time `json:"license_collected_at"`
+	LicenseSlot        string     `json:"license_slot,omitempty"`
+	LicenseReturnedAt  *time.Time `json:"license_returned_at"`
+	PhotoPath          *string    `json:"-"`
+	ProfilePictureURL  *string    `json:"-"`
 }
 
 type HardwareRequestLine struct {
 	ItemID     string `json:"item_id"`
 	Name       string `json:"name"`
 	Consumable bool   `json:"consumable"`
-	Requested  int    `json:"requested"`
-	Approved   int    `json:"approved"`
-	CheckedOut int    `json:"checked_out"`
-	Returned   int    `json:"returned"`
+	// RequiresTeamLicenses is the item's flag.
+	RequiresTeamLicenses bool `json:"requires_team_licenses"`
+	Requested            int  `json:"requested"`
+	Approved             int  `json:"approved"`
+	CheckedOut           int  `json:"checked_out"`
+	Returned             int  `json:"returned"`
 }
 
 type HardwareRequest struct {
@@ -221,7 +244,7 @@ const hardwareItemsSQL = `
 		GROUP BY l.item_id
 	)
 	SELECT i.id, i.name, i.category, i.description, i.part_number, i.quantity, i.consumable, i.hidden,
-	       i.photo_data <> '', i.created_at, i.updated_at,
+	       i.requires_team_licenses, i.photo_data <> '', i.created_at, i.updated_at,
 	       COALESCE(c.held, 0), COALESCE(c.out, 0), COALESCE(c.given, 0), COALESCE(c.missing, 0)
 	FROM hardware_items i
 	LEFT JOIN counts c ON c.item_id = i.id
@@ -242,7 +265,7 @@ func listHardwareItems(ctx context.Context, q hardwareQuerier, excludeRequest *s
 	for rows.Next() {
 		var i HardwareItem
 		if err := rows.Scan(&i.ID, &i.Name, &i.Category, &i.Description, &i.PartNumber, &i.Quantity,
-			&i.Consumable, &i.Hidden, &i.HasPhoto, &i.CreatedAt, &i.UpdatedAt,
+			&i.Consumable, &i.Hidden, &i.RequiresTeamLicenses, &i.HasPhoto, &i.CreatedAt, &i.UpdatedAt,
 			&i.Held, &i.Out, &i.Given, &i.Missing); err != nil {
 			return nil, err
 		}
@@ -266,11 +289,11 @@ func (s *HardwareStore) GetItem(ctx context.Context, id string) (*HardwareItem, 
 
 	var i HardwareItem
 	err := s.db.QueryRowContext(ctx, `
-		SELECT id, name, category, description, part_number, quantity, consumable, hidden,
+		SELECT id, name, category, description, part_number, quantity, consumable, hidden, requires_team_licenses,
 		       photo_data, photo_content_type, created_at, updated_at
 		FROM hardware_items WHERE id = $1
 	`, id).Scan(&i.ID, &i.Name, &i.Category, &i.Description, &i.PartNumber, &i.Quantity, &i.Consumable, &i.Hidden,
-		&i.PhotoData, &i.PhotoContentType, &i.CreatedAt, &i.UpdatedAt)
+		&i.RequiresTeamLicenses, &i.PhotoData, &i.PhotoContentType, &i.CreatedAt, &i.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -286,10 +309,10 @@ func (s *HardwareStore) CreateItem(ctx context.Context, i *HardwareItem) error {
 	defer cancel()
 
 	return s.db.QueryRowContext(ctx, `
-		INSERT INTO hardware_items (name, category, description, part_number, quantity, consumable, hidden)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		INSERT INTO hardware_items (name, category, description, part_number, quantity, consumable, hidden, requires_team_licenses)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 		RETURNING id, created_at, updated_at
-	`, i.Name, i.Category, i.Description, i.PartNumber, i.Quantity, i.Consumable, i.Hidden).
+	`, i.Name, i.Category, i.Description, i.PartNumber, i.Quantity, i.Consumable, i.Hidden, i.RequiresTeamLicenses).
 		Scan(&i.ID, &i.CreatedAt, &i.UpdatedAt)
 }
 
@@ -299,10 +322,11 @@ func (s *HardwareStore) UpdateItem(ctx context.Context, i *HardwareItem) error {
 
 	err := s.db.QueryRowContext(ctx, `
 		UPDATE hardware_items
-		SET name = $1, category = $2, description = $3, part_number = $4, quantity = $5, consumable = $6, hidden = $7
-		WHERE id = $8
+		SET name = $1, category = $2, description = $3, part_number = $4, quantity = $5, consumable = $6, hidden = $7,
+		    requires_team_licenses = $8
+		WHERE id = $9
 		RETURNING photo_data <> '', created_at, updated_at
-	`, i.Name, i.Category, i.Description, i.PartNumber, i.Quantity, i.Consumable, i.Hidden, i.ID).
+	`, i.Name, i.Category, i.Description, i.PartNumber, i.Quantity, i.Consumable, i.Hidden, i.RequiresTeamLicenses, i.ID).
 		Scan(&i.HasPhoto, &i.CreatedAt, &i.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
@@ -523,6 +547,7 @@ func (s *HardwareStore) attachTeamsAndLines(ctx context.Context, requests []Hard
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT m.request_id, u.id, u.email, a.responses->>'first_name', a.responses->>'last_name',
 		       EXISTS (SELECT 1 FROM scans s WHERE s.user_id = u.id AND s.scan_type IN (`+checkInScanTypesSQL+`)),
+		       m.license_collected_at, m.license_slot, m.license_returned_at,
 		       u.photo_path, u.profile_picture_url
 		FROM hardware_request_members m
 		JOIN hardware_requests r ON r.id = m.request_id
@@ -539,6 +564,7 @@ func (s *HardwareStore) attachTeamsAndLines(ctx context.Context, requests []Hard
 		var requestID string
 		var m HardwareRequestMember
 		if err := rows.Scan(&requestID, &m.UserID, &m.Email, &m.FirstName, &m.LastName, &m.CheckedIn,
+			&m.LicenseCollectedAt, &m.LicenseSlot, &m.LicenseReturnedAt,
 			&m.PhotoPath, &m.ProfilePictureURL); err != nil {
 			return err
 		}
@@ -549,7 +575,8 @@ func (s *HardwareStore) attachTeamsAndLines(ctx context.Context, requests []Hard
 	}
 
 	lineRows, err := s.db.QueryContext(ctx, `
-		SELECT l.request_id, l.item_id, i.name, i.consumable, l.requested, l.approved, l.checked_out, l.returned
+		SELECT l.request_id, l.item_id, i.name, i.consumable, i.requires_team_licenses,
+		       l.requested, l.approved, l.checked_out, l.returned
 		FROM hardware_request_lines l
 		JOIN hardware_items i ON i.id = l.item_id
 		WHERE l.request_id = ANY($1::uuid[])
@@ -562,7 +589,7 @@ func (s *HardwareStore) attachTeamsAndLines(ctx context.Context, requests []Hard
 	for lineRows.Next() {
 		var requestID string
 		var l HardwareRequestLine
-		if err := lineRows.Scan(&requestID, &l.ItemID, &l.Name, &l.Consumable, &l.Requested, &l.Approved,
+		if err := lineRows.Scan(&requestID, &l.ItemID, &l.Name, &l.Consumable, &l.RequiresTeamLicenses, &l.Requested, &l.Approved,
 			&l.CheckedOut, &l.Returned); err != nil {
 			return err
 		}
@@ -881,15 +908,29 @@ func (s *HardwareStore) Cancel(ctx context.Context, id, userID string) (*Hardwar
 
 // HardwareCheckout is what the desk records when a team picks up.
 type HardwareCheckout struct {
-	Lines         []HardwareLineQuantity
+	Lines []HardwareLineQuantity
+	// LicenseUserID and LicenseSlot are the usual single license. They are
+	// ignored when TeamLicenses is given.
 	LicenseUserID string
 	LicenseSlot   string
-	Notes         string
+	// TeamLicenses is a license per teammate, needed when any item handed
+	// over requires the whole team's.
+	TeamLicenses []HardwareLicense
+	Notes        string
+}
+
+// HardwareLicense is one teammate's license and where the desk keeps it.
+type HardwareLicense struct {
+	UserID string
+	Slot   string
 }
 
 // Checkout hands over an approved request, lapsed or not, as long as the
 // stock is still there. The lines are what actually left the desk, so they can
-// differ from the approval; items the team never asked for are added.
+// differ from the approval; items the team never asked for are added. Handing
+// over any item that requires the whole team's licenses needs one from every
+// member on the request, so a mixed request can still go out with one license
+// for its other items.
 func (s *HardwareStore) Checkout(ctx context.Context, id, adminID string, c HardwareCheckout) (*HardwareRequest, error) {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
@@ -903,14 +944,8 @@ func (s *HardwareStore) Checkout(ctx context.Context, id, adminID string, c Hard
 	if err := lockRequest(ctx, tx, id, HardwareRequestApproved); err != nil {
 		return nil, err
 	}
-	var member bool
-	if err := tx.QueryRowContext(ctx,
-		`SELECT EXISTS (SELECT 1 FROM hardware_request_members WHERE request_id = $1 AND user_id = $2)`,
-		id, c.LicenseUserID).Scan(&member); err != nil {
+	if err := checkLicenses(ctx, tx, id, c); err != nil {
 		return nil, err
-	}
-	if !member {
-		return nil, ErrHardwareLicenseHolder
 	}
 	if err := reserveStock(ctx, tx, id, c.Lines); err != nil {
 		return nil, err
@@ -926,12 +961,24 @@ func (s *HardwareStore) Checkout(ctx context.Context, id, adminID string, c Hard
 			return nil, err
 		}
 	}
+	licenseUserID, licenseSlot := c.LicenseUserID, c.LicenseSlot
+	if len(c.TeamLicenses) > 0 {
+		licenseUserID, licenseSlot = "", ""
+		for _, l := range c.TeamLicenses {
+			if _, err := tx.ExecContext(ctx, `
+				UPDATE hardware_request_members SET license_collected_at = now(), license_slot = $3
+				WHERE request_id = $1 AND user_id = $2
+			`, id, l.UserID, l.Slot); err != nil {
+				return nil, err
+			}
+		}
+	}
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE hardware_requests
 		SET status = 'checked_out', checked_out_by = $2, checked_out_at = now(),
-		    license_user_id = $3, license_slot = $4, checkout_notes = $5
+		    license_user_id = NULLIF($3, '')::uuid, license_slot = $4, checkout_notes = $5
 		WHERE id = $1
-	`, id, adminID, c.LicenseUserID, c.LicenseSlot, c.Notes); err != nil {
+	`, id, adminID, licenseUserID, licenseSlot, c.Notes); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -940,11 +987,75 @@ func (s *HardwareStore) Checkout(ctx context.Context, id, adminID string, c Hard
 	return s.GetRequest(ctx, id)
 }
 
+// checkLicenses refuses a license from anyone not on the request, and a
+// checkout of team-license hardware without every member's license.
+func checkLicenses(ctx context.Context, tx *sql.Tx, id string, c HardwareCheckout) error {
+	rows, err := tx.QueryContext(ctx, `SELECT user_id FROM hardware_request_members WHERE request_id = $1`, id)
+	if err != nil {
+		return err
+	}
+	members := map[string]bool{}
+	for rows.Next() {
+		var userID string
+		if err := rows.Scan(&userID); err != nil {
+			rows.Close()
+			return err
+		}
+		members[userID] = false
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+
+	if len(c.TeamLicenses) == 0 {
+		if _, ok := members[c.LicenseUserID]; !ok {
+			return ErrHardwareLicenseHolder
+		}
+		members[c.LicenseUserID] = true
+	}
+	for _, l := range c.TeamLicenses {
+		if _, ok := members[l.UserID]; !ok {
+			return ErrHardwareLicenseHolder
+		}
+		members[l.UserID] = true
+	}
+
+	itemIDs := make([]string, 0, len(c.Lines))
+	for _, l := range c.Lines {
+		if l.Quantity > 0 {
+			itemIDs = append(itemIDs, l.ItemID)
+		}
+	}
+	var needsTeam bool
+	if err := tx.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM hardware_items WHERE id = ANY($1::uuid[]) AND requires_team_licenses)`,
+		itemIDs).Scan(&needsTeam); err != nil {
+		return err
+	}
+	if !needsTeam {
+		return nil
+	}
+	missing := 0
+	for _, held := range members {
+		if !held {
+			missing++
+		}
+	}
+	// A one-person team's single license is the whole team's.
+	if missing > 0 {
+		return &HardwareTeamLicensesError{Missing: missing}
+	}
+	return nil
+}
+
 // HardwareReturn is what comes back to the desk, possibly in several trips.
 type HardwareReturn struct {
 	// Lines are units brought back this time, added to what came back before.
 	Lines           []HardwareLineQuantity
 	LicenseReturned bool
+	// TeamLicensesReturned are teammates whose own license was handed back.
+	TeamLicensesReturned []string
 	// Close ends the request. Lent units still out then count as missing.
 	Close bool
 	Notes string
@@ -989,6 +1100,14 @@ func (s *HardwareStore) Return(ctx context.Context, id string, ret HardwareRetur
 			UPDATE hardware_request_lines SET returned = returned + $3
 			WHERE request_id = $1 AND item_id = $2
 		`, id, l.ItemID, l.Quantity); err != nil {
+			return nil, err
+		}
+	}
+	if len(ret.TeamLicensesReturned) > 0 {
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE hardware_request_members SET license_returned_at = COALESCE(license_returned_at, now())
+			WHERE request_id = $1 AND user_id = ANY($2::uuid[]) AND license_collected_at IS NOT NULL
+		`, id, ret.TeamLicensesReturned); err != nil {
 			return nil, err
 		}
 	}

@@ -375,4 +375,22 @@ func TestCheckoutHardwareRequest(t *testing.T) {
 		checkResponseCode(t, http.StatusOK, checkout(app, withLicense))
 		hw.AssertExpectations(t)
 	})
+
+	t.Run("takes every teammate's license instead of one", func(t *testing.T) {
+		app := newTestApplication(t)
+		hw := app.store.Hardware.(*storemock.MockHardwareStore)
+		hw.On("Checkout", mock.Anything, "req-1", "admin-1", mock.MatchedBy(func(c store.HardwareCheckout) bool {
+			return len(c.TeamLicenses) == 2 && c.TeamLicenses[1].Slot == "B5"
+		})).Return(nil, &store.HardwareTeamLicensesError{Missing: 1}).Once()
+
+		team := body
+		team.LicenseUserID, team.LicenseSlot = "", ""
+		team.TeamLicenses = []HardwareLicensePayload{
+			{UserID: "33333333-3333-3333-3333-333333333333", Slot: "B4"},
+			{UserID: "11111111-1111-1111-1111-111111111111", Slot: " B5 "},
+		}
+		// The store's refusal for a missing teammate is the desk's to fix.
+		checkResponseCode(t, http.StatusBadRequest, checkout(app, team))
+		hw.AssertExpectations(t)
+	})
 }

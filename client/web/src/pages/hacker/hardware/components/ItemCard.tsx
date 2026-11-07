@@ -1,4 +1,4 @@
-import { IconMinus, IconPlus } from "@tabler/icons-react";
+import { IconId, IconMinus, IconPlus } from "@tabler/icons-react";
 import { createElement, memo } from "react";
 
 import { categoryIcon, type HardwareItem } from "@/shared/lib/hardware";
@@ -105,6 +105,12 @@ export function ItemPhoto({ item, quantity, short = false }: ItemPhotoProps) {
       {quantity > 0 && (
         <span className="absolute top-2 right-2 rounded-full bg-tide px-2.5 py-1 text-[11px] font-medium text-white tabular-nums">
           {quantity} in cart
+        </span>
+      )}
+      {item.requires_team_licenses && (
+        <span className="absolute bottom-2 left-2 flex items-center gap-1 rounded-full bg-black/75 px-2.5 py-1 text-[11px] font-medium text-white">
+          <IconId className="size-3.5" strokeWidth={1.75} aria-hidden />
+          Whole team&apos;s licenses
         </span>
       )}
     </div>

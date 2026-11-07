@@ -15,6 +15,7 @@ function makeItem(overrides: Partial<HardwareItem> = {}): HardwareItem {
     part_number: "",
     quantity: 5,
     consumable: false,
+    requires_team_licenses: false,
     hidden: false,
     held: 0,
     out: 0,

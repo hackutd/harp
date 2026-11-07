@@ -19,6 +19,9 @@ type HardwareItemPayload struct {
 	Quantity    int    `json:"quantity" validate:"min=0,max=10000"`
 	Consumable  bool   `json:"consumable"`
 	Hidden      bool   `json:"hidden"`
+	// RequiresTeamLicenses lends the item only against every teammate's
+	// driver's license.
+	RequiresTeamLicenses bool `json:"requires_team_licenses"`
 }
 
 func (p HardwareItemPayload) item() store.HardwareItem {
@@ -30,6 +33,8 @@ func (p HardwareItemPayload) item() store.HardwareItem {
 		Quantity:    p.Quantity,
 		Consumable:  p.Consumable,
 		Hidden:      p.Hidden,
+
+		RequiresTeamLicenses: p.RequiresTeamLicenses,
 	}
 }
 
@@ -441,17 +446,26 @@ func (app *application) rejectHardwareRequestHandler(w http.ResponseWriter, r *h
 
 type CheckoutHardwareRequestPayload struct {
 	// Items is what actually leaves the desk.
-	Items            []HardwareLinePayload `json:"items" validate:"required,min=1,max=50,dive"`
-	LicenseCollected bool                  `json:"license_collected"`
-	LicenseUserID    string                `json:"license_user_id" validate:"required,uuid"`
-	LicenseSlot      string                `json:"license_slot" validate:"max=40"`
-	Notes            string                `json:"notes" validate:"max=1000"`
+	Items []HardwareLinePayload `json:"items" validate:"required,min=1,max=50,dive"`
+	// LicenseCollected and LicenseUserID are the usual single license, not
+	// needed when TeamLicenses is sent.
+	LicenseCollected bool   `json:"license_collected"`
+	LicenseUserID    string `json:"license_user_id" validate:"omitempty,uuid"`
+	LicenseSlot      string `json:"license_slot" validate:"max=40"`
+	// TeamLicenses is every teammate's license, for hardware that needs them all.
+	TeamLicenses []HardwareLicensePayload `json:"team_licenses" validate:"max=20,dive"`
+	Notes        string                   `json:"notes" validate:"max=1000"`
+}
+
+type HardwareLicensePayload struct {
+	UserID string `json:"user_id" validate:"required,uuid"`
+	Slot   string `json:"slot" validate:"max=40"`
 }
 
 // checkoutHardwareRequestHandler records a team picking up its hardware.
 //
 //	@Summary		Check out a hardware request (Admin)
-//	@Description	Records what left the desk, which may differ from the approval, against a teammate's driver's license. Refused without the license. Works on a lapsed hold while the stock is still there.
+//	@Description	Records what left the desk, which may differ from the approval, against a teammate's driver's license. Items that require the whole team's licenses need team_licenses with one per member on the request. Refused without the licenses. Works on a lapsed hold while the stock is still there.
 //	@Tags			admin/hardware
 //	@Accept			json
 //	@Produce		json
@@ -481,9 +495,13 @@ func (app *application) checkoutHardwareRequestHandler(w http.ResponseWriter, r 
 		app.badRequestResponse(w, r, err)
 		return
 	}
-	if !payload.LicenseCollected {
+	if len(payload.TeamLicenses) == 0 && (!payload.LicenseCollected || payload.LicenseUserID == "") {
 		app.badRequestResponse(w, r, errors.New("collect a driver's license before handing hardware over"))
 		return
+	}
+	var teamLicenses []store.HardwareLicense
+	for _, l := range payload.TeamLicenses {
+		teamLicenses = append(teamLicenses, store.HardwareLicense{UserID: l.UserID, Slot: strings.TrimSpace(l.Slot)})
 	}
 	lines := hardwareLines(payload.Items)
 	if len(lines) == 0 {
@@ -495,6 +513,7 @@ func (app *application) checkoutHardwareRequestHandler(w http.ResponseWriter, r 
 		Lines:         lines,
 		LicenseUserID: payload.LicenseUserID,
 		LicenseSlot:   strings.TrimSpace(payload.LicenseSlot),
+		TeamLicenses:  teamLicenses,
 		Notes:         strings.TrimSpace(payload.Notes),
 	})
 	if err != nil {
@@ -508,6 +527,8 @@ type ReturnHardwareRequestPayload struct {
 	// Items are units brought back this time.
 	Items           []HardwareLinePayload `json:"items" validate:"max=50,dive"`
 	LicenseReturned bool                  `json:"license_returned"`
+	// TeamLicensesReturned are teammates whose own license was handed back.
+	TeamLicensesReturned []string `json:"team_licenses_returned" validate:"max=20,dive,uuid"`
 	// Close ends the request; lent units still out then count as missing.
 	Close bool   `json:"close"`
 	Notes string `json:"notes" validate:"max=1000"`
@@ -545,8 +566,10 @@ func (app *application) returnHardwareRequestHandler(w http.ResponseWriter, r *h
 	returned, err := app.store.Hardware.Return(r.Context(), chi.URLParam(r, "requestID"), store.HardwareReturn{
 		Lines:           hardwareLines(payload.Items),
 		LicenseReturned: payload.LicenseReturned,
-		Close:           payload.Close,
-		Notes:           strings.TrimSpace(payload.Notes),
+
+		TeamLicensesReturned: payload.TeamLicensesReturned,
+		Close:                payload.Close,
+		Notes:                strings.TrimSpace(payload.Notes),
 	})
 	if err != nil {
 		app.hardwareStoreError(w, r, err)

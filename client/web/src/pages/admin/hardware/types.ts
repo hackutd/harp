@@ -32,6 +32,7 @@ export interface HardwareItemPayload {
   quantity: number;
   consumable: boolean;
   hidden: boolean;
+  requires_team_licenses: boolean;
 }
 
 export interface HardwareLine {
@@ -41,15 +42,20 @@ export interface HardwareLine {
 
 export interface CheckoutPayload {
   items: HardwareLine[];
-  license_collected: boolean;
-  license_user_id: string;
-  license_slot: string;
+  /** The usual single license; left out when team_licenses is sent. */
+  license_collected?: boolean;
+  license_user_id?: string;
+  license_slot?: string;
+  /** Every teammate's license, for hardware that needs them all. */
+  team_licenses?: { user_id: string; slot: string }[];
   notes: string;
 }
 
 export interface ReturnPayload {
   items: HardwareLine[];
   license_returned: boolean;
+  /** Teammates whose own license was handed back. */
+  team_licenses_returned?: string[];
   close: boolean;
   notes: string;
 }

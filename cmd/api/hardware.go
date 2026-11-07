@@ -69,6 +69,8 @@ func (app *application) hardwareRequestView(ctx context.Context, req store.Hardw
 		v.Members[i] = HardwareMemberView{HardwareRequestMember: m}
 		if staff {
 			v.Members[i].PhotoURL = app.photoURL(ctx, m.PhotoPath, m.ProfilePictureURL)
+		} else {
+			v.Members[i].LicenseSlot = ""
 		}
 	}
 	if !staff {
@@ -113,10 +115,12 @@ func hardwareLines(in []HardwareLinePayload) []store.HardwareLineQuantity {
 func (app *application) hardwareStoreError(w http.ResponseWriter, r *http.Request, err error) {
 	var stock *store.HardwareStockError
 	var overReturn *store.HardwareOverReturnError
+	var teamLicenses *store.HardwareTeamLicensesError
 	switch {
 	case errors.As(err, &stock), errors.Is(err, store.ErrHardwareRequestState):
 		app.conflictResponse(w, r, err)
-	case errors.As(err, &overReturn), errors.Is(err, store.ErrHardwareUnknownItem), errors.Is(err, store.ErrHardwareNotRequested),
+	case errors.As(err, &overReturn), errors.As(err, &teamLicenses),
+		errors.Is(err, store.ErrHardwareUnknownItem), errors.Is(err, store.ErrHardwareNotRequested),
 		errors.Is(err, store.ErrHardwareLicenseHolder), errors.Is(err, store.ErrHardwareNotOnRequest),
 		errors.Is(err, store.ErrHardwareConsumableReturn):
 		app.badRequestResponse(w, r, err)
@@ -425,10 +429,14 @@ func (app *application) notifyHardwareDecision(ctx context.Context, req *store.H
 		for _, l := range req.Lines {
 			if l.Approved > 0 {
 				data.Hardware = append(data.Hardware, mailer.HardwareLine{Name: l.Name, Quantity: l.Approved})
+				data.TeamLicenses = data.TeamLicenses || l.RequiresTeamLicenses
 			}
 		}
 		title = "Your hardware is ready"
 		body = "Pick it up at the hardware desk by " + data.PickupBy + " and bring a driver's license."
+		if data.TeamLicenses {
+			body = "Pick it up at the hardware desk by " + data.PickupBy + ". The whole team must come, each with their driver's license."
+		}
 	}
 
 	for _, m := range req.Members {

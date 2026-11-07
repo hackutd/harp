@@ -32,6 +32,8 @@ function request(): HardwareRequest {
         first_name: "Ava",
         last_name: "Nguyen",
         checked_in: true,
+        license_collected_at: null,
+        license_returned_at: null,
       },
     ],
     lines: [
@@ -39,6 +41,7 @@ function request(): HardwareRequest {
         item_id: "arduino",
         name: "Arduino",
         consumable: false,
+        requires_team_licenses: false,
         requested: 2,
         approved: 2,
         checked_out: 2,
@@ -48,6 +51,7 @@ function request(): HardwareRequest {
         item_id: "wires",
         name: "Jumper wires",
         consumable: true,
+        requires_team_licenses: false,
         requested: 1,
         approved: 1,
         checked_out: 1,
@@ -142,5 +146,97 @@ describe("RequestActionDialog return form", () => {
     await user.type(quantity(), "2");
 
     expect(close()).not.toBeChecked();
+  });
+});
+
+describe("RequestActionDialog checkout of team-license hardware", () => {
+  const checkout = vi.fn();
+  const quest = {
+    id: "quest",
+    name: "Meta Quest 3S",
+    category: "VR",
+    description: "",
+    part_number: "",
+    quantity: 2,
+    consumable: false,
+    hidden: false,
+    requires_team_licenses: true,
+    held: 1,
+    out: 0,
+    given: 0,
+    missing: 0,
+    available: 1,
+    photo_url: "",
+    created_at: "2026-11-06T19:00:00Z",
+    updated_at: "2026-11-06T19:00:00Z",
+  };
+
+  function heldForTwo(): HardwareRequest {
+    const r = request();
+    return {
+      ...r,
+      status: "approved",
+      checked_out_at: null,
+      license_user_id: undefined,
+      members: [
+        r.members[0],
+        { ...r.members[0], user_id: "u2", first_name: "Ben", email: "b@x.io" },
+      ],
+      lines: [
+        {
+          ...r.lines[0],
+          item_id: "quest",
+          name: "Meta Quest 3S",
+          requires_team_licenses: true,
+          requested: 1,
+          approved: 1,
+          checked_out: 0,
+        },
+      ],
+    };
+  }
+
+  beforeEach(() => {
+    useHardwareStore.setState(useHardwareStore.getInitialState(), true);
+    useHardwareStore.setState({ checkout, items: [quest] });
+    checkout.mockResolvedValue("done");
+  });
+
+  it("waits for every teammate's license, then sends them all", async () => {
+    const user = userEvent.setup();
+    render(
+      <RequestActionDialog
+        action="checkout"
+        request={heldForTwo()}
+        onClose={vi.fn()}
+      />,
+    );
+    const submit = screen.getByRole("button", { name: "Check out" });
+
+    expect(screen.queryByText("Driver's license collected")).toBeNull();
+    await user.click(
+      screen.getByRole("checkbox", { name: "Ava Nguyen's license collected" }),
+    );
+    expect(submit).toBeDisabled();
+
+    await user.click(
+      screen.getByRole("checkbox", { name: "Ben Nguyen's license collected" }),
+    );
+    await user.type(
+      screen.getByRole("textbox", {
+        name: "Bin or slot for Ben Nguyen's license",
+      }),
+      "C2",
+    );
+    await user.click(submit);
+
+    expect(checkout).toHaveBeenCalledWith("r1", {
+      items: [{ item_id: "quest", quantity: 1 }],
+      team_licenses: [
+        { user_id: "u1", slot: "" },
+        { user_id: "u2", slot: "C2" },
+      ],
+      notes: "",
+    });
   });
 });

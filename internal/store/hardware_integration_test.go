@@ -320,3 +320,81 @@ func TestIntegrationHardwareApproveRace(t *testing.T) {
 		t.Fatalf("wins = %d, losses = %d; want exactly one of each", wins, losses)
 	}
 }
+
+// Items flagged requires_team_licenses go out only against every member's
+// license; the rest of a mixed request can still go out with one.
+func TestIntegrationHardwareTeamLicenses(t *testing.T) {
+	s := seedHardwareIntegration(t)
+	ctx := context.Background()
+
+	quest := &HardwareItem{Name: "Meta Quest 3S", Category: "VR", Quantity: 2, RequiresTeamLicenses: true}
+	pi := &HardwareItem{Name: "Raspberry Pi 5", Category: "Single-board computers", Quantity: 3}
+	for _, i := range []*HardwareItem{quest, pi} {
+		if err := s.CreateItem(ctx, i); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := itemByName(t, s, "Meta Quest 3S"); !got.RequiresTeamLicenses {
+		t.Fatal("flag not stored on the item")
+	}
+
+	team := seedTeam(t, s.db, "Visionaries", hwAlice, hwCarol)
+	newApproved := func() *HardwareRequest {
+		t.Helper()
+		req, err := s.CreateRequest(ctx, hwAlice, team, []string{hwAlice, hwCarol},
+			[]HardwareLineQuantity{{quest.ID, 1}, {pi.ID, 1}}, json.RawMessage(`{}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := s.Approve(ctx, req.ID, hwAdmin, []HardwareLineQuantity{{quest.ID, 1}, {pi.ID, 1}}, ""); err != nil {
+			t.Fatal(err)
+		}
+		return req
+	}
+	both := []HardwareLineQuantity{{quest.ID, 1}, {pi.ID, 1}}
+
+	req := newApproved()
+	if !req.Lines[0].RequiresTeamLicenses && !req.Lines[1].RequiresTeamLicenses {
+		t.Fatal("no line carries the item's flag")
+	}
+
+	var teamErr *HardwareTeamLicensesError
+	if _, err := s.Checkout(ctx, req.ID, hwAdmin, HardwareCheckout{Lines: both, LicenseUserID: hwAlice}); !errors.As(err, &teamErr) || teamErr.Missing != 1 {
+		t.Fatalf("one license for a team of two: err = %v, want 1 missing", err)
+	}
+	if _, err := s.Checkout(ctx, req.ID, hwAdmin, HardwareCheckout{Lines: both,
+		TeamLicenses: []HardwareLicense{{UserID: hwAlice}, {UserID: hwBob}}}); !errors.Is(err, ErrHardwareLicenseHolder) {
+		t.Fatalf("a non-member's license: err = %v, want ErrHardwareLicenseHolder", err)
+	}
+
+	out, err := s.Checkout(ctx, req.ID, hwAdmin, HardwareCheckout{Lines: both,
+		TeamLicenses: []HardwareLicense{{UserID: hwAlice, Slot: "A1"}, {UserID: hwCarol, Slot: "A2"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.LicenseUserID != nil {
+		t.Fatalf("team checkout set the single license holder to %v", *out.LicenseUserID)
+	}
+	for _, m := range out.Members {
+		if m.LicenseCollectedAt == nil || m.LicenseSlot == "" {
+			t.Fatalf("member %s: license not recorded", m.UserID)
+		}
+	}
+
+	returned, err := s.Return(ctx, req.ID, HardwareReturn{TeamLicensesReturned: []string{hwCarol}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range returned.Members {
+		if back := m.LicenseReturnedAt != nil; back != (m.UserID == hwCarol) {
+			t.Fatalf("member %s: returned = %v", m.UserID, back)
+		}
+	}
+
+	// Leaving the Quest behind, the Pi goes out against one license.
+	mixed := newApproved()
+	if _, err := s.Checkout(ctx, mixed.ID, hwAdmin, HardwareCheckout{
+		Lines: []HardwareLineQuantity{{quest.ID, 0}, {pi.ID, 1}}, LicenseUserID: hwAlice}); err != nil {
+		t.Fatalf("unrestricted items with one license: %v", err)
+	}
+}

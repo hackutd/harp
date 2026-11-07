@@ -26,6 +26,8 @@ export interface HardwareItem {
   quantity: number;
   consumable: boolean;
   hidden: boolean;
+  /** Lent only against every teammate's driver's license. */
+  requires_team_licenses: boolean;
   /** Approved for a team that hasn't picked it up yet. */
   held: number;
   /** Lent out and not back yet. */
@@ -54,6 +56,15 @@ export interface HardwareRequestMember {
   first_name: string | null;
   last_name: string | null;
   checked_in: boolean;
+  /**
+   * Their own license, held on a checkout that needed the whole team's;
+   * null on the usual one-license checkout. Hardware requests only, not
+   * team members.
+   */
+  license_collected_at?: string | null;
+  /** Organizers only: where the desk keeps it. */
+  license_slot?: string;
+  license_returned_at?: string | null;
   /** Organizers only, to match a face to the license. */
   photo_url?: string;
 }
@@ -62,6 +73,7 @@ export interface HardwareRequestLine {
   item_id: string;
   name: string;
   consumable: boolean;
+  requires_team_licenses: boolean;
   requested: number;
   approved: number;
   checked_out: number;

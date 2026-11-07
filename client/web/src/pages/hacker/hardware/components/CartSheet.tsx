@@ -1,4 +1,4 @@
-import { IconShoppingCart, IconX } from "@tabler/icons-react";
+import { IconId, IconShoppingCart, IconX } from "@tabler/icons-react";
 import { createElement, useRef } from "react";
 
 import {
@@ -140,6 +140,17 @@ export function CartSheet({
               </li>
             ))}
           </ul>
+        )}
+
+        {chosen.some((item) => item.requires_team_licenses) && (
+          <p className="mt-4 flex gap-2 bg-ink/5 p-3 text-sm font-light text-ink/85">
+            <IconId
+              className="mt-0.5 size-4 shrink-0 text-ink"
+              strokeWidth={1.5}
+            />
+            Your whole team must bring their driver&apos;s licenses to pick this
+            up.
+          </p>
         )}
 
         <div className="mt-4 flex gap-2">

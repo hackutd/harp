@@ -1,4 +1,4 @@
-import { IconId } from "@tabler/icons-react";
+import { IconId, IconUsers } from "@tabler/icons-react";
 import { useMemo } from "react";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -64,6 +64,7 @@ export function RequestDetail({
   const licenseHolder = request.members.find(
     (m) => m.user_id === request.license_user_id,
   );
+  const needsTeamLicenses = request.lines.some((l) => l.requires_team_licenses);
 
   const timeline: [string, string | null | undefined, string?][] = [
     ["Requested", request.created_at],
@@ -128,6 +129,13 @@ export function RequestDetail({
       </div>
 
       <Section title="Team">
+        {needsTeamLicenses && !request.checked_out_at && (
+          <p className="flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            <IconUsers className="size-4 shrink-0" />
+            Some of this hardware needs every teammate&apos;s driver&apos;s
+            license at pickup, so all {request.members.length} must come.
+          </p>
+        )}
         <ul className="space-y-2">
           {request.members.map((m) => (
             <li key={m.user_id} className="flex items-center gap-3">
@@ -148,6 +156,15 @@ export function RequestDetail({
                   <IconId className="size-3" />
                   License
                   {request.license_slot ? ` · ${request.license_slot}` : ""}
+                </Badge>
+              )}
+              {m.license_collected_at && (
+                <Badge variant="outline" className="gap-1">
+                  <IconId className="size-3" />
+                  {m.license_returned_at ? "License returned" : "License"}
+                  {!m.license_returned_at && m.license_slot
+                    ? ` · ${m.license_slot}`
+                    : ""}
                 </Badge>
               )}
               <Badge variant={m.checked_in ? "secondary" : "outline"}>

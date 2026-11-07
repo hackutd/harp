@@ -97,6 +97,8 @@ describe("memberName", () => {
     user_id: "u",
     email: "ada@test.com",
     checked_in: false,
+    license_collected_at: null,
+    license_returned_at: null,
   };
   it("joins first and last name", () => {
     expect(
@@ -126,6 +128,7 @@ describe("lineQuantity", () => {
     item_id: "pi",
     name: "Pi",
     consumable: false,
+    requires_team_licenses: false,
     requested: 3,
     approved: 2,
     checked_out: 1,
