@@ -179,7 +179,7 @@ function PoyoLauncher({ ref, open, onClick }: PoyoLauncherProps) {
     prefersReducedMotion() || poyoHasArrived() ? "here" : "walking",
   );
   const [hovered, setHovered] = useState(false);
-  const idle = usePoyoCycle(arrival === "here");
+  const [idle] = usePoyoCycle(arrival === "here");
   const nudge = useNudge(
     arrival === "here" && !open && !blocked && !hovered && !sending,
   );
