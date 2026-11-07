@@ -249,17 +249,23 @@ function PoyoLauncher({ ref, open, onClick }: PoyoLauncherProps) {
           ? `Not talking to you until ${formatResetTime(blocked)}`
           : "Ask Poyo"}
       </span>
-      {/* A nudge, in his chat bubble with the tail pointing at him. */}
+      {/* A nudge in his chat bubble, its tail tip at his mouth just off
+          the edge of his face. The wrapper does the positioning, since
+          .chat-tail-* sets position: relative over Tailwind's absolute. */}
       {nudge && (
         <span
           aria-hidden
-          className={cn(
-            BUBBLE,
-            POYO_BUBBLE,
-            "chat-tail-right pointer-events-none absolute top-1/2 right-full -mr-1 -translate-y-1/2 block w-max max-w-60 rounded-br-none text-left animate-in fade-in-0 slide-in-from-right-1 duration-300 motion-reduce:animate-none",
-          )}
+          className="pointer-events-none absolute right-full bottom-7.5 -mr-1.5 w-max max-w-60 animate-in fade-in-0 slide-in-from-right-1 duration-300 motion-reduce:animate-none"
         >
-          {nudge}
+          <span
+            className={cn(
+              BUBBLE,
+              POYO_BUBBLE,
+              "chat-tail-right block rounded-br-none text-left",
+            )}
+          >
+            {nudge}
+          </span>
         </span>
       )}
       {/* Grounds him in the corner on the light canvas. */}

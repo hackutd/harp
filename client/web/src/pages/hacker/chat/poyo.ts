@@ -75,8 +75,8 @@ export const POYO_NUDGES: readonly string[] = [
   "Don't forget to drink some water 💧",
   "Stretch break? Your back will thank you",
 ];
-export const POYO_NUDGE_FIRST_MS = 10_000;
-export const POYO_NUDGE_EVERY_MS = 5 * 60_000;
+export const POYO_NUDGE_FIRST_MS = 5_000;
+export const POYO_NUDGE_EVERY_MS = 10_000;
 export const POYO_NUDGE_SHOW_MS = 6_000;
 
 /** His profile picture in the chat header: Poyo at his laptop. */
