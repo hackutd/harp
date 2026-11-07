@@ -530,6 +530,7 @@ func TestCreateScan(t *testing.T) {
 		mockSettings.On("GetScanTypes", mock.Anything).Return(walkInScanTypes, nil).Once()
 		mockUsers.On("GetByID", mock.Anything, "user-1").Return(&store.User{ID: "user-1", Email: "hacker@test.com", Role: store.RoleHacker}, nil).Once()
 		mockApps.On("GetByUserID", mock.Anything, "user-1").Return(nil, store.ErrNotFound).Once()
+		mockApps.On("GetCheckInEligibility", mock.Anything, "user-1").Return(nil, store.ErrNotFound).Once()
 		mockScans.On("HasCheckIn", mock.Anything, "user-1", []string{"check_in"}).Return(false, nil).Once()
 		mockWalkIns.On("Position", mock.Anything, "user-1").Return(0, 0, nil).Once()
 		mockWalkIns.On("Enqueue", mock.Anything, "user-1").Return(true, 7, nil).Once()
@@ -558,17 +559,23 @@ func TestCreateScan(t *testing.T) {
 		mockWalkIns.AssertExpectations(t)
 	})
 
-	// The walk-in queue is only for people who aren't in yet; each refusal is
-	// a 409 that leaves the queue and their application alone.
+	// The walk-in queue is only for people who can't get in another way; each
+	// refusal is a 409 that leaves the queue and their application alone.
 	for _, tc := range []struct {
-		name      string
-		checkedIn bool
-		status    store.ApplicationStatus
-		queued    int
-		want      string
+		name         string
+		checkedIn    bool
+		status       store.ApplicationStatus
+		rsvp         store.RSVPStatus
+		promoted     bool
+		requiresRSVP bool
+		queued       int
+		want         string
 	}{
 		{name: "checked in", checkedIn: true, status: store.StatusAccepted, want: "Ada is already checked in"},
-		{name: "accepted", status: store.StatusAccepted, want: "Ada is already accepted: scan them at check-in"},
+		{name: "accepted with a confirmed RSVP", status: store.StatusAccepted, rsvp: store.RSVPConfirmed, want: "Ada has a spot: scan them at check-in"},
+		{name: "promoted from the queue", status: store.StatusAccepted, rsvp: store.RSVPWithdrawn, promoted: true, want: "Ada has a spot: scan them at check-in"},
+		// With the RSVP requirement off, a pending RSVP checks in, so it isn't queued.
+		{name: "accepted with a pending RSVP the door doesn't require", status: store.StatusAccepted, rsvp: store.RSVPPending, want: "Ada has a spot: scan them at check-in"},
 		{name: "already queued", status: store.StatusWaitlisted, queued: 4, want: "Ada is already in the walk-in queue (#4)"},
 	} {
 		t.Run("409 walk-in scan of someone "+tc.name, func(t *testing.T) {
@@ -576,10 +583,15 @@ func TestCreateScan(t *testing.T) {
 			mockScans := app.store.Scans.(*storemock.MockScansStore)
 			mockWalkIns := app.store.WalkIns.(*storemock.MockWalkInsStore)
 			mockMailer := app.mailer.(*mailer.MockClient)
+			mockApps := app.store.Application.(*storemock.MockApplicationStore)
+			mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
 
-			app.store.Settings.(*storemock.MockSettingsStore).On("GetScanTypes", mock.Anything).Return(walkInScanTypes, nil).Once()
-			app.store.Application.(*storemock.MockApplicationStore).On("GetByUserID", mock.Anything, "user-1").
+			mockSettings.On("GetScanTypes", mock.Anything).Return(walkInScanTypes, nil).Once()
+			mockApps.On("GetByUserID", mock.Anything, "user-1").
 				Return(&store.Application{UserID: "user-1", Status: tc.status, Responses: json.RawMessage(`{"first_name":"Ada"}`)}, nil).Once()
+			mockApps.On("GetCheckInEligibility", mock.Anything, "user-1").
+				Return(&store.CheckInEligibility{Status: tc.status, RSVPStatus: tc.rsvp, PromotedWalkIn: tc.promoted}, nil).Maybe()
+			mockSettings.On("GetCheckInRequiresRSVP", mock.Anything).Return(tc.requiresRSVP, nil).Maybe()
 			expectScannedPerson(app, "user-1")
 			mockScans.On("HasCheckIn", mock.Anything, "user-1", []string{"check_in"}).Return(tc.checkedIn, nil).Once()
 			mockWalkIns.On("Position", mock.Anything, "user-1").Return(tc.queued, 9, nil).Maybe()
@@ -596,6 +608,81 @@ func TestCreateScan(t *testing.T) {
 			mockWalkIns.AssertNotCalled(t, "Enqueue", mock.Anything, mock.Anything)
 			mockScans.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
 			mockMailer.AssertNotCalled(t, "SendWalkInQueuedEmail", mock.Anything, mock.Anything)
+		})
+	}
+
+	// An accepted hacker whose RSVP keeps them out of check-in waits in the
+	// walk-in queue like anyone else, rather than being sent back to check-in.
+	for _, rsvp := range []store.RSVPStatus{store.RSVPPending, store.RSVPDeclined, store.RSVPWithdrawn, store.RSVPForfeited} {
+		t.Run("walk-in scan queues an accepted hacker with a "+string(rsvp)+" rsvp", func(t *testing.T) {
+			app := newTestApplication(t)
+			mockScans := app.store.Scans.(*storemock.MockScansStore)
+			mockWalkIns := app.store.WalkIns.(*storemock.MockWalkInsStore)
+			mockApps := app.store.Application.(*storemock.MockApplicationStore)
+			mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+
+			mockSettings.On("GetScanTypes", mock.Anything).Return(walkInScanTypes, nil).Once()
+			mockApps.On("GetByUserID", mock.Anything, "user-1").
+				Return(&store.Application{UserID: "user-1", Status: store.StatusAccepted, RSVPStatus: rsvp, Responses: json.RawMessage(`{"first_name":"Ada"}`)}, nil).Once()
+			mockApps.On("GetCheckInEligibility", mock.Anything, "user-1").
+				Return(&store.CheckInEligibility{Status: store.StatusAccepted, RSVPStatus: rsvp}, nil).Once()
+			mockSettings.On("GetCheckInRequiresRSVP", mock.Anything).Return(true, nil).Maybe()
+			expectScannedPerson(app, "user-1")
+			mockScans.On("HasCheckIn", mock.Anything, "user-1", []string{"check_in"}).Return(false, nil).Once()
+			mockWalkIns.On("Position", mock.Anything, "user-1").Return(0, 0, nil).Once()
+			mockWalkIns.On("Enqueue", mock.Anything, "user-1").Return(true, 3, nil).Once()
+			app.mailer.(*mailer.MockClient).On("SendWalkInQueuedEmail", mock.Anything, 3).Return(nil).Maybe()
+			mockScans.On("Create", mock.Anything, mock.AnythingOfType("*store.Scan")).Return(nil).Once()
+
+			req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(scanBody(app, "user-1", "walk_in")))
+			require.NoError(t, err)
+			req.Header.Set("Content-Type", "application/json")
+			req = setUserContext(req, newAdminUser())
+
+			rr := executeRequest(req, http.HandlerFunc(app.createScanHandler))
+			checkResponseCode(t, http.StatusCreated, rr.Code)
+
+			var resp struct {
+				Data CreateScanResponse `json:"data"`
+			}
+			require.NoError(t, json.NewDecoder(rr.Body).Decode(&resp))
+			require.NotNil(t, resp.Data.QueuePosition)
+			assert.Equal(t, 3, *resp.Data.QueuePosition)
+
+			mockApps.AssertExpectations(t)
+			mockWalkIns.AssertExpectations(t)
+			mockScans.AssertExpectations(t)
+		})
+	}
+
+	// Being let in from the queue is a fresh claim on a spot, so the RSVP they
+	// had before queueing no longer counts, even one they gave up.
+	for _, rsvp := range []store.RSVPStatus{store.RSVPDeclined, store.RSVPWithdrawn, store.RSVPForfeited} {
+		t.Run("check-in of a promoted walk-in with a "+string(rsvp)+" rsvp succeeds", func(t *testing.T) {
+			app := newTestApplication(t)
+			mockSettings := app.store.Settings.(*storemock.MockSettingsStore)
+			mockScans := app.store.Scans.(*storemock.MockScansStore)
+			mockApp := app.store.Application.(*storemock.MockApplicationStore)
+
+			mockSettings.On("GetScanTypes", mock.Anything).Return(walkInScanTypes, nil).Once()
+			mockScans.On("HasCheckIn", mock.Anything, "user-1", []string{"check_in"}).Return(false, nil).Once()
+			mockApp.On("GetCheckInEligibility", mock.Anything, "user-1").
+				Return(&store.CheckInEligibility{Status: store.StatusAccepted, RSVPStatus: rsvp, PromotedWalkIn: true}, nil).Once()
+			mockScans.On("Create", mock.Anything, mock.AnythingOfType("*store.Scan")).Return(nil).Once()
+			mockSettings.On("GetMealGroups", mock.Anything).Return([]string{}, nil).Once()
+			expectScannedPerson(app, "user-1")
+
+			req, err := http.NewRequest(http.MethodPost, "/", strings.NewReader(scanBody(app, "user-1", "check_in")))
+			require.NoError(t, err)
+			req.Header.Set("Content-Type", "application/json")
+			req = setUserContext(req, newAdminUser())
+
+			rr := executeRequest(req, http.HandlerFunc(app.createScanHandler))
+			checkResponseCode(t, http.StatusCreated, rr.Code)
+
+			mockSettings.AssertNotCalled(t, "GetCheckInRequiresRSVP", mock.Anything)
+			mockScans.AssertExpectations(t)
+			mockApp.AssertExpectations(t)
 		})
 	}
 

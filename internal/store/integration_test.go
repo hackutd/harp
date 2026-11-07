@@ -127,6 +127,54 @@ func TestIntegrationWalkInsState(t *testing.T) {
 	}
 }
 
+// An accepted hacker who never confirmed their RSVP can't check in, so the
+// walk-in scan queues them: waitlisted while they wait, then accepted and past
+// the RSVP gate as a promoted walk-in.
+func TestIntegrationWalkInsEnqueueUnclaimedAcceptance(t *testing.T) {
+	db := integrationDB(t)
+	defer db.Close()
+	seedIntegration(t, db)
+	ctx := context.Background()
+	const (
+		aliceID = "11111111-1111-1111-1111-111111111111"
+		adminID = "44444444-4444-4444-4444-444444444444"
+	)
+	if _, err := db.ExecContext(ctx,
+		`UPDATE applications SET rsvp_status = 'pending' WHERE user_id = $1`, aliceID); err != nil {
+		t.Fatal(err)
+	}
+
+	walkIns := &WalkInsStore{db: db}
+	apps := &ApplicationsStore{db: db}
+
+	inserted, position, err := walkIns.Enqueue(ctx, aliceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !inserted || position != 1 {
+		t.Fatalf("Enqueue = (%v, %d), want (true, 1)", inserted, position)
+	}
+	e, err := apps.GetCheckInEligibility(ctx, aliceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.Status != StatusWaitlisted || e.PromotedWalkIn {
+		t.Fatalf("queued eligibility = %+v, want waitlisted and not promoted", *e)
+	}
+
+	if _, err := walkIns.PromoteNext(ctx, 1, adminID); err != nil {
+		t.Fatal(err)
+	}
+	e, err = apps.GetCheckInEligibility(ctx, aliceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := CheckInEligibility{Status: StatusAccepted, RSVPStatus: RSVPPending, PromotedWalkIn: true}
+	if *e != want {
+		t.Fatalf("promoted eligibility = %+v, want %+v", *e, want)
+	}
+}
+
 func TestIntegrationWalkInsPosition(t *testing.T) {
 	db := integrationDB(t)
 	defer db.Close()
