@@ -38,6 +38,7 @@ function item(id: string, overrides: Partial<HardwareItem> = {}): HardwareItem {
     part_number: "",
     quantity: 3,
     consumable: false,
+    requires_team_licenses: false,
     hidden: false,
     held: 0,
     out: 0,
@@ -233,6 +234,7 @@ describe("inventory", () => {
       part_number: "",
       quantity: 3,
       consumable: false,
+      requires_team_licenses: false,
       hidden: false,
     });
     expect(id).toBe("new");

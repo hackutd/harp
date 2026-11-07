@@ -1,5 +1,5 @@
 {{define "title"}}Your hardware is ready{{end}}
-{{define "preheader"}}Pick it up at the hardware desk by {{.PickupBy}} and bring a driver's license.{{end}}
+{{define "preheader"}}Pick it up at the hardware desk by {{.PickupBy}}{{if .TeamLicenses}} with every teammate's driver's license{{else}} and bring a driver's license{{end}}.{{end}}
 {{define "heading"}}Your hardware is ready to pick up{{end}}
 {{define "content"}}
 <p style="{{template "p-style"}}">Hi {{if .Name}}{{.Name}}{{else}}there{{end}}!</p>
@@ -11,11 +11,16 @@
 {{template "row" (accentRow "Pick up by" .PickupBy)}}
 {{range .Hardware}}{{template "row" (row .Name (printf "%d" .Quantity))}}{{end}}
 {{template "details-close"}}
-<p style="{{template "p-style"}}">
+{{if .TeamLicenses}}<p style="{{template "p-style"}}">
+  Some of this hardware is lent only against <strong>every teammate's driver's
+  license</strong>, so the whole team must come to the desk and each leave
+  theirs. You get them back once everything is returned. If nobody comes by
+  then, the hardware goes back on the shelf.
+</p>{{else}}<p style="{{template "p-style"}}">
   One of you must leave a <strong>driver's license</strong> at the desk when you
   pick up. You get it back once everything is returned. If nobody comes by
   then, the hardware goes back on the shelf.
-</p>
+</p>{{end}}
 {{if .Note}}<p style="{{template "p-style"}}"><strong>From the hardware desk:</strong> {{.Note}}</p>{{end}}
 {{template "button" (button .PortalURL "Open Harp")}}
 {{end}}

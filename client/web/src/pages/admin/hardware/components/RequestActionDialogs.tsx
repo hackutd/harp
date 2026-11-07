@@ -1,4 +1,4 @@
-import { IconId, IconX } from "@tabler/icons-react";
+import { IconId, IconUsers, IconX } from "@tabler/icons-react";
 import { useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -221,6 +221,30 @@ function CheckoutForm({ request, items, onDone }: FormProps) {
   const [holder, setHolder] = useState(request.members[0]?.user_id ?? "");
   const [slot, setSlot] = useState("");
   const [notes, setNotes] = useState("");
+  // Each teammate's own license, for hardware that needs the whole team's.
+  const [teamLicenses, setTeamLicenses] = useState<
+    Record<string, { collected: boolean; slot: string }>
+  >({});
+  const needsTeam = Object.entries(qty).some(
+    ([id, n]) =>
+      n > 0 &&
+      (byId.get(id)?.requires_team_licenses ??
+        request.lines.find((l) => l.item_id === id)?.requires_team_licenses),
+  );
+  const teamCollected = request.members.every(
+    (m) => teamLicenses[m.user_id]?.collected,
+  );
+  const setTeamLicense = (
+    userID: string,
+    change: Partial<{ collected: boolean; slot: string }>,
+  ) =>
+    setTeamLicenses((prev) => ({
+      ...prev,
+      [userID]: {
+        ...(prev[userID] ?? { collected: false, slot: "" }),
+        ...change,
+      },
+    }));
 
   const addable = items.filter(
     (i) => !(i.id in qty) && availableFor(i, request) > 0,
@@ -234,13 +258,25 @@ function CheckoutForm({ request, items, onDone }: FormProps) {
       className="space-y-4"
       onSubmit={async (e) => {
         e.preventDefault();
-        const result = await checkout(request.id, {
-          items: toLines(qty),
-          license_collected: license,
-          license_user_id: holder,
-          license_slot: slot,
-          notes,
-        });
+        const result = await checkout(
+          request.id,
+          needsTeam
+            ? {
+                items: toLines(qty),
+                team_licenses: request.members.map((m) => ({
+                  user_id: m.user_id,
+                  slot: teamLicenses[m.user_id]?.slot ?? "",
+                })),
+                notes,
+              }
+            : {
+                items: toLines(qty),
+                license_collected: license,
+                license_user_id: holder,
+                license_slot: slot,
+                notes,
+              },
+        );
         if (result !== "failed") onDone();
       }}
     >
@@ -299,53 +335,100 @@ function CheckoutForm({ request, items, onDone }: FormProps) {
         )}
       </div>
 
-      <div className="space-y-3 rounded-lg border p-3">
-        <label className="flex items-center gap-2 text-sm font-medium">
-          <Checkbox
-            checked={license}
-            onCheckedChange={(v) => setLicense(v === true)}
-          />
-          <IconId className="size-4" />
-          Driver&apos;s license collected
-        </label>
-        <div className="grid grid-cols-[1fr_8rem] gap-3">
-          <div className="space-y-1.5">
-            <Label className="text-xs">Whose license</Label>
-            <Select value={holder} onValueChange={setHolder}>
-              <SelectTrigger className="w-full">
-                <SelectValue placeholder="Pick a teammate" />
-              </SelectTrigger>
-              <SelectContent
-                position="popper"
-                align="start"
-                matchTriggerHeight={false}
+      {needsTeam ? (
+        <div className="space-y-3 rounded-lg border border-amber-200 bg-amber-50/40 p-3">
+          <p className="flex items-center gap-2 text-sm font-medium">
+            <IconUsers className="size-4" />
+            Every teammate&apos;s driver&apos;s license
+          </p>
+          <p className="text-xs text-muted-foreground">
+            Some of this hardware is lent only against the whole team&apos;s
+            licenses. Collect one from each of the {request.members.length}{" "}
+            {request.members.length === 1 ? "person" : "people"} below, or take
+            those items off to hand over the rest with one license.
+          </p>
+          <div className="divide-y">
+            {request.members.map((m) => (
+              <div
+                key={m.user_id}
+                className="grid grid-cols-[1fr_6rem] items-center gap-3 py-2"
               >
-                {request.members.map((m) => (
-                  <SelectItem key={m.user_id} value={m.user_id}>
-                    {memberName(m)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+                <label className="flex min-w-0 items-center gap-2 text-sm">
+                  <Checkbox
+                    checked={teamLicenses[m.user_id]?.collected ?? false}
+                    onCheckedChange={(v) =>
+                      setTeamLicense(m.user_id, { collected: v === true })
+                    }
+                    aria-label={`${memberName(m)}'s license collected`}
+                  />
+                  <span className="truncate">{memberName(m)}</span>
+                </label>
+                <Input
+                  aria-label={`Bin or slot for ${memberName(m)}'s license`}
+                  maxLength={40}
+                  value={teamLicenses[m.user_id]?.slot ?? ""}
+                  onChange={(e) =>
+                    setTeamLicense(m.user_id, { slot: e.target.value })
+                  }
+                  placeholder="Slot"
+                />
+              </div>
+            ))}
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="license-slot" className="text-xs">
-              Bin or slot
-            </Label>
-            <Input
-              id="license-slot"
-              maxLength={40}
-              value={slot}
-              onChange={(e) => setSlot(e.target.value)}
-              placeholder="B4"
-            />
-          </div>
+          <p className="text-xs text-muted-foreground">
+            Only whose license it is and where it&apos;s kept are saved, never
+            the license number.
+          </p>
         </div>
-        <p className="text-xs text-muted-foreground">
-          Only whose license it is and where it&apos;s kept are saved, never the
-          license number.
-        </p>
-      </div>
+      ) : (
+        <div className="space-y-3 rounded-lg border p-3">
+          <label className="flex items-center gap-2 text-sm font-medium">
+            <Checkbox
+              checked={license}
+              onCheckedChange={(v) => setLicense(v === true)}
+            />
+            <IconId className="size-4" />
+            Driver&apos;s license collected
+          </label>
+          <div className="grid grid-cols-[1fr_8rem] gap-3">
+            <div className="space-y-1.5">
+              <Label className="text-xs">Whose license</Label>
+              <Select value={holder} onValueChange={setHolder}>
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="Pick a teammate" />
+                </SelectTrigger>
+                <SelectContent
+                  position="popper"
+                  align="start"
+                  matchTriggerHeight={false}
+                >
+                  {request.members.map((m) => (
+                    <SelectItem key={m.user_id} value={m.user_id}>
+                      {memberName(m)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="license-slot" className="text-xs">
+                Bin or slot
+              </Label>
+              <Input
+                id="license-slot"
+                maxLength={40}
+                value={slot}
+                onChange={(e) => setSlot(e.target.value)}
+                placeholder="B4"
+              />
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Only whose license it is and where it&apos;s kept are saved, never
+            the license number.
+          </p>
+        </div>
+      )}
 
       <div className="space-y-2">
         <Label htmlFor="checkout-notes">Notes</Label>
@@ -366,7 +449,11 @@ function CheckoutForm({ request, items, onDone }: FormProps) {
         <Button
           type="submit"
           loading={saving}
-          disabled={!license || !holder || over || total(qty) === 0}
+          disabled={
+            (needsTeam ? !teamCollected : !license || !holder) ||
+            over ||
+            total(qty) === 0
+          }
         >
           Check out
         </Button>
@@ -385,6 +472,15 @@ function ReturnForm({ request, onDone }: FormProps) {
     ),
   );
   const [licenseBack, setLicenseBack] = useState(!request.license_returned_at);
+  // A team checkout holds a license per teammate instead of the one.
+  const teamCheckout = request.members.some((m) => m.license_collected_at);
+  // Teammates' own licenses still at the desk, all ticked to hand back.
+  const heldLicenses = request.members.filter(
+    (m) => m.license_collected_at && !m.license_returned_at,
+  );
+  const [teamBack, setTeamBack] = useState<ReadonlySet<string>>(
+    () => new Set(heldLicenses.map((m) => m.user_id)),
+  );
   const [closeChoice, setCloseChoice] = useState<boolean | null>(null);
   const [notes, setNotes] = useState(request.return_notes ?? "");
   const holder = request.members.find(
@@ -405,7 +501,8 @@ function ReturnForm({ request, onDone }: FormProps) {
         e.preventDefault();
         const result = await returnItems(request.id, {
           items: toLines(qty),
-          license_returned: licenseBack,
+          license_returned: licenseBack && !teamCheckout,
+          ...(teamCheckout && { team_licenses_returned: [...teamBack] }),
           close,
           notes,
         });
@@ -434,7 +531,27 @@ function ReturnForm({ request, onDone }: FormProps) {
         )}
       </div>
 
-      {!request.license_returned_at && (
+      {heldLicenses.map((m) => (
+        <label key={m.user_id} className="flex items-center gap-2 text-sm">
+          <Checkbox
+            checked={teamBack.has(m.user_id)}
+            onCheckedChange={(v) =>
+              setTeamBack((prev) => {
+                const next = new Set(prev);
+                if (v === true) next.add(m.user_id);
+                else next.delete(m.user_id);
+                return next;
+              })
+            }
+          />
+          License handed back
+          <span className="text-muted-foreground">
+            to {memberName(m)}
+            {m.license_slot ? ` (from ${m.license_slot})` : ""}
+          </span>
+        </label>
+      ))}
+      {!request.license_returned_at && !teamCheckout && (
         <label className="flex items-center gap-2 text-sm">
           <Checkbox
             checked={licenseBack}
@@ -492,7 +609,9 @@ const TITLES: Record<RequestAction, (r: HardwareRequest) => [string, string]> =
   {
     approve: (r) => [
       r.status === "approved" ? "Approve again" : "Approve request",
-      "We hold these for one hour from now and email every teammate to pick them up with a driver's license.",
+      r.lines.some((l) => l.requires_team_licenses)
+        ? "We hold these for one hour from now and email every teammate. Some of it needs every teammate's driver's license, so the whole team must come to pick up."
+        : "We hold these for one hour from now and email every teammate to pick them up with a driver's license.",
     ],
     reject: (r) =>
       r.status === "approved"

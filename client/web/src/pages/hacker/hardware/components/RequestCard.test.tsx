@@ -31,6 +31,8 @@ function makeRequest(
         first_name: "Ada",
         last_name: null,
         checked_in: true,
+        license_collected_at: null,
+        license_returned_at: null,
       },
     ],
     lines: [
@@ -38,6 +40,7 @@ function makeRequest(
         item_id: "pi",
         name: "Raspberry Pi 5",
         consumable: false,
+        requires_team_licenses: false,
         requested: 2,
         approved: 1,
         checked_out: 0,

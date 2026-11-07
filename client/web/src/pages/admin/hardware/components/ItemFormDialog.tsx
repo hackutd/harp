@@ -54,6 +54,7 @@ function ItemForm({
     quantity: item?.quantity ?? 1,
     consumable: item?.consumable ?? false,
     hidden: item?.hidden ?? false,
+    requires_team_licenses: item?.requires_team_licenses ?? false,
   });
   const [photo, setPhoto] = useState<File | null>(null);
   const [preview, setPreview] = useState(item?.photo_url ?? "");
@@ -220,6 +221,22 @@ function ItemForm({
             Consumable
             <span className="block text-xs text-muted-foreground">
               Handed out, not lent: wires, resistors, batteries, filament.
+            </span>
+          </span>
+        </label>
+        <label className="flex items-start gap-2 text-sm">
+          <Checkbox
+            checked={form.requires_team_licenses}
+            onCheckedChange={(v) =>
+              update("requires_team_licenses", v === true)
+            }
+            className="mt-0.5"
+          />
+          <span>
+            Whole team&apos;s licenses
+            <span className="block text-xs text-muted-foreground">
+              Lent only against every teammate&apos;s driver&apos;s license, not
+              just one. For pricey kit like robots and headsets.
             </span>
           </span>
         </label>

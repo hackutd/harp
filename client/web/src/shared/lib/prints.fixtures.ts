@@ -33,6 +33,8 @@ export function makePrintJob(overrides: Partial<PrintJob> = {}): PrintJob {
         first_name: "Ada",
         last_name: null,
         checked_in: true,
+        license_collected_at: null,
+        license_returned_at: null,
       },
     ],
     ...overrides,

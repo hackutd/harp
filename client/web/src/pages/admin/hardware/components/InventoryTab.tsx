@@ -1,4 +1,9 @@
-import { IconEyeOff, IconPlus, IconTrash } from "@tabler/icons-react";
+import {
+  IconEyeOff,
+  IconPlus,
+  IconTrash,
+  IconUsers,
+} from "@tabler/icons-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -191,6 +196,12 @@ export function InventoryTab() {
                                 <span className="font-medium">{item.name}</span>
                                 {item.consumable && (
                                   <Badge variant="secondary">Consumable</Badge>
+                                )}
+                                {item.requires_team_licenses && (
+                                  <Badge variant="outline" className="gap-1">
+                                    <IconUsers className="size-3" />
+                                    Team licenses
+                                  </Badge>
                                 )}
                                 {item.hidden && (
                                   <Badge variant="outline" className="gap-1">

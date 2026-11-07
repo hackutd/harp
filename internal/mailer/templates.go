@@ -72,6 +72,9 @@ type TemplateData struct {
 	Hardware []HardwareLine
 	PickupBy string
 	Note     string
+	// TeamLicenses is set when approved hardware needs every teammate's
+	// driver's license, not just one.
+	TeamLicenses bool
 	// PrintFile is only set on the 3D print emails: the STL's file name. The
 	// desk's message goes in Note.
 	PrintFile string

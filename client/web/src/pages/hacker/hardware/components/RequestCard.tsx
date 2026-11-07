@@ -104,6 +104,12 @@ function StageMessage({
   const licenseHolder = req.members.find(
     (m) => m.user_id === req.license_user_id,
   );
+  const needsTeamLicenses = req.lines.some(
+    (l) => l.requires_team_licenses && l.approved > 0,
+  );
+  const teamLicensesHeld = req.members.some(
+    (m) => m.license_collected_at && !m.license_returned_at,
+  );
 
   switch (stage) {
     case "pending":
@@ -140,8 +146,9 @@ function StageMessage({
               className="mt-0.5 size-4 shrink-0 text-ink"
               strokeWidth={1.5}
             />
-            One of you leaves a driver&apos;s license at the desk. You get it
-            back once everything is returned.
+            {needsTeamLicenses
+              ? `Some of this hardware needs every teammate's driver's license, so all ${req.members.length} of you come to the desk and each leave yours. You get them back once everything is returned.`
+              : "One of you leaves a driver's license at the desk. You get it back once everything is returned."}
           </p>
         </div>
       );
@@ -156,9 +163,11 @@ function StageMessage({
       return (
         <p className="text-sm font-light text-ink/65">
           Return everything after judging
-          {licenseHolder
-            ? ` to get ${memberName(licenseHolder)}'s license back.`
-            : " to get your license back."}
+          {teamLicensesHeld
+            ? " to get your team's licenses back."
+            : licenseHolder
+              ? ` to get ${memberName(licenseHolder)}'s license back.`
+              : " to get your license back."}
         </p>
       );
     case "rejected":

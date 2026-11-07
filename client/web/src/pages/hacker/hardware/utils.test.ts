@@ -27,6 +27,7 @@ function makeItem(overrides: Partial<HardwareItem> = {}): HardwareItem {
     part_number: "SC1111",
     quantity: 5,
     consumable: false,
+    requires_team_licenses: false,
     hidden: false,
     held: 0,
     out: 0,
@@ -143,6 +144,8 @@ function member(email: string) {
     first_name: null,
     last_name: null,
     checked_in: true,
+    license_collected_at: null,
+    license_returned_at: null,
   };
 }
 
@@ -242,6 +245,7 @@ describe("entryPhase and matchesEntry", () => {
           item_id: "pi",
           name: "Raspberry Pi 5",
           consumable: false,
+          requires_team_licenses: false,
           requested: 1,
           approved: 1,
           checked_out: 0,
