@@ -64,3 +64,44 @@ func (rl *FixedWindowLimiter) sweep(now time.Time) {
 	}
 	rl.nextSweep = now.Add(rl.window)
 }
+
+// Reserve is Allow for callers that also show the budget to the user, with
+// the limit given per call so it can follow a setting that changes at run
+// time; the limiter's own limit is not used. It consumes one request for key
+// when allowed and reports how many remain in the current window and when
+// that window resets. A denied call consumes nothing and reports zero
+// remaining.
+func (rl *FixedWindowLimiter) Reserve(key string, limit int) (allowed bool, remaining int, resetAt time.Time) {
+	now := rl.now()
+
+	rl.mu.Lock()
+	defer rl.mu.Unlock()
+
+	if !now.Before(rl.nextSweep) {
+		rl.sweep(now)
+	}
+
+	w, ok := rl.clients[key]
+	if !ok || !now.Before(w.resetAt) {
+		w = &bucket{resetAt: now.Add(rl.window)}
+		rl.clients[key] = w
+	}
+
+	if w.count >= limit {
+		return false, 0, w.resetAt
+	}
+	w.count++
+	return true, limit - w.count, w.resetAt
+}
+
+// Release gives back one request that Reserve granted for key, as long as the
+// window Reserve reported (resetAt) is still the current one. It lets callers
+// refund work that never happened, such as a failed upstream call.
+func (rl *FixedWindowLimiter) Release(key string, resetAt time.Time) {
+	rl.mu.Lock()
+	defer rl.mu.Unlock()
+
+	if w, ok := rl.clients[key]; ok && w.resetAt.Equal(resetAt) && w.count > 0 {
+		w.count--
+	}
+}

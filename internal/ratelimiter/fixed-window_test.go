@@ -108,3 +108,73 @@ func TestFixedWindowLimiter_ConcurrentRequestsNeverExceedLimit(t *testing.T) {
 		t.Fatalf("allowed %d requests, want exactly %d", got, limit)
 	}
 }
+
+func TestFixedWindowLimiter_ReserveReportsRemainingAndReset(t *testing.T) {
+	rl, now := newTestLimiter(2, 30*time.Minute)
+	start := *now
+
+	ok, remaining, resetAt := rl.Reserve("k", 2)
+	if !ok || remaining != 1 || !resetAt.Equal(start.Add(30*time.Minute)) {
+		t.Fatalf("first reserve = (%v, %d, %v), want (true, 1, window end)", ok, remaining, resetAt)
+	}
+
+	*now = now.Add(10 * time.Minute)
+	if ok, remaining, _ = rl.Reserve("k", 2); !ok || remaining != 0 {
+		t.Fatalf("second reserve = (%v, %d), want (true, 0)", ok, remaining)
+	}
+	ok, remaining, resetAt = rl.Reserve("k", 2)
+	if ok || remaining != 0 || !resetAt.Equal(start.Add(30*time.Minute)) {
+		t.Fatalf("over-limit reserve = (%v, %d, %v), want (false, 0, window end)", ok, remaining, resetAt)
+	}
+	if ok, _ := rl.Allow("k"); ok {
+		t.Fatal("Reserve and Allow must share the same bucket")
+	}
+
+	*now = start.Add(30 * time.Minute)
+	if ok, remaining, _ = rl.Reserve("k", 2); !ok || remaining != 1 {
+		t.Fatalf("reserve after reset = (%v, %d), want (true, 1)", ok, remaining)
+	}
+}
+
+func TestFixedWindowLimiter_ReleaseRefundsOnlyTheSameWindow(t *testing.T) {
+	rl, now := newTestLimiter(2, 30*time.Minute)
+	start := *now
+
+	_, _, resetAt := rl.Reserve("k", 2)
+	rl.Reserve("k", 2)
+	rl.Release("k", resetAt)
+	if ok, remaining, _ := rl.Reserve("k", 2); !ok || remaining != 0 {
+		t.Fatalf("reserve after release = (%v, %d), want (true, 0)", ok, remaining)
+	}
+
+	// A refund for an earlier window must not credit the new one.
+	*now = start.Add(30 * time.Minute)
+	_, _, next := rl.Reserve("k", 2)
+	rl.Reserve("k", 2)
+	rl.Release("k", resetAt)
+	if ok, _, _ := rl.Reserve("k", 2); ok {
+		t.Fatal("a stale release must not refund the current window")
+	}
+	rl.Release("k", next)
+	if ok, _, _ := rl.Reserve("k", 2); !ok {
+		t.Fatal("release for the current window must refund it")
+	}
+}
+
+func TestFixedWindowLimiter_ReserveFollowsALimitChangedMidWindow(t *testing.T) {
+	rl, _ := newTestLimiter(2, time.Hour)
+
+	rl.Reserve("k", 2)
+	rl.Reserve("k", 2)
+	if ok, _, _ := rl.Reserve("k", 2); ok {
+		t.Fatal("the budget of 2 should be spent")
+	}
+	// A super admin raises the budget: the same window gets the difference.
+	if ok, remaining, _ := rl.Reserve("k", 3); !ok || remaining != 0 {
+		t.Fatalf("reserve after raising to 3 = (%v, %d), want (true, 0)", ok, remaining)
+	}
+	// Lowering it below what was already spent locks the window.
+	if ok, remaining, _ := rl.Reserve("k", 1); ok || remaining != 0 {
+		t.Fatalf("reserve after lowering to 1 = (%v, %d), want (false, 0)", ok, remaining)
+	}
+}

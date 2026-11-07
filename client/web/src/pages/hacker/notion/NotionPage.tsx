@@ -6,8 +6,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useTheme } from "@/shared/hooks";
 import { safeExternalURL } from "@/shared/lib/external-url";
 import { notionOpenURL } from "@/shared/lib/notion-embed";
+import { cn } from "@/shared/lib/utils";
 import type { HackerLink } from "@/types";
 
+import { ChatPanel, useChatEnabled } from "../chat";
 import { fetchHackerLinks } from "../dashboard/api";
 
 // Embeds a Notion page configured as a hacker link (icon "notion"). The link's
@@ -18,6 +20,7 @@ export default function NotionPage() {
   const theme = useTheme();
   const [link, setLink] = useState<HackerLink | null>(null);
   const [loading, setLoading] = useState(true);
+  const chatEnabled = useChatEnabled();
 
   const url = safeExternalURL(link?.url) ?? "";
 
@@ -41,7 +44,13 @@ export default function NotionPage() {
   }, [linkId]);
 
   return (
-    <div className="flex h-[calc(100svh-6rem)] flex-col md:h-svh">
+    <div
+      className={cn(
+        "flex h-[calc(100svh-6rem)] flex-col md:h-svh",
+        chatEnabled &&
+          "lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:grid-rows-[auto_minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_400px]",
+      )}
+    >
       <div className="flex w-full items-center justify-between gap-3 px-3 pt-2 md:px-4 md:pt-3">
         <button
           type="button"
@@ -85,6 +94,18 @@ export default function NotionPage() {
           </div>
         )}
       </div>
+
+      {/* Desktop: the assistant docks beside the hackerpack so hackers can
+          ask while they read, as a card matching the embed's frame and
+          gutters. Smaller screens keep the floating launcher. */}
+      {chatEnabled && (
+        <aside className="hidden min-h-0 pt-3 pr-4 pb-4 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:flex">
+          <ChatPanel
+            variant="panel"
+            className="overflow-hidden rounded-sm border border-ink/10"
+          />
+        </aside>
+      )}
     </div>
   );
 }

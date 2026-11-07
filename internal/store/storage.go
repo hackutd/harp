@@ -48,6 +48,9 @@ type Storage struct {
 	SponsorAccess          SponsorAccessRepository
 	FAQs                   FAQsRepository
 	HackerLinks            HackerLinksRepository
+	ChatFacts              ChatFactsRepository
+	ChatBlocks             ChatBlocksRepository
+	ChatStarters           ChatStartersRepository
 	PushSubscriptions      PushSubscriptionsRepository
 	ScheduledNotifications ScheduledNotificationsRepository
 	Referrals              ReferralsRepository
@@ -191,6 +194,14 @@ type SettingsRepository interface {
 	SetAdminFAQEditEnabled(ctx context.Context, enabled bool) error
 	GetSponsorPortal(ctx context.Context) (SponsorPortalSettings, error)
 	SetSponsorPortal(ctx context.Context, settings SponsorPortalSettings) error
+	GetChatRequestsPerHour(ctx context.Context) (int, error)
+	SetChatRequestsPerHour(ctx context.Context, count int) error
+	GetChatEnabled(ctx context.Context) (bool, error)
+	SetChatEnabled(ctx context.Context, enabled bool) error
+	GetChatHackerpack(ctx context.Context) (*ChatHackerpack, error)
+	SetChatHackerpack(ctx context.Context, hackerpack *ChatHackerpack) error
+	GetChatHackerpackURL(ctx context.Context) (string, error)
+	SetChatHackerpackURL(ctx context.Context, url string) error
 }
 
 type HackathonRepository interface {
@@ -274,6 +285,27 @@ type HackerLinksRepository interface {
 	List(ctx context.Context) ([]HackerLink, error)
 	Create(ctx context.Context, link *HackerLink) error
 	Update(ctx context.Context, link *HackerLink) error
+	Delete(ctx context.Context, id string) error
+}
+
+type ChatFactsRepository interface {
+	List(ctx context.Context) ([]ChatFact, error)
+	Create(ctx context.Context, fact *ChatFact) error
+	Update(ctx context.Context, fact *ChatFact) error
+	Delete(ctx context.Context, id string) error
+}
+
+type ChatBlocksRepository interface {
+	ActiveUntil(ctx context.Context, userID string) (time.Time, error)
+	Strike(ctx context.Context, block *ChatBlock, window time.Duration) (bool, error)
+	ListActive(ctx context.Context) ([]ChatBlock, error)
+	Unblock(ctx context.Context, userID string) error
+}
+
+type ChatStartersRepository interface {
+	List(ctx context.Context) ([]ChatStarter, error)
+	Create(ctx context.Context, starter *ChatStarter, max int) error
+	Update(ctx context.Context, starter *ChatStarter) error
 	Delete(ctx context.Context, id string) error
 }
 
@@ -467,6 +499,9 @@ func NewStorage(db *sql.DB) Storage {
 		SponsorTeam:            &SponsorTeamStore{db: db},
 		FAQs:                   &FAQsStore{db: db},
 		HackerLinks:            &HackerLinksStore{db: db},
+		ChatFacts:              &ChatFactsStore{db: db},
+		ChatBlocks:             &ChatBlocksStore{db: db},
+		ChatStarters:           &ChatStartersStore{db: db},
 		PushSubscriptions:      &PushSubscriptionsStore{db: db},
 		ScheduledNotifications: &ScheduledNotificationsStore{db: db},
 		WalkIns:                &WalkInsStore{db: db},
