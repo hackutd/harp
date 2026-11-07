@@ -50,7 +50,7 @@ describe("SponsorCodeCards", () => {
   it("claims for a hacker", async () => {
     api.fetchCodes.mockResolvedValue({
       status: 200,
-      data: { pools: [lovable], checked_in: true, preview: false },
+      data: { pools: [lovable], checked_in: true, preview: false, open: true },
     });
     api.claimCode.mockResolvedValue({
       status: 200,
@@ -58,6 +58,7 @@ describe("SponsorCodeCards", () => {
         pools: [{ ...lovable, code: "COMM-1" }],
         checked_in: true,
         preview: false,
+        open: true,
       },
     });
     render(
@@ -77,7 +78,7 @@ describe("SponsorCodeCards", () => {
   it("keeps super admin previews read-only", async () => {
     api.fetchCodes.mockResolvedValue({
       status: 200,
-      data: { pools: [lovable], checked_in: true, preview: true },
+      data: { pools: [lovable], checked_in: true, preview: true, open: true },
     });
     render(
       <MemoryRouter>
@@ -93,5 +94,47 @@ describe("SponsorCodeCards", () => {
     expect(api.claimCode).not.toHaveBeenCalled();
     expect(api.requestCode).not.toHaveBeenCalled();
     expect(screen.getByText("Preview")).toBeInTheDocument();
+  });
+
+  it("says codes are available when hacking starts until they open", async () => {
+    api.fetchCodes.mockResolvedValue({
+      status: 200,
+      data: { pools: [lovable], checked_in: true, preview: false, open: false },
+    });
+    render(
+      <MemoryRouter>
+        <SponsorCodeCards />
+      </MemoryRouter>,
+    );
+
+    const button = await screen.findByRole("button", {
+      name: "Available when hacking starts",
+    });
+    expect(button).toBeDisabled();
+    await userEvent.click(button);
+    expect(api.claimCode).not.toHaveBeenCalled();
+    expect(screen.getByText("Soon")).toBeInTheDocument();
+  });
+
+  it("still shows a code the hacker already has while closed", async () => {
+    api.fetchCodes.mockResolvedValue({
+      status: 200,
+      data: {
+        pools: [{ ...lovable, code: "COMM-1" }],
+        checked_in: true,
+        preview: false,
+        open: false,
+      },
+    });
+    render(
+      <MemoryRouter>
+        <SponsorCodeCards />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("Yours")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Available when hacking starts" }),
+    ).not.toBeInTheDocument();
   });
 });

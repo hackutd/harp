@@ -33,6 +33,11 @@ func codeHacker(app *application, checkedIn bool) {
 		Return(store.HardwareEligibility{Member: true, CheckedIn: checkedIn}, nil).Once()
 }
 
+// codesOpen sets whether a super admin has opened sponsor codes.
+func codesOpen(app *application, open bool) {
+	app.store.Settings.(*storemock.MockSettingsStore).On("GetCodesEnabled", mock.Anything).Return(open, nil).Once()
+}
+
 func TestGetCodes(t *testing.T) {
 	t.Run("nothing before check-in", func(t *testing.T) {
 		app := newTestApplication(t)
@@ -50,6 +55,7 @@ func TestGetCodes(t *testing.T) {
 
 	t.Run("super admins preview every card without a check-in", func(t *testing.T) {
 		app := newTestApplication(t)
+		codesOpen(app, false)
 		codes := app.store.Codes.(*storemock.MockCodesStore)
 		app.store.Teams.(*storemock.MockTeamsStore).On("GetForUser", mock.Anything, "superadmin-1").Return(nil, store.ErrNotFound).Once()
 		codes.On("ListPools", mock.Anything).Return([]store.CodePool{{SponsorID: "lovable", SponsorName: "Lovable", Total: 3}}, nil).Once()
@@ -63,6 +69,7 @@ func TestGetCodes(t *testing.T) {
 		}
 		require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &body))
 		assert.True(t, body.Data.Preview)
+		assert.False(t, body.Data.Open)
 		require.Len(t, body.Data.Pools, 1)
 		assert.True(t, body.Data.Pools[0].Available)
 	})
@@ -78,6 +85,7 @@ func TestGetCodes(t *testing.T) {
 	t.Run("shows the team's code and the form, never another pool's schema", func(t *testing.T) {
 		app := newTestApplication(t)
 		codeHacker(app, true)
+		codesOpen(app, true)
 		codes := app.store.Codes.(*storemock.MockCodesStore)
 		team := "team-1"
 		app.store.Teams.(*storemock.MockTeamsStore).On("GetForUser", mock.Anything, "user-1").Return(testTeam(team, "user-1"), nil).Once()
@@ -96,6 +104,7 @@ func TestGetCodes(t *testing.T) {
 			Data CodesResponse `json:"data"`
 		}
 		require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &body))
+		assert.True(t, body.Data.Open)
 		require.Len(t, body.Data.Pools, 2)
 		lovable, nvidia := body.Data.Pools[0], body.Data.Pools[1]
 		assert.False(t, lovable.Available)
@@ -131,9 +140,25 @@ func TestClaimCode(t *testing.T) {
 		}
 	})
 
+	t.Run("refused until codes open", func(t *testing.T) {
+		for _, action := range []string{"claim", "requests"} {
+			t.Run(action, func(t *testing.T) {
+				app := newTestApplication(t)
+				codeHacker(app, true)
+				codesOpen(app, false)
+				req := hardwareRequest(t, newTestUser(), http.MethodPost, "/codes/"+sponsorID+"/"+action, nil)
+				rr := executeRequest(req, codesRouter(app))
+				checkResponseCode(t, http.StatusForbidden, rr.Code)
+				assert.Contains(t, rr.Body.String(), "available when hacking starts")
+				app.store.Codes.(*storemock.MockCodesStore).AssertNotCalled(t, "GetPool", mock.Anything, mock.Anything)
+			})
+		}
+	})
+
 	t.Run("a pool that needs approval can't be claimed", func(t *testing.T) {
 		app := newTestApplication(t)
 		codeHacker(app, true)
+		codesOpen(app, true)
 		app.store.Codes.(*storemock.MockCodesStore).On("GetPool", mock.Anything, sponsorID).
 			Return(&store.CodePool{SponsorID: sponsorID, NeedsApproval: true}, nil).Once()
 		checkResponseCode(t, http.StatusBadRequest, claim(app))
@@ -142,6 +167,7 @@ func TestClaimCode(t *testing.T) {
 	t.Run("an empty pool is a conflict", func(t *testing.T) {
 		app := newTestApplication(t)
 		codeHacker(app, true)
+		codesOpen(app, true)
 		codes := app.store.Codes.(*storemock.MockCodesStore)
 		user := "user-1"
 		codes.On("GetPool", mock.Anything, sponsorID).Return(&store.CodePool{SponsorID: sponsorID}, nil).Once()
@@ -163,6 +189,7 @@ func TestRequestCode(t *testing.T) {
 	t.Run("required answers are enforced", func(t *testing.T) {
 		app := newTestApplication(t)
 		codeHacker(app, true)
+		codesOpen(app, true)
 		app.store.Codes.(*storemock.MockCodesStore).On("GetPool", mock.Anything, sponsorID).Return(pool, nil).Once()
 		checkResponseCode(t, http.StatusBadRequest, request(app, `{}`))
 	})
@@ -170,6 +197,7 @@ func TestRequestCode(t *testing.T) {
 	t.Run("sends it for the whole team, the caller first", func(t *testing.T) {
 		app := newTestApplication(t)
 		codeHacker(app, true)
+		app.store.Settings.(*storemock.MockSettingsStore).On("GetCodesEnabled", mock.Anything).Return(true, nil).Twice()
 		codes := app.store.Codes.(*storemock.MockCodesStore)
 		teams := app.store.Teams.(*storemock.MockTeamsStore)
 		team := "team-1"

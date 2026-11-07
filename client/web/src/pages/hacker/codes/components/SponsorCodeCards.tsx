@@ -126,13 +126,14 @@ export function SponsorCodeCards() {
   const pools = useCodesStore((s) => s.pools);
   const busyId = useCodesStore((s) => s.busyId);
   const preview = useCodesStore((s) => s.preview);
+  const open = useCodesStore((s) => s.open);
   const { load, claim } = useCodesStore.getState();
   const [requesting, setRequesting] = useState<CodePool | null>(null);
   const [confirmingTeam, setConfirmingTeam] = useState<CodePool | null>(null);
   const noTeam = useTeamStore((s) => !!s.data && !s.data.team);
 
   const beginRequest = (pool: CodePool) => {
-    if (preview) return;
+    if (preview || !open) return;
     if (pool.needs_approval) setRequesting(pool);
     else void claim(pool.sponsor_id);
   };
@@ -150,7 +151,7 @@ export function SponsorCodeCards() {
       {pools.map((pool) => {
         const standing = preview
           ? { label: "Preview", tone: "neutral" as const }
-          : codeStanding(pool);
+          : codeStanding(pool, open);
         const pending = pool.request?.status === "pending";
         return (
           <div
@@ -196,30 +197,37 @@ export function SponsorCodeCards() {
                 )}
                 <Button
                   disabled={
-                    preview || !pool.available || busyId === pool.sponsor_id
+                    preview ||
+                    !open ||
+                    !pool.available ||
+                    busyId === pool.sponsor_id
                   }
                   loading={busyId === pool.sponsor_id}
                   onClick={() => {
-                    if (preview) return;
+                    if (preview || !open) return;
                     if (pool.per_team) setConfirmingTeam(pool);
                     else beginRequest(pool);
                   }}
                   className="mt-3 h-11 w-full rounded-full bg-tide text-sm font-normal text-white hover:bg-tide-hover"
                 >
-                  {!pool.available
-                    ? "All codes have been claimed"
-                    : pool.needs_approval
-                      ? pool.request
-                        ? "Request again"
-                        : "Request a code"
-                      : `Get my ${pool.sponsor_name} code`}
+                  {!open && !preview
+                    ? "Available when hacking starts"
+                    : !pool.available
+                      ? "All codes have been claimed"
+                      : pool.needs_approval
+                        ? pool.request
+                          ? "Request again"
+                          : "Request a code"
+                        : `Get my ${pool.sponsor_name} code`}
                 </Button>
                 {preview && (
                   <p className="mt-2 text-xs font-light text-ink/55">
                     Reference only. Super admins cannot claim or request codes.
+                    {!open &&
+                      " Hackers see “Available when hacking starts” until codes are opened on the Codes page."}
                   </p>
                 )}
-                {pool.per_team && pool.available && (
+                {pool.per_team && pool.available && (open || preview) && (
                   <p className="mt-2 text-xs font-light text-ink/55">
                     One code per team. Everyone on your team will see it.
                   </p>

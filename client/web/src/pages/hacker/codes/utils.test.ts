@@ -46,4 +46,12 @@ describe("codeStanding", () => {
   ])("%s", (_, pool, label) => {
     expect(codeStanding(pool).label).toBe(label);
   });
+
+  it("says soon until codes open, but keeps a held code or pending request", () => {
+    expect(codeStanding(makePool(), false).label).toBe("Soon");
+    expect(codeStanding(makePool({ code: "NV-1" }), false).label).toBe("Yours");
+    expect(
+      codeStanding(makePool({ request: request("pending") }), false).label,
+    ).toBe("Under review");
+  });
 });

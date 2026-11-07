@@ -52,6 +52,7 @@ import {
   savePoolSchema,
   updateCodePool,
 } from "./api";
+import { CodesOpenSetting } from "./CodesOpenSetting";
 import { parseCodes } from "./parseCodes";
 import { useCodesAdminStore } from "./store";
 
@@ -377,6 +378,8 @@ export default function CodesPage() {
           New pool
         </Button>
       </div>
+
+      <CodesOpenSetting />
 
       {loading ? (
         <div className="grid gap-3 md:grid-cols-2">
