@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.27.0](https://github.com/hackutd/harp/compare/v0.26.1...v0.27.0) (2026-11-07)
+
+
+### Features
+
+* **chat:** Poyo, a hacker assistant on Gemini and the hackerpack ([#354](https://github.com/hackutd/harp/issues/354)) ([10c9c9d](https://github.com/hackutd/harp/commit/10c9c9d8a46dbcfcbb0db02043777a88f1dc3c56))
+* **chat:** show questions left and a sad Poyo when blocked ([#355](https://github.com/hackutd/harp/issues/355)) ([d6bdbbd](https://github.com/hackutd/harp/commit/d6bdbbd35acfbd61b9c0f83e719723cdf49db128))
+* **jury:** import the jury CSV and tell hackers their table ([#356](https://github.com/hackutd/harp/issues/356)) ([1db4f42](https://github.com/hackutd/harp/commit/1db4f429fc56e5df3cb12c0da9f770fc4f348719))
+
+
+### Bug Fixes
+
+* **hardware:** leave the request open when a return is partial ([#352](https://github.com/hackutd/harp/issues/352)) ([3f0d568](https://github.com/hackutd/harp/commit/3f0d568b88f85029095597a226422fca26050955))
+
 ## [0.26.1](https://github.com/hackutd/harp/compare/v0.26.0...v0.26.1) (2026-11-06)
 
 
