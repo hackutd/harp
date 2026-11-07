@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.28.0](https://github.com/hackutd/harp/compare/v0.27.0...v0.28.0) (2026-11-07)
+
+
+### Features
+
+* **grading:** event-day controls on the hacker's grade page ([#357](https://github.com/hackutd/harp/issues/357)) ([bacdfa4](https://github.com/hackutd/harp/commit/bacdfa4a25d2c455dad06f68c6fe7b886dfd4e38))
+* **hardware:** lend some items only against every teammate's license ([#359](https://github.com/hackutd/harp/issues/359)) ([d590029](https://github.com/hackutd/harp/commit/d590029458d3d6ff0e53264a7ef6655ee2b44b29))
+
+
+### Bug Fixes
+
+* **scans:** queue accepted hackers who can't check in as walk-ins ([#360](https://github.com/hackutd/harp/issues/360)) ([36393b8](https://github.com/hackutd/harp/commit/36393b8d6eda99282457198dc404f207e220a221))
+
 ## [0.27.0](https://github.com/hackutd/harp/compare/v0.26.1...v0.27.0) (2026-11-07)
 
 
