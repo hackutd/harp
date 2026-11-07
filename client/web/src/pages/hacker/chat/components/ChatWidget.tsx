@@ -83,7 +83,7 @@ export function ChatWidget() {
           // light canvas. No zoom, or the phone sheet grows out of the middle
           // of the screen.
           className={cn(
-            "chat-glass inset-0 flex max-w-none translate-x-0 translate-y-0 gap-0 overflow-hidden rounded-none border-0 bg-surface/40 p-0 backdrop-blur-xl backdrop-saturate-[1.8] shadow-none data-[state=closed]:zoom-out-100! data-[state=open]:zoom-in-100! motion-reduce:animate-none sm:max-w-none md:inset-auto md:right-6 md:h-[560px] md:w-[380px] md:rounded-xl md:border md:border-ink/10 md:shadow-lg md:data-[state=open]:slide-in-from-bottom-2 theme-dark:shadow-none",
+            "chat-glass inset-0 flex max-w-none translate-x-0 translate-y-0 gap-0 overflow-hidden rounded-none border-0 bg-surface/70 p-0 backdrop-blur-xl backdrop-saturate-[1.8] shadow-none data-[state=closed]:zoom-out-100! data-[state=open]:zoom-in-100! motion-reduce:animate-none sm:max-w-none md:inset-auto md:right-6 md:h-[560px] md:w-[380px] md:rounded-xl md:border md:border-ink/10 md:shadow-lg md:data-[state=open]:slide-in-from-bottom-2 theme-dark:shadow-none",
             placement.popover,
             placement.docked && "lg:hidden",
           )}

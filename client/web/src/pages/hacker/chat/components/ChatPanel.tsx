@@ -296,7 +296,7 @@ export function ChatPanel({ variant, onClose, className }: ChatPanelProps) {
                     disabled={sending || blocked !== null}
                     className={cn(
                       STARTER_BUTTON,
-                      "border border-tide/30 font-light text-ice hover:bg-tide/10",
+                      "border border-tide/30 font-light text-ice hover:border-tide hover:bg-tide hover:text-white",
                     )}
                   >
                     {starter.question}
