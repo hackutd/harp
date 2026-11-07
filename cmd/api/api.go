@@ -616,6 +616,8 @@ func (app *application) mount() http.Handler {
 						r.Put("/print-request-schema", app.updatePrintRequestSchema)
 						r.Get("/print-requests-enabled", app.getPrintRequestsEnabled)
 						r.Put("/print-requests-enabled", app.setPrintRequestsEnabled)
+						r.Get("/codes-enabled", app.getCodesEnabled)
+						r.Put("/codes-enabled", app.setCodesEnabled)
 						r.Get("/print-bed-size", app.getPrintBedSize)
 						r.Put("/print-bed-size", app.setPrintBedSize)
 						r.Get("/travel-rsvp-enabled", app.getTravelRSVPEnabled)

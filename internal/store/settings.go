@@ -158,6 +158,7 @@ const SettingsKeyHardwareRequestsEnabled = "hardware_requests_enabled"
 const SettingsKeyPrintRequestSchema = "print_request_schema"
 const SettingsKeyPrintRequestsEnabled = "print_requests_enabled"
 const SettingsKeyPrintBedSize = "print_bed_size"
+const SettingsKeyCodesEnabled = "codes_enabled"
 const SettingsKeyReviewsPerApplication = "reviews_per_application"
 const SettingsKeyReviewAssignmentToggle = "review_assignment_toggle"
 const SettingsKeyScanTypes = "scan_types"
@@ -399,6 +400,17 @@ func (s *SettingsStore) GetPrintRequestsEnabled(ctx context.Context) (bool, erro
 // SetPrintRequestsEnabled opens or closes 3D print requests.
 func (s *SettingsStore) SetPrintRequestsEnabled(ctx context.Context, enabled bool) error {
 	return s.setSetting(ctx, SettingsKeyPrintRequestsEnabled, enabled)
+}
+
+// GetCodesEnabled returns whether checked-in hackers can claim or request
+// sponsor codes. Defaults to false: codes open when hacking starts.
+func (s *SettingsStore) GetCodesEnabled(ctx context.Context) (bool, error) {
+	return s.getBoolSetting(ctx, SettingsKeyCodesEnabled, false)
+}
+
+// SetCodesEnabled opens or closes sponsor codes.
+func (s *SettingsStore) SetCodesEnabled(ctx context.Context, enabled bool) error {
+	return s.setSetting(ctx, SettingsKeyCodesEnabled, enabled)
 }
 
 // PrintBedSize is the largest build volume at the print desk, in millimetres.

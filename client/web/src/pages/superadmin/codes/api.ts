@@ -81,3 +81,23 @@ export function savePoolSchema(sponsorId: string) {
       "request form",
     );
 }
+
+export function fetchCodesEnabled(
+  signal?: AbortSignal,
+): Promise<ApiResponse<{ enabled: boolean }>> {
+  return getRequest(
+    "/superadmin/settings/codes-enabled",
+    "sponsor codes setting",
+    signal,
+  );
+}
+
+export function setCodesEnabled(
+  enabled: boolean,
+): Promise<ApiResponse<{ enabled: boolean }>> {
+  return putRequest(
+    "/superadmin/settings/codes-enabled",
+    { enabled },
+    "sponsor codes setting",
+  );
+}

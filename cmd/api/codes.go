@@ -18,7 +18,8 @@ import (
 // NVIDIA codes) into a pool. Checked-in hackers get one from the dashboard:
 // at once for an instant pool, or by sending its form for organizers to
 // approve. A per-team pool gives one code per team, which everyone on the
-// team sees.
+// team sees. Nobody can claim or request until a super admin opens codes
+// (codes_enabled), usually when hacking starts.
 
 const (
 	codePushTTL = 24 * time.Hour
@@ -59,6 +60,9 @@ type CodesResponse struct {
 	// Pools is empty until the caller is checked in.
 	Pools     []CodePoolView `json:"pools"`
 	CheckedIn bool           `json:"checked_in"`
+	// Open is whether codes can be claimed or requested yet. Until a super
+	// admin opens them, cards say they're available when hacking starts.
+	Open bool `json:"open"`
 	// Preview marks read-only sponsor cards for super admins.
 	Preview bool `json:"preview"`
 }
@@ -91,6 +95,11 @@ func (app *application) requireCodeAccess(w http.ResponseWriter, r *http.Request
 
 func (app *application) codesResponse(ctx context.Context, user *store.User) (CodesResponse, error) {
 	resp := CodesResponse{Pools: []CodePoolView{}, CheckedIn: true, Preview: user.Role == store.RoleSuperAdmin}
+	open, err := app.store.Settings.GetCodesEnabled(ctx)
+	if err != nil {
+		return resp, err
+	}
+	resp.Open = open
 	var teamID *string
 	team, err := app.store.Teams.GetForUser(ctx, user.ID)
 	switch {
@@ -168,7 +177,7 @@ func (app *application) codeStoreError(w http.ResponseWriter, r *http.Request, e
 // getCodesHandler returns the caller's sponsor code cards.
 //
 //	@Summary		Get my sponsor codes
-//	@Description	Each sponsor's code pool as the caller sees it: whether codes are left, the caller's (or their team's) code, their latest request, and the request form. Empty until the caller is checked in. A super admin sees every card as if checked in (preview true) and cannot claim or request codes.
+//	@Description	Each sponsor's code pool as the caller sees it: whether codes are left, the caller's (or their team's) code, their latest request, and the request form. Empty until the caller is checked in. open is false until a super admin opens codes; cards still show, but nothing can be claimed or requested. A super admin sees every card as if checked in (preview true) and cannot claim or request codes.
 //	@Tags			codes
 //	@Produce		json
 //	@Success		200	{object}	CodesResponse
@@ -205,6 +214,15 @@ func (app *application) codePoolForHacker(w http.ResponseWriter, r *http.Request
 		app.forbiddenMessageResponse(w, r, errors.New("check in at the event first"))
 		return nil, nil, false
 	}
+	open, err := app.store.Settings.GetCodesEnabled(r.Context())
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return nil, nil, false
+	}
+	if !open {
+		app.forbiddenMessageResponse(w, r, errors.New("sponsor codes are available when hacking starts"))
+		return nil, nil, false
+	}
 	pool, err := app.store.Codes.GetPool(r.Context(), chi.URLParam(r, "sponsorID"))
 	if err != nil {
 		app.codeStoreError(w, r, err)
@@ -216,14 +234,14 @@ func (app *application) codePoolForHacker(w http.ResponseWriter, r *http.Request
 // claimCodeHandler hands the caller a code from an instant pool.
 //
 //	@Summary		Claim a sponsor code
-//	@Description	Gives the caller (or their team, for a per-team pool) a code from a pool that needs no approval, first come first served. Claiming again returns the same code. The caller must be checked in.
+//	@Description	Gives the caller (or their team, for a per-team pool) a code from a pool that needs no approval, first come first served. Claiming again returns the same code. The caller must be checked in, and codes must be open.
 //	@Tags			codes
 //	@Produce		json
 //	@Param			sponsorID	path		string	true	"Sponsor ID"
 //	@Success		200			{object}	CodesResponse
 //	@Failure		400			{object}	object{error=string}	"The pool needs a request"
 //	@Failure		401			{object}	object{error=string}
-//	@Failure		403			{object}	object{error=string}
+//	@Failure		403			{object}	object{error=string}	"Not checked in, or codes aren't open yet"
 //	@Failure		404			{object}	object{error=string}
 //	@Failure		409			{object}	object{error=string}	"All codes have been claimed"
 //	@Failure		500			{object}	object{error=string}
@@ -261,7 +279,7 @@ type CodeRequestPayload struct {
 // requestCodeHandler sends a pool's form to the organizers.
 //
 //	@Summary		Request a sponsor code
-//	@Description	Sends the pool's form for organizers to approve, for the caller's team (one of their own if they have none) in a per-team pool. Refused while the team holds a code or has a request waiting. The caller must be checked in.
+//	@Description	Sends the pool's form for organizers to approve, for the caller's team (one of their own if they have none) in a per-team pool. Refused while the team holds a code or has a request waiting. The caller must be checked in, and codes must be open.
 //	@Tags			codes
 //	@Accept			json
 //	@Produce		json
@@ -270,7 +288,7 @@ type CodeRequestPayload struct {
 //	@Success		201			{object}	CodesResponse
 //	@Failure		400			{object}	object{error=string}
 //	@Failure		401			{object}	object{error=string}
-//	@Failure		403			{object}	object{error=string}
+//	@Failure		403			{object}	object{error=string}	"Not checked in, or codes aren't open yet"
 //	@Failure		404			{object}	object{error=string}
 //	@Failure		409			{object}	object{error=string}	"Already holds a code, or a request is waiting"
 //	@Failure		500			{object}	object{error=string}
@@ -525,6 +543,62 @@ func (app *application) notifyCodeDecision(ctx context.Context, req *store.CodeR
 				app.logger.Errorw("failed to send sponsor code email", "error", err, "user_id", m.UserID)
 			}
 		}()
+	}
+}
+
+type CodesEnabledPayload struct {
+	Enabled bool `json:"enabled"`
+}
+
+// getCodesEnabled returns whether sponsor codes are open.
+//
+//	@Summary	Get sponsor codes enabled (Super Admin)
+//	@Tags		superadmin/settings
+//	@Produce	json
+//	@Success	200	{object}	CodesEnabledPayload
+//	@Failure	401	{object}	object{error=string}
+//	@Failure	403	{object}	object{error=string}
+//	@Failure	500	{object}	object{error=string}
+//	@Security	CookieAuth
+//	@Router		/superadmin/settings/codes-enabled [get]
+func (app *application) getCodesEnabled(w http.ResponseWriter, r *http.Request) {
+	enabled, err := app.store.Settings.GetCodesEnabled(r.Context())
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
+	if err := app.jsonResponse(w, http.StatusOK, CodesEnabledPayload{Enabled: enabled}); err != nil {
+		app.internalServerError(w, r, err)
+	}
+}
+
+// setCodesEnabled opens or closes sponsor codes.
+//
+//	@Summary		Set sponsor codes enabled (Super Admin)
+//	@Description	Opens or closes claiming and requesting sponsor codes for checked-in hackers. Closed by default; until then their cards say codes are available when hacking starts.
+//	@Tags			superadmin/settings
+//	@Accept			json
+//	@Produce		json
+//	@Param			payload	body		CodesEnabledPayload	true	"Open or close sponsor codes"
+//	@Success		200		{object}	CodesEnabledPayload
+//	@Failure		400		{object}	object{error=string}
+//	@Failure		401		{object}	object{error=string}
+//	@Failure		403		{object}	object{error=string}
+//	@Failure		500		{object}	object{error=string}
+//	@Security		CookieAuth
+//	@Router			/superadmin/settings/codes-enabled [put]
+func (app *application) setCodesEnabled(w http.ResponseWriter, r *http.Request) {
+	var req CodesEnabledPayload
+	if err := readJSON(w, r, &req); err != nil {
+		app.badRequestResponse(w, r, err)
+		return
+	}
+	if err := app.store.Settings.SetCodesEnabled(r.Context(), req.Enabled); err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
+	if err := app.jsonResponse(w, http.StatusOK, req); err != nil {
+		app.internalServerError(w, r, err)
 	}
 }
 

@@ -145,6 +145,8 @@ type SettingsRepository interface {
 	UpdatePrintRequestSchema(ctx context.Context, fields []ApplicationSchemaField) error
 	GetPrintRequestsEnabled(ctx context.Context) (bool, error)
 	SetPrintRequestsEnabled(ctx context.Context, enabled bool) error
+	GetCodesEnabled(ctx context.Context) (bool, error)
+	SetCodesEnabled(ctx context.Context, enabled bool) error
 	GetPrintBedSize(ctx context.Context) (PrintBedSize, error)
 	SetPrintBedSize(ctx context.Context, bed PrintBedSize) error
 	// RestoreDefaultFormSchema overwrites one of the editable form
