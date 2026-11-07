@@ -73,9 +73,11 @@ func (s *WalkInsStore) Position(ctx context.Context, userID string) (position, l
 	return position, length, err
 }
 
-// Enqueue adds a user to the walk-in queue.
+// Enqueue adds a user to the walk-in queue and makes their application
+// waitlisted, an accepted one included: the caller only queues people who
+// can't check in, such as an accepted hacker who never confirmed their RSVP.
 // Returns (inserted, position, err).
-// inserted=true on first enqueue; false on re-scan or if user is already accepted.
+// inserted=true on first enqueue; false on re-scan.
 // position is the 1-indexed FIFO position at enqueue time (only valid when inserted=true).
 func (s *WalkInsStore) Enqueue(ctx context.Context, userID string) (bool, int, error) {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
@@ -87,18 +89,7 @@ func (s *WalkInsStore) Enqueue(ctx context.Context, userID string) (bool, int, e
 	}
 	defer tx.Rollback()
 
-	// 1. Short-circuit: already accepted, do not re-enqueue.
-	var status sql.NullString
-	err = tx.QueryRowContext(ctx,
-		`SELECT status FROM applications WHERE user_id = $1`, userID).Scan(&status)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return false, 0, err
-	}
-	if status.Valid && status.String == string(StatusAccepted) {
-		return false, 0, tx.Commit()
-	}
-
-	// 2. Insert walk_ins row; no-op on conflict (re-scan).
+	// 1. Insert walk_ins row; no-op on conflict (re-scan).
 	res, err := tx.ExecContext(ctx,
 		`INSERT INTO walk_ins (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING`, userID)
 	if err != nil {
@@ -109,7 +100,7 @@ func (s *WalkInsStore) Enqueue(ctx context.Context, userID string) (bool, int, e
 		return false, 0, tx.Commit()
 	}
 
-	// 3. Upsert application to waitlisted.
+	// 2. Upsert application to waitlisted.
 	_, err = tx.ExecContext(ctx, `
 		INSERT INTO applications (user_id, status, submitted_at, responses)
 		VALUES ($1, 'waitlisted', NOW(), '{}')
@@ -121,7 +112,7 @@ func (s *WalkInsStore) Enqueue(ctx context.Context, userID string) (bool, int, e
 		return false, 0, err
 	}
 
-	// 4. Compute FIFO position for the queued email.
+	// 3. Compute FIFO position for the queued email.
 	var position int
 	err = tx.QueryRowContext(ctx, `
 		SELECT pos FROM (

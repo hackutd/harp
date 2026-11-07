@@ -86,7 +86,7 @@ func (app *application) getScanTypesHandler(w http.ResponseWriter, r *http.Reque
 // createScanHandler records a scan for a user
 //
 //	@Summary		Create a scan (Admin)
-//	@Description	Records a scan for a user. key must be the signature from the scanned person code's k parameter, or the scan is refused before anything is looked up. Validates scan type exists and is active. Only hackers can be scanned: a sponsor's or organizer's code is refused for every type. Check-in scans require the user to be accepted and, unless the check_in_requires_rsvp setting is off, to have confirmed their RSVP; hackers promoted from the walk-in queue are exempt from the RSVP requirement. Walk-in scans refuse anyone already checked in, accepted or waiting in the queue, and return the queue position when they add someone. Other scans require the user to have checked in and still be accepted. Shop scans deduct the type's points from the user's balance and are repeatable. Every refusal names the person, and a successful scan returns their name and photo, and under_18 when their application gives an age under 18.
+//	@Description	Records a scan for a user. key must be the signature from the scanned person code's k parameter, or the scan is refused before anything is looked up. Validates scan type exists and is active. Only hackers can be scanned: a sponsor's or organizer's code is refused for every type. Check-in scans require the user to be accepted and, unless the check_in_requires_rsvp setting is off, to have confirmed their RSVP; hackers promoted from the walk-in queue are exempt from every RSVP check. Walk-in scans refuse anyone already checked in, waiting in the queue or able to check in, and queue everyone else (including accepted hackers whose RSVP keeps them out), returning the queue position. Other scans require the user to have checked in and still be accepted. Shop scans deduct the type's points from the user's balance and are repeatable. Every refusal names the person, and a successful scan returns their name and photo, and under_18 when their application gives an age under 18.
 //	@Tags			admin/scans
 //	@Accept			json
 //	@Produce		json
@@ -97,7 +97,7 @@ func (app *application) getScanTypesHandler(w http.ResponseWriter, r *http.Reque
 //	@Failure		402		{object}	object{error=string}	"Insufficient points for shop scan"
 //	@Failure		403		{object}	object{error=string}	"Not a hacker, not accepted, RSVP not confirmed, or not yet checked in"
 //	@Failure		404		{object}	object{error=string}	"The account no longer exists"
-//	@Failure		409		{object}	object{error=string}	"Already scanned for this type, or a walk-in already checked in, accepted or queued"
+//	@Failure		409		{object}	object{error=string}	"Already scanned for this type, or a walk-in already checked in, queued or able to check in"
 //	@Failure		500		{object}	object{error=string}
 //	@Security		CookieAuth
 //	@Router			/admin/scans [post]
@@ -195,10 +195,6 @@ func (app *application) createScanHandler(w http.ResponseWriter, r *http.Request
 			app.conflictResponse(w, r, fmt.Errorf("%s is already checked in", name))
 			return
 		}
-		if hackerApp != nil && hackerApp.Status == store.StatusAccepted {
-			app.conflictResponse(w, r, fmt.Errorf("%s is already accepted: scan them at check-in", name))
-			return
-		}
 		queued, _, err := app.store.WalkIns.Position(r.Context(), req.UserID)
 		if err != nil {
 			app.internalServerError(w, r, err)
@@ -206,6 +202,17 @@ func (app *application) createScanHandler(w http.ResponseWriter, r *http.Request
 		}
 		if queued > 0 {
 			app.conflictResponse(w, r, fmt.Errorf("%s is already in the walk-in queue (#%d)", name, queued))
+			return
+		}
+		// The queue takes exactly the people check-in refuses, so the two
+		// scanners never send someone back and forth.
+		refusal, err := app.checkInRefusal(r.Context(), req.UserID, name)
+		if err != nil {
+			app.internalServerError(w, r, err)
+			return
+		}
+		if refusal == nil {
+			app.conflictResponse(w, r, fmt.Errorf("%s has a spot: scan them at check-in", name))
 			return
 		}
 
@@ -259,55 +266,14 @@ func (app *application) createScanHandler(w http.ResponseWriter, r *http.Request
 			return
 		}
 
-		eligibility, err := app.store.Application.GetCheckInEligibility(r.Context(), req.UserID)
+		refusal, err := app.checkInRefusal(r.Context(), req.UserID, name)
 		if err != nil {
-			if errors.Is(err, store.ErrNotFound) {
-				app.forbiddenMessageResponse(w, r, fmt.Errorf("%s never applied: scan them as a walk-in to join the queue", name))
-				return
-			}
 			app.internalServerError(w, r, err)
 			return
 		}
-
-		if eligibility.Status != store.StatusAccepted {
-			var queued int
-			if eligibility.Status == store.StatusWaitlisted {
-				if queued, _, err = app.store.WalkIns.Position(r.Context(), req.UserID); err != nil {
-					app.internalServerError(w, r, err)
-					return
-				}
-			}
-			app.forbiddenMessageResponse(w, r, notAcceptedError(name, eligibility.Status, queued))
+		if refusal != nil {
+			app.forbiddenMessageResponse(w, r, refusal)
 			return
-		}
-
-		// A spot given up, by the hacker or a super admin, went to someone else,
-		// so it blocks check-in even when check-in doesn't require an RSVP.
-		switch eligibility.RSVPStatus {
-		case store.RSVPWithdrawn:
-			app.forbiddenMessageResponse(w, r, fmt.Errorf("%s withdrew their RSVP", name))
-			return
-		case store.RSVPForfeited:
-			app.forbiddenMessageResponse(w, r, fmt.Errorf("%s's RSVP expired", name))
-			return
-		}
-
-		// A promoted walk-in never answers the RSVP form — being promoted at the
-		// door is their claim on a spot.
-		if eligibility.RSVPStatus != store.RSVPConfirmed && !eligibility.PromotedWalkIn {
-			requiresRSVP, err := app.store.Settings.GetCheckInRequiresRSVP(r.Context())
-			if err != nil {
-				app.internalServerError(w, r, err)
-				return
-			}
-			if requiresRSVP {
-				if eligibility.RSVPStatus == store.RSVPDeclined {
-					app.forbiddenMessageResponse(w, r, fmt.Errorf("%s declined their spot", name))
-				} else {
-					app.forbiddenMessageResponse(w, r, fmt.Errorf("%s hasn't confirmed their RSVP", name))
-				}
-				return
-			}
 		}
 	}
 
@@ -408,6 +374,58 @@ func under18(application *store.Application) bool {
 		return false
 	}
 	return *responses.Age < 18
+}
+
+// checkInRefusal says why a hacker who hasn't checked in can't check in now,
+// or nil when they can. The walk-in scan queues exactly the people it refuses.
+func (app *application) checkInRefusal(ctx context.Context, userID, name string) (refusal, err error) {
+	eligibility, err := app.store.Application.GetCheckInEligibility(ctx, userID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return fmt.Errorf("%s never applied: scan them as a walk-in to join the queue", name), nil
+		}
+		return nil, err
+	}
+
+	if eligibility.Status != store.StatusAccepted {
+		var queued int
+		if eligibility.Status == store.StatusWaitlisted {
+			if queued, _, err = app.store.WalkIns.Position(ctx, userID); err != nil {
+				return nil, err
+			}
+		}
+		return notAcceptedError(name, eligibility.Status, queued), nil
+	}
+
+	// Being let in from the walk-in queue is a fresh claim on a spot, whatever
+	// their RSVP said before they queued, and they never answer the RSVP form.
+	if eligibility.PromotedWalkIn {
+		return nil, nil
+	}
+
+	// A spot given up, by the hacker or a super admin, went to someone else,
+	// so it blocks check-in even when check-in doesn't require an RSVP.
+	switch eligibility.RSVPStatus {
+	case store.RSVPWithdrawn:
+		return fmt.Errorf("%s withdrew their RSVP", name), nil
+	case store.RSVPForfeited:
+		return fmt.Errorf("%s's RSVP expired", name), nil
+	case store.RSVPConfirmed:
+		return nil, nil
+	}
+
+	requiresRSVP, err := app.store.Settings.GetCheckInRequiresRSVP(ctx)
+	if err != nil {
+		return nil, err
+	}
+	switch {
+	case !requiresRSVP:
+		return nil, nil
+	case eligibility.RSVPStatus == store.RSVPDeclined:
+		return fmt.Errorf("%s declined their spot", name), nil
+	default:
+		return fmt.Errorf("%s hasn't confirmed their RSVP", name), nil
+	}
 }
 
 // notAcceptedError says why someone who isn't accepted can't check in;
