@@ -64,6 +64,7 @@ type Storage struct {
 	Teams                  TeamsRepository
 	Codes                  CodesRepository
 	Prints                 PrintsRepository
+	Jury                   JuryRepository
 }
 
 type UsersRepository interface {
@@ -471,6 +472,12 @@ type CodesRepository interface {
 	RejectRequest(ctx context.Context, id, adminID, note string) (*CodeRequest, error)
 }
 
+type JuryRepository interface {
+	Import(ctx context.Context, rows []JuryTable, dryRun bool) (*JuryImport, error)
+	Report(ctx context.Context) (*JuryReport, error)
+	ForUser(ctx context.Context, userID string) ([]JuryTable, error)
+}
+
 type WalkInsRepository interface {
 	State(ctx context.Context, userID string) (WalkInState, error)
 	// Position returns a queued user's live FIFO spot and the number of people
@@ -515,5 +522,6 @@ func NewStorage(db *sql.DB) Storage {
 		Prints:                 &PrintsStore{db: db},
 		Teams:                  &TeamsStore{db: db},
 		Codes:                  &CodesStore{db: db},
+		Jury:                   &JuryStore{db: db},
 	}
 }

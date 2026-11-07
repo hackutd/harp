@@ -248,6 +248,27 @@ export function ApplicationStatusCards({
                 </div>
               </div>
             )}
+            {!!application.jury_tables?.length && (
+              <div className="mt-4 rounded-lg bg-ink/[0.03] p-4">
+                <p className="text-[11px] font-medium text-ink/55">
+                  {application.jury_tables.length > 1
+                    ? "Your judging tables"
+                    : "Your judging table"}
+                </p>
+                {application.jury_tables.map((t) => (
+                  <div key={t.table} className="mt-1 flex items-baseline gap-2">
+                    <p className="text-2xl font-light tracking-tight text-ink">
+                      Table {t.table}
+                    </p>
+                    {t.project && (
+                      <p className="min-w-0 truncate text-sm font-light text-ink/55">
+                        {t.project}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
             {application.status === "accepted" && (
               <button
                 type="button"

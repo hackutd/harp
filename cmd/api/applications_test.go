@@ -134,6 +134,7 @@ func TestGetOrCreateApplicationCheckedIn(t *testing.T) {
 		mockApps.On("GetByUserID", mock.Anything, user.ID).Return(application, nil).Once()
 		mockSettings.On("GetApplicationSchema", mock.Anything).Return([]store.ApplicationSchemaField{}, nil).Once()
 		mockScans.On("GetTotalPointsByUserID", mock.Anything, user.ID).Return(0, nil).Once()
+		app.store.Jury.(*storemock.MockJuryStore).On("ForUser", mock.Anything, user.ID).Return([]store.JuryTable{}, nil).Maybe()
 		setup(mockSettings, mockScans)
 
 		req, err := http.NewRequest(http.MethodGet, "/", nil)
@@ -207,6 +208,7 @@ func TestGetOrCreateApplicationShowsQueuedWaitlist(t *testing.T) {
 		// Only a case shown as accepted looks up check-in.
 		mockSettings.On("GetScanTypes", mock.Anything).Return([]store.ScanType{}, nil).Maybe()
 		mockScans.On("HasCheckIn", mock.Anything, user.ID, mock.Anything).Return(false, nil).Maybe()
+		app.store.Jury.(*storemock.MockJuryStore).On("ForUser", mock.Anything, user.ID).Return([]store.JuryTable{}, nil).Maybe()
 		mockWalkIns.On("State", mock.Anything, user.ID).Return(state, nil).Once()
 		if state == store.WalkInQueued {
 			mockWalkIns.On("Position", mock.Anything, user.ID).Return(position, length, nil).Once()

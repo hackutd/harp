@@ -108,6 +108,8 @@ export interface Application extends AIAssessment {
   walk_in_queue?: { position: number; length: number } | null;
   /** Has a check-in scan; only ever true while accepted. Only on GET /applications/me. */
   checked_in?: boolean;
+  /** Judging tables from the jury's CSV; only while accepted. Only on GET /applications/me. */
+  jury_tables?: { table: string; project: string }[];
   responses: Record<string, unknown>;
   /** Embedded on application GET/PATCH and resume DELETE responses. */
   application_schema?: ApplicationSchemaField[];
