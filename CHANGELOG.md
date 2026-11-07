@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.0](https://github.com/hackutd/harp/compare/v0.28.0...v0.29.0) (2026-11-07)
+
+
+### Features
+
+* **chat:** click Poyo to animate, slower tips, card save bars ([#361](https://github.com/hackutd/harp/issues/361)) ([3f7478e](https://github.com/hackutd/harp/commit/3f7478e154563f1071e1a1b21dd47d06ec6d87bf))
+
 ## [0.28.0](https://github.com/hackutd/harp/compare/v0.27.0...v0.28.0) (2026-11-07)
 
 
