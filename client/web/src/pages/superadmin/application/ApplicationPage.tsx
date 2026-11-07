@@ -87,7 +87,7 @@ export default function ApplicationPage() {
                 description="Configure the fields that appear on hacker applications. Fields are grouped by section."
               />
 
-              <div className="sticky bottom-0 flex items-center gap-2 border-t bg-background pt-3">
+              <div className="sticky bottom-0 flex items-center gap-2 border-t bg-card pt-3">
                 <Button
                   variant="outline"
                   disabled={!dirty || saving}

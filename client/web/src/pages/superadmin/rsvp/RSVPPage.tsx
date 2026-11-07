@@ -91,7 +91,7 @@ export default function RSVPPage() {
                 description="Configure the fields accepted hackers fill out when claiming their spot. Fields are grouped by section. Whether RSVPs are open is controlled from Settings → Permissions."
               />
 
-              <div className="sticky bottom-0 flex items-center gap-2 border-t bg-background pt-3">
+              <div className="sticky bottom-0 flex items-center gap-2 border-t bg-card pt-3">
                 <Button
                   variant="outline"
                   disabled={!dirty || saving}
