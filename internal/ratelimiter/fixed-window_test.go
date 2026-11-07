@@ -178,3 +178,27 @@ func TestFixedWindowLimiter_ReserveFollowsALimitChangedMidWindow(t *testing.T) {
 		t.Fatalf("reserve after lowering to 1 = (%v, %d), want (false, 0)", ok, remaining)
 	}
 }
+
+func TestFixedWindowLimiter_PeekSpendsNothing(t *testing.T) {
+	rl, now := newTestLimiter(0, time.Hour)
+	start := *now
+
+	if remaining, _, ok := rl.Peek("k", 3); ok || remaining != 3 {
+		t.Fatalf("peek with no window = (%d, %v), want (3, false)", remaining, ok)
+	}
+	rl.Reserve("k", 3)
+	remaining, resetAt, ok := rl.Peek("k", 3)
+	if !ok || remaining != 2 || !resetAt.Equal(start.Add(time.Hour)) {
+		t.Fatalf("peek after one reserve = (%d, %v, %v), want (2, window end, true)", remaining, resetAt, ok)
+	}
+	if remaining, _, _ := rl.Peek("k", 3); remaining != 2 {
+		t.Fatalf("peeking twice spent the budget: %d left", remaining)
+	}
+	if remaining, _, _ := rl.Peek("k", 0); remaining != 0 {
+		t.Fatalf("a lowered limit must not go negative, got %d", remaining)
+	}
+	*now = start.Add(time.Hour)
+	if _, _, ok := rl.Peek("k", 3); ok {
+		t.Fatal("an expired window must read as no window")
+	}
+}

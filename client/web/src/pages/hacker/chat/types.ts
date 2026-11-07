@@ -30,6 +30,12 @@ export interface ChatStatus {
   enabled: boolean;
   /** Each person's hourly question budget, set by super admins. */
   requests_per_hour: number;
+  /**
+   * The caller's questions left this window and when it resets; both null
+   * when no window is open, meaning all of requests_per_hour is left.
+   */
+  remaining: number | null;
+  reset_at: string | null;
   /** Set while this account is blocked for a prompt-injection attempt. */
   blocked_until: string | null;
   starters: ChatStarter[];
@@ -38,6 +44,11 @@ export interface ChatStatus {
 /** A turn as the chat UI keeps it. */
 export interface ChatEntry extends ChatMessage {
   id: string;
+  /**
+   * A question that got no answer, shown above Poyo's error until the next
+   * question or starter replaces it. Never sent as history.
+   */
+  failed?: boolean;
 }
 
 export type ChatErrorKind = "rate_limited" | "unavailable" | "failed";

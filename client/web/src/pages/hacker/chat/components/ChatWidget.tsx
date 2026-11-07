@@ -8,8 +8,14 @@ import { cn } from "@/shared/lib/utils";
 
 import { chatPlacement } from "../layout";
 import {
+  BUBBLE,
   markPoyoArrived,
+  POYO_BUBBLE,
   POYO_LOOP_MS,
+  POYO_NUDGE_EVERY_MS,
+  POYO_NUDGE_FIRST_MS,
+  POYO_NUDGE_SHOW_MS,
+  POYO_NUDGES,
   POYO_WALK_MS,
   poyoHasArrived,
   prefersReducedMotion,
@@ -17,6 +23,7 @@ import {
 } from "../poyo";
 import { useChatStore } from "../store";
 import { usePoyoCycle } from "../usePoyoCycle";
+import { formatResetTime } from "../utils";
 import { ChatPanel } from "./ChatPanel";
 import { PoyoFigure } from "./Poyo";
 
@@ -110,6 +117,49 @@ export function ChatWidget() {
 
 type Arrival = "walking" | "greeting" | "here";
 
+/** The block's end while it is still ahead, re-rendering when it lifts. */
+function useActiveBlock(): string | null {
+  const blockedUntil = useChatStore((s) => s.blockedUntil);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const wait = blockedUntil ? Date.parse(blockedUntil) - Date.now() : NaN;
+    if (!(wait > 0)) return;
+    const timer = setTimeout(() => setNow(Date.now()), wait + 50);
+    return () => clearTimeout(timer);
+  }, [blockedUntil]);
+  return blockedUntil && Date.parse(blockedUntil) > now ? blockedUntil : null;
+}
+
+/**
+ * One of Poyo's nudges every few minutes while `active`, each shown for a
+ * few seconds. Going inactive hides it and restarts the wait.
+ */
+function useNudge(active: boolean): string | null {
+  const [nudge, setNudge] = useState<string | null>(null);
+  const [shown, setShown] = useState(0);
+
+  useEffect(() => {
+    if (!active) return;
+    const timer = setTimeout(
+      () =>
+        setNudge(POYO_NUDGES[Math.floor(Math.random() * POYO_NUDGES.length)]),
+      shown === 0 ? POYO_NUDGE_FIRST_MS : POYO_NUDGE_EVERY_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [active, shown]);
+
+  useEffect(() => {
+    if (!nudge) return;
+    const timer = setTimeout(() => {
+      setNudge(null);
+      setShown((n) => n + 1);
+    }, POYO_NUDGE_SHOW_MS);
+    return () => clearTimeout(timer);
+  }, [nudge]);
+
+  return active ? nudge : null;
+}
+
 interface PoyoLauncherProps {
   ref: Ref<HTMLButtonElement>;
   open: boolean;
@@ -124,11 +174,15 @@ interface PoyoLauncherProps {
  */
 function PoyoLauncher({ ref, open, onClick }: PoyoLauncherProps) {
   const sending = useChatStore((s) => s.sending);
+  const blocked = useActiveBlock();
   const [arrival, setArrival] = useState<Arrival>(() =>
     prefersReducedMotion() || poyoHasArrived() ? "here" : "walking",
   );
   const [hovered, setHovered] = useState(false);
   const idle = usePoyoCycle(arrival === "here");
+  const nudge = useNudge(
+    arrival === "here" && !open && !blocked && !hovered && !sending,
+  );
 
   useEffect(() => {
     if (arrival === "here") {
@@ -145,21 +199,26 @@ function PoyoLauncher({ ref, open, onClick }: PoyoLauncherProps) {
   }, [arrival]);
 
   const still = idle === "still";
-  const state = still
-    ? "still"
-    : arrival === "walking"
-      ? "walk"
-      : arrival === "greeting" || hovered
-        ? "wave"
-        : sending
-          ? "thinking"
-          : idle;
+  // Blocked, he stands in the corner sad and won't open the chat.
+  const state =
+    blocked && arrival !== "walking"
+      ? "sad"
+      : still
+        ? "still"
+        : arrival === "walking"
+          ? "walk"
+          : arrival === "greeting" || hovered
+            ? "wave"
+            : sending
+              ? "thinking"
+              : idle;
 
   return (
     <button
       ref={ref}
       type="button"
-      onClick={onClick}
+      onClick={blocked ? undefined : onClick}
+      aria-disabled={blocked !== null || undefined}
       onPointerEnter={(e) => {
         if (e.pointerType === "mouse") setHovered(true);
       }}
@@ -168,7 +227,11 @@ function PoyoLauncher({ ref, open, onClick }: PoyoLauncherProps) {
         if (e.currentTarget.matches(":focus-visible")) setHovered(true);
       }}
       onBlur={() => setHovered(false)}
-      aria-label="Ask Poyo, the event assistant"
+      aria-label={
+        blocked
+          ? `Poyo isn't talking to you until ${formatResetTime(blocked)}`
+          : "Ask Poyo, the event assistant"
+      }
       aria-expanded={open}
       aria-controls={open ? PANEL_ID : undefined}
       className={cn(
@@ -180,10 +243,31 @@ function PoyoLauncher({ ref, open, onClick }: PoyoLauncherProps) {
           top of the page. */}
       <span
         aria-hidden
-        className="pointer-events-none absolute top-1/2 right-full mr-1.5 -translate-y-1/2 rounded-full border border-ink/10 bg-surface px-2.5 py-1 text-xs font-light whitespace-nowrap text-ink opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+        className="pointer-events-none absolute top-1/2 right-full -mr-1 -translate-y-1/2 rounded-full border border-ink/10 bg-surface px-2.5 py-1 text-xs font-light whitespace-nowrap text-ink opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
       >
-        Ask Poyo
+        {blocked
+          ? `Not talking to you until ${formatResetTime(blocked)}`
+          : "Ask Poyo"}
       </span>
+      {/* A nudge in his chat bubble, its tail tip at his mouth just off
+          the edge of his face. The wrapper does the positioning, since
+          .chat-tail-* sets position: relative over Tailwind's absolute. */}
+      {nudge && (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute right-full bottom-7.5 -mr-1.5 w-max max-w-60 animate-in fade-in-0 slide-in-from-right-1 duration-300 motion-reduce:animate-none"
+        >
+          <span
+            className={cn(
+              BUBBLE,
+              POYO_BUBBLE,
+              "chat-tail-right block rounded-br-none text-left",
+            )}
+          >
+            {nudge}
+          </span>
+        </span>
+      )}
       {/* Grounds him in the corner on the light canvas. */}
       <span
         aria-hidden
@@ -191,8 +275,9 @@ function PoyoLauncher({ ref, open, onClick }: PoyoLauncherProps) {
       />
       <span
         className={cn(
-          "relative block transition-transform duration-200 group-active:scale-95 motion-reduce:transition-none",
-          hovered && "-translate-y-0.5",
+          "relative block transition-transform duration-200 motion-reduce:transition-none",
+          !blocked && "group-active:scale-95",
+          hovered && !blocked && "-translate-y-0.5",
         )}
       >
         <PoyoFigure state={state} mirrored={state === "walk"} />
@@ -201,7 +286,8 @@ function PoyoLauncher({ ref, open, onClick }: PoyoLauncherProps) {
       <span
         aria-hidden
         className={cn(
-          "absolute top-0 right-1 flex size-4.5 items-center justify-center rounded-full bg-tide text-white transition-opacity duration-300",
+          "absolute top-0 right-1 flex size-4.5 items-center justify-center rounded-full text-white transition-opacity duration-300",
+          blocked ? "bg-destructive" : "bg-tide",
           (arrival !== "here" || open) && "opacity-0",
         )}
       >

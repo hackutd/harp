@@ -439,13 +439,21 @@ func TestChatStatus(t *testing.T) {
 	}
 
 	none := []ChatStarterView{}
-	assert.Equal(t, ChatStatusResponse{Enabled: true, RequestsPerHour: 2, Starters: none}, getStatus())
+	assert.Equal(t, ChatStatusResponse{Enabled: true, RequestsPerHour: 2, Starters: none}, getStatus(), "no window open yet")
 
+	app.chatLimiter.Reserve("user:"+newTestUser().ID, 2)
 	app.config.chat.model = ""
-	assert.False(t, getStatus().Enabled, "no model configured")
+	status := getStatus()
+	assert.False(t, status.Enabled, "no model configured")
+	require.NotNil(t, status.Remaining)
+	assert.Equal(t, 1, *status.Remaining, "a spent question shows")
+	assert.NotNil(t, status.ResetAt)
 
 	app.config.chat.model = "gemini-test-flash"
-	assert.Equal(t, ChatStatusResponse{Enabled: false, RequestsPerHour: 0, Starters: none}, getStatus(), "a budget of 0 turns it off")
+	status = getStatus()
+	assert.False(t, status.Enabled, "a budget of 0 turns it off")
+	require.NotNil(t, status.Remaining)
+	assert.Equal(t, 0, *status.Remaining, "never more than the budget")
 }
 
 func fetchChatStatus(t *testing.T, app *application) ChatStatusResponse {

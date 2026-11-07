@@ -94,6 +94,22 @@ func (rl *FixedWindowLimiter) Reserve(key string, limit int) (allowed bool, rema
 	return true, limit - w.count, w.resetAt
 }
 
+// Peek reports what is left of key's budget under limit without spending
+// any: the count left in the current window and when it resets, or ok false
+// when no window is open, meaning the whole limit is there.
+func (rl *FixedWindowLimiter) Peek(key string, limit int) (remaining int, resetAt time.Time, ok bool) {
+	now := rl.now()
+
+	rl.mu.Lock()
+	defer rl.mu.Unlock()
+
+	w, found := rl.clients[key]
+	if !found || !now.Before(w.resetAt) {
+		return limit, time.Time{}, false
+	}
+	return max(limit-w.count, 0), w.resetAt, true
+}
+
 // Release gives back one request that Reserve granted for key, as long as the
 // window Reserve reported (resetAt) is still the current one. It lets callers
 // refund work that never happened, such as a failed upstream call.

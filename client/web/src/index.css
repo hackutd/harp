@@ -510,6 +510,22 @@
   animation: poyo-walk-in 2240ms linear both;
 }
 
+/* A blocked hacker's Poyo walks off the left of the chat, fading as he
+   goes. Same duration. */
+@keyframes poyo-walk-off {
+  60% {
+    opacity: 1;
+  }
+  to {
+    transform: translateX(-250%);
+    opacity: 0;
+  }
+}
+
+.animate-poyo-walk-off {
+  animation: poyo-walk-off 2240ms linear both;
+}
+
 /* Reduced-motion celebration badge entrance */
 @keyframes celebration-fade-in {
   from {
