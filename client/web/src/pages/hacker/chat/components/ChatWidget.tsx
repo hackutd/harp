@@ -256,7 +256,7 @@ function PoyoLauncher({ ref, open, onClick }: PoyoLauncherProps) {
           className={cn(
             BUBBLE,
             POYO_BUBBLE,
-            "chat-tail-right pointer-events-none absolute right-full bottom-[55%] mr-1 block w-max max-w-60 rounded-br-none text-left animate-in fade-in-0 slide-in-from-right-1 duration-300 motion-reduce:animate-none",
+            "chat-tail-right pointer-events-none absolute top-1/2 right-full -mr-1 -translate-y-1/2 block w-max max-w-60 rounded-br-none text-left animate-in fade-in-0 slide-in-from-right-1 duration-300 motion-reduce:animate-none",
           )}
         >
           {nudge}
