@@ -14,6 +14,7 @@ import type {
 import { fetchReviewNotes } from "@/pages/admin/reviews/api";
 import type { ReviewNote } from "@/pages/admin/reviews/types";
 import { uploadResumeToSignedURL } from "@/pages/hacker/apply/api";
+import { admitHacker } from "@/pages/superadmin/settings/api";
 import type {
   Application,
   ApplicationStatus as AnyStatus,
@@ -21,12 +22,16 @@ import type {
 } from "@/types";
 
 import {
+  checkInApplication,
   deleteApplicationResume,
+  releaseApplicationDecision,
   requestApplicationResumeUploadURL,
   resetApplicationRSVP,
   resetApplicationTravelRSVP,
+  setApplicationRSVPStatus,
   setApplicationStatus,
   setApplicationTravelStatus,
+  undoApplicationCheckIn,
   updateApplicationAsAdmin,
 } from "./api";
 import { syncListItem } from "./utils";
@@ -75,6 +80,15 @@ interface GradingState {
   ) => Promise<void>;
   resetRSVP: (applicationId: string) => Promise<void>;
   resetTravelRSVP: (applicationId: string) => Promise<void>;
+  setRSVP: (
+    applicationId: string,
+    rsvpStatus: Exclude<RSVPStatus, "pending">,
+  ) => Promise<void>;
+  releaseDecision: (applicationId: string) => Promise<void>;
+  checkIn: (applicationId: string) => Promise<void>;
+  /** Accepted, released, spot claimed and checked in, in one go. */
+  admit: (applicationId: string) => Promise<void>;
+  undoCheckIn: (applicationId: string) => Promise<void>;
   saveResponses: (
     applicationId: string,
     responses: Record<string, unknown>,
@@ -123,6 +137,35 @@ function keepEmbedded(detail: Application, updated: Application): Application {
     application_schema: updated.application_schema ?? detail.application_schema,
     points: updated.points ?? detail.points,
   };
+}
+
+const RSVP_LABELS: Record<Exclude<RSVPStatus, "pending">, string> = {
+  confirmed: "spot claimed",
+  declined: "spot declined",
+  withdrawn: "withdrawn",
+  forfeited: "expired",
+};
+
+/**
+ * Ends an override: merges the change into the queue row and, when the
+ * response carries the application, into the open detail.
+ */
+function applyOverride(
+  applicationId: string,
+  row: Partial<ApplicationListItem>,
+  application?: Application,
+) {
+  const { applications, detail } = useGradingStore.getState();
+  useGradingStore.setState({
+    grading: false,
+    applications: applications.map((app) =>
+      app.id === applicationId ? { ...app, ...row } : app,
+    ),
+    detail:
+      detail?.id === applicationId && application
+        ? keepEmbedded(detail, application)
+        : detail,
+  });
 }
 
 export const useGradingStore = create<GradingState>((set, get) => ({
@@ -248,8 +291,17 @@ export const useGradingStore = create<GradingState>((set, get) => ({
 
     if (res.status === 200) {
       const { applications, detail } = get();
+      // Draft and submitted also take back the decision the hacker could see.
       const updated = applications.map((app) =>
-        app.id === applicationId ? { ...app, status } : app,
+        app.id === applicationId
+          ? {
+              ...app,
+              status,
+              released_status: res.data
+                ? (res.data.application.released_status ?? null)
+                : app.released_status,
+            }
+          : app,
       );
       set({
         applications: updated,
@@ -365,6 +417,95 @@ export const useGradingStore = create<GradingState>((set, get) => ({
     } else {
       set({ grading: false });
       toast.error(res.error ?? "Failed to reset travel form");
+    }
+  },
+
+  setRSVP: async (applicationId, rsvpStatus) => {
+    set({ grading: true });
+    const res = await setApplicationRSVPStatus(applicationId, rsvpStatus);
+    if (res.status === 200 && res.data) {
+      const { application } = res.data;
+      applyOverride(
+        applicationId,
+        {
+          rsvp_status: application.rsvp_status,
+          rsvp_submitted_at: application.rsvp_submitted_at,
+        },
+        application,
+      );
+      toast.success(`RSVP set to ${RSVP_LABELS[rsvpStatus]}`);
+    } else {
+      set({ grading: false });
+      toast.error(res.error ?? "Failed to set RSVP");
+    }
+  },
+
+  releaseDecision: async (applicationId) => {
+    set({ grading: true });
+    const res = await releaseApplicationDecision(applicationId);
+    if (res.status === 200 && res.data) {
+      const { application } = res.data;
+      applyOverride(
+        applicationId,
+        { released_status: application.released_status ?? null },
+        application,
+      );
+      toast.success("Decision released — the hacker can see it now");
+    } else {
+      set({ grading: false });
+      toast.error(res.error ?? "Failed to release the decision");
+    }
+  },
+
+  checkIn: async (applicationId) => {
+    set({ grading: true });
+    const res = await checkInApplication(applicationId);
+    if (res.status === 200 && res.data) {
+      applyOverride(applicationId, { checked_in_at: res.data.checked_in_at });
+      toast.success(
+        res.data.meal_group
+          ? `Checked in — meal group ${res.data.meal_group}`
+          : "Checked in",
+      );
+    } else {
+      set({ grading: false });
+      toast.error(res.error ?? "Failed to check in");
+    }
+  },
+
+  // The door bypass, from the hacker's own page.
+  admit: async (applicationId) => {
+    const row = get().applications.find((app) => app.id === applicationId);
+    if (!row) return;
+    set({ grading: true });
+    const res = await admitHacker(row.email);
+    if (res.status === 200 && res.data) {
+      applyOverride(applicationId, {
+        status: "accepted",
+        released_status: "accepted",
+        rsvp_status: "confirmed",
+        checked_in_at: row.checked_in_at ?? new Date().toISOString(),
+      });
+      toast.success(
+        res.data.already_checked_in
+          ? "Admitted — they were already checked in"
+          : "Admitted and checked in",
+      );
+    } else {
+      set({ grading: false });
+      toast.error(res.error ?? "Failed to admit");
+    }
+  },
+
+  undoCheckIn: async (applicationId) => {
+    set({ grading: true });
+    const res = await undoApplicationCheckIn(applicationId);
+    if (res.status === 200) {
+      applyOverride(applicationId, { checked_in_at: null });
+      toast.success("Check-in undone");
+    } else {
+      set({ grading: false });
+      toast.error(res.error ?? "Failed to undo check-in");
     }
   },
 

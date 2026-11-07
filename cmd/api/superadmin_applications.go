@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/hackutd/harp/internal/store"
@@ -242,4 +243,243 @@ func (app *application) deleteResumeObject(r *http.Request, applicationID, objec
 	if err := app.gcsClient.DeleteObject(r.Context(), objectPath); err != nil {
 		app.requestLogger(r).Warnw("failed to delete resume from gcs", "application_id", applicationID, "resume_path", objectPath, "error", err)
 	}
+}
+
+// SetRSVPStatusPayload overrides a hacker's RSVP. Pending is left out: going
+// back to it is the RSVP reset, which also clears the answers.
+type SetRSVPStatusPayload struct {
+	RSVPStatus store.RSVPStatus `json:"rsvp_status" validate:"required,oneof=confirmed declined withdrawn forfeited"`
+}
+
+type CheckInApplicationResponse struct {
+	CheckedInAt time.Time `json:"checked_in_at"`
+	MealGroup   *string   `json:"meal_group"`
+}
+
+type UndoCheckInResponse struct {
+	Removed int64 `json:"removed"`
+}
+
+// checkInScanTypes returns every check-in scan type's name, inactive ones
+// included as in the scanner's own gate, and the first active one to record.
+func checkInScanTypes(scanTypes []store.ScanType) ([]string, *store.ScanType) {
+	var names []string
+	var active *store.ScanType
+	for i := range scanTypes {
+		if scanTypes[i].Category != store.ScanCategoryCheckIn {
+			continue
+		}
+		names = append(names, scanTypes[i].Name)
+		if active == nil && scanTypes[i].IsActive {
+			active = &scanTypes[i]
+		}
+	}
+	return names, active
+}
+
+// setApplicationRSVPStatusHandler overrides a hacker's RSVP
+//
+//	@Summary		Set RSVP status (Super Admin)
+//	@Description	Sets the hacker's RSVP to confirmed, declined, withdrawn or forfeited in any application status, keeping their RSVP answers. Use the RSVP reset to go back to pending.
+//	@Tags			superadmin/applications
+//	@Accept			json
+//	@Produce		json
+//	@Param			applicationID	path		string					true	"Application ID"
+//	@Param			body			body		SetRSVPStatusPayload	true	"New RSVP status"
+//	@Success		200				{object}	ApplicationResponse
+//	@Failure		400				{object}	object{error=string}
+//	@Failure		401				{object}	object{error=string}
+//	@Failure		403				{object}	object{error=string}
+//	@Failure		404				{object}	object{error=string}
+//	@Failure		500				{object}	object{error=string}
+//	@Security		CookieAuth
+//	@Router			/superadmin/applications/{applicationID}/rsvp-status [patch]
+func (app *application) setApplicationRSVPStatusHandler(w http.ResponseWriter, r *http.Request) {
+	var req SetRSVPStatusPayload
+	if err := readJSON(w, r, &req); err != nil {
+		app.badRequestResponse(w, r, err)
+		return
+	}
+	if err := Validate.Struct(req); err != nil {
+		app.badRequestResponse(w, r, err)
+		return
+	}
+
+	application, err := app.store.Application.SetRSVPStatus(r.Context(), chi.URLParam(r, "applicationID"), req.RSVPStatus)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			app.notFoundResponse(w, r, errors.New("application not found"))
+			return
+		}
+		app.internalServerError(w, r, err)
+		return
+	}
+
+	app.logOverride(r, "rsvp status set", application, "rsvp_status", req.RSVPStatus)
+
+	if err := app.jsonResponse(w, http.StatusOK, ApplicationResponse{Application: application}); err != nil {
+		app.internalServerError(w, r, err)
+	}
+}
+
+// releaseApplicationDecisionHandler shows one application's decision to its hacker now
+//
+//	@Summary		Release one decision (Super Admin)
+//	@Description	Publishes the application's current status and travel decision to its hacker straight away, outside a batch decision release. Sends no email. Undoing an earlier batch release no longer changes it.
+//	@Tags			superadmin/applications
+//	@Produce		json
+//	@Param			applicationID	path		string	true	"Application ID"
+//	@Success		200				{object}	ApplicationResponse
+//	@Failure		401				{object}	object{error=string}
+//	@Failure		403				{object}	object{error=string}
+//	@Failure		404				{object}	object{error=string}
+//	@Failure		409				{object}	object{error=string}	"Status is draft or submitted"
+//	@Failure		500				{object}	object{error=string}
+//	@Security		CookieAuth
+//	@Router			/superadmin/applications/{applicationID}/release [post]
+func (app *application) releaseApplicationDecisionHandler(w http.ResponseWriter, r *http.Request) {
+	application, err := app.store.Application.ReleaseDecision(r.Context(), chi.URLParam(r, "applicationID"))
+	if err != nil {
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			app.notFoundResponse(w, r, errors.New("application not found"))
+		case errors.Is(err, store.ErrConflict):
+			app.conflictResponse(w, r, errors.New("only an accepted, waitlisted or rejected decision can be released"))
+		default:
+			app.internalServerError(w, r, err)
+		}
+		return
+	}
+
+	app.logOverride(r, "decision released", application, "status", application.Status)
+
+	if err := app.jsonResponse(w, http.StatusOK, ApplicationResponse{Application: application}); err != nil {
+		app.internalServerError(w, r, err)
+	}
+}
+
+// checkInApplicationHandler checks the hacker in without a scan
+//
+//	@Summary		Check a hacker in (Super Admin)
+//	@Description	Records a check-in scan for the application's hacker with the first active check-in scan type, skipping the scanner's status and RSVP gates, and assigns a meal group if they have none.
+//	@Tags			superadmin/applications
+//	@Produce		json
+//	@Param			applicationID	path		string	true	"Application ID"
+//	@Success		200				{object}	CheckInApplicationResponse
+//	@Failure		400				{object}	object{error=string}	"No check-in scan type is turned on"
+//	@Failure		401				{object}	object{error=string}
+//	@Failure		403				{object}	object{error=string}
+//	@Failure		404				{object}	object{error=string}
+//	@Failure		409				{object}	object{error=string}	"Already checked in"
+//	@Failure		500				{object}	object{error=string}
+//	@Security		CookieAuth
+//	@Router			/superadmin/applications/{applicationID}/check-in [post]
+func (app *application) checkInApplicationHandler(w http.ResponseWriter, r *http.Request) {
+	application := app.loadApplicationForOverride(w, r)
+	if application == nil {
+		return
+	}
+	admin := getUserFromContext(r.Context())
+	if admin == nil {
+		app.unauthorizedErrorResponse(w, r, errors.New("user not in context"))
+		return
+	}
+
+	scanTypes, err := app.store.Settings.GetScanTypes(r.Context())
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
+	checkInTypes, checkIn := checkInScanTypes(scanTypes)
+	if checkIn == nil {
+		app.badRequestResponse(w, r, errors.New("no check-in scan type is turned on: add one under scan types"))
+		return
+	}
+
+	// Any check-in type counts, so a hacker scanned in under another one isn't
+	// checked in twice.
+	checkedIn, err := app.store.Scans.HasCheckIn(r.Context(), application.UserID, checkInTypes)
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
+	scan := &store.Scan{UserID: application.UserID, ScanType: checkIn.Name, ScannedBy: &admin.ID, Points: checkIn.Points}
+	if !checkedIn {
+		err = app.store.Scans.Create(r.Context(), scan)
+	}
+	if checkedIn || errors.Is(err, store.ErrConflict) {
+		app.conflictResponse(w, r, errors.New("already checked in"))
+		return
+	}
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
+
+	mealGroup := app.assignMealGroup(r.Context(), application)
+	app.logOverride(r, "checked in", application, "scan_type", checkIn.Name)
+
+	if err := app.jsonResponse(w, http.StatusOK, CheckInApplicationResponse{CheckedInAt: scan.ScannedAt, MealGroup: mealGroup}); err != nil {
+		app.internalServerError(w, r, err)
+	}
+}
+
+// undoCheckInHandler removes the hacker's check-in
+//
+//	@Summary		Undo a check-in (Super Admin)
+//	@Description	Deletes the hacker's check-in scans of every check-in type, with the points they gave. Their other scans and meal group are kept.
+//	@Tags			superadmin/applications
+//	@Produce		json
+//	@Param			applicationID	path		string	true	"Application ID"
+//	@Success		200				{object}	UndoCheckInResponse
+//	@Failure		401				{object}	object{error=string}
+//	@Failure		403				{object}	object{error=string}
+//	@Failure		404				{object}	object{error=string}
+//	@Failure		409				{object}	object{error=string}	"Not checked in"
+//	@Failure		500				{object}	object{error=string}
+//	@Security		CookieAuth
+//	@Router			/superadmin/applications/{applicationID}/check-in [delete]
+func (app *application) undoCheckInHandler(w http.ResponseWriter, r *http.Request) {
+	application := app.loadApplicationForOverride(w, r)
+	if application == nil {
+		return
+	}
+
+	scanTypes, err := app.store.Settings.GetScanTypes(r.Context())
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
+	checkInTypes, _ := checkInScanTypes(scanTypes)
+
+	removed, err := app.store.Scans.DeleteCheckIns(r.Context(), application.UserID, checkInTypes)
+	if err != nil {
+		app.internalServerError(w, r, err)
+		return
+	}
+	if removed == 0 {
+		app.conflictResponse(w, r, errors.New("not checked in"))
+		return
+	}
+
+	app.logOverride(r, "check-in undone", application, "removed", removed)
+
+	if err := app.jsonResponse(w, http.StatusOK, UndoCheckInResponse{Removed: removed}); err != nil {
+		app.internalServerError(w, r, err)
+	}
+}
+
+// logOverride records which super admin changed whose event state, since these
+// skip the usual hacker and scanner flows.
+func (app *application) logOverride(r *http.Request, action string, application *store.Application, key string, value any) {
+	var actorID string
+	if actor := getUserFromContext(r.Context()); actor != nil {
+		actorID = actor.ID
+	}
+	app.requestLogger(r).Infow("super admin override: "+action,
+		"actor_id", actorID,
+		"application_id", application.ID,
+		"user_id", application.UserID,
+		key, value,
+	)
 }

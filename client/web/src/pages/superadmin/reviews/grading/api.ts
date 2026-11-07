@@ -10,6 +10,7 @@ import type {
   Application,
   ApplicationSchemaField,
   ApplicationStatus,
+  RSVPStatus,
 } from "@/types";
 
 /** Any status, including "draft" to reopen the application for the hacker. */
@@ -52,6 +53,49 @@ export async function resetApplicationRSVP(
     `/superadmin/applications/${id}/rsvp/reset`,
     {},
     "RSVP reset",
+  );
+}
+
+/** Overrides the RSVP; going back to pending is resetApplicationRSVP. */
+export async function setApplicationRSVPStatus(
+  id: string,
+  rsvpStatus: Exclude<RSVPStatus, "pending">,
+): Promise<ApiResponse<{ application: Application }>> {
+  return patchRequest<{ application: Application }>(
+    `/superadmin/applications/${id}/rsvp-status`,
+    { rsvp_status: rsvpStatus },
+    "RSVP status",
+  );
+}
+
+/** Shows this one application's current decision to its hacker now. */
+export async function releaseApplicationDecision(
+  id: string,
+): Promise<ApiResponse<{ application: Application }>> {
+  return postRequest<{ application: Application }>(
+    `/superadmin/applications/${id}/release`,
+    {},
+    "decision release",
+  );
+}
+
+/** Records a check-in scan for the hacker, skipping the scanner's gates. */
+export async function checkInApplication(
+  id: string,
+): Promise<ApiResponse<{ checked_in_at: string; meal_group: string | null }>> {
+  return postRequest<{ checked_in_at: string; meal_group: string | null }>(
+    `/superadmin/applications/${id}/check-in`,
+    {},
+    "check-in",
+  );
+}
+
+export async function undoApplicationCheckIn(
+  id: string,
+): Promise<ApiResponse<{ removed: number }>> {
+  return deleteRequest<{ removed: number }>(
+    `/superadmin/applications/${id}/check-in`,
+    "check-in",
   );
 }
 

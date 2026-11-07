@@ -56,6 +56,11 @@ export default function GradingPage() {
   const gradeTravel = useGradingStore((s) => s.gradeTravel);
   const resetRSVP = useGradingStore((s) => s.resetRSVP);
   const resetTravelRSVP = useGradingStore((s) => s.resetTravelRSVP);
+  const setRSVP = useGradingStore((s) => s.setRSVP);
+  const releaseDecision = useGradingStore((s) => s.releaseDecision);
+  const checkIn = useGradingStore((s) => s.checkIn);
+  const undoCheckIn = useGradingStore((s) => s.undoCheckIn);
+  const admit = useGradingStore((s) => s.admit);
   const saveResponses = useGradingStore((s) => s.saveResponses);
   const replaceResume = useGradingStore((s) => s.replaceResume);
   const removeResume = useGradingStore((s) => s.removeResume);
@@ -179,6 +184,26 @@ export default function GradingPage() {
     }
   }, [currentApp, resetTravelRSVP]);
 
+  const currentId = currentApp?.id;
+  const handleSetRSVP = useCallback(
+    (rsvpStatus: Exclude<RSVPStatus, "pending">) => {
+      if (currentId) setRSVP(currentId, rsvpStatus);
+    },
+    [currentId, setRSVP],
+  );
+  const handleRelease = useCallback(() => {
+    if (currentId) releaseDecision(currentId);
+  }, [currentId, releaseDecision]);
+  const handleCheckIn = useCallback(() => {
+    if (currentId) checkIn(currentId);
+  }, [currentId, checkIn]);
+  const handleUndoCheckIn = useCallback(() => {
+    if (currentId) undoCheckIn(currentId);
+  }, [currentId, undoCheckIn]);
+  const handleAdmit = useCallback(() => {
+    if (currentId) admit(currentId);
+  }, [currentId, admit]);
+
   useGradingKeyboardShortcuts({
     disabled: grading,
     suspended: pendingStatus !== null || editOpen,
@@ -282,6 +307,11 @@ export default function GradingPage() {
             onGradeTravel={handleGradeTravel}
             onResetRSVP={handleResetRSVP}
             onResetTravelRSVP={handleResetTravelRSVP}
+            onSetRSVP={handleSetRSVP}
+            onRelease={handleRelease}
+            onCheckIn={handleCheckIn}
+            onUndoCheckIn={handleUndoCheckIn}
+            onAdmit={handleAdmit}
           />
         }
         emptyState={

@@ -246,6 +246,37 @@ func (s *ScansStore) GetTotalPointsByUserID(ctx context.Context, userID string) 
 	return total, nil
 }
 
+// DeleteCheckIns undoes a user's check-in by removing their scans of the given
+// check-in types, and returns how many went. insertCountedScan only counts up,
+// so the stats cache is rebuilt in the same transaction.
+func (s *ScansStore) DeleteCheckIns(ctx context.Context, userID string, checkInTypes []string) (int64, error) {
+	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
+	defer cancel()
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+
+	result, err := tx.ExecContext(ctx,
+		`DELETE FROM scans WHERE user_id = $1 AND scan_type = ANY($2)`, userID, checkInTypes)
+	if err != nil {
+		return 0, err
+	}
+	removed, err := result.RowsAffected()
+	if err != nil {
+		return 0, err
+	}
+	if removed > 0 {
+		if _, err := rebalanceScanStats(ctx, tx); err != nil {
+			return 0, err
+		}
+	}
+
+	return removed, tx.Commit()
+}
+
 // RebalanceStats recomputes the scan_stats counter cache from the authoritative
 // scans table and returns the recomputed stats (sorted by scan_type, matching
 // GetStats).

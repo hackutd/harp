@@ -182,17 +182,7 @@ func (app *application) admitHackerHandler(w http.ResponseWriter, r *http.Reques
 		app.internalServerError(w, r, err)
 		return
 	}
-	var checkIn *store.ScanType
-	var checkInTypes []string
-	for i := range scanTypes {
-		if scanTypes[i].Category != store.ScanCategoryCheckIn {
-			continue
-		}
-		checkInTypes = append(checkInTypes, scanTypes[i].Name)
-		if checkIn == nil && scanTypes[i].IsActive {
-			checkIn = &scanTypes[i]
-		}
-	}
+	checkInTypes, checkIn := checkInScanTypes(scanTypes)
 	if checkIn == nil {
 		app.badRequestResponse(w, r, errors.New("no check-in scan type is turned on: add one under scan types"))
 		return
