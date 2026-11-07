@@ -15,7 +15,12 @@ import { SCHEDULE_QUESTION } from "@/shared/lib/chat";
 import { cn } from "@/shared/lib/utils";
 import { useUserStore } from "@/shared/stores";
 
-import { POYO_AVATAR_SRC, prefersReducedMotion } from "../poyo";
+import {
+  BUBBLE,
+  POYO_AVATAR_SRC,
+  POYO_BUBBLE,
+  prefersReducedMotion,
+} from "../poyo";
 import { MAX_MESSAGE_LENGTH, useChatStore } from "../store";
 import { formatResetTime, isChatLocked, quotaLabel } from "../utils";
 import { IdlePoyo, LeavingPoyo, PoyoFigure } from "./Poyo";
@@ -23,11 +28,8 @@ import { IdlePoyo, LeavingPoyo, PoyoFigure } from "./Poyo";
 const STARTER_BUTTON =
   "min-h-11 rounded-full px-4 py-2 text-left text-sm transition-colors active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 md:min-h-9 md:px-3.5 md:text-[13px]";
 
-// Message bubbles: the hacker's in the portal blue on the right, Poyo's in a
-// soft gray on the left, with him beside the newest one. The square corner
-// carries an iMessage-style tail (.chat-tail-* in index.css).
-const BUBBLE =
-  "rounded-2xl px-3.5 py-2 text-sm leading-relaxed break-words whitespace-pre-wrap";
+// The hacker's bubbles sit on the right, Poyo's on the left with him beside
+// the newest one.
 
 // Poyo beside a reply, pulled left and down so the bubble's tail points at
 // his mouth. Older replies keep the same gap so the bubbles line up.
@@ -338,7 +340,8 @@ export function ChatPanel({ variant, onClose, className }: ChatPanelProps) {
                     <p
                       className={cn(
                         BUBBLE,
-                        "chat-tail-left max-w-[72%] rounded-bl-none bg-surface-2 font-light text-ink",
+                        "chat-tail-left max-w-[72%] rounded-bl-none",
+                        POYO_BUBBLE,
                       )}
                     >
                       {entry.content}

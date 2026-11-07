@@ -8,8 +8,14 @@ import { cn } from "@/shared/lib/utils";
 
 import { chatPlacement } from "../layout";
 import {
+  BUBBLE,
   markPoyoArrived,
+  POYO_BUBBLE,
   POYO_LOOP_MS,
+  POYO_NUDGE_EVERY_MS,
+  POYO_NUDGE_FIRST_MS,
+  POYO_NUDGE_SHOW_MS,
+  POYO_NUDGES,
   POYO_WALK_MS,
   poyoHasArrived,
   prefersReducedMotion,
@@ -124,6 +130,36 @@ function useActiveBlock(): string | null {
   return blockedUntil && Date.parse(blockedUntil) > now ? blockedUntil : null;
 }
 
+/**
+ * One of Poyo's nudges every few minutes while `active`, each shown for a
+ * few seconds. Going inactive hides it and restarts the wait.
+ */
+function useNudge(active: boolean): string | null {
+  const [nudge, setNudge] = useState<string | null>(null);
+  const [shown, setShown] = useState(0);
+
+  useEffect(() => {
+    if (!active) return;
+    const timer = setTimeout(
+      () =>
+        setNudge(POYO_NUDGES[Math.floor(Math.random() * POYO_NUDGES.length)]),
+      shown === 0 ? POYO_NUDGE_FIRST_MS : POYO_NUDGE_EVERY_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [active, shown]);
+
+  useEffect(() => {
+    if (!nudge) return;
+    const timer = setTimeout(() => {
+      setNudge(null);
+      setShown((n) => n + 1);
+    }, POYO_NUDGE_SHOW_MS);
+    return () => clearTimeout(timer);
+  }, [nudge]);
+
+  return active ? nudge : null;
+}
+
 interface PoyoLauncherProps {
   ref: Ref<HTMLButtonElement>;
   open: boolean;
@@ -144,6 +180,9 @@ function PoyoLauncher({ ref, open, onClick }: PoyoLauncherProps) {
   );
   const [hovered, setHovered] = useState(false);
   const idle = usePoyoCycle(arrival === "here");
+  const nudge = useNudge(
+    arrival === "here" && !open && !blocked && !hovered && !sending,
+  );
 
   useEffect(() => {
     if (arrival === "here") {
@@ -210,6 +249,19 @@ function PoyoLauncher({ ref, open, onClick }: PoyoLauncherProps) {
           ? `Not talking to you until ${formatResetTime(blocked)}`
           : "Ask Poyo"}
       </span>
+      {/* A nudge, in his chat bubble with the tail pointing at him. */}
+      {nudge && (
+        <span
+          aria-hidden
+          className={cn(
+            BUBBLE,
+            POYO_BUBBLE,
+            "chat-tail-right pointer-events-none absolute right-full bottom-[55%] mr-1 block w-max max-w-60 rounded-br-none text-left animate-in fade-in-0 slide-in-from-right-1 duration-300 motion-reduce:animate-none",
+          )}
+        >
+          {nudge}
+        </span>
+      )}
       {/* Grounds him in the corner on the light canvas. */}
       <span
         aria-hidden

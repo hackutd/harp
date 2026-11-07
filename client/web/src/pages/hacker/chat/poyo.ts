@@ -59,6 +59,26 @@ export const POYO_SAD_SRC = "/mascots/poyo/sad.svg";
 /** How long he stands there sad before walking off. */
 export const POYO_SAD_MS = 1800;
 
+/**
+ * Message bubbles: the hacker's in the portal blue, Poyo's in a soft gray.
+ * The square corner carries an iMessage-style tail (.chat-tail-* in
+ * index.css). Shared by the chat thread and the launcher's nudges.
+ */
+export const BUBBLE =
+  "rounded-2xl px-3.5 py-2 text-sm leading-relaxed break-words whitespace-pre-wrap";
+export const POYO_BUBBLE = "bg-surface-2 font-light text-ink";
+
+/** What Poyo says now and then from the corner while the chat is closed. */
+export const POYO_NUDGES: readonly string[] = [
+  "You got this! 💪",
+  "Need a hand? Just ask me!",
+  "Don't forget to drink some water 💧",
+  "Stretch break? Your back will thank you",
+];
+export const POYO_NUDGE_FIRST_MS = 90_000;
+export const POYO_NUDGE_EVERY_MS = 5 * 60_000;
+export const POYO_NUDGE_SHOW_MS = 6_000;
+
 /** His profile picture in the chat header: Poyo at his laptop. */
 export const POYO_AVATAR_SRC = "/mascots/poyo/avatar-laptop.png";
 
