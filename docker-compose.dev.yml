@@ -50,15 +50,16 @@ services:
     depends_on:
       - go-dev
     build:
-      context: "./client/web"
-      dockerfile: dev.Dockerfile
+      context: "./"
+      dockerfile: client/web/dev.Dockerfile
     environment:
       - API_PROXY_TARGET=http://go-dev:8080
     ports:
       - "3000:3000"
     volumes:
-      - ./client/web:/app
-      - /app/node_modules
+      - ./client/web:/app/client/web
+      - ./version.txt:/app/version.txt:ro
+      - /app/client/web/node_modules
 
 volumes:
   dev-db-data:

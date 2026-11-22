@@ -138,6 +138,40 @@ Start from it for each hackathon, then redesign it around the new event's theme 
 - **Platform services:** SuperTokens, Google Cloud Storage, email delivery, Web Push, Apple Wallet
 - **Delivery:** Docker-based local and production workflows
 
+## Local development (Windows, macOS, and Linux)
+
+Run these commands from the repository root with Docker Desktop (Linux containers)
+or Docker Engine and Docker Compose installed:
+
+```sh
+docker compose -f docker-compose.local-st.yml up --build
+```
+
+This starts PostgreSQL, local SuperTokens, the API at http://localhost:8080,
+and the portal at http://localhost:3000. To use an existing SuperTokens service,
+configure `.env` from `.env.example` and use `docker-compose.dev.yml` instead.
+Both development stacks mount the portal at `client/web` and the root
+`version.txt`, matching the layout used by Vite and the production image.
+
+To run just the portal on your host, install Node.js 22.23.1 or newer and run:
+
+```sh
+cd client/web
+npm ci
+npm run dev
+```
+
+The portal proxies API requests to http://localhost:8080 by default. To override
+that address in PowerShell, Command Prompt, or a Unix shell, use:
+
+```sh
+npm exec -- cross-env API_PROXY_TARGET=http://localhost:8081 npm run dev
+```
+
+The npm scripts use cross-env to set environment variables across platforms.
+Shell scripts used inside Docker are checked out with LF line endings through
+`.gitattributes`, including on Windows.
+
 ## Design principle
 
 Hackathon software should make the event easier to run. Harp keeps event content, settings, applicants, schedules, and live operations in one backend. The portal can stay familiar from year to year, while each hackathon gets a newly designed marketing site in its own repository. That gives every event its own personality without forcing the team to rebuild the systems behind it.
