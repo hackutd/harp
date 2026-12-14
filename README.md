@@ -2,6 +2,10 @@
   <img src=".github/assets/harp-logo.png" alt="Harp logo" width="160" />
   <h1>Harp</h1>
   <h3>Hackathon Administration &amp; Resources Platform</h3>
+  <p>
+    <img src=".github/assets/harp-web-demo.webp" alt="Harp web portal walkthrough: hacker application, hardware, 3D prints, then the admin and sponsor portals" width="70%" />
+    <img src=".github/assets/harp-mobile-demo.webp" alt="Harp hacker portal walkthrough on a phone" width="26%" />
+  </p>
   <p><strong>A reusable foundation for running a hackathon</strong></p>
 </div>
 
@@ -31,19 +35,6 @@ The Go backend sits at the center of Harp. It handles the work behind applicatio
 The marketing site is deliberately kept outside this repository. Teams should begin with the base template and redesign it for every iteration of their hackathon so the site matches that year's theme and identity. The event data and organizer workflows stay in Harp, so creating a fresh public experience does not mean rebuilding the systems behind it.
 
 The same applies to the portal's own applicant-facing pages. What ships here is HackUTD's design, not a neutral baseline — treat it as a starting point and restyle it for your event. The backend, the settings, and your database carry over; the look does not have to.
-
-## Application walkthrough
-
-<!--
-Add the product walkthrough GIF to docs/harp-demo.gif, then replace the line
-below with:
-
-<p align="center">
-  <img src="docs/harp-demo.gif" alt="Harp application walkthrough" width="900" />
-</p>
--->
-
-_Demo GIF coming soon._
 
 ## What the platform offers
 
