@@ -94,19 +94,29 @@ func (app *application) demoLoginHandler(w http.ResponseWriter, r *http.Request)
 		superTokensID = db.DemoSuperAdminSuperTokensID
 	}
 
-	user, err := app.store.Users.GetBySuperTokensID(r.Context(), superTokensID)
+	user, err := app.demoAccount(r.Context(), superTokensID, payload.Role)
 	if err != nil {
-		if errors.Is(err, store.ErrNotFound) {
-			// Between the wipe and the seed of a reset the account is gone.
-			writeJSONError(w, http.StatusServiceUnavailable, "the demo is resetting, try again in a minute")
-			return
-		}
 		app.internalServerError(w, r, err)
 		return
 	}
-	if user.Role != payload.Role {
-		app.internalServerError(w, r, errors.New("demo account has the wrong role"))
-		return
+	if user == nil {
+		// A visitor deleted the account or changed its role. Nothing else brings
+		// it back before the next scheduled reset, so rebuild now.
+		rebuilt, err := app.rebuildDemo(r.Context())
+		if err != nil {
+			app.internalServerError(w, r, err)
+			return
+		}
+		if rebuilt {
+			if user, err = app.demoAccount(r.Context(), superTokensID, payload.Role); err != nil {
+				app.internalServerError(w, r, err)
+				return
+			}
+		}
+		if user == nil {
+			writeJSONError(w, http.StatusServiceUnavailable, "the demo is resetting, try again in a minute")
+			return
+		}
 	}
 
 	if err := app.startDemoSession(w, r, superTokensID); err != nil {
@@ -119,6 +129,39 @@ func (app *application) demoLoginHandler(w http.ResponseWriter, r *http.Request)
 	}
 }
 
+// demoAccount returns the seeded demo account, or nil when it is missing or no
+// longer has the role it was seeded with.
+func (app *application) demoAccount(ctx context.Context, superTokensID string, role store.UserRole) (*store.User, error) {
+	user, err := app.store.Users.GetBySuperTokensID(ctx, superTokensID)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if user.Role != role {
+		return nil, nil
+	}
+	return user, nil
+}
+
+// demoRepairCooldown is the least time between rebuilds that a broken demo
+// account triggers, so deleting the account in a loop cannot rebuild in a loop.
+const demoRepairCooldown = time.Minute
+
+// rebuildDemoIfOlderThan rebuilds the demo data when the last rebuild is older
+// than maxAge and no other rebuild is running.
+func (app *application) rebuildDemoIfOlderThan(ctx context.Context, conn *sql.DB, maxAge time.Duration) (bool, error) {
+	claimed, err := db.ClaimDemoReset(ctx, conn, maxAge)
+	if err != nil || !claimed {
+		return false, err
+	}
+	app.logger.Info("rebuilding demo data")
+	db.ResetDemo(app.store, conn)
+	app.logger.Info("demo data rebuilt")
+	return true, nil
+}
+
 func createDemoSession(w http.ResponseWriter, r *http.Request, superTokensID string) error {
 	_, err := session.CreateNewSession(r, w, "public", superTokensID, nil, nil)
 	return err
@@ -129,17 +172,9 @@ func createDemoSession(w http.ResponseWriter, r *http.Request, superTokensID str
 // startup check is what catches a demo nobody visited overnight.
 func (app *application) runDemoReset(ctx context.Context, conn *sql.DB) {
 	check := func() {
-		claimed, err := db.ClaimDemoReset(ctx, conn, app.config.demo.resetEvery)
-		if err != nil {
+		if _, err := app.rebuildDemoIfOlderThan(ctx, conn, app.config.demo.resetEvery); err != nil {
 			app.logger.Errorw("demo reset check failed", "error", err)
-			return
 		}
-		if !claimed {
-			return
-		}
-		app.logger.Info("rebuilding demo data")
-		db.ResetDemo(app.store, conn)
-		app.logger.Info("demo data rebuilt")
 	}
 
 	check()

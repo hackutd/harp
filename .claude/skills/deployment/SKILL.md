@@ -398,6 +398,9 @@ What `ENV=demo` changes (`cmd/api/demo.go`, `internal/db/demo.go`,
   This takes about a second. A demo that scaled to zero overnight resets on the
   first visit of the day. Sessions survive a reset because the seeded accounts
   keep their SuperTokens IDs.
+- If a visitor deletes one of the two demo accounts or changes its role, the
+  next sign-in or switch to that account rebuilds the data on the spot (at most
+  once a minute; in between it answers 503).
 
 Setting one up:
 

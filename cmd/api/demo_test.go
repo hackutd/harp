@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -97,6 +98,7 @@ func TestDemoLogin(t *testing.T) {
 
 	t.Run("503 while the demo data is being rebuilt", func(t *testing.T) {
 		started = nil
+		app.rebuildDemo = func(context.Context) (bool, error) { return false, nil }
 		mockUsers.On("GetBySuperTokensID", mock.Anything, db.DemoHackerSuperTokensID).
 			Return(nil, store.ErrNotFound).Once()
 
@@ -105,13 +107,44 @@ func TestDemoLogin(t *testing.T) {
 		assert.Empty(t, started)
 	})
 
-	t.Run("refuses an account whose role was changed", func(t *testing.T) {
+	t.Run("rebuilds when a visitor deleted the account", func(t *testing.T) {
 		started = nil
+		rebuilds := 0
+		app.rebuildDemo = func(context.Context) (bool, error) { rebuilds++; return true, nil }
+		mockUsers.On("GetBySuperTokensID", mock.Anything, db.DemoHackerSuperTokensID).
+			Return(nil, store.ErrNotFound).Once()
+		mockUsers.On("GetBySuperTokensID", mock.Anything, db.DemoHackerSuperTokensID).
+			Return(&store.User{ID: "u", Role: store.RoleHacker}, nil).Once()
+
+		rr := executeRequest(demoLoginRequest(t, `{"role":"hacker"}`), handler)
+		checkResponseCode(t, http.StatusOK, rr.Code)
+		assert.Equal(t, 1, rebuilds)
+		assert.Equal(t, []string{db.DemoHackerSuperTokensID}, started)
+	})
+
+	t.Run("rebuilds when a visitor changed the account's role", func(t *testing.T) {
+		started = nil
+		rebuilds := 0
+		app.rebuildDemo = func(context.Context) (bool, error) { rebuilds++; return true, nil }
+		mockUsers.On("GetBySuperTokensID", mock.Anything, db.DemoSuperAdminSuperTokensID).
+			Return(&store.User{ID: "u", Role: store.RoleHacker}, nil).Once()
+		mockUsers.On("GetBySuperTokensID", mock.Anything, db.DemoSuperAdminSuperTokensID).
+			Return(&store.User{ID: "u", Role: store.RoleSuperAdmin}, nil).Once()
+
+		rr := executeRequest(demoLoginRequest(t, `{"role":"super_admin"}`), handler)
+		checkResponseCode(t, http.StatusOK, rr.Code)
+		assert.Equal(t, 1, rebuilds)
+		assert.Equal(t, []string{db.DemoSuperAdminSuperTokensID}, started)
+	})
+
+	t.Run("never signs in to an account with the wrong role", func(t *testing.T) {
+		started = nil
+		app.rebuildDemo = func(context.Context) (bool, error) { return false, nil }
 		mockUsers.On("GetBySuperTokensID", mock.Anything, db.DemoSuperAdminSuperTokensID).
 			Return(&store.User{ID: "u", Role: store.RoleHacker}, nil).Once()
 
 		rr := executeRequest(demoLoginRequest(t, `{"role":"super_admin"}`), handler)
-		checkResponseCode(t, http.StatusInternalServerError, rr.Code)
+		checkResponseCode(t, http.StatusServiceUnavailable, rr.Code)
 		assert.Empty(t, started)
 	})
 

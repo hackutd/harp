@@ -370,6 +370,9 @@ func main() {
 		if cfg.demo.resetEvery < time.Hour {
 			logger.Fatal("DEMO_RESET_HOURS must be at least 1")
 		}
+		app.rebuildDemo = func(ctx context.Context) (bool, error) {
+			return app.rebuildDemoIfOlderThan(ctx, db, demoRepairCooldown)
+		}
 		go app.runDemoReset(dispatcherCtx, db)
 	}
 

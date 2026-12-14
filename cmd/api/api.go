@@ -52,6 +52,9 @@ type application struct {
 	sessionUserID sessionUserIDResolver
 	// startDemoSession signs a demo visitor in. Injected so tests can stub it.
 	startDemoSession func(w http.ResponseWriter, r *http.Request, superTokensID string) error
+	// rebuildDemo wipes and seeds the demo again, reporting false when a rebuild
+	// is already running or just finished. Injected so tests can stub it.
+	rebuildDemo      func(ctx context.Context) (bool, error)
 	dispatcherCancel context.CancelFunc
 	// pushClient is the HTTP client the dispatcher uses to reach push services.
 	pushClient *http.Client
