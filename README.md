@@ -5,7 +5,7 @@
   <p><strong>A reusable foundation for running a hackathon</strong></p>
 </div>
 
-> Harp ran HackUTD 2026: 6,000+ accounts, 1,200+ hackers on the day of the event, and about $50 in hosting for the whole year.
+<h3 align="center"><strong>Harp ran HackUTD 2026: 6,000+ accounts, 1,200+ hackers on the day of the event.</strong></h3>
 
 | Service | Cost |
 | --- | --- |
