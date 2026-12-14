@@ -69,6 +69,9 @@ func main() {
 			maxIdleTime:  env.GetString("DB_MAX_IDLE_TIME", "15m"),
 		},
 		env: env.GetString("ENV", "development"),
+		demo: demoConfig{
+			resetEvery: time.Duration(env.GetInt("DEMO_RESET_HOURS", 24)) * time.Hour,
+		},
 		mail: mailer.Config{
 			SendGrid: mailer.SendGridConfig{
 				APIKey:             env.GetString("SENDGRID_API_KEY", ""),
@@ -215,6 +218,12 @@ func main() {
 
 	store := store.NewStorage(db)
 
+	// The demo delivers nothing, so it needs no provider; the placeholder key
+	// only gives the email previews something to render through.
+	if cfg.env == envDemo && cfg.mail.SMTP.Host == "" && cfg.mail.SendGrid.APIKey == "" {
+		cfg.mail.SendGrid.APIKey = "demo-no-delivery"
+	}
+
 	// Init mailer — picks provider from .env SMTP or SendGrid, at least one is required
 	mailClient, err := mailer.New(cfg.mail)
 	if err != nil {
@@ -226,6 +235,11 @@ func main() {
 	if cfg.env == "staging" {
 		mailClient = mailer.WithRecipientGuard(mailClient, organizersOnly(store))
 		logger.Info("staging mailer only sends notifications to admins and super admins")
+	}
+
+	if cfg.env == envDemo {
+		mailClient = mailer.WithoutDelivery(mailClient)
+		logger.Info("demo mailer delivers nothing")
 	}
 
 	// Settings configured through the SuperAdmin onboarding form win over the
@@ -326,6 +340,7 @@ func main() {
 		photoRateLimiter:  photoRateLimiter,
 		inviteNotices:     ratelimiter.NewFixedWindowLimiter(1, time.Hour),
 		sessionUserID:     supertokensSessionUserID,
+		startDemoSession:  createDemoSession,
 		dbPinger:          db,
 		chatClient:        &http.Client{Timeout: chatUpstreamTimeout},
 		notionClient:      &http.Client{Timeout: chatNotionRequestTimeout},
@@ -351,6 +366,12 @@ func main() {
 	app.pushClient = newPushHTTPClient()
 	go app.runNotificationDispatcher(dispatcherCtx)
 	go app.runHardwareLapseSweeper(dispatcherCtx)
+	if app.isDemo() {
+		if cfg.demo.resetEvery < time.Hour {
+			logger.Fatal("DEMO_RESET_HOURS must be at least 1")
+		}
+		go app.runDemoReset(dispatcherCtx, db)
+	}
 
 	if err := app.run(mux); err != nil {
 		logger.Fatalw("server exited with error", "error", err)

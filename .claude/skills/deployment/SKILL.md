@@ -373,6 +373,55 @@ or Reset from parent in the Neon console. This replaces staging's data and
 schema with prod's current state, so afterwards re-apply any migrations that
 are on `main` but not yet released (`task migrate-up` against staging).
 
+## Demo (`ENV=demo`)
+
+A public demo is a third Cloud Run service running the same image as staging or
+prod with `ENV=demo`. Nothing about it is in the repo besides the code below; the
+service, its database, and its SuperTokens app are **(console, not in repo)**.
+
+What `ENV=demo` changes (`cmd/api/demo.go`, `internal/db/demo.go`,
+`internal/mailer/nodelivery.go`):
+
+- `POST /v1/demo/login` exists. It signs the caller in as the seeded hacker
+  (`hacker81@example.com`) or super admin (`superadmin@hackutd.co`) with no
+  email and no password. The route is not mounted in any other environment, and
+  the handler refuses on its own as well.
+- `GET /v1/demo` (mounted everywhere) tells the portal to replace the login form
+  with "Enter as hacker" / "Enter as super admin" and to show the demo notice
+  with the account switch on every page.
+- The mailer delivers nothing, sign-in links included. No `SENDGRID_API_KEY` or
+  SMTP settings are needed.
+- At startup, and every 15 minutes while an instance is up, the service checks
+  the age of the data. Once it is older than `DEMO_RESET_HOURS` (default 24) it
+  truncates every table except `schema_migrations`, `settings`,
+  `schedule_tags`, and `hacker_links`, resets the settings, and runs the seed.
+  This takes about a second. A demo that scaled to zero overnight resets on the
+  first visit of the day. Sessions survive a reset because the seeded accounts
+  keep their SuperTokens IDs.
+
+Setting one up:
+
+1. Create a database that is **not** a branch of prod (a separate Neon
+   project) and run `task migrate-up` against it. The seed needs no manual run.
+2. Create a separate SuperTokens app. It only stores sessions.
+3. Deploy the image to a new Cloud Run service with min instances 0 and at
+   least: `ENV=demo`, `DB_ADDR`, `SUPERTOKENS_CONNECTION_URI`,
+   `SUPERTOKENS_API_KEY`, `APP_URL` and `FRONTEND_URL` (both the demo's public
+   URL), `SCAN_CODE_SECRET`, `AUTH_BASIC_USER`, `AUTH_BASIC_PASS`. Leave the
+   mail, GCS, VAPID, Google OAuth, and AI keys unset.
+4. Do not put Cloudflare Access in front of it; it is meant to be public.
+
+Things to know:
+
+- **Anyone on the internet is a super admin there.** That is only safe because
+  the database, SuperTokens app, and (absent) mail and storage credentials are
+  the demo's own. Never set `ENV=demo` on a service that shares any of them
+  with prod or staging.
+- The demo does not migrate itself. After a release that adds a migration, run
+  `task migrate-up` against the demo database, as for staging.
+- The seed leaves decisions unreleased, so the demo hacker reads "under review"
+  until a visitor releases decisions as the super admin.
+
 ## Migrations
 
 Migrations are SQL files in `cmd/migrate/migrations/`, applied with

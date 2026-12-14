@@ -14,6 +14,12 @@ import googleIcon from "@/assets/google_icon.webp";
 import wordmark from "@/assets/zero-day-wordmark.webp";
 import { SkyBackdrop } from "@/components/SkyBackdrop";
 import { Button } from "@/components/ui/button";
+import {
+  DEMO_HOME,
+  demoLogin,
+  type DemoRole,
+  useDemoConfig,
+} from "@/shared/demo";
 import { checkEmailAuthMethod } from "@/shared/lib/api";
 import { captureReferral, REFERRAL_PARAM } from "@/shared/lib/referral";
 import { ZERODAY_URL } from "@/shared/lib/zeroday";
@@ -114,6 +120,8 @@ export default function Login() {
   const [state, setState] = useState<LoginState>("email");
   const [error, setError] = useState("");
   const [legal, setLegal] = useState<LegalConfig | null>(null);
+  const demo = useDemoConfig();
+  const [demoPending, setDemoPending] = useState<DemoRole | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const referralCode = searchParams.get(REFERRAL_PARAM);
   const isSignedOut = !session.loading && !session.doesSessionExist;
@@ -204,6 +212,73 @@ export default function Login() {
     setState("email");
     setError("");
   };
+
+  const handleDemoLogin = async (role: DemoRole) => {
+    setDemoPending(role);
+    setError("");
+    const res = await demoLogin(role);
+    if (res.status !== 200) {
+      setDemoPending(null);
+      setState("error");
+      setError(res.error ?? "Could not start the demo. Please try again.");
+      return;
+    }
+    // A full load so the SuperTokens session context picks up the new session.
+    window.location.assign(DEMO_HOME[role]);
+  };
+
+  // The demo's sign-in: magic links are never delivered there, so the email
+  // form is replaced by the two seeded accounts.
+  if (demo?.enabled) {
+    return (
+      <ZeroDayShell>
+        <Eyebrow>Live demo</Eyebrow>
+        <Heading>Try Harp</Heading>
+        <p className="mt-4 text-[15px] leading-[1.7] text-white/55">
+          Pick a side. You can switch at any time, and everything you change is
+          wiped on the next reset.
+        </p>
+
+        {state === "error" && error && (
+          <p
+            role="alert"
+            className="mt-6 border-l-2 border-red-400 bg-red-400/10 px-4 py-3 text-[13px] leading-[1.6] text-red-200"
+          >
+            {error}
+          </p>
+        )}
+
+        <Button
+          type="button"
+          className={`${BUTTON} group mt-8 bg-tide text-white hover:bg-tide-hover`}
+          style={{ clipPath: NOTCH }}
+          disabled={demoPending !== null}
+          loading={demoPending === "hacker"}
+          onClick={() => void handleDemoLogin("hacker")}
+        >
+          Enter as hacker
+          <IconArrowRight
+            aria-hidden
+            className="size-4 transition-transform group-hover:translate-x-0.5"
+          />
+        </Button>
+        <Button
+          type="button"
+          className={`${BUTTON} group mt-4 bg-white/10 text-white hover:bg-white/20`}
+          style={{ clipPath: NOTCH }}
+          disabled={demoPending !== null}
+          loading={demoPending === "super_admin"}
+          onClick={() => void handleDemoLogin("super_admin")}
+        >
+          Enter as super admin
+          <IconArrowRight
+            aria-hidden
+            className="size-4 transition-transform group-hover:translate-x-0.5"
+          />
+        </Button>
+      </ZeroDayShell>
+    );
+  }
 
   // Email sent confirmation screen
   if (state === "sent") {
