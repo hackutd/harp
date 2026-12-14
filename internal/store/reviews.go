@@ -394,15 +394,8 @@ func (s *ApplicationReviewsStore) BatchAssign(ctx context.Context, reviewsPerApp
 	defer tx.Rollback()
 
 	// Serialize batches even when this setting has not been created yet.
-	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO settings (key, value) VALUES ($1, '[]'::jsonb)
-		ON CONFLICT (key) DO NOTHING
-	`, SettingsKeyReviewAssignmentToggle); err != nil {
-		return nil, err
-	}
-	var value []byte
-	if err := tx.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = $1 FOR UPDATE`,
-		SettingsKeyReviewAssignmentToggle).Scan(&value); err != nil {
+	value, err := lockSetting(ctx, tx, SettingsKeyReviewAssignmentToggle, `[]`)
+	if err != nil {
 		return nil, err
 	}
 	entries, err := parseReviewAssignmentEntries(value)
@@ -493,8 +486,7 @@ func (s *ApplicationReviewsStore) BatchAssign(ctx context.Context, reviewsPerApp
 	if err != nil {
 		return nil, err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE settings SET value = $2, updated_at = NOW() WHERE key = $1`,
-		SettingsKeyReviewAssignmentToggle, string(encoded)); err != nil {
+	if err := writeSetting(ctx, tx, SettingsKeyReviewAssignmentToggle, string(encoded)); err != nil {
 		return nil, err
 	}
 
@@ -652,15 +644,8 @@ func (s *ApplicationReviewsStore) ClaimForAdmin(ctx context.Context, adminID str
 	// never alongside a batch. Otherwise two admins claiming at once would
 	// each see a holder's whole queue and could take it past the balance
 	// rule, and a double click could pass the empty-queue check twice.
-	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO settings (key, value) VALUES ($1, '[]'::jsonb)
-		ON CONFLICT (key) DO NOTHING
-	`, SettingsKeyReviewAssignmentToggle); err != nil {
-		return 0, err
-	}
-	var value []byte
-	if err := tx.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = $1 FOR UPDATE`,
-		SettingsKeyReviewAssignmentToggle).Scan(&value); err != nil {
+	value, err := lockSetting(ctx, tx, SettingsKeyReviewAssignmentToggle, `[]`)
+	if err != nil {
 		return 0, err
 	}
 	disabledIDs := []string{}

@@ -331,6 +331,9 @@ type ApplicationsStore struct {
 // so the set is resolved in SQL rather than hardcoding "check_in". Inactive
 // types still count: deactivating a type does not undo the scans it recorded,
 // and the scan handler's HasCheckIn gate counts them the same way.
+//
+// shortcut: reads scan_types from every hackathon, fine while only one exists;
+// the scans PR matches it to the scan row's own hackathon.
 const checkInScanTypesSQL = `
 	SELECT st->>'name'
 	FROM settings, jsonb_array_elements(settings.value) AS st

@@ -1,0 +1,50 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+)
+
+type hackathonContextKey struct{}
+
+// ErrNoCurrentHackathon means the hackathons table has no current row, which
+// the migrations never leave it in.
+var ErrNoCurrentHackathon = errors.New("no current hackathon")
+
+// WithHackathon pins every store call made with ctx to one hackathon. The API
+// pins each request; calls without it (background jobs, auth hooks) work in the
+// current hackathon.
+func WithHackathon(ctx context.Context, hackathonID string) context.Context {
+	return context.WithValue(ctx, hackathonContextKey{}, hackathonID)
+}
+
+type queryRower interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+type dbtx interface {
+	queryRower
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+// hackathonID is the hackathon a query made with ctx belongs to: the one ctx is
+// pinned to, else the current one.
+func hackathonID(ctx context.Context, q queryRower) (string, error) {
+	if id, _ := ctx.Value(hackathonContextKey{}).(string); id != "" {
+		return id, nil
+	}
+	return currentHackathonID(ctx, q)
+}
+
+func currentHackathonID(ctx context.Context, q queryRower) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
+	defer cancel()
+
+	var id string
+	err := q.QueryRowContext(ctx, `SELECT id FROM hackathons WHERE is_current`).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNoCurrentHackathon
+	}
+	return id, err
+}

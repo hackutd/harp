@@ -210,6 +210,8 @@ type SettingsRepository interface {
 }
 
 type HackathonRepository interface {
+	CurrentID(ctx context.Context) (string, error)
+	List(ctx context.Context) ([]Hackathon, error)
 	Reset(ctx context.Context, opts ResetOptions) (*ResetPaths, error)
 }
 
