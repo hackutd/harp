@@ -5,7 +5,15 @@
   <p><strong>A reusable foundation for running a hackathon</strong></p>
 </div>
 
-> Harp is under active development.
+> Harp ran HackUTD 2026: 6,000+ accounts, 1,200+ hackers on the day of the event, and about $50 in hosting for the whole year.
+
+| Service | Cost |
+| --- | --- |
+| Neon (Postgres) | $13.05 (Oct) + $23.72 (Nov) = $36.77 |
+| GCP | $13.79 |
+| Total | ~$50.56 |
+
+Email goes through SendGrid, which HackUTD already pays for, so it isn't counted above.
 
 **Running a hackathon at your school?** [ADOPTING.md](ADOPTING.md) is the whole
 setup path — fork, deploy, configure, and redesign it as your own. Harp is a
