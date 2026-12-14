@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"database/sql"
+	"sync"
+	"time"
 )
 
 type HackathonStore struct {
@@ -11,6 +13,70 @@ type HackathonStore struct {
 	// writes applications_enabled and friends straight through its own
 	// transaction, where the store's own invalidation never runs.
 	settings *SettingsStore
+
+	mu             sync.Mutex
+	currentID      string
+	currentExpires time.Time
+}
+
+// Hackathon is one hackathon as the super admin list shows it. Name and dates
+// come from its own settings, so they are empty until someone sets them.
+type Hackathon struct {
+	ID        string    `json:"id"`
+	Name      string    `json:"name"`
+	StartDate *string   `json:"start_date"`
+	EndDate   *string   `json:"end_date"`
+	IsCurrent bool      `json:"is_current"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// CurrentID returns the current hackathon's id. Every request asks for it, so
+// it is cached for as long as a setting is (settingsCacheTTL).
+func (s *HackathonStore) CurrentID(ctx context.Context) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.currentID != "" && time.Now().Before(s.currentExpires) {
+		return s.currentID, nil
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
+	defer cancel()
+
+	id, err := currentHackathonID(ctx, s.db)
+	if err != nil {
+		return "", err
+	}
+	s.currentID, s.currentExpires = id, time.Now().Add(settingsCacheTTL)
+	return id, nil
+}
+
+// List returns every hackathon, the current one first, then newest first.
+func (s *HackathonStore) List(ctx context.Context) ([]Hackathon, error) {
+	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
+	defer cancel()
+
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT h.id, COALESCE(n.value #>> '{}', ''), d.value->>'start_date', d.value->>'end_date',
+		       h.is_current, h.created_at
+		FROM hackathons h
+		LEFT JOIN settings n ON n.hackathon_id = h.id AND n.key = $1
+		LEFT JOIN settings d ON d.hackathon_id = h.id AND d.key = $2
+		ORDER BY h.is_current DESC, h.created_at DESC
+	`, SettingsKeyHackathonName, SettingsKeyHackathonDateRange)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	hackathons := []Hackathon{}
+	for rows.Next() {
+		var h Hackathon
+		if err := rows.Scan(&h.ID, &h.Name, &h.StartDate, &h.EndDate, &h.IsCurrent, &h.CreatedAt); err != nil {
+			return nil, err
+		}
+		hackathons = append(hackathons, h)
+	}
+	return hackathons, rows.Err()
 }
 
 // ResetOptions selects which domains of hackathon data a reset clears.

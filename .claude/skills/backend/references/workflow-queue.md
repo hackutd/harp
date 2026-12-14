@@ -76,8 +76,7 @@ func (s *ApplicationReviewsStore) ClaimForAdmin(ctx context.Context, adminID str
     // 1) Serialize: lock the same settings row BatchAssign locks (create it if missing).
     //    Claims run one at a time and never alongside a batch; the row also yields the
     //    disabled super admins via parseReviewAssignmentEntries + disabledReviewerIDs.
-    //    INSERT INTO settings (key, value) VALUES ($1, '[]') ON CONFLICT (key) DO NOTHING
-    //    SELECT value FROM settings WHERE key = $1 FOR UPDATE
+    //    lockSetting(ctx, tx, SettingsKeyReviewAssignmentToggle, `[]`)
 
     // 2) Refuse while the admin still has visible pending work -> ErrConflict
     //    (vote IS NULL AND a.status = 'submitted', same visibility as GetPendingByAdminID)

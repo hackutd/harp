@@ -2,12 +2,14 @@
 
 Settings are key-value pairs in the `settings` table with JSONB values. All settings code lives in `SettingsStore` / `Settings` interface — never in resource-specific stores.
 
+Every setting belongs to a hackathon (`settings.hackathon_id`): the one the call's context is pinned to (`HackathonMiddleware` pins every `/v1` request with `store.WithHackathon`), else the current one. Go through the helpers below and never write raw SQL against `settings`, so the hackathon is never forgotten.
+
 ## Migration
 
 ```sql
--- Up
+-- Up: hackathon_id defaults to the current hackathon
 INSERT INTO settings (key, value) VALUES ('my_setting', 'true'::jsonb)
-ON CONFLICT (key) DO NOTHING;
+ON CONFLICT (hackathon_id, key) DO NOTHING;
 
 -- Down
 DELETE FROM settings WHERE key = 'my_setting';
@@ -21,55 +23,27 @@ Define a constant — never hardcode key strings:
 const SettingsKeyMySetting = "my_setting"
 ```
 
-### Getter
+### Getter and setter
 
-Scan into `[]byte` + `json.Unmarshal`. Handle `sql.ErrNoRows` with a sensible default.
+Use the cached helpers, which apply the default when the row is missing:
 
 ```go
 func (s *SettingsStore) GetMySettingEnabled(ctx context.Context) (bool, error) {
-    ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
-    defer cancel()
-
-    var value []byte
-    err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = $1`, SettingsKeyMySetting).Scan(&value)
-    if err != nil {
-        if errors.Is(err, sql.ErrNoRows) {
-            return true, nil
-        }
-        return false, err
-    }
-
-    var enabled bool
-    if err := json.Unmarshal(value, &enabled); err != nil {
-        return false, err
-    }
-    return enabled, nil
+    return s.getBoolSetting(ctx, SettingsKeyMySetting, true)
 }
-```
 
-### Setter
-
-Return only `error`. Use `json.Marshal` + upsert.
-
-```go
 func (s *SettingsStore) SetMySettingEnabled(ctx context.Context, enabled bool) error {
-    ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
-    defer cancel()
-
-    jsonValue, err := json.Marshal(enabled)
-    if err != nil {
-        return err
-    }
-
-    query := `
-        INSERT INTO settings (key, value)
-        VALUES ($1, $2)
-        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
-    `
-    _, err = s.db.ExecContext(ctx, query, SettingsKeyMySetting, string(jsonValue))
-    return err
+    return s.setSetting(ctx, SettingsKeyMySetting, enabled)
 }
 ```
+
+`getStringSetting` and `getCachedRaw` (raw JSON plus whether a row exists) cover other shapes; `setSetting` JSON-encodes any value and drops it from the cache.
+
+### Inside a transaction
+
+- `readSetting(ctx, tx, key, forUpdate)`: raw JSON or `sql.ErrNoRows`; `forUpdate` locks the row.
+- `writeSetting(ctx, tx, key, json)`: upserts JSON text. Invalidate the key if it is cached.
+- `lockSetting(ctx, tx, key, initial)`: creates the row if missing, then reads it locked.
 
 ## Interface (`internal/store/storage.go`)
 

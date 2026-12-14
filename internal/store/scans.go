@@ -60,6 +60,9 @@ type ScansStore struct {
 // statement. Every scan shares that settings row, so taking its lock inside a
 // single statement, rather than across round trips in a transaction, keeps
 // scanners at a meal rush from queueing on each other.
+//
+// shortcut: bumps scan_stats in every hackathon, fine while only one exists;
+// the scans PR scopes it to the scan's hackathon.
 const insertCountedScan = `
 	WITH inserted AS (
 		INSERT INTO scans (user_id, scan_type, scanned_by, points, repeatable)
@@ -179,10 +182,7 @@ func (s *ScansStore) GetStats(ctx context.Context) ([]ScanStat, error) {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	query := `SELECT value FROM settings WHERE key = $1`
-
-	var value []byte
-	err := s.db.QueryRowContext(ctx, query, SettingsKeyScanStats).Scan(&value)
+	value, err := readSetting(ctx, s.db, SettingsKeyScanStats, false)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return []ScanStat{}, nil
