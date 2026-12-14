@@ -12,6 +12,7 @@ import { redirectToThirdPartyLogin } from "supertokens-auth-react/recipe/thirdpa
 
 import googleIcon from "@/assets/google_icon.webp";
 import wordmark from "@/assets/zero-day-wordmark.webp";
+import { HarpMark } from "@/components/HarpMark";
 import { SkyBackdrop } from "@/components/SkyBackdrop";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,6 +27,8 @@ import { ZERODAY_URL } from "@/shared/lib/zeroday";
 
 import { fetchLegalConfig } from "./api";
 import type { LegalConfig } from "./types";
+
+const HARP_WORDS = ["Hackathon", "Administration", "Resources", "Platform"];
 
 type LoginState = "email" | "sending" | "sent" | "error";
 
@@ -231,52 +234,55 @@ export default function Login() {
   // form is replaced by the two seeded accounts.
   if (demo?.enabled) {
     return (
-      <ZeroDayShell>
-        <Eyebrow>Live demo</Eyebrow>
-        <Heading>Try Harp</Heading>
-        <p className="mt-4 text-[15px] leading-[1.7] text-white/55">
-          Pick a side. You can switch at any time, and everything you change is
-          wiped on the next reset.
-        </p>
+      <main className="font-satoshi flex min-h-svh items-center justify-center bg-black px-5 py-12 text-white">
+        <div className="w-full max-w-sm rounded-xl border border-white/10 bg-[#0d0d0d] p-6">
+          <div className="flex items-center gap-3">
+            <HarpMark className="size-12 bg-white" />
+            <p
+              aria-label="Harp: Hackathon Administration and Resources Platform"
+              className="text-xs leading-[1.35] text-white/55"
+            >
+              {HARP_WORDS.map((word) => (
+                <span key={word} aria-hidden className="block">
+                  <b className="font-bold text-white">{word[0]}</b>
+                  {word.slice(1)}
+                </span>
+              ))}
+            </p>
+          </div>
 
-        {state === "error" && error && (
-          <p
-            role="alert"
-            className="mt-6 border-l-2 border-red-400 bg-red-400/10 px-4 py-3 text-[13px] leading-[1.6] text-red-200"
-          >
-            {error}
+          <h1 className="mt-6 text-base font-semibold">Try the live demo</h1>
+          <p className="mt-1 text-sm leading-[1.6] text-white/55">
+            Pick a side. You can switch at any time, and everything you change
+            is wiped on the next reset.
           </p>
-        )}
 
-        <Button
-          type="button"
-          className={`${BUTTON} group mt-8 bg-tide text-white hover:bg-tide-hover`}
-          style={{ clipPath: NOTCH }}
-          disabled={demoPending !== null}
-          loading={demoPending === "hacker"}
-          onClick={() => void handleDemoLogin("hacker")}
-        >
-          Enter as hacker
-          <IconArrowRight
-            aria-hidden
-            className="size-4 transition-transform group-hover:translate-x-0.5"
-          />
-        </Button>
-        <Button
-          type="button"
-          className={`${BUTTON} group mt-4 bg-white/10 text-white hover:bg-white/20`}
-          style={{ clipPath: NOTCH }}
-          disabled={demoPending !== null}
-          loading={demoPending === "super_admin"}
-          onClick={() => void handleDemoLogin("super_admin")}
-        >
-          Enter as super admin
-          <IconArrowRight
-            aria-hidden
-            className="size-4 transition-transform group-hover:translate-x-0.5"
-          />
-        </Button>
-      </ZeroDayShell>
+          {state === "error" && error && (
+            <p role="alert" className="mt-4 text-sm text-red-300">
+              {error}
+            </p>
+          )}
+
+          <Button
+            type="button"
+            className="mt-6 h-10 w-full rounded-md bg-white text-sm font-medium text-black hover:bg-white/90"
+            disabled={demoPending !== null}
+            loading={demoPending === "hacker"}
+            onClick={() => void handleDemoLogin("hacker")}
+          >
+            Enter as hacker
+          </Button>
+          <Button
+            type="button"
+            className="mt-3 h-10 w-full rounded-md border border-white/15 bg-transparent text-sm font-medium text-white hover:bg-white/10"
+            disabled={demoPending !== null}
+            loading={demoPending === "super_admin"}
+            onClick={() => void handleDemoLogin("super_admin")}
+          >
+            Enter as super admin
+          </Button>
+        </div>
+      </main>
     );
   }
 
