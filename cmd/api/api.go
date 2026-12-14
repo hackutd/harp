@@ -236,6 +236,7 @@ func (app *application) mount() http.Handler {
 		if app.config.rateLimiter.Enabled {
 			r.Use(app.RateLimiterMiddleware)
 		}
+		r.Use(app.HackathonMiddleware)
 
 		// Public API (key auth)
 		r.Route("/public", func(r chi.Router) {
@@ -576,6 +577,7 @@ func (app *application) mount() http.Handler {
 				r.Use(app.RequireRoleMiddleware(store.RoleSuperAdmin))
 				// Super admin routes
 				r.Route("/superadmin", func(r chi.Router) {
+					r.Get("/hackathons", app.listHackathonsHandler)
 					r.Post("/reset-hackathon", app.resetHackathonHandler)
 					r.Post("/admit", app.admitHackerHandler)
 					r.Get("/forms/summary", app.getFormsOverview)

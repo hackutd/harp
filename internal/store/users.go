@@ -171,16 +171,20 @@ func (s *UsersStore) Create(ctx context.Context, user *User) error {
 		return err
 	}
 
+	// An admin or sponsor holds that role in the current hackathon only.
+	if user.Role == RoleAdmin || user.Role == RoleSponsor {
+		if err := setHackathonRole(ctx, tx, user.ID, user.Role); err != nil {
+			return err
+		}
+	}
+
 	// If the newly-created user is a super_admin, ensure an entry
 	// exists in the `review_assignment_toggle` settings JSONB array with
 	// enabled=true. Admins are always assigned reviews and don't need a toggle entry.
 	if user.Role == RoleSuperAdmin {
 		defaultEnabled := true
 
-		querySelect := `SELECT value FROM settings WHERE key = $1 FOR UPDATE`
-
-		var value []byte
-		err = tx.QueryRowContext(ctx, querySelect, SettingsKeyReviewAssignmentToggle).Scan(&value)
+		value, err := readSetting(ctx, tx, SettingsKeyReviewAssignmentToggle, true)
 
 		var entries []ReviewAssignmentEntry
 		if err != nil {
@@ -215,13 +219,7 @@ func (s *UsersStore) Create(ctx context.Context, user *User) error {
 			return err
 		}
 
-		queryUpsert := `
-			INSERT INTO settings (key, value)
-			VALUES ($1, $2)
-			ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
-		`
-
-		if _, err := tx.ExecContext(ctx, queryUpsert, SettingsKeyReviewAssignmentToggle, string(jsonValue)); err != nil {
+		if err := writeSetting(ctx, tx, SettingsKeyReviewAssignmentToggle, string(jsonValue)); err != nil {
 			return err
 		}
 	}
@@ -369,28 +367,6 @@ func (s *UsersStore) ListByEmailOrDomain(ctx context.Context, email, domain stri
 	}
 
 	return result, nil
-}
-
-func (s *UsersStore) UpdateRole(ctx context.Context, userID string, role UserRole) (*User, error) {
-	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
-	defer cancel()
-
-	query := `
-		UPDATE users
-		SET role = $2, updated_at = NOW()
-		WHERE id = $1
-		RETURNING ` + userSelectCols
-
-	var user User
-	err := scanUser(s.db.QueryRowContext(ctx, query, userID, role), &user)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, ErrNotFound
-		}
-		return nil, err
-	}
-
-	return &user, nil
 }
 
 // UpdateSuperTokensID points an existing user row at a different SuperTokens

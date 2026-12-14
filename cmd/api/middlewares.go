@@ -277,6 +277,19 @@ func (app *application) AuthRequiredMiddleware(next http.Handler) http.Handler {
 	})
 }
 
+// HackathonMiddleware pins the request to the current hackathon, so every store
+// call it makes reads and writes that hackathon's data.
+func (app *application) HackathonMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hackathonID, err := app.store.Hackathon.CurrentID(r.Context())
+		if err != nil {
+			app.internalServerError(w, r, err)
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(store.WithHackathon(r.Context(), hackathonID)))
+	})
+}
+
 var roleLevel = map[store.UserRole]int{
 	store.RoleHacker:     1,
 	store.RoleAdmin:      2,

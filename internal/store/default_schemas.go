@@ -78,13 +78,7 @@ func (s *SettingsStore) RestoreDefaultFormSchema(ctx context.Context, key string
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	query := `
-		INSERT INTO settings (key, value)
-		VALUES ($1, $2::jsonb)
-		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
-	`
-
-	if _, err := s.db.ExecContext(ctx, query, key, string(raw)); err != nil {
+	if err := writeSetting(ctx, s.db, key, string(raw)); err != nil {
 		return err
 	}
 
