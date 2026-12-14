@@ -413,6 +413,11 @@ Setting one up:
    URL), `SCAN_CODE_SECRET`, `AUTH_BASIC_USER`, `AUTH_BASIC_PASS`. Leave the
    mail, GCS, VAPID, Google OAuth, and AI keys unset.
 4. Do not put Cloudflare Access in front of it; it is meant to be public.
+5. To deploy it on every release like prod, duplicate the
+   `harp-prod-us-central1` Cloud Build trigger, name the copy for the demo, and
+   set its `_SERVICE_NAME` to the demo service. Keep the tag pattern and keep
+   the build configuration inline. The service must exist first: the trigger
+   only updates its image. Without this trigger nothing redeploys the demo.
 
 Things to know:
 
