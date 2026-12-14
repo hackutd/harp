@@ -1,4 +1,4 @@
-FROM golang:1.27.3
+FROM golang:1.27.5
 WORKDIR /app
 
 # Install dev tools: air (hot reload), task (taskfile runner). swag runs as
