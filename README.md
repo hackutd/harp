@@ -26,16 +26,10 @@ The same applies to the portal's own applicant-facing pages. What ships here is 
 
 ## Application walkthrough
 
-<!--
-Add the product walkthrough GIF to docs/harp-demo.gif, then replace the line
-below with:
-
 <p align="center">
-  <img src="docs/harp-demo.gif" alt="Harp application walkthrough" width="900" />
+  <img src=".github/assets/harp-web-demo.webp" alt="Harp web portal walkthrough: hacker application, hardware, 3D prints, then the admin and sponsor portals" width="70%" />
+  <img src=".github/assets/harp-mobile-demo.webp" alt="Harp hacker portal walkthrough on a phone" width="26%" />
 </p>
--->
-
-_Demo GIF coming soon._
 
 ## What the platform offers
 
