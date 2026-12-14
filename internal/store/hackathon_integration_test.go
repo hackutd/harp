@@ -1,0 +1,179 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"testing"
+)
+
+// otherHackathon adds a non-current hackathon for the test and removes it, with
+// everything that hangs off it, afterwards.
+func otherHackathon(t *testing.T, db *sql.DB) string {
+	t.Helper()
+	ctx := context.Background()
+
+	var id string
+	if err := db.QueryRowContext(ctx, `INSERT INTO hackathons DEFAULT VALUES RETURNING id`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if _, err := db.ExecContext(context.Background(), `DELETE FROM hackathons WHERE id = $1`, id); err != nil {
+			t.Error(err)
+		}
+	})
+	return id
+}
+
+func TestIntegrationSettingsArePerHackathon(t *testing.T) {
+	db := integrationDB(t)
+	// Closed by a cleanup, not defer: cleanups run after defers, and
+	// otherHackathon's cleanup still needs the connection.
+	t.Cleanup(func() { db.Close() })
+	ctx := context.Background()
+	other := otherHackathon(t, db)
+	s := newSettingsStore(db)
+
+	// A key the current hackathon doesn't have: settings keep UNIQUE (key)
+	// until a second hackathon can be created.
+	const key = "integration_per_hackathon"
+	if _, err := db.ExecContext(ctx, `DELETE FROM settings WHERE key = $1`, key); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := s.setSetting(WithHackathon(ctx, other), key, "other"); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, found, err := s.getCachedRaw(ctx, key); err != nil || found {
+		t.Fatalf("current hackathon read (found=%v, err=%v), want no row", found, err)
+	}
+	raw, found, err := s.getCachedRaw(WithHackathon(ctx, other), key)
+	if err != nil || !found || string(raw) != `"other"` {
+		t.Fatalf("other hackathon read (%q, %v, %v), want \"other\"", raw, found, err)
+	}
+
+	got, err := s.GetMany(WithHackathon(ctx, other), key)
+	if err != nil || string(got[key]) != `"other"` {
+		t.Fatalf("GetMany in other hackathon got (%q, %v)", got[key], err)
+	}
+}
+
+func TestIntegrationUpdateRoleIsPerHackathon(t *testing.T) {
+	db := integrationDB(t)
+	// Closed by a cleanup, not defer: cleanups run after defers, and
+	// otherHackathon's cleanup still needs the connection.
+	t.Cleanup(func() { db.Close() })
+	seedIntegration(t, db)
+	ctx := context.Background()
+	other := otherHackathon(t, db)
+	users := &UsersStore{db: db}
+	const alice = "11111111-1111-1111-1111-111111111111"
+
+	roleRow := func(hackathon string) string {
+		t.Helper()
+		var role string
+		err := db.QueryRowContext(ctx,
+			`SELECT role FROM hackathon_roles WHERE hackathon_id = $1 AND user_id = $2`, hackathon, alice).Scan(&role)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ""
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return role
+	}
+	current, err := currentHackathonID(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Admin in the current hackathon: a row there, and users.role mirrors it.
+	u, err := users.UpdateRole(ctx, alice, RoleAdmin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.Role != RoleAdmin || roleRow(current) != "admin" {
+		t.Fatalf("after admin: users.role=%s row=%q", u.Role, roleRow(current))
+	}
+
+	// Sponsor in another hackathon: its own row; the mirror stays on the current one.
+	u, err = users.UpdateRole(WithHackathon(ctx, other), alice, RoleSponsor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.Role != RoleAdmin || roleRow(other) != "sponsor" || roleRow(current) != "admin" {
+		t.Fatalf("after other-hackathon sponsor: users.role=%s current=%q other=%q", u.Role, roleRow(current), roleRow(other))
+	}
+
+	// Super admin is global and wins over any row.
+	if u, err = users.UpdateRole(ctx, alice, RoleSuperAdmin); err != nil || u.Role != RoleSuperAdmin {
+		t.Fatalf("after super admin: role=%v err=%v", u, err)
+	}
+
+	// Back to hacker: the current row goes, super admin is taken away, and the
+	// other hackathon keeps its role.
+	if u, err = users.UpdateRole(ctx, alice, RoleHacker); err != nil || u.Role != RoleHacker {
+		t.Fatalf("after hacker: role=%v err=%v", u, err)
+	}
+	if roleRow(current) != "" || roleRow(other) != "sponsor" {
+		t.Fatalf("after hacker: current=%q other=%q", roleRow(current), roleRow(other))
+	}
+
+	if _, err := users.UpdateRole(ctx, "99999999-9999-9999-9999-999999999999", RoleAdmin); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unknown user: got %v, want ErrNotFound", err)
+	}
+}
+
+func TestIntegrationCreateSponsorGetsHackathonRole(t *testing.T) {
+	db := integrationDB(t)
+	defer db.Close()
+	seedIntegration(t, db)
+	ctx := context.Background()
+
+	user := &User{SuperTokensUserID: "st-sponsor", Email: "recruiter@example.com", Role: RoleSponsor, AuthMethod: AuthMethodPasswordless}
+	if err := (&UsersStore{db: db}).Create(ctx, user); err != nil {
+		t.Fatal(err)
+	}
+
+	var role string
+	if err := db.QueryRowContext(ctx, `
+		SELECT hr.role FROM hackathon_roles hr JOIN hackathons h ON h.id = hr.hackathon_id AND h.is_current
+		WHERE hr.user_id = $1`, user.ID).Scan(&role); err != nil {
+		t.Fatalf("no sponsor row in the current hackathon: %v", err)
+	}
+	if role != "sponsor" {
+		t.Fatalf("got role %q, want sponsor", role)
+	}
+}
+
+func TestIntegrationListHackathons(t *testing.T) {
+	db := integrationDB(t)
+	// Closed by a cleanup, not defer: cleanups run after defers, and
+	// otherHackathon's cleanup still needs the connection.
+	t.Cleanup(func() { db.Close() })
+	ctx := context.Background()
+	other := otherHackathon(t, db)
+	s := &HackathonStore{db: db}
+
+	current, err := s.CurrentID(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	list, err := s.List(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) < 2 || list[0].ID != current || !list[0].IsCurrent {
+		t.Fatalf("current hackathon is not listed first: %+v", list)
+	}
+	for _, h := range list[1:] {
+		if h.IsCurrent {
+			t.Fatalf("two current hackathons: %+v", list)
+		}
+		if h.ID == other && h.Name != "" {
+			t.Fatalf("a hackathon with no name setting got %q", h.Name)
+		}
+	}
+}

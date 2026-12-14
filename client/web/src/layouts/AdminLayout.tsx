@@ -10,6 +10,7 @@ import {
   IconGavel,
   IconGift,
   IconHeartHandshake,
+  IconHistory,
   IconKey,
   IconLink,
   IconMail,
@@ -72,6 +73,12 @@ const EVENT_NAV: SidebarNavItem[] = [
 ];
 
 const SUPER_ADMIN_NAV: SidebarNavItem[] = [
+  {
+    label: "Hackathons",
+    to: "/admin/sa/hackathons",
+    icon: IconHistory,
+    end: false,
+  },
   {
     label: "Forms",
     to: "/admin/sa/forms",

@@ -23,16 +23,76 @@ type cachedSetting struct {
 	expires time.Time
 }
 
-// SettingsStore handles database operations for hackathon settings
+// settingsCacheKey is one key in one hackathon.
+type settingsCacheKey struct {
+	hackathonID string
+	key         string
+}
+
+// SettingsStore handles database operations for hackathon settings. Every
+// setting belongs to a hackathon: the one the call's ctx is pinned to (see
+// WithHackathon), else the current one.
 type SettingsStore struct {
 	db *sql.DB
 
 	mu    sync.RWMutex
-	cache map[string]cachedSetting
+	cache map[settingsCacheKey]cachedSetting
 }
 
 func newSettingsStore(db *sql.DB) *SettingsStore {
-	return &SettingsStore{db: db, cache: make(map[string]cachedSetting)}
+	return &SettingsStore{db: db, cache: make(map[settingsCacheKey]cachedSetting)}
+}
+
+// readSetting returns the raw JSON stored under key in ctx's hackathon, or
+// sql.ErrNoRows when there is none. forUpdate locks the row for the rest of q's
+// transaction.
+func readSetting(ctx context.Context, q queryRower, key string, forUpdate bool) ([]byte, error) {
+	hid, err := hackathonID(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+
+	query := `SELECT value FROM settings WHERE hackathon_id = $1 AND key = $2`
+	if forUpdate {
+		query += ` FOR UPDATE`
+	}
+
+	var value []byte
+	err = q.QueryRowContext(ctx, query, hid, key).Scan(&value)
+	return value, err
+}
+
+// writeSetting upserts raw JSON under key in ctx's hackathon. Callers that
+// cache the key must invalidate it.
+func writeSetting(ctx context.Context, q dbtx, key string, value string) error {
+	hid, err := hackathonID(ctx, q)
+	if err != nil {
+		return err
+	}
+
+	_, err = q.ExecContext(ctx, `
+		INSERT INTO settings (hackathon_id, key, value)
+		VALUES ($1, $2, $3::jsonb)
+		ON CONFLICT (hackathon_id, key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
+	`, hid, key, value)
+	return err
+}
+
+// lockSetting makes sure key has a row in ctx's hackathon, starting at initial,
+// and returns its value locked for the rest of tx.
+func lockSetting(ctx context.Context, tx *sql.Tx, key string, initial string) ([]byte, error) {
+	hid, err := hackathonID(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO settings (hackathon_id, key, value) VALUES ($1, $2, $3::jsonb)
+		ON CONFLICT (hackathon_id, key) DO NOTHING
+	`, hid, key, initial); err != nil {
+		return nil, err
+	}
+	return readSetting(WithHackathon(ctx, hid), tx, key, true)
 }
 
 // getCachedRaw returns the raw JSON stored under a settings key, reading
@@ -41,8 +101,14 @@ func newSettingsStore(db *sql.DB) *SettingsStore {
 // genuinely differ (applications_enabled defaults closed, the RSVP toggles
 // default open).
 func (s *SettingsStore) getCachedRaw(ctx context.Context, key string) ([]byte, bool, error) {
+	hid, err := hackathonID(ctx, s.db)
+	if err != nil {
+		return nil, false, err
+	}
+	cacheKey := settingsCacheKey{hackathonID: hid, key: key}
+
 	s.mu.RLock()
-	entry, ok := s.cache[key]
+	entry, ok := s.cache[cacheKey]
 	s.mu.RUnlock()
 	if ok && time.Now().Before(entry.expires) {
 		return entry.raw, entry.found, nil
@@ -51,45 +117,42 @@ func (s *SettingsStore) getCachedRaw(ctx context.Context, key string) ([]byte, b
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	query := `
-		SELECT value
-		FROM settings
-		WHERE key = $1
-	`
-
-	var value []byte
-	err := s.db.QueryRowContext(ctx, query, key).Scan(&value)
+	value, err := readSetting(WithHackathon(ctx, hid), s.db, key, false)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			// Cache the miss as well. rsvp_enabled and travel_rsvp_enabled have
 			// no seed migration, so they have no row until a super admin first
 			// writes one -- without this those keys would never cache at all.
-			s.cacheStore(key, nil, false)
+			s.cacheStore(cacheKey, nil, false)
 			return nil, false, nil
 		}
 		return nil, false, err
 	}
 
-	s.cacheStore(key, value, true)
+	s.cacheStore(cacheKey, value, true)
 	return value, true, nil
 }
 
-func (s *SettingsStore) cacheStore(key string, raw []byte, found bool) {
+func (s *SettingsStore) cacheStore(key settingsCacheKey, raw []byte, found bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.cache == nil {
-		s.cache = make(map[string]cachedSetting)
+		s.cache = make(map[settingsCacheKey]cachedSetting)
 	}
 	s.cache[key] = cachedSetting{raw: raw, found: found, expires: time.Now().Add(settingsCacheTTL)}
 }
 
-// invalidate drops cached keys so the next read goes back to the database. Every
-// writer of a cached key must call this.
+// invalidate drops cached keys, in every hackathon, so the next read goes back
+// to the database. Every writer of a cached key must call this.
 func (s *SettingsStore) invalidate(keys ...string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, key := range keys {
-		delete(s.cache, key)
+	for cacheKey := range s.cache {
+		for _, key := range keys {
+			if cacheKey.key == key {
+				delete(s.cache, cacheKey)
+			}
+		}
 	}
 }
 
@@ -98,7 +161,7 @@ func (s *SettingsStore) invalidate(keys ...string) {
 func (s *SettingsStore) invalidateAll() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.cache = make(map[string]cachedSetting)
+	s.cache = make(map[settingsCacheKey]cachedSetting)
 }
 
 // GetMany reads several settings in one round trip and primes the cache with
@@ -110,16 +173,21 @@ func (s *SettingsStore) GetMany(ctx context.Context, keys ...string) (map[string
 		return map[string]json.RawMessage{}, nil
 	}
 
+	hid, err := hackathonID(ctx, s.db)
+	if err != nil {
+		return nil, err
+	}
+
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
 	query := `
 		SELECT key, value
 		FROM settings
-		WHERE key = ANY($1::text[])
+		WHERE hackathon_id = $1 AND key = ANY($2::text[])
 	`
 
-	rows, err := s.db.QueryContext(ctx, query, keys)
+	rows, err := s.db.QueryContext(ctx, query, hid, keys)
 	if err != nil {
 		return nil, err
 	}
@@ -140,7 +208,7 @@ func (s *SettingsStore) GetMany(ctx context.Context, keys ...string) (map[string
 
 	for _, key := range keys {
 		value, ok := found[key]
-		s.cacheStore(key, value, ok)
+		s.cacheStore(settingsCacheKey{hackathonID: hid, key: key}, value, ok)
 	}
 
 	return found, nil
@@ -233,27 +301,7 @@ func (s *SettingsStore) GetApplicationSchema(ctx context.Context) ([]Application
 
 // UpdateApplicationSchema replaces the application form schema with the provided fields
 func (s *SettingsStore) UpdateApplicationSchema(ctx context.Context, fields []ApplicationSchemaField) error {
-	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
-	defer cancel()
-
-	value, err := json.Marshal(fields)
-	if err != nil {
-		return err
-	}
-
-	query := `
-		INSERT INTO settings (key, value)
-		VALUES ($1, $2)
-		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
-	`
-
-	_, err = s.db.ExecContext(ctx, query, SettingsKeyApplicationSchema, string(value))
-	if err != nil {
-		return err
-	}
-
-	s.invalidate(SettingsKeyApplicationSchema)
-	return nil
+	return s.setSetting(ctx, SettingsKeyApplicationSchema, fields)
 }
 
 // GetRSVPSchema returns the parsed RSVP form schema fields
@@ -276,27 +324,7 @@ func (s *SettingsStore) GetRSVPSchema(ctx context.Context) ([]ApplicationSchemaF
 
 // UpdateRSVPSchema replaces the RSVP form schema with the provided fields
 func (s *SettingsStore) UpdateRSVPSchema(ctx context.Context, fields []ApplicationSchemaField) error {
-	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
-	defer cancel()
-
-	value, err := json.Marshal(fields)
-	if err != nil {
-		return err
-	}
-
-	query := `
-		INSERT INTO settings (key, value)
-		VALUES ($1, $2)
-		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
-	`
-
-	_, err = s.db.ExecContext(ctx, query, SettingsKeyRSVPSchema, string(value))
-	if err != nil {
-		return err
-	}
-
-	s.invalidate(SettingsKeyRSVPSchema)
-	return nil
+	return s.setSetting(ctx, SettingsKeyRSVPSchema, fields)
 }
 
 // GetTravelRSVPSchema returns the parsed travel RSVP form schema fields
@@ -319,27 +347,7 @@ func (s *SettingsStore) GetTravelRSVPSchema(ctx context.Context) ([]ApplicationS
 
 // UpdateTravelRSVPSchema replaces the travel RSVP form schema with the provided fields
 func (s *SettingsStore) UpdateTravelRSVPSchema(ctx context.Context, fields []ApplicationSchemaField) error {
-	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
-	defer cancel()
-
-	value, err := json.Marshal(fields)
-	if err != nil {
-		return err
-	}
-
-	query := `
-		INSERT INTO settings (key, value)
-		VALUES ($1, $2)
-		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
-	`
-
-	_, err = s.db.ExecContext(ctx, query, SettingsKeyTravelRSVPSchema, string(value))
-	if err != nil {
-		return err
-	}
-
-	s.invalidate(SettingsKeyTravelRSVPSchema)
-	return nil
+	return s.setSetting(ctx, SettingsKeyTravelRSVPSchema, fields)
 }
 
 // GetHardwareRequestSchema returns the questions on the hardware request form.
@@ -447,14 +455,7 @@ func (s *SettingsStore) GetReviewsPerApplication(ctx context.Context) (int, erro
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	query := `
-		SELECT value
-		FROM settings
-		WHERE key = $1
-	`
-
-	var value []byte
-	err := s.db.QueryRowContext(ctx, query, SettingsKeyReviewsPerApplication).Scan(&value)
+	value, err := readSetting(ctx, s.db, SettingsKeyReviewsPerApplication, false)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return 3, nil
@@ -472,22 +473,7 @@ func (s *SettingsStore) GetReviewsPerApplication(ctx context.Context) (int, erro
 
 // SetReviewsPerApplication updates the reviewer assignment target per application
 func (s *SettingsStore) SetReviewsPerApplication(ctx context.Context, value int) error {
-	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
-	defer cancel()
-
-	jsonValue, err := json.Marshal(value)
-	if err != nil {
-		return err
-	}
-
-	query := `
-		INSERT INTO settings (key, value)
-		VALUES ($1, $2)
-		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
-	`
-
-	_, err = s.db.ExecContext(ctx, query, SettingsKeyReviewsPerApplication, string(jsonValue))
-	return err
+	return s.setSetting(ctx, SettingsKeyReviewsPerApplication, value)
 }
 
 // GetScanTypes returns the configured scan types
@@ -495,14 +481,7 @@ func (s *SettingsStore) GetScanTypes(ctx context.Context) ([]ScanType, error) {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	query := `
-		SELECT value
-		FROM settings
-		WHERE key = $1
-	`
-
-	var value []byte
-	err := s.db.QueryRowContext(ctx, query, SettingsKeyScanTypes).Scan(&value)
+	value, err := readSetting(ctx, s.db, SettingsKeyScanTypes, false)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return []ScanType{}, nil
@@ -520,22 +499,7 @@ func (s *SettingsStore) GetScanTypes(ctx context.Context) ([]ScanType, error) {
 
 // UpdateScanTypes replaces all scan types with the provided array
 func (s *SettingsStore) UpdateScanTypes(ctx context.Context, scanTypes []ScanType) error {
-	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
-	defer cancel()
-
-	value, err := json.Marshal(scanTypes)
-	if err != nil {
-		return err
-	}
-
-	query := `
-		INSERT INTO settings (key, value)
-		VALUES ($1, $2)
-		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
-	`
-
-	_, err = s.db.ExecContext(ctx, query, SettingsKeyScanTypes, value)
-	return err
+	return s.setSetting(ctx, SettingsKeyScanTypes, scanTypes)
 }
 
 // GetScanStats returns the scan stats counter cache as a map of scan_type -> count
@@ -543,10 +507,7 @@ func (s *SettingsStore) GetScanStats(ctx context.Context) (map[string]int, error
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	query := `SELECT value FROM settings WHERE key = $1`
-
-	var value []byte
-	err := s.db.QueryRowContext(ctx, query, SettingsKeyScanStats).Scan(&value)
+	value, err := readSetting(ctx, s.db, SettingsKeyScanStats, false)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return map[string]int{}, nil
@@ -564,16 +525,12 @@ func (s *SettingsStore) GetScanStats(ctx context.Context) (map[string]int, error
 
 // resetScanStats resets the scan stats within an existing transaction.
 func resetScanStats(ctx context.Context, tx *sql.Tx) error {
-	query := `UPDATE settings SET value = '{}', updated_at = NOW() WHERE key = $1`
-	_, err := tx.ExecContext(ctx, query, SettingsKeyScanStats)
-	return err
+	return writeSetting(ctx, tx, SettingsKeyScanStats, `{}`)
 }
 
 // resetReviewAssignmentToggle resets review assignment toggles within an existing transaction.
 func resetReviewAssignmentToggle(ctx context.Context, tx *sql.Tx) error {
-	query := `UPDATE settings SET value = '[]', updated_at = NOW() WHERE key = $1`
-	_, err := tx.ExecContext(ctx, query, SettingsKeyReviewAssignmentToggle)
-	return err
+	return writeSetting(ctx, tx, SettingsKeyReviewAssignmentToggle, `[]`)
 }
 
 // removeReviewAssignmentEntry drops a user's entry from the review assignment
@@ -581,11 +538,7 @@ func resetReviewAssignmentToggle(ctx context.Context, tx *sql.Tx) error {
 // keyed by user id with no foreign key, so deleting a user would otherwise leave
 // a dangling entry behind. Inverse of the append in UsersStore.Create.
 func removeReviewAssignmentEntry(ctx context.Context, tx *sql.Tx, userID string) error {
-	var value []byte
-	err := tx.QueryRowContext(ctx,
-		`SELECT value FROM settings WHERE key = $1 FOR UPDATE`,
-		SettingsKeyReviewAssignmentToggle,
-	).Scan(&value)
+	value, err := readSetting(ctx, tx, SettingsKeyReviewAssignmentToggle, true)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
@@ -615,11 +568,7 @@ func removeReviewAssignmentEntry(ctx context.Context, tx *sql.Tx, userID string)
 		return err
 	}
 
-	_, err = tx.ExecContext(ctx,
-		`UPDATE settings SET value = $1, updated_at = NOW() WHERE key = $2`,
-		updated, SettingsKeyReviewAssignmentToggle,
-	)
-	return err
+	return writeSetting(ctx, tx, SettingsKeyReviewAssignmentToggle, string(updated))
 }
 
 // rebalanceScanStats recomputes the scan_stats counter cache from the
@@ -630,10 +579,11 @@ func removeReviewAssignmentEntry(ctx context.Context, tx *sql.Tx, userID string)
 // insertCountedScan has no decrement path, so any operation that deletes scan
 // rows must call this or the cache stays permanently overcounted.
 func rebalanceScanStats(ctx context.Context, tx *sql.Tx) (map[string]int, error) {
-	if _, err := tx.ExecContext(ctx, `SELECT value FROM settings WHERE key = $1 FOR UPDATE`, SettingsKeyScanStats); err != nil {
+	if _, err := readSetting(ctx, tx, SettingsKeyScanStats, true); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}
 
+	// shortcut: counts every scan, not only this hackathon's; the scans table gets its hackathon_id in the scans PR.
 	rows, err := tx.QueryContext(ctx, `SELECT scan_type, COUNT(*) FROM scans GROUP BY scan_type`)
 	if err != nil {
 		return nil, err
@@ -658,7 +608,7 @@ func rebalanceScanStats(ctx context.Context, tx *sql.Tx) (map[string]int, error)
 		return nil, err
 	}
 
-	if _, err := tx.ExecContext(ctx, `UPDATE settings SET value = $1, updated_at = NOW() WHERE key = $2`, value, SettingsKeyScanStats); err != nil {
+	if err := writeSetting(ctx, tx, SettingsKeyScanStats, string(value)); err != nil {
 		return nil, err
 	}
 
@@ -676,12 +626,7 @@ const DefaultScanTypes = `[` +
 
 // resetScanTypes restores the default scan types within an existing transaction.
 func resetScanTypes(ctx context.Context, tx *sql.Tx) error {
-	query := `
-		INSERT INTO settings (key, value)
-		VALUES ($1, $2::jsonb)
-		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`
-	_, err := tx.ExecContext(ctx, query, SettingsKeyScanTypes, DefaultScanTypes)
-	return err
+	return writeSetting(ctx, tx, SettingsKeyScanTypes, DefaultScanTypes)
 }
 
 // resetHackathonConfig clears the per-cycle hackathon configuration within an
@@ -690,8 +635,13 @@ func resetHackathonConfig(ctx context.Context, tx *sql.Tx) error {
 	// Clear only per-cycle identity and content. Organization-level settings
 	// such as contact/sender addresses, application schema, review count, admin
 	// permissions, and meal-group names intentionally carry forward.
+	hid, err := hackathonID(ctx, tx)
+	if err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx,
-		`DELETE FROM settings WHERE key IN ($1, $2, $3, $4, $5)`,
+		`DELETE FROM settings WHERE hackathon_id = $1 AND key IN ($2, $3, $4, $5, $6)`,
+		hid,
 		SettingsKeyHackathonName,
 		SettingsKeyHackathonDateRange,
 		SettingsKeyApplicationDueDate,
@@ -707,22 +657,12 @@ func resetHackathonConfig(ctx context.Context, tx *sql.Tx) error {
 
 	// A fresh cycle has no point-bearing scan types yet, so keep the hacker
 	// points UI hidden until an organizer deliberately configures it.
-	query := `
-		INSERT INTO settings (key, value)
-		VALUES ($1, 'false'::jsonb)
-		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`
-	_, err := tx.ExecContext(ctx, query, SettingsKeyPointsEnabled)
-	return err
+	return writeSetting(ctx, tx, SettingsKeyPointsEnabled, `false`)
 }
 
 // closeApplications puts the public form in its safe between-events state.
 func closeApplications(ctx context.Context, tx *sql.Tx) error {
-	query := `
-		INSERT INTO settings (key, value)
-		VALUES ($1, 'false'::jsonb)
-		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`
-	_, err := tx.ExecContext(ctx, query, SettingsKeyApplicationsEnabled)
-	return err
+	return writeSetting(ctx, tx, SettingsKeyApplicationsEnabled, `false`)
 }
 
 // parseReviewAssignmentEntries tries the new object format first, then falls back to legacy []string.
@@ -749,14 +689,7 @@ func (s *SettingsStore) GetAllReviewAssignmentToggles(ctx context.Context) ([]Re
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	query := `
-		SELECT value
-		FROM settings
-		WHERE key = $1
-	`
-
-	var value []byte
-	err := s.db.QueryRowContext(ctx, query, SettingsKeyReviewAssignmentToggle).Scan(&value)
+	value, err := readSetting(ctx, s.db, SettingsKeyReviewAssignmentToggle, false)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return []ReviewAssignmentEntry{}, nil
@@ -779,14 +712,7 @@ func (s *SettingsStore) GetReviewAssignmentToggle(ctx context.Context, superAdmi
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	query := `
-		SELECT value
-		FROM settings
-		WHERE key = $1
-	`
-
-	var value []byte
-	err := s.db.QueryRowContext(ctx, query, SettingsKeyReviewAssignmentToggle).Scan(&value)
+	value, err := readSetting(ctx, s.db, SettingsKeyReviewAssignmentToggle, false)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return true, nil
@@ -828,10 +754,7 @@ func (s *SettingsStore) SetReviewAssignmentToggle(ctx context.Context, superAdmi
 	defer tx.Rollback()
 
 	// load current array (if any) with FOR UPDATE to prevent concurrent overwrites
-	querySelect := `SELECT value FROM settings WHERE key = $1 FOR UPDATE`
-
-	var value []byte
-	err = tx.QueryRowContext(ctx, querySelect, SettingsKeyReviewAssignmentToggle).Scan(&value)
+	value, err := readSetting(ctx, tx, SettingsKeyReviewAssignmentToggle, true)
 
 	var entries []ReviewAssignmentEntry
 
@@ -866,13 +789,7 @@ func (s *SettingsStore) SetReviewAssignmentToggle(ctx context.Context, superAdmi
 		return err
 	}
 
-	queryUpsert := `
-		INSERT INTO settings (key, value)
-		VALUES ($1, $2)
-		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
-	`
-
-	if _, err := tx.ExecContext(ctx, queryUpsert, SettingsKeyReviewAssignmentToggle, string(jsonValue)); err != nil {
+	if err := writeSetting(ctx, tx, SettingsKeyReviewAssignmentToggle, string(jsonValue)); err != nil {
 		return err
 	}
 
@@ -896,14 +813,7 @@ func (s *SettingsStore) GetHackathonDateRange(ctx context.Context) (HackathonDat
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	query := `
-		SELECT value
-		FROM settings
-		WHERE key = $1
-	`
-
-	var value []byte
-	err := s.db.QueryRowContext(ctx, query, SettingsKeyHackathonDateRange).Scan(&value)
+	value, err := readSetting(ctx, s.db, SettingsKeyHackathonDateRange, false)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return HackathonDateRange{}, nil
@@ -921,22 +831,7 @@ func (s *SettingsStore) GetHackathonDateRange(ctx context.Context) (HackathonDat
 
 // SetHackathonDateRange updates hackathon start/end dates.
 func (s *SettingsStore) SetHackathonDateRange(ctx context.Context, dateRange HackathonDateRange) error {
-	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
-	defer cancel()
-
-	jsonValue, err := json.Marshal(dateRange)
-	if err != nil {
-		return err
-	}
-
-	query := `
-		INSERT INTO settings (key, value)
-		VALUES ($1, $2)
-		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
-	`
-
-	_, err = s.db.ExecContext(ctx, query, SettingsKeyHackathonDateRange, string(jsonValue))
-	return err
+	return s.setSetting(ctx, SettingsKeyHackathonDateRange, dateRange)
 }
 
 // GetPointsName returns the configured display name of the points system.
@@ -945,14 +840,7 @@ func (s *SettingsStore) GetPointsName(ctx context.Context) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	query := `
-		SELECT value
-		FROM settings
-		WHERE key = $1
-	`
-
-	var value []byte
-	err := s.db.QueryRowContext(ctx, query, SettingsKeyPointsName).Scan(&value)
+	value, err := readSetting(ctx, s.db, SettingsKeyPointsName, false)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return "Points", nil
@@ -970,22 +858,7 @@ func (s *SettingsStore) GetPointsName(ctx context.Context) (string, error) {
 
 // SetPointsName updates the display name of the points system.
 func (s *SettingsStore) SetPointsName(ctx context.Context, name string) error {
-	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
-	defer cancel()
-
-	jsonValue, err := json.Marshal(name)
-	if err != nil {
-		return err
-	}
-
-	query := `
-		INSERT INTO settings (key, value)
-		VALUES ($1, $2)
-		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
-	`
-
-	_, err = s.db.ExecContext(ctx, query, SettingsKeyPointsName, string(jsonValue))
-	return err
+	return s.setSetting(ctx, SettingsKeyPointsName, name)
 }
 
 // GetPointsEnabled returns whether the points system is enabled.
@@ -1101,14 +974,7 @@ func (s *SettingsStore) GetMealGroups(ctx context.Context) ([]string, error) {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	query := `
-		SELECT value
-		FROM settings
-		WHERE key = $1
-	`
-
-	var value []byte
-	err := s.db.QueryRowContext(ctx, query, SettingsKeyMealGroups).Scan(&value)
+	value, err := readSetting(ctx, s.db, SettingsKeyMealGroups, false)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return []string{}, nil
@@ -1126,22 +992,7 @@ func (s *SettingsStore) GetMealGroups(ctx context.Context) ([]string, error) {
 
 // SetMealGroups updates the available meal group names
 func (s *SettingsStore) SetMealGroups(ctx context.Context, groups []string) error {
-	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
-	defer cancel()
-
-	value, err := json.Marshal(groups)
-	if err != nil {
-		return err
-	}
-
-	query := `
-		INSERT INTO settings (key, value)
-		VALUES ($1, $2)
-		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
-	`
-
-	_, err = s.db.ExecContext(ctx, query, SettingsKeyMealGroups, value)
-	return err
+	return s.setSetting(ctx, SettingsKeyMealGroups, groups)
 }
 
 // DefaultSponsorTierOrder is the tier order before an admin first saves one.
@@ -1331,14 +1182,7 @@ func (s *SettingsStore) setSetting(ctx context.Context, key string, value any) e
 		return err
 	}
 
-	query := `
-		INSERT INTO settings (key, value)
-		VALUES ($1, $2)
-		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
-	`
-
-	_, err = s.db.ExecContext(ctx, query, key, string(jsonValue))
-	if err != nil {
+	if err := writeSetting(ctx, s.db, key, string(jsonValue)); err != nil {
 		return err
 	}
 
