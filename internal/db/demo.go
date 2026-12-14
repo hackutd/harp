@@ -26,6 +26,10 @@ const (
 // demoResetAtKey holds when the demo data was last rebuilt.
 const demoResetAtKey = "demo_reset_at"
 
+// demoResetClaimKey holds when a rebuild was claimed. It exists only while one
+// is running, or after one died halfway.
+const demoResetClaimKey = "demo_reset_claimed_at"
+
 // demoKeptTables survive a demo reset: the migration bookkeeping, and tables
 // whose default rows only migrations insert.
 var demoKeptTables = []string{"schema_migrations", "settings", "schedule_tags", "hacker_links"}
@@ -35,16 +39,20 @@ var demoKeptTables = []string{"schema_migrations", "settings", "schedule_tags", 
 const demoResetRetry = 10 * time.Minute
 
 // ClaimDemoReset reports whether the caller should rebuild the demo data now:
-// true when it has never been built or the last build is older than maxAge.
+// true when it has never been built or the last build is older than maxAge,
+// and no other rebuild is running, whatever maxAge that one was claimed with.
 // The claim is a single statement, so of several instances only one wins.
 func ClaimDemoReset(ctx context.Context, db *sql.DB, maxAge time.Duration) (bool, error) {
 	var key string
 	err := db.QueryRowContext(ctx, `
 		INSERT INTO settings (key, value)
-		VALUES ($1, to_jsonb(now() - make_interval(secs => $2::float8) + make_interval(secs => $3::float8)))
+		SELECT $2, to_jsonb(now())
+		WHERE NOT EXISTS (
+			SELECT 1 FROM settings
+			WHERE key = $1 AND (value #>> '{}')::timestamptz >= now() - make_interval(secs => $3::float8))
 		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
-		WHERE (settings.value #>> '{}')::timestamptz < now() - make_interval(secs => $2::float8)
-		RETURNING key`, demoResetAtKey, maxAge.Seconds(), demoResetRetry.Seconds()).Scan(&key)
+		WHERE (settings.value #>> '{}')::timestamptz < now() - make_interval(secs => $4::float8)
+		RETURNING key`, demoResetAtKey, demoResetClaimKey, maxAge.Seconds(), demoResetRetry.Seconds()).Scan(&key)
 	if err == sql.ErrNoRows {
 		return false, nil
 	}
@@ -84,6 +92,9 @@ func ResetDemo(storage store.Storage, db *sql.DB) {
 		INSERT INTO settings (key, value) VALUES ($1, to_jsonb(now()))
 		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, demoResetAtKey); err != nil {
 		log.Fatalf("failed to stamp demo reset: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `DELETE FROM settings WHERE key = $1`, demoResetClaimKey); err != nil {
+		log.Fatalf("failed to release demo reset claim: %v", err)
 	}
 }
 
