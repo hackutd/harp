@@ -157,7 +157,7 @@ func (app *application) rebuildDemoIfOlderThan(ctx context.Context, conn *sql.DB
 		return false, err
 	}
 	app.logger.Info("rebuilding demo data")
-	db.ResetDemo(app.store, conn)
+	db.ResetDemo(app.store, conn, app.config.db.addr)
 	app.logger.Info("demo data rebuilt")
 	return true, nil
 }
@@ -172,7 +172,16 @@ func createDemoSession(w http.ResponseWriter, r *http.Request, superTokensID str
 // startup check is what catches a demo nobody visited overnight.
 func (app *application) runDemoReset(ctx context.Context, conn *sql.DB) {
 	check := func() {
-		if _, err := app.rebuildDemoIfOlderThan(ctx, conn, app.config.demo.resetEvery); err != nil {
+		maxAge := app.config.demo.resetEvery
+		// A release that added a migration rebuilds at once instead of running
+		// on the old schema until the next reset.
+		behind, err := db.DemoSchemaBehind(ctx, conn)
+		if err != nil {
+			app.logger.Errorw("demo schema check failed", "error", err)
+		} else if behind {
+			maxAge = 0
+		}
+		if _, err := app.rebuildDemoIfOlderThan(ctx, conn, maxAge); err != nil {
 			app.logger.Errorw("demo reset check failed", "error", err)
 		}
 	}

@@ -393,19 +393,29 @@ What `ENV=demo` changes (`cmd/api/demo.go`, `internal/db/demo.go`,
   SMTP settings are needed.
 - At startup, and every 15 minutes while an instance is up, the service checks
   the age of the data. Once it is older than `DEMO_RESET_HOURS` (default 24) it
-  truncates every table except `schema_migrations`, `settings`,
-  `schedule_tags`, and `hacker_links`, resets the settings, and runs the seed.
-  This takes about a second. A demo that scaled to zero overnight resets on the
-  first visit of the day. Sessions survive a reset because the seeded accounts
-  keep their SuperTokens IDs.
+  drops the whole `public` schema, applies every migration from scratch, and
+  runs the seed, so nothing a visitor changed survives. This takes a couple of
+  seconds, during which requests fail. A demo that scaled to zero overnight
+  resets on the first visit of the day. Sessions survive a reset because the
+  seeded accounts keep their SuperTokens IDs.
+- **The demo migrates itself**, unlike every other environment. The up
+  migrations are embedded in the binary (`cmd/migrate/migrations/embed.go`),
+  and the same check rebuilds at once when the database is on an older
+  migration than the build, or has never been migrated. Never run
+  `task migrate-up` against it.
+- Its bookkeeping (last reset, running reset) is in `harp_demo.state`, outside
+  the schema it drops.
 - If a visitor deletes one of the two demo accounts or changes its role, the
   next sign-in or switch to that account rebuilds the data on the spot (at most
   once a minute; in between it answers 503).
 
 Setting one up:
 
-1. Create a database that is **not** a branch of prod (a separate Neon
-   project) and run `task migrate-up` against it. The seed needs no manual run.
+1. Create an empty database that is **not** a branch of prod (a separate Neon
+   project). Leave it empty: the first start migrates and seeds it. Give the
+   service the database owner's **direct** (non-pooler) connection string,
+   since it drops the `public` schema and runs the migrations itself, and keep
+   nothing else in that database.
 2. Create a separate SuperTokens app. It only stores sessions.
 3. Deploy the image to a new Cloud Run service with min instances 0 and at
    least: `ENV=demo`, `DB_ADDR`, `SUPERTOKENS_CONNECTION_URI`,
@@ -425,8 +435,8 @@ Things to know:
   the database, SuperTokens app, and (absent) mail and storage credentials are
   the demo's own. Never set `ENV=demo` on a service that shares any of them
   with prod or staging.
-- The demo does not migrate itself. After a release that adds a migration, run
-  `task migrate-up` against the demo database, as for staging.
+- A reset that fails partway exits the process, and the next attempt is 10
+  minutes later.
 - The seed leaves decisions unreleased, so the demo hacker reads "under review"
   until a visitor releases decisions as the super admin.
 
