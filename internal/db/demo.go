@@ -81,6 +81,11 @@ func ClaimDemoReset(ctx context.Context, db *sql.DB, maxAge time.Duration) (bool
 func ResetDemo(storage store.Storage, db *sql.DB, addr string) {
 	ctx := context.Background()
 
+	// Until this rebuild finishes there is no good build, so one that dies
+	// halfway is retried instead of standing until the next scheduled reset.
+	if _, err := db.ExecContext(ctx, `DELETE FROM harp_demo.state WHERE key = $1`, demoResetAtKey); err != nil {
+		log.Fatalf("failed to clear demo reset stamp: %v", err)
+	}
 	if _, err := db.ExecContext(ctx, `DROP SCHEMA IF EXISTS public CASCADE`); err != nil {
 		log.Fatalf("failed to drop demo schema: %v", err)
 	}
