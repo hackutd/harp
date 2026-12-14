@@ -236,7 +236,7 @@ export default function Login() {
     return (
       <main className="font-satoshi flex min-h-svh items-center justify-center bg-black px-5 py-12 text-white">
         <div className="w-full max-w-sm rounded-xl border border-white/10 bg-[#0d0d0d] p-6">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center justify-center gap-3">
             <HarpMark className="size-12 bg-white" />
             <p
               aria-label="Harp: Hackathon Administration and Resources Platform"
