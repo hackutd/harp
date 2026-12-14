@@ -236,7 +236,7 @@ export default function Login() {
     return (
       <main className="font-satoshi flex min-h-svh items-center justify-center bg-black px-5 py-12 text-white">
         <div className="w-full max-w-sm rounded-xl border border-white/10 bg-[#0d0d0d] p-6">
-          <div className="flex items-center justify-center gap-3">
+          <div className="flex items-center justify-center gap-3 py-4">
             <HarpMark className="size-12 bg-white" />
             <p
               aria-label="Harp: Hackathon Administration and Resources Platform"
@@ -265,7 +265,7 @@ export default function Login() {
 
           <Button
             type="button"
-            className="mt-6 h-10 w-full rounded-md bg-white text-sm font-medium text-black hover:bg-white/90"
+            className="mt-6 h-10 w-full rounded-full bg-white text-sm font-medium text-black hover:bg-white/90"
             disabled={demoPending !== null}
             loading={demoPending === "hacker"}
             onClick={() => void handleDemoLogin("hacker")}
@@ -274,7 +274,7 @@ export default function Login() {
           </Button>
           <Button
             type="button"
-            className="mt-3 h-10 w-full rounded-md border border-white/15 bg-transparent text-sm font-medium text-white hover:bg-white/10"
+            className="mt-3 h-10 w-full rounded-full border border-white/15 bg-transparent text-sm font-medium text-white hover:bg-white/10"
             disabled={demoPending !== null}
             loading={demoPending === "super_admin"}
             onClick={() => void handleDemoLogin("super_admin")}
