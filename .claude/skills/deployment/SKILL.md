@@ -129,7 +129,7 @@ next release. Don't assume a failing check kept bad code out.
 | Stage      | Base                   | Does                                                                                                                                                    |
 | ---------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `frontend` | `node:22.23.1-alpine`  | `npm ci` + `npm run build` in `client/web`. Build arg `VITE_GOOGLE_AUTH_ENABLED` (default `true`) is **baked in at build time**.                      |
-| `builder`  | `golang:1.27.3`        | `go mod download` with HTTP/1.1 + `GOMAXPROCS=4` + 3 retries (works around proxy.golang.org stream resets from Cloud Build), then `go tool swag init` to generate the gitignored `docs/docs.go` (Swagger at `/v1/swagger/`), then a static `CGO_ENABLED=0` build with `-X main.version=$(cat version.txt)`. |
+| `builder`  | `golang:1.27.5`        | `go mod download` with HTTP/1.1 + `GOMAXPROCS=4` + 3 retries (works around proxy.golang.org stream resets from Cloud Build), then `go tool swag init` to generate the gitignored `docs/docs.go` (Swagger at `/v1/swagger/`), then a static `CGO_ENABLED=0` build with `-X main.version=$(cat version.txt)`. |
 | final      | `scratch`              | CA certs, `./api`, portal `dist` → `./static`, plus `pwa-192x192.png` (the Apple Wallet icon default path) and the zero-day title image for emails. `EXPOSE 8080`. |
 
 Consequences:
