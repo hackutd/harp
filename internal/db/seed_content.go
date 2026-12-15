@@ -16,6 +16,7 @@ func seedContent(db *sql.DB, superAdminIDs []string, apps []seededApp, tl timeli
 	scheduleIDs := seedSchedule(db, tl)
 	seedSponsors(db)
 	seedFAQs(db)
+	seedChatStarters(db)
 	seedScheduledNotifications(db, superAdminIDs, scheduleIDs, tl)
 	seedPushSubscriptions(db, superAdminIDs, apps)
 }
@@ -78,6 +79,26 @@ func seedFAQs(db *sql.DB) {
 
 	mustCommit(tx, "faqs")
 	log.Printf("  inserted %d faqs", len(faqTemplate))
+}
+
+// Production's two starter questions, the most the Chatbot page allows. The
+// Wi-Fi password is a stand-in: the real one is not for a public repo.
+var chatStarterTemplate = []struct{ Question, Answer string }{
+	{"What's the wifi and how do I join?", "If you are a UTD student, you can connect to CometNet, but if you are not, you should connect to the network named HackUTD using the password hackutd-demo"},
+	{"When does hacking start and end?", "Hacking starts at 12:00 PM on the first day and ends at 12:00 PM (noon) on the second. Happy hacking!"},
+}
+
+func seedChatStarters(db *sql.DB) {
+	tx := mustBegin(db)
+
+	for i, s := range chatStarterTemplate {
+		mustExec(tx, "insert chat starter",
+			`INSERT INTO chat_starters (question, answer, display_order) VALUES ($1, $2, $3)`,
+			s.Question, s.Answer, i)
+	}
+
+	mustCommit(tx, "chat starters")
+	log.Printf("  inserted %d chat starters", len(chatStarterTemplate))
 }
 
 type seedNotification struct {

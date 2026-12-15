@@ -40,6 +40,10 @@ const (
 	chatRateLimitWindow = time.Hour
 
 	geminiAPIBaseURL = "https://generativelanguage.googleapis.com/v1beta"
+
+	// chatDemoReply answers every typed question on the public demo, which
+	// has no model; the starters and the schedule question still answer.
+	chatDemoReply = "I'm not connected to an AI in this demo, so I can't answer typed questions. Try one of the starter questions, or ask what's on now."
 )
 
 type chatConfig struct {
@@ -113,7 +117,7 @@ type ChatStarterView struct {
 // the caller is blocked and the starter questions.
 //
 //	@Summary		Hacker assistant availability
-//	@Description	Reports whether the hacker assistant is on (the server has GEMINI_API_KEY and CHAT_MODEL set, the super admin switch is on and the budget is above 0 questions per hour), the caller's questions left this window and when it resets (both null when no window is open: the whole hourly budget is left), until when the caller is blocked for a prompt-injection attempt, and the starter questions with their fixed answers. Hacker role and above; sponsors get 403.
+//	@Description	Reports whether the hacker assistant is on (the server has GEMINI_API_KEY and CHAT_MODEL set or is the public demo, the super admin switch is on and the budget is above 0 questions per hour), the caller's questions left this window and when it resets (both null when no window is open: the whole hourly budget is left), until when the caller is blocked for a prompt-injection attempt, and the starter questions with their fixed answers. Hacker role and above; sponsors get 403.
 //	@Tags			hackers
 //	@Produce		json
 //	@Success		200	{object}	ChatStatusResponse
@@ -157,7 +161,7 @@ func (app *application) getChatStatusHandler(w http.ResponseWriter, r *http.Requ
 	}
 
 	response := ChatStatusResponse{
-		Enabled:         app.config.chat.configured() && on && perHour > 0,
+		Enabled:         (app.config.chat.configured() || app.isDemo()) && on && perHour > 0,
 		RequestsPerHour: perHour,
 		BlockedUntil:    blockedUntil,
 		Starters:        views,
@@ -186,7 +190,7 @@ func ceilSecond(t time.Time) time.Time {
 // organizers' facts.
 //
 //	@Summary		Ask the hacker assistant
-//	@Description	Answers questions about the hackathon and the application process using only the hackerpack (the Notion copy from the last refresh) and the extra facts super admins wrote on the Chatbot page, which win where they disagree. Hacker role and above; sponsors get 403. Each user gets the super admin's questions-per-hour budget; an unanswered question (502/504) is not counted. Every user turn is checked for a prompt-injection attempt without calling the model: the first is refused with 422 and a warning, and a second within 12 hours blocks the account for 12 hours. A blocked account gets 403 with Retry-After until then. The reply is plain text.
+//	@Description	Answers questions about the hackathon and the application process using only the hackerpack (the Notion copy from the last refresh) and the extra facts super admins wrote on the Chatbot page, which win where they disagree. Hacker role and above; sponsors get 403. Each user gets the super admin's questions-per-hour budget; an unanswered question (502/504) is not counted. Every user turn is checked for a prompt-injection attempt without calling the model: the first is refused with 422 and a warning, and a second within 12 hours blocks the account for 12 hours. A blocked account gets 403 with Retry-After until then. The reply is plain text. The public demo without a model answers every question with the same fixed reply and spends nothing.
 //	@Tags			hackers
 //	@Accept			json
 //	@Produce		json
@@ -220,7 +224,7 @@ func (app *application) chatHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !app.config.chat.configured() {
+	if !app.config.chat.configured() && !app.isDemo() {
 		writeJSONError(w, http.StatusServiceUnavailable, "chat assistant is not configured")
 		return
 	}
@@ -268,6 +272,14 @@ func (app *application) chatHandler(w http.ResponseWriter, r *http.Request) {
 		// 422 so the portal can tell it from other refusals and drop the
 		// question rather than hand it back for a retry.
 		writeJSONError(w, http.StatusUnprocessableEntity, chatInjectionWarning)
+		return
+	}
+
+	if !app.config.chat.configured() {
+		// The demo without a model: the checks above still run, nothing is spent.
+		if err := app.jsonResponse(w, http.StatusOK, ChatResponse{Reply: chatDemoReply, Remaining: perHour}); err != nil {
+			app.internalServerError(w, r, err)
+		}
 		return
 	}
 
