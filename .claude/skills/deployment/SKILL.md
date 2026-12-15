@@ -373,6 +373,73 @@ or Reset from parent in the Neon console. This replaces staging's data and
 schema with prod's current state, so afterwards re-apply any migrations that
 are on `main` but not yet released (`task migrate-up` against staging).
 
+## Demo (`ENV=demo`)
+
+A public demo is a third Cloud Run service running the same image as staging or
+prod with `ENV=demo`. Nothing about it is in the repo besides the code below; the
+service, its database, and its SuperTokens app are **(console, not in repo)**.
+
+What `ENV=demo` changes (`cmd/api/demo.go`, `internal/db/demo.go`,
+`internal/mailer/nodelivery.go`):
+
+- `POST /v1/demo/login` exists. It signs the caller in as the seeded hacker
+  (`hacker81@example.com`) or super admin (`superadmin@hackutd.co`) with no
+  email and no password. The route is not mounted in any other environment, and
+  the handler refuses on its own as well.
+- `GET /v1/demo` (mounted everywhere) tells the portal to replace the login form
+  with "Enter as hacker" / "Enter as super admin" and to show the demo notice
+  with the account switch on every page.
+- The mailer delivers nothing, sign-in links included. No `SENDGRID_API_KEY` or
+  SMTP settings are needed.
+- At startup, and every 15 minutes while an instance is up, the service checks
+  the age of the data. Once it is older than `DEMO_RESET_HOURS` (default 24) it
+  drops the whole `public` schema, applies every migration from scratch, and
+  runs the seed, so nothing a visitor changed survives. This takes a couple of
+  seconds, during which requests fail. A demo that scaled to zero overnight
+  resets on the first visit of the day. Sessions survive a reset because the
+  seeded accounts keep their SuperTokens IDs.
+- **The demo migrates itself**, unlike every other environment. The up
+  migrations are embedded in the binary (`cmd/migrate/migrations/embed.go`),
+  and the same check rebuilds at once when the database is on an older
+  migration than the build, or has never been migrated. Never run
+  `task migrate-up` against it.
+- Its bookkeeping (last reset, running reset) is in `harp_demo.state`, outside
+  the schema it drops.
+- If a visitor deletes one of the two demo accounts or changes its role, the
+  next sign-in or switch to that account rebuilds the data on the spot (at most
+  once a minute; in between it answers 503).
+
+Setting one up:
+
+1. Create an empty database that is **not** a branch of prod (a separate Neon
+   project). Leave it empty: the first start migrates and seeds it. Give the
+   service the database owner's **direct** (non-pooler) connection string,
+   since it drops the `public` schema and runs the migrations itself, and keep
+   nothing else in that database.
+2. Create a separate SuperTokens app. It only stores sessions.
+3. Deploy the image to a new Cloud Run service with min instances 0 and at
+   least: `ENV=demo`, `DB_ADDR`, `SUPERTOKENS_CONNECTION_URI`,
+   `SUPERTOKENS_API_KEY`, `APP_URL` and `FRONTEND_URL` (both the demo's public
+   URL), `SCAN_CODE_SECRET`, `AUTH_BASIC_USER`, `AUTH_BASIC_PASS`. Leave the
+   mail, GCS, VAPID, Google OAuth, and AI keys unset.
+4. Do not put Cloudflare Access in front of it; it is meant to be public.
+5. To deploy it on every release like prod, duplicate the
+   `harp-prod-us-central1` Cloud Build trigger, name the copy for the demo, and
+   set its `_SERVICE_NAME` to the demo service. Keep the tag pattern and keep
+   the build configuration inline. The service must exist first: the trigger
+   only updates its image. Without this trigger nothing redeploys the demo.
+
+Things to know:
+
+- **Anyone on the internet is a super admin there.** That is only safe because
+  the database, SuperTokens app, and (absent) mail and storage credentials are
+  the demo's own. Never set `ENV=demo` on a service that shares any of them
+  with prod or staging.
+- A reset that fails partway exits the process, and the next attempt is 10
+  minutes later.
+- The seed leaves decisions unreleased, so the demo hacker reads "under review"
+  until a visitor releases decisions as the super admin.
+
 ## Migrations
 
 Migrations are SQL files in `cmd/migrate/migrations/`, applied with

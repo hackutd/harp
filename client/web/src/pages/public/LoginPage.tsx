@@ -12,14 +12,23 @@ import { redirectToThirdPartyLogin } from "supertokens-auth-react/recipe/thirdpa
 
 import googleIcon from "@/assets/google_icon.webp";
 import wordmark from "@/assets/zero-day-wordmark.webp";
+import { HarpMark } from "@/components/HarpMark";
 import { SkyBackdrop } from "@/components/SkyBackdrop";
 import { Button } from "@/components/ui/button";
+import {
+  DEMO_HOME,
+  demoLogin,
+  type DemoRole,
+  useDemoConfig,
+} from "@/shared/demo";
 import { checkEmailAuthMethod } from "@/shared/lib/api";
 import { captureReferral, REFERRAL_PARAM } from "@/shared/lib/referral";
 import { ZERODAY_URL } from "@/shared/lib/zeroday";
 
 import { fetchLegalConfig } from "./api";
 import type { LegalConfig } from "./types";
+
+const HARP_WORDS = ["Hackathon", "Administration", "Resources", "Platform"];
 
 type LoginState = "email" | "sending" | "sent" | "error";
 
@@ -114,6 +123,8 @@ export default function Login() {
   const [state, setState] = useState<LoginState>("email");
   const [error, setError] = useState("");
   const [legal, setLegal] = useState<LegalConfig | null>(null);
+  const demo = useDemoConfig();
+  const [demoPending, setDemoPending] = useState<DemoRole | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const referralCode = searchParams.get(REFERRAL_PARAM);
   const isSignedOut = !session.loading && !session.doesSessionExist;
@@ -204,6 +215,76 @@ export default function Login() {
     setState("email");
     setError("");
   };
+
+  const handleDemoLogin = async (role: DemoRole) => {
+    setDemoPending(role);
+    setError("");
+    const res = await demoLogin(role);
+    if (res.status !== 200) {
+      setDemoPending(null);
+      setState("error");
+      setError(res.error ?? "Could not start the demo. Please try again.");
+      return;
+    }
+    // A full load so the SuperTokens session context picks up the new session.
+    window.location.assign(DEMO_HOME[role]);
+  };
+
+  // The demo's sign-in: magic links are never delivered there, so the email
+  // form is replaced by the two seeded accounts.
+  if (demo?.enabled) {
+    return (
+      <main className="font-satoshi flex min-h-svh items-center justify-center bg-black px-5 py-12 text-white">
+        <div className="w-full max-w-sm rounded-xl border border-white/10 bg-[#0d0d0d] p-6">
+          <div className="flex items-center justify-center gap-3 py-4">
+            <HarpMark className="size-12 bg-white" />
+            <p
+              aria-label="Harp: Hackathon Administration and Resources Platform"
+              className="text-xs leading-[1.35] text-white/55"
+            >
+              {HARP_WORDS.map((word) => (
+                <span key={word} aria-hidden className="block">
+                  <b className="font-bold text-white">{word[0]}</b>
+                  {word.slice(1)}
+                </span>
+              ))}
+            </p>
+          </div>
+
+          <h1 className="mt-6 text-base font-semibold">Try the live demo</h1>
+          <p className="mt-1 text-sm leading-[1.6] text-white/55">
+            Pick a side. You can switch at any time, and everything you change
+            is wiped on the next reset.
+          </p>
+
+          {state === "error" && error && (
+            <p role="alert" className="mt-4 text-sm text-red-300">
+              {error}
+            </p>
+          )}
+
+          <Button
+            type="button"
+            className="mt-6 h-10 w-full rounded-full bg-white text-sm font-medium text-black hover:bg-white/90"
+            disabled={demoPending !== null}
+            loading={demoPending === "hacker"}
+            onClick={() => void handleDemoLogin("hacker")}
+          >
+            Enter as hacker
+          </Button>
+          <Button
+            type="button"
+            className="mt-3 h-10 w-full rounded-full border border-white/15 bg-transparent text-sm font-medium text-white hover:bg-white/10"
+            disabled={demoPending !== null}
+            loading={demoPending === "super_admin"}
+            onClick={() => void handleDemoLogin("super_admin")}
+          >
+            Enter as super admin
+          </Button>
+        </div>
+      </main>
+    );
+  }
 
   // Email sent confirmation screen
   if (state === "sent") {

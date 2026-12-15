@@ -49,7 +49,12 @@ type application struct {
 	inviteNotices ratelimiter.Limiter
 	// sessionUserID resolves the SuperTokens user ID for a request without
 	// requiring a session. Injected so tests can stub it.
-	sessionUserID    sessionUserIDResolver
+	sessionUserID sessionUserIDResolver
+	// startDemoSession signs a demo visitor in. Injected so tests can stub it.
+	startDemoSession func(w http.ResponseWriter, r *http.Request, superTokensID string) error
+	// rebuildDemo wipes and seeds the demo again, reporting false when a rebuild
+	// is already running or just finished. Injected so tests can stub it.
+	rebuildDemo      func(ctx context.Context) (bool, error)
 	dispatcherCancel context.CancelFunc
 	// pushClient is the HTTP client the dispatcher uses to reach push services.
 	pushClient *http.Client
@@ -82,10 +87,17 @@ type dbPinger interface {
 	PingContext(ctx context.Context) error
 }
 
+// demoConfig only applies when ENV=demo.
+type demoConfig struct {
+	// resetEvery is how old the demo data may get before it is rebuilt.
+	resetEvery time.Duration
+}
+
 type config struct {
 	addr             string
 	db               dbConfig
 	env              string
+	demo             demoConfig
 	appURL           string
 	frontendURL      string
 	mail             mailer.Config
@@ -250,6 +262,12 @@ func (app *application) mount() http.Handler {
 		// Legal document links. Unauthenticated on purpose: the login page
 		// tells hackers they agree to these before they have a session.
 		r.Get("/legal", app.getLegalConfigHandler)
+
+		// Tells the portal whether to show the demo banner and logins.
+		r.Get("/demo", app.getDemoConfigHandler)
+		if app.isDemo() {
+			r.Post("/demo/login", app.demoLoginHandler)
+		}
 
 		// Referral link visits. Unauthenticated: the visitor has no session
 		// yet, and the rate limiter above bounds how far a count can be padded.

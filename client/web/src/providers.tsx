@@ -1,5 +1,6 @@
 import { SuperTokensWrapper } from "supertokens-auth-react";
 
+import { DemoBanner } from "@/components/DemoBanner";
 import { Toaster } from "@/components/ui/sonner";
 
 interface ProvidersProps {
@@ -10,6 +11,7 @@ export function Providers({ children }: ProvidersProps) {
   return (
     <SuperTokensWrapper>
       {children}
+      <DemoBanner />
       <Toaster />
     </SuperTokensWrapper>
   );
