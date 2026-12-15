@@ -40,7 +40,7 @@ COPY . .
 # docs/docs.go is gitignored; generate the Swagger spec served at /v1/swagger/.
 # swag is a go.mod tool, so its version and modules come from go.mod/go.sum
 # and were fetched by the download above.
-RUN go tool swag init -d cmd/api,internal/store -g main.go -o docs --outputTypes go --parseDependency
+RUN go tool swag init -d cmd/api,internal/store -g main.go -o docs --outputTypes go --parseDependency --templateDelims "[[,]]"
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w -X main.version=$(cat version.txt)" -o /app/api ./cmd/api
 
 # Stage 3: Main container 
