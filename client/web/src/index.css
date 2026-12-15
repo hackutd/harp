@@ -1708,3 +1708,12 @@ button:focus-visible > .polaroid {
 .swipe-deck-card button > .polaroid {
   transform: none;
 }
+
+/* On a phone the demo notice sits above the page instead of over the tab bar,
+   so signed-in pages start below it. */
+@media (max-width: 639.98px) {
+  body:has([data-demo-banner="signed-in"]) {
+    padding-top: calc(2.25rem + env(safe-area-inset-top));
+    background-color: #0a0a0a;
+  }
+}
