@@ -78,10 +78,10 @@ export default function ApplicantsPage() {
     return isAttendanceView(view) ? view : null;
   });
 
-  // Opens on the event view. The store outlives the page, so a status tab
-  // picked earlier reopens in status mode.
+  // Opens on the status view. The store outlives the page, so an event tab
+  // picked earlier (or a ?view= link) reopens in event mode.
   const [filterMode, setFilterMode] = useState<FilterMode>(() =>
-    linkedView || currentView || currentStatus === null ? "event" : "status",
+    linkedView || currentView ? "event" : "status",
   );
   const eventTimeline = useEventTimeline();
   // Super admins get the review tools in place of the status table.
