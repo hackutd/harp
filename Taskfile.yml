@@ -55,7 +55,7 @@ tasks:
   gen-docs:
     desc: Generate the gitignored Swagger docs in docs/docs.go (swag is a go.mod tool)
     cmds:
-      - go tool swag init -d cmd/api,internal/store -g main.go -o docs --outputTypes go --parseDependency
+      - go tool swag init -d cmd/api,internal/store -g main.go -o docs --outputTypes go --parseDependency --templateDelims "[[,]]"
       - go tool swag fmt
 
   gen-mocks:

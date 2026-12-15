@@ -87,7 +87,7 @@ jobs:
 
       # docs/docs.go is gitignored too; same command as `task gen-docs`.
       - name: Generate Swagger docs
-        run: go tool swag init -d cmd/api,internal/store -g main.go -o docs --outputTypes go --parseDependency
+        run: go tool swag init -d cmd/api,internal/store -g main.go -o docs --outputTypes go --parseDependency --templateDelims "[[,]]"
 
       - name: Run Tests
         run: go test -race ./...
@@ -170,7 +170,7 @@ jobs:
       # commands as `task gen-docs`; swag fmt must leave the handlers unchanged.
       - name: Generate Swagger docs
         run: |
-          go tool swag init -d cmd/api,internal/store -g main.go -o docs --outputTypes go --parseDependency
+          go tool swag init -d cmd/api,internal/store -g main.go -o docs --outputTypes go --parseDependency --templateDelims "[[,]]"
           go tool swag fmt
           if [ -n "$(git status --porcelain)" ]; then
             echo "swag fmt changed these files. Run 'task gen-docs' and commit the result."
