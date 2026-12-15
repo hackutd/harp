@@ -51,11 +51,10 @@ export function DemoBanner() {
   return (
     <aside
       aria-label="Demo notice"
-      data-demo-banner={other ? "signed-in" : "signed-out"}
-      className="pointer-events-none fixed inset-x-0 z-[100] flex justify-center px-2 max-sm:top-[max(0.375rem,env(safe-area-inset-top))] sm:bottom-3"
+      className="pointer-events-none fixed inset-x-0 z-[1000] flex justify-center px-2 max-sm:top-[max(0.375rem,env(safe-area-inset-top))] sm:bottom-3"
     >
-      <div className="pointer-events-auto flex max-w-full items-center gap-2 rounded-full border border-white/15 bg-neutral-900/95 py-1 pr-1 pl-3 text-[11px] leading-none whitespace-nowrap text-white shadow-lg backdrop-blur sm:text-xs">
-        <span className="py-1">
+      <div className="pointer-events-auto flex max-w-full items-center gap-2 rounded-full border border-white/15 bg-neutral-900/70 py-1 pr-1 pl-3.5 text-xs leading-none whitespace-nowrap text-white shadow-lg backdrop-blur-md sm:py-1.5 sm:pr-1.5 sm:pl-4 sm:text-sm">
+        <span className="py-1.5">
           <span className="font-semibold text-amber-300">Demo.</span>
           <span className="max-sm:hidden"> Not a real event.</span> Data resets
           every {formatInterval(demo.reset_hours)}
@@ -66,7 +65,7 @@ export function DemoBanner() {
             type="button"
             disabled={pending !== null}
             onClick={() => void handleSwitch(other)}
-            className="rounded-full bg-white px-2.5 py-1 font-medium text-neutral-900 hover:bg-white/85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-60"
+            className="rounded-full bg-white/90 px-3 py-1.5 font-medium text-neutral-900 hover:bg-white/85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-60"
           >
             {pending ? "Switching..." : `Switch to ${ROLE_LABEL[other]}`}
           </button>
