@@ -181,42 +181,53 @@ var faqTemplate = []seedFAQ{
 }
 
 type seedScheduleItem struct {
-	Name        string
-	Description string
-	Location    string
-	Tags        []string
-	// StartHour is hours after the event start; DurationMins is its length.
-	StartHour    float64
-	DurationMins int
+	Name     string
+	Location string
+	Tags     []string
+	// Day 0 is the first day (Saturday at the real event), 1 the second;
+	// Hour and Min are Central wall-clock time.
+	Day, Hour, Min int
+	DurationMins   int
 }
 
-// A 42-hour event running from Friday evening through Sunday midday, expressed
-// as offsets from timeline.eventStart so it always straddles "now".
+// HackUTD 2026's production schedule (November 7-8), moved onto the seeded
+// event's two days so it always straddles "now".
 var scheduleTemplate = []seedScheduleItem{
-	{"Check-In Opens", "Pick up your badge and swag bag in the atrium.", "Atrium", []string{"Logistics"}, 0, 120},
-	{"Opening Ceremony", "Welcome, rules, prize categories, and sponsor introductions.", "Main Stage", []string{"Ceremony"}, 2, 45},
-	{"Team Formation Mixer", "Arrive solo, leave with a team. Facilitated speed-matching.", "Atrium", []string{"Activity"}, 3, 60},
-	{"Friday Dinner", "Tacos, including vegan and halal options.", "Dining Hall", []string{"Food"}, 4, 90},
-	{"Workshop: Intro to AI Agents", "Build a tool-calling agent from scratch. No prior ML needed.", "Room 2.410", []string{"Workshop"}, 5, 90},
-	{"Workshop: Git for Teams", "Branching, rebasing, and how not to lose your Saturday to a merge conflict.", "Room 2.412", []string{"Workshop"}, 5, 60},
-	{"Sponsor Booths Open", "Meridian, Northwind, Copperline, and friends. Come collect stickers.", "Exhibit Hall", []string{"Sponsor"}, 6, 240},
-	{"Hacking Begins", "The clock starts. 36 hours on it.", "Everywhere", []string{"Ceremony"}, 6, 15},
-	{"Midnight Snack", "Pizza, obviously.", "Dining Hall", []string{"Food"}, 11, 60},
-	{"Cup Stacking Tournament", "Low stakes, high drama. Winner takes a mechanical keyboard.", "Atrium", []string{"Activity"}, 12, 60},
-	{"Quiet Room Opens", "Lights down, phones on silent. Bring your own sleeping bag.", "Room 1.204", []string{"Logistics"}, 13, 480},
-	{"Saturday Breakfast", "Breakfast tacos and a great deal of coffee.", "Dining Hall", []string{"Food"}, 16, 90},
-	{"Workshop: Deploying Your Demo", "Get your project on the internet before judging, not during it.", "Room 2.410", []string{"Workshop"}, 18, 75},
-	{"Copperline Hardware Lab", "Soldering irons, servos, and someone who knows how to use them.", "Hardware Lab", []string{"Sponsor", "Workshop"}, 19, 180},
-	{"Saturday Lunch", "Sandwich bar with gluten-free and vegan options.", "Dining Hall", []string{"Food"}, 21, 90},
-	{"Foxglove Design Desk", "Bring your UI. Leave with opinions.", "Exhibit Hall", []string{"Sponsor"}, 22, 180},
-	{"Capture the Flag", "Halcyon Security's side event. Beginner-friendly categories included.", "Room 2.520", []string{"Activity", "Sponsor"}, 23, 240},
-	{"Workshop: Pitching in Three Minutes", "How to demo so judges remember you.", "Room 2.412", []string{"Workshop"}, 25, 60},
-	{"Saturday Dinner", "Barbecue, with a substantial vegetarian spread.", "Dining Hall", []string{"Food"}, 27, 90},
-	{"Late Night Karaoke", "Optional. Strongly encouraged.", "Main Stage", []string{"Activity"}, 30, 120},
-	{"Sunday Breakfast", "Bagels and the last of the cold brew.", "Dining Hall", []string{"Food"}, 38, 60},
-	{"Submissions Due", "Hard deadline. Devpost closes and does not reopen.", "Everywhere", []string{"Logistics"}, 39, 15},
-	{"Judging Round One", "Every team demos to three judges at their table.", "Exhibit Hall", []string{"Ceremony"}, 39.5, 90},
-	{"Track Judging", "Sponsor tracks judged separately by the sponsoring team.", "Exhibit Hall", []string{"Sponsor", "Ceremony"}, 40.5, 60},
-	{"Closing Ceremony & Prizes", "Finalist demos on the main stage, then awards.", "Main Stage", []string{"Ceremony"}, 41.5, 45},
-	{"Teardown", "Help us fold tables and we will love you forever.", "Everywhere", []string{"Logistics"}, 42, 60},
+	{"Walk-ins", "ECSW", []string{"Optional"}, 0, 6, 0, 300},
+	{"Check-in", "ECSW", []string{"Required"}, 0, 8, 0, 120},
+	{"Sponsor Fair", "ECSW Atrium", []string{"Company Events"}, 0, 8, 0, 120},
+	{"Teambuilding", "ECSW 1.355", []string{"Optional"}, 0, 9, 30, 45},
+	{"Extended Check-in", "ECSW", []string{"Required"}, 0, 10, 0, 60},
+	{"Opening Ceremony", "ATEC Auditorium", []string{"Required"}, 0, 10, 45, 75},
+	{"Hacking Starts", "", []string{"Required"}, 0, 12, 0, 15},
+	{"Lunch", "ECSW Courtyard", []string{"Food"}, 0, 12, 15, 75},
+	{"T-Mobile Fireside Chat", "ECSW 1.315", []string{"Workshops"}, 0, 13, 30, 50},
+	{"PNC Workshop", "ECSW 1.365", []string{"Workshops"}, 0, 14, 30, 45},
+	{"Afterlife Mocktail Bar", "ECSW Bird's Nest", []string{"For Fun"}, 0, 15, 0, 180},
+	{"Orion Humanoid Robot", "", []string{}, 0, 15, 0, 120},
+	{"8090 Workshop", "ECSW 1.355", []string{"Workshops"}, 0, 15, 30, 40},
+	{"NMC Workshop", "ECSW 1.365", []string{"Workshops"}, 0, 16, 20, 45},
+	{"EOG Workshop", "ECSW 1.355", []string{"Workshops"}, 0, 17, 15, 45},
+	{"Goldman Workshop", "ECSW 1.365", []string{"Workshops"}, 0, 18, 10, 45},
+	{"CapitalOne Switch Competition", "ECSW 4.210 (The Bridge)", []string{"Company Events"}, 0, 18, 45, 60},
+	{"MLH Workshop", "ECSW 1.355", []string{"Workshops"}, 0, 19, 0, 60},
+	{"Dinner Presented by AT&T", "ECSW Atrium", []string{"Food"}, 0, 19, 30, 120},
+	{"Influencer Panel", "ECSW 1.355", []string{"For Fun"}, 0, 20, 0, 60},
+	{"HackUTD Olympics Presented by T-Mobile", "ECSW 1.315", []string{"For Fun"}, 0, 21, 30, 60},
+	{"Spacetime Bot Tournament", "", []string{"Company Events"}, 0, 22, 45, 60},
+	{"Initial Devpost Deadline", "", []string{"Required"}, 0, 23, 0, 15},
+	{"Midnight Snack", "ECSW Atrium", []string{"Food"}, 0, 23, 30, 30},
+	{"Afterlife Ramen Bar", "ECSW Bird's Nest", []string{"Food"}, 1, 0, 0, 120},
+	{"Karaoke", "ECSW 1.355", []string{"For Fun"}, 1, 0, 0, 75},
+	{"Coffee Cart", "ECSW Atrium", []string{"Food"}, 1, 7, 0, 180},
+	{"Breakfast", "ECSW Atrium", []string{"Food"}, 1, 9, 0, 90},
+	{"Canvas Painting", "ECSW Bird's Nest", []string{"For Fun"}, 1, 9, 0, 120},
+	{"Puppy Petting", "ECSW", []string{"For Fun"}, 1, 9, 0, 120},
+	{"Reminder: Submissions Due at 12:00", "", []string{"Required"}, 1, 11, 45, 15},
+	{"Lunch", "ECSW Atrium", []string{"Food"}, 1, 12, 0, 60},
+	{"Judging", "ECSW and ECSS", []string{"Required"}, 1, 13, 0, 180},
+	{"Hardware Returns (not MLH)", "ECSW 1.160", []string{"Optional"}, 1, 16, 0, 60},
+	{"Closing Ceremony", "ATEC Auditorium", []string{"Required"}, 1, 17, 0, 60},
+	{"Hardware Returns (not MLH)", "ECSW 1.160", []string{"Optional"}, 1, 18, 0, 120},
+	{"SWAG DROP!!!", "ECSW Atrium", []string{"Required"}, 1, 18, 0, 60},
 }
