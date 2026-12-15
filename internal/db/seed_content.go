@@ -23,17 +23,24 @@ func seedContent(db *sql.DB, superAdminIDs []string, apps []seededApp, tl timeli
 func seedSchedule(db *sql.DB, tl timeline) []string {
 	tx := mustBegin(db)
 
+	// Production's sixth tag; the migrations seed the other five.
+	mustExec(tx, "insert schedule tag", `
+		INSERT INTO schedule_tags (name, color, display_order)
+		VALUES ('Optional', 'yellow', 5)
+		ON CONFLICT DO NOTHING`)
+
+	y, m, d := tl.eventStart.Date()
 	ids := make([]string, 0, len(scheduleTemplate))
 	for _, item := range scheduleTemplate {
-		start := tl.eventStart.Add(time.Duration(item.StartHour * float64(time.Hour)))
+		start := time.Date(y, m, d+item.Day, item.Hour, item.Min, 0, 0, eventZone)
 		end := start.Add(time.Duration(item.DurationMins) * time.Minute)
 
 		var id string
 		err := tx.QueryRow(`
-			INSERT INTO schedule (event_name, description, start_time, end_time, location, tags)
-			VALUES ($1, $2, $3, $4, $5, $6)
+			INSERT INTO schedule (event_name, start_time, end_time, location, tags)
+			VALUES ($1, $2, $3, $4, $5)
 			RETURNING id`,
-			item.Name, item.Description, start, end, item.Location, store.StringArray(item.Tags),
+			item.Name, start, end, item.Location, store.StringArray(item.Tags),
 		).Scan(&id)
 		if err != nil {
 			log.Fatalf("failed to insert schedule item %q: %v", item.Name, err)
@@ -88,18 +95,21 @@ type seedNotification struct {
 	LinkSchedule int
 }
 
+// Offsets count from 6 AM on the first day; links index scheduleTemplate.
 var notificationTemplate = []seedNotification{
-	{"Check-in is open", "Head to the atrium with your student ID to grab your badge.", nil, ptr("hacker"), 0.25, true, -1},
-	{"Opening ceremony starts in 15 minutes", "Main stage. Come find a seat.", nil, nil, 1.75, true, 1},
-	{"Dinner is served", "Tacos in the dining hall. Vegan and halal trays are on the left.", nil, ptr("hacker"), 4, true, 3},
+	{"Check-in is open", "Head to ECSW with your student ID to grab your badge.", nil, ptr("hacker"), 2, true, 1},
+	{"Opening ceremony starts in 15 minutes", "ATEC Auditorium. Come find a seat.", nil, nil, 4.5, true, 5},
 	{"Volunteer shift change", "Second shift, please check in with the ops desk.", nil, ptr("admin"), 5, true, -1},
+	{"Hacking starts in 15 minutes", "The clock starts at noon. Lunch follows in the ECSW Courtyard.", nil, nil, 5.75, true, 6},
 
-	{"Midnight snack", "Pizza in the dining hall while it lasts.", nil, ptr("hacker"), 11, false, 8},
-	{"Saturday breakfast", "Breakfast tacos and coffee are out.", nil, ptr("hacker"), 16, false, 11},
-	{"Deploy workshop starting", "Room 2.410. Bring the thing you have not deployed yet.", ptr("https://example.com/deploy-workshop"), ptr("hacker"), 18, false, 12},
-	{"Submissions close in one hour", "Get your Devpost entry in. The deadline is hard.", nil, ptr("hacker"), 38, false, -1},
-	{"Judges briefing", "Exhibit hall, back corner. Rubrics will be handed out.", nil, ptr("admin"), 39, false, -1},
-	{"Closing ceremony", "Main stage. Finalist demos, then prizes.", nil, nil, 41.25, false, 24},
+	{"MLH workshop starting", "Head to ECSW 1.355.", ptr("https://example.com/mlh-workshop"), ptr("hacker"), 13, false, 17},
+	{"Dinner is served", "Dinner presented by AT&T is out in the ECSW Atrium.", nil, ptr("hacker"), 13.5, false, 18},
+	{"Initial Devpost deadline in 15 minutes", "Get a draft submission in. You can keep editing until noon tomorrow.", nil, ptr("hacker"), 16.75, false, 22},
+	{"Midnight snack", "In the ECSW Atrium while it lasts.", nil, ptr("hacker"), 17.5, false, 23},
+	{"Breakfast", "Breakfast is out in the ECSW Atrium, and the coffee cart is open.", nil, ptr("hacker"), 27, false, 27},
+	{"Submissions close in one hour", "Get your Devpost entry in. The deadline is hard.", nil, ptr("hacker"), 29, false, 30},
+	{"Judges briefing", "ECSW, back corner. Rubrics will be handed out.", nil, ptr("admin"), 30.5, false, -1},
+	{"Closing ceremony", "ATEC Auditorium. Finalist demos, then prizes.", nil, nil, 34.75, false, 34},
 }
 
 func seedScheduledNotifications(db *sql.DB, superAdminIDs, scheduleIDs []string, tl timeline) {

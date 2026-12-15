@@ -230,9 +230,15 @@ export default function Login() {
     window.location.assign(DEMO_HOME[role]);
   };
 
+  // Until /demo answers we don't know which sign-in to draw; a black frame
+  // keeps the demo from flashing the Zero Day form first.
+  if (!demo) {
+    return <main aria-busy className="min-h-svh bg-black" />;
+  }
+
   // The demo's sign-in: magic links are never delivered there, so the email
   // form is replaced by the two seeded accounts.
-  if (demo?.enabled) {
+  if (demo.enabled) {
     return (
       <main className="font-satoshi flex min-h-svh items-center justify-center bg-black px-5 py-12 text-white">
         <div className="w-full max-w-sm rounded-xl border border-white/10 bg-[#0d0d0d] p-6">

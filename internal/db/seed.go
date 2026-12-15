@@ -5,6 +5,7 @@ import (
 	"log"
 	"math/rand"
 	"time"
+	_ "time/tzdata" // the API runs from a scratch image with no zoneinfo
 
 	"github.com/hackutd/harp/internal/store"
 )
@@ -38,11 +39,12 @@ func between(start, end time.Time) time.Time {
 }
 
 // timeline anchors every generated timestamp to a single event window that
-// straddles "now": the hackathon started yesterday evening and ends tomorrow
-// midday. That is the only arrangement where all of the super admin surfaces
-// have data at once -- the schedule has both past and upcoming events, scans
-// and sent notifications sit in the past, pending notifications sit in the
-// future, and a walk-in queue makes sense at all.
+// straddles "now": the hackathon opened at 6 AM Central, 6 to 30 hours ago,
+// and ends at 8 PM the next day, like HackUTD 2026. That is the only
+// arrangement where all of the super admin surfaces have data at once -- the
+// schedule has both past and upcoming events, scans and sent notifications sit
+// in the past, pending notifications sit in the future, and a walk-in queue
+// makes sense at all.
 type timeline struct {
 	now        time.Time
 	eventStart time.Time
@@ -53,10 +55,22 @@ type timeline struct {
 	rsvpClose  time.Time
 }
 
+// eventZone is the clock the seeded schedule is written in.
+var eventZone = func() *time.Location {
+	loc, err := time.LoadLocation("America/Chicago")
+	if err != nil {
+		log.Fatalf("failed to load event time zone: %v", err)
+	}
+	return loc
+}()
+
 func newTimeline(now time.Time) timeline {
-	day := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-	eventStart := day.Add(-6 * time.Hour) // yesterday 18:00
-	eventEnd := day.Add(36 * time.Hour)   // tomorrow 12:00
+	local := now.In(eventZone)
+	eventStart := time.Date(local.Year(), local.Month(), local.Day(), 6, 0, 0, 0, eventZone)
+	if local.Sub(eventStart) < 6*time.Hour {
+		eventStart = eventStart.AddDate(0, 0, -1)
+	}
+	eventEnd := time.Date(eventStart.Year(), eventStart.Month(), eventStart.Day()+1, 20, 0, 0, 0, eventZone)
 
 	appDue := eventStart.AddDate(0, 0, -21)
 	return timeline{
