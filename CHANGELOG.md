@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.31.0](https://github.com/hackutd/harp/compare/v0.30.0...v0.31.0) (2026-12-15)
+
+
+### Features
+
+* **demo:** add ENV=demo mode for a public demo deployment ([#371](https://github.com/hackutd/harp/issues/371)) ([75ad2ed](https://github.com/hackutd/harp/commit/75ad2ed717c80d24811f8b1e2d0c69395109dd97))
+* **demo:** show Poyo with prod's starters and no model ([#378](https://github.com/hackutd/harp/issues/378)) ([f4ceddd](https://github.com/hackutd/harp/commit/f4cedddb8931233acaa61fae6426b8475256e330))
+* **hackathons:** scope settings and roles per hackathon ([#369](https://github.com/hackutd/harp/issues/369)) ([e9010b9](https://github.com/hackutd/harp/commit/e9010b90d57d0e17f25c7cd2489eef8846a4535a))
+
+
+### Bug Fixes
+
+* **admin:** open the applicants page on the status filter ([#379](https://github.com/hackutd/harp/issues/379)) ([81880f8](https://github.com/hackutd/harp/commit/81880f83ea951b5f2ce2506358d706b6671bc2c3))
+* **demo:** make the demo notice a small translucent overlay, at the top on mobile ([#375](https://github.com/hackutd/harp/issues/375)) ([bc2b179](https://github.com/hackutd/harp/commit/bc2b179064dc281dc598880a45d4ab69aed24293))
+* **demo:** skip the login flash and seed the 2026 schedule ([#376](https://github.com/hackutd/harp/issues/376)) ([e6e10de](https://github.com/hackutd/harp/commit/e6e10de102c05da307d4ae46b04f9288d58a07e9))
+* **deps:** patch Go 1.27.5, x/net, chi, otel and react-router ([#370](https://github.com/hackutd/harp/issues/370)) ([e1c47e0](https://github.com/hackutd/harp/commit/e1c47e06e4f58f9c89dd667c9471e236150f3eef))
+* **docs:** render the Swagger spec when descriptions contain {{ ([#377](https://github.com/hackutd/harp/issues/377)) ([a4f56a0](https://github.com/hackutd/harp/commit/a4f56a0df708088632128a612dc08a6d282cff61))
+
 ## [0.30.0](https://github.com/hackutd/harp/compare/v0.29.0...v0.30.0) (2026-11-07)
 
 
