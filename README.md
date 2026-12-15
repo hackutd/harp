@@ -6,7 +6,13 @@
     <img src=".github/assets/harp-web-demo.webp" alt="Harp web portal walkthrough: hacker application, hardware, 3D prints, then the admin and sponsor portals" width="70%" />
     <img src=".github/assets/harp-mobile-demo.webp" alt="Harp hacker portal walkthrough on a phone" width="26%" />
   </p>
-  <p><strong>A reusable foundation for running a hackathon</strong></p>
+  <p>
+    <strong>Try the live demo: <a href="https://harp-demo.hackutd.co">harp-demo.hackutd.co</a></strong>
+  </p>
+  <p>
+    API docs: <a href="https://harp-demo.hackutd.co/v1/swagger/index.html#/">harp-demo.hackutd.co/v1/swagger</a>
+    (username <code>admin</code>, password <code>password</code>)
+  </p>
 </div>
 
 <h3 align="center"><strong>Harp ran HackUTD 2026: 6,000+ accounts, 1,200+ hackers on the day of the event.</strong></h3>
