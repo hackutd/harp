@@ -665,3 +665,22 @@ func TestChatSwitchedOff(t *testing.T) {
 	assert.Equal(t, "chat assistant is turned off", chatError(t, rr))
 	assert.False(t, fetchChatStatus(t, app).Enabled, "the portal hides the chat")
 }
+
+func TestChatDemoWithoutModelAnswersWithTheFixedReply(t *testing.T) {
+	app := newChatTestApp(t, noModel(t))
+	app.config.env = envDemo
+	app.config.chat.apiKey = ""
+	settings := app.store.Settings.(*storemock.MockSettingsStore)
+	settings.On("GetChatEnabled", mock.Anything).Return(true, nil)
+	settings.On("GetChatRequestsPerHour", mock.Anything).Return(2, nil)
+	expectNotBlocked(app)
+	app.store.ChatStarters.(*storemock.MockChatStartersStore).On("List", mock.Anything).Return([]store.ChatStarter{}, nil)
+
+	assert.True(t, fetchChatStatus(t, app).Enabled, "the demo shows Poyo without a model")
+
+	for range 3 {
+		rr := postChat(app, newTestUser(), chatQuestion)
+		checkResponseCode(t, http.StatusOK, rr.Code)
+		assert.Equal(t, ChatResponse{Reply: chatDemoReply, Remaining: 2}, decodeChat(t, rr), "nothing is spent")
+	}
+}

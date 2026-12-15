@@ -146,6 +146,7 @@ func clean(db *sql.DB) {
 	mustExec(tx, "clean schedule", "DELETE FROM schedule")
 	mustExec(tx, "clean sponsors", "DELETE FROM sponsors")
 	mustExec(tx, "clean faqs", "DELETE FROM faqs")
+	mustExec(tx, "clean chat starters", "DELETE FROM chat_starters")
 	mustExec(tx, "clean seeded users",
 		"DELETE FROM users WHERE supertokens_user_id LIKE $1", seedUserPrefix+"%")
 
