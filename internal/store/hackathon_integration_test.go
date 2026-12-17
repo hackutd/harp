@@ -177,3 +177,112 @@ func TestIntegrationListHackathons(t *testing.T) {
 		}
 	}
 }
+
+func TestIntegrationApplicationsArePerHackathon(t *testing.T) {
+	db := integrationDB(t)
+	t.Cleanup(func() { db.Close() })
+	seedIntegration(t, db)
+	ctx := context.Background()
+	other := otherHackathon(t, db)
+	inOther := WithHackathon(ctx, other)
+
+	// Dave applied, was accepted and RSVP'd, queued as a walk-in, and was
+	// reviewed only in the other hackathon.
+	const (
+		dave    = "55555555-5555-5555-5555-555555555555"
+		daveApp = "aaaaaaaa-0000-0000-0000-000000000005"
+		admin   = "44444444-4444-4444-4444-444444444444"
+	)
+	for _, stmt := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO users (id, supertokens_user_id, email, role) VALUES ($1, 'st-5', 'dave@example.com', 'hacker')`,
+			[]any{dave}},
+		{`INSERT INTO applications (id, hackathon_id, user_id, status, released_status, rsvp_status, responses, submitted_at)
+		  VALUES ($1, $2, $3, 'accepted', 'accepted', 'confirmed', '{"first_name":"Dave"}', NOW())`,
+			[]any{daveApp, other, dave}},
+		{`INSERT INTO walk_ins (hackathon_id, user_id) VALUES ($1, $2)`, []any{other, dave}},
+		{`INSERT INTO application_reviews (application_id, admin_id, vote, reviewed_at) VALUES ($1, $2, 'accept', NOW())`,
+			[]any{daveApp, admin}},
+		{`INSERT INTO decision_releases (hackathon_id, audience, statuses) VALUES ($1, 'everyone', '{accepted}')`,
+			[]any{other}},
+	} {
+		if _, err := db.ExecContext(ctx, stmt.sql, stmt.args...); err != nil {
+			t.Fatalf("%v\n%s", err, stmt.sql)
+		}
+	}
+
+	apps := &ApplicationsStore{db: db}
+	if _, err := apps.GetByUserID(ctx, dave); !errors.Is(err, ErrNotFound) {
+		t.Errorf("current GetByUserID(dave) err = %v, want ErrNotFound", err)
+	}
+	if a, err := apps.GetByUserID(inOther, dave); err != nil || a.ID != daveApp {
+		t.Errorf("other GetByUserID(dave) = (%v, %v), want %s", a, err, daveApp)
+	}
+	if _, err := apps.SetStatus(ctx, daveApp, StatusRejected); !errors.Is(err, ErrNotFound) {
+		t.Errorf("current SetStatus(dave's app) err = %v, want ErrNotFound", err)
+	}
+	if stats, err := apps.GetStats(ctx); err != nil || stats.TotalApplications != 3 {
+		t.Errorf("current GetStats = (%+v, %v), want 3 applications", stats, err)
+	}
+	if stats, err := apps.GetStats(inOther); err != nil || stats.TotalApplications != 1 {
+		t.Errorf("other GetStats = (%+v, %v), want 1 application", stats, err)
+	}
+	listed, err := apps.List(ctx, ApplicationListFilters{}, nil, DirectionForward, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range listed.Applications {
+		if a.ID == daveApp {
+			t.Error("current List includes the other hackathon's application")
+		}
+	}
+
+	walkIns := &WalkInsStore{db: db}
+	if st, err := walkIns.State(ctx, dave); err != nil || st != WalkInNone {
+		t.Errorf("current walk-in State(dave) = (%v, %v), want none", st, err)
+	}
+	if st, err := walkIns.State(inOther, dave); err != nil || st != WalkInQueued {
+		t.Errorf("other walk-in State(dave) = (%v, %v), want queued", st, err)
+	}
+
+	// Other areas' RSVP gate reads this hackathon's application.
+	hardware := &HardwareStore{db: db}
+	if e, err := hardware.Eligibility(ctx, dave); err != nil || e.Member {
+		t.Errorf("current hardware Eligibility(dave) = (%+v, %v), want not a member", e, err)
+	}
+	if e, err := hardware.Eligibility(inOther, dave); err != nil || !e.Member {
+		t.Errorf("other hardware Eligibility(dave) = (%+v, %v), want a member", e, err)
+	}
+
+	reviews := &ApplicationReviewsStore{db: db}
+	completed := func(ctx context.Context) int {
+		t.Helper()
+		board, err := reviews.GetLeaderboard(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range board {
+			if r.AdminID == admin {
+				return r.Completed
+			}
+		}
+		t.Fatal("admin missing from the leaderboard")
+		return 0
+	}
+	if n := completed(ctx); n != 0 {
+		t.Errorf("current leaderboard: admin completed %d, want 0", n)
+	}
+	if n := completed(inOther); n != 1 {
+		t.Errorf("other leaderboard: admin completed %d, want 1", n)
+	}
+
+	releases := &DecisionReleasesStore{db: db}
+	if list, err := releases.List(ctx); err != nil || len(list) != 0 {
+		t.Errorf("current releases = (%d, %v), want none", len(list), err)
+	}
+	if list, err := releases.List(inOther); err != nil || len(list) != 1 {
+		t.Errorf("other releases = (%d, %v), want 1", len(list), err)
+	}
+}

@@ -365,10 +365,14 @@ func (s *ApplicationsStore) GetByID(ctx context.Context, id string) (*Applicatio
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	query := `SELECT ` + applicationSelectCols + ` FROM applications WHERE id = $1`
+	query, args, err := bindHackathon(ctx, s.db,
+		`SELECT `+applicationSelectCols+` FROM applications WHERE id = $1 AND hackathon_id = @hackathon_id`, id)
+	if err != nil {
+		return nil, err
+	}
 
 	var app Application
-	err := scanApplication(s.db.QueryRowContext(ctx, query, id), &app)
+	err = scanApplication(s.db.QueryRowContext(ctx, query, args...), &app)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
@@ -383,10 +387,14 @@ func (s *ApplicationsStore) GetByUserID(ctx context.Context, userID string) (*Ap
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	query := `SELECT ` + applicationSelectCols + ` FROM applications WHERE user_id = $1`
+	query, args, err := bindHackathon(ctx, s.db,
+		`SELECT `+applicationSelectCols+` FROM applications WHERE user_id = $1 AND hackathon_id = @hackathon_id`, userID)
+	if err != nil {
+		return nil, err
+	}
 
 	var app Application
-	err := scanApplication(s.db.QueryRowContext(ctx, query, userID), &app)
+	err = scanApplication(s.db.QueryRowContext(ctx, query, args...), &app)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
@@ -401,13 +409,16 @@ func (s *ApplicationsStore) Create(ctx context.Context, app *Application) error 
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	query := `
-		INSERT INTO applications (user_id)
-		VALUES ($1)
+	query, args, err := bindHackathon(ctx, s.db, `
+		INSERT INTO applications (hackathon_id, user_id)
+		VALUES (@hackathon_id, $1)
 		RETURNING id, status, responses, created_at, updated_at, rsvp_status, rsvp_responses, travel_status, travel_rsvp_status, travel_rsvp_responses
-	`
+	`, app.UserID)
+	if err != nil {
+		return err
+	}
 
-	err := s.db.QueryRowContext(ctx, query, app.UserID).Scan(
+	err = s.db.QueryRowContext(ctx, query, args...).Scan(
 		&app.ID, &app.Status, &app.Responses,
 		&app.CreatedAt, &app.UpdatedAt,
 		&app.RSVPStatus, &app.RSVPResponses,
@@ -415,7 +426,7 @@ func (s *ApplicationsStore) Create(ctx context.Context, app *Application) error 
 		&app.TravelRSVPStatus, &app.TravelRSVPResponses,
 	)
 	if err != nil {
-		if strings.Contains(err.Error(), "applications_user_id_key") {
+		if isUniqueViolation(err) {
 			return ErrConflict
 		}
 		return err
@@ -432,14 +443,15 @@ func (s *ApplicationsStore) Update(ctx context.Context, app *Application) error 
 		UPDATE applications SET
 			responses = $2,
 			resume_path = $3
-		WHERE id = $1
+		WHERE id = $1 AND hackathon_id = @hackathon_id
 		RETURNING updated_at
 	`
+	query, args, err := bindHackathon(ctx, s.db, query, app.ID, app.Responses, app.ResumePath)
+	if err != nil {
+		return err
+	}
 
-	err := s.db.QueryRowContext(ctx, query,
-		app.ID,
-		app.Responses, app.ResumePath,
-	).Scan(&app.UpdatedAt)
+	err = s.db.QueryRowContext(ctx, query, args...).Scan(&app.UpdatedAt)
 
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -470,11 +482,15 @@ func (s *ApplicationsStore) Submit(ctx context.Context, app *Application, travel
 		        WHEN $2::text != '' AND responses->($2::text) = 'true'::jsonb THEN 'pending'::travel_status
 		        ELSE 'not_requested'::travel_status
 		    END
-		WHERE id = $1 AND status = 'draft'
+		WHERE id = $1 AND hackathon_id = @hackathon_id AND status = 'draft'
 		RETURNING status, submitted_at, updated_at, travel_status
 	`
+	query, args, err := bindHackathon(ctx, s.db, query, app.ID, travelOptInFieldID)
+	if err != nil {
+		return err
+	}
 
-	err := s.db.QueryRowContext(ctx, query, app.ID, travelOptInFieldID).Scan(
+	err = s.db.QueryRowContext(ctx, query, args...).Scan(
 		&app.Status, &app.SubmittedAt, &app.UpdatedAt, &app.TravelStatus,
 	)
 	if err != nil {
@@ -497,11 +513,16 @@ func (s *ApplicationsStore) SubmitRSVP(ctx context.Context, app *Application) er
 	query := `
 		UPDATE applications
 		SET rsvp_status = $2, rsvp_responses = $3, rsvp_submitted_at = NOW()
-		WHERE id = $1 AND status = 'accepted' AND released_status = 'accepted' AND rsvp_status = 'pending'
+		WHERE id = $1 AND hackathon_id = @hackathon_id
+		  AND status = 'accepted' AND released_status = 'accepted' AND rsvp_status = 'pending'
 		RETURNING rsvp_status, rsvp_responses, rsvp_submitted_at, updated_at
 	`
+	query, args, err := bindHackathon(ctx, s.db, query, app.ID, app.RSVPStatus, app.RSVPResponses)
+	if err != nil {
+		return err
+	}
 
-	err := s.db.QueryRowContext(ctx, query, app.ID, app.RSVPStatus, app.RSVPResponses).Scan(
+	err = s.db.QueryRowContext(ctx, query, args...).Scan(
 		&app.RSVPStatus, &app.RSVPResponses, &app.RSVPSubmittedAt, &app.UpdatedAt,
 	)
 	if err != nil {
@@ -522,7 +543,7 @@ func (s *ApplicationsStore) WithdrawRSVP(ctx context.Context, app *Application) 
 	query := `
 		UPDATE applications
 		SET rsvp_status = 'withdrawn', updated_at = NOW()
-		WHERE id = $1 AND status = 'accepted' AND rsvp_status = 'confirmed'
+		WHERE id = $1 AND hackathon_id = @hackathon_id AND status = 'accepted' AND rsvp_status = 'confirmed'
 		  AND NOT EXISTS (
 			SELECT 1 FROM scans
 			WHERE user_id = applications.user_id AND scan_type IN (` + checkInScanTypesSQL + `)
@@ -530,7 +551,12 @@ func (s *ApplicationsStore) WithdrawRSVP(ctx context.Context, app *Application) 
 		RETURNING rsvp_status, updated_at
 	`
 
-	err := s.db.QueryRowContext(ctx, query, app.ID).Scan(&app.RSVPStatus, &app.UpdatedAt)
+	query, args, err := bindHackathon(ctx, s.db, query, app.ID)
+	if err != nil {
+		return err
+	}
+
+	err = s.db.QueryRowContext(ctx, query, args...).Scan(&app.RSVPStatus, &app.UpdatedAt)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrConflict // Not confirmed, or already checked in
@@ -550,11 +576,15 @@ func (s *ApplicationsStore) ForfeitPendingRSVPs(ctx context.Context, ids []strin
 	query := `
 		UPDATE applications
 		SET rsvp_status = 'forfeited', updated_at = NOW()
-		WHERE id = ANY($1::uuid[]) AND status = 'accepted' AND released_status = 'accepted'
-		  AND rsvp_status = 'pending'
+		WHERE id = ANY($1::uuid[]) AND hackathon_id = @hackathon_id
+		  AND status = 'accepted' AND released_status = 'accepted' AND rsvp_status = 'pending'
 	`
+	query, args, err := bindHackathon(ctx, s.db, query, ids)
+	if err != nil {
+		return 0, err
+	}
 
-	res, err := s.db.ExecContext(ctx, query, ids)
+	res, err := s.db.ExecContext(ctx, query, args...)
 	if err != nil {
 		return 0, err
 	}
@@ -576,11 +606,16 @@ func (s *ApplicationsStore) Admit(ctx context.Context, userID, admittedBy string
 
 	// decision_release_id is cleared so undoing an earlier release can't take
 	// the acceptance back.
+	hid, err := hackathonID(ctx, tx)
+	if err != nil {
+		return err
+	}
+
 	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO applications (user_id, status, submitted_at, responses,
+		INSERT INTO applications (hackathon_id, user_id, status, submitted_at, responses,
 		                          released_status, decision_released_at, rsvp_status, rsvp_submitted_at)
-		VALUES ($1, 'accepted', NOW(), '{}', 'accepted', NOW(), 'confirmed', NOW())
-		ON CONFLICT (user_id) DO UPDATE
+		VALUES ($2, $1, 'accepted', NOW(), '{}', 'accepted', NOW(), 'confirmed', NOW())
+		ON CONFLICT (hackathon_id, user_id) DO UPDATE
 		SET status = 'accepted',
 		    submitted_at = COALESCE(applications.submitted_at, NOW()),
 		    released_status = 'accepted',
@@ -589,14 +624,14 @@ func (s *ApplicationsStore) Admit(ctx context.Context, userID, admittedBy string
 		    rsvp_status = 'confirmed',
 		    rsvp_submitted_at = COALESCE(applications.rsvp_submitted_at, NOW()),
 		    updated_at = NOW()
-	`, userID); err != nil {
+	`, userID, hid); err != nil {
 		return err
 	}
 
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE walk_ins SET promoted_at = NOW(), promoted_by = $2
-		WHERE user_id = $1 AND promoted_at IS NULL
-	`, userID, admittedBy); err != nil {
+		WHERE user_id = $1 AND hackathon_id = $3 AND promoted_at IS NULL
+	`, userID, admittedBy, hid); err != nil {
 		return err
 	}
 
@@ -615,13 +650,17 @@ func (s *ApplicationsStore) SubmitTravelRSVP(ctx context.Context, app *Applicati
 	query := `
 		UPDATE applications
 		SET travel_rsvp_status = $2, travel_rsvp_responses = $3, travel_receipt_paths = $4, travel_rsvp_submitted_at = NOW()
-		WHERE id = $1 AND status = 'accepted' AND rsvp_status = 'confirmed'
+		WHERE id = $1 AND hackathon_id = @hackathon_id AND status = 'accepted' AND rsvp_status = 'confirmed'
 		  AND travel_status = 'approved' AND released_travel_status = 'approved'
 		  AND travel_rsvp_status = 'pending'
 		RETURNING travel_rsvp_status, travel_rsvp_responses, travel_receipt_paths, travel_rsvp_submitted_at, updated_at
 	`
+	query, args, err := bindHackathon(ctx, s.db, query, app.ID, app.TravelRSVPStatus, app.TravelRSVPResponses, app.TravelReceiptPaths)
+	if err != nil {
+		return err
+	}
 
-	err := s.db.QueryRowContext(ctx, query, app.ID, app.TravelRSVPStatus, app.TravelRSVPResponses, app.TravelReceiptPaths).Scan(
+	err = s.db.QueryRowContext(ctx, query, args...).Scan(
 		&app.TravelRSVPStatus, &app.TravelRSVPResponses, &app.TravelReceiptPaths, &app.TravelRSVPSubmittedAt, &app.UpdatedAt,
 	)
 	if err != nil {
@@ -756,6 +795,12 @@ func (s *ApplicationsStore) List(
 		return fmt.Sprintf("$%d", len(args))
 	}
 
+	hid, err := hackathonID(ctx, s.db)
+	if err != nil {
+		return nil, err
+	}
+	conds = append(conds, "a.hackathon_id = "+param(hid))
+
 	if filters.Status != nil {
 		conds = append(conds, "a.status = "+param(*filters.Status)+"::application_status")
 	}
@@ -827,10 +872,7 @@ func (s *ApplicationsStore) List(
 		}
 	}
 
-	where := ""
-	if len(conds) > 0 {
-		where = "WHERE " + strings.Join(conds, "\n\t\t\t  AND ")
-	}
+	where := "WHERE " + strings.Join(conds, "\n\t\t\t  AND ")
 
 	orderDir := "DESC"
 	if asc {
@@ -950,11 +992,15 @@ func (s *ApplicationsStore) SetStatus(ctx context.Context, id string, status App
 		    released_travel_amount_cents = CASE WHEN $2::application_status IN ('draft', 'submitted') THEN NULL ELSE released_travel_amount_cents END,
 		    decision_release_id = CASE WHEN $2::application_status IN ('draft', 'submitted') THEN NULL ELSE decision_release_id END,
 		    decision_released_at = CASE WHEN $2::application_status IN ('draft', 'submitted') THEN NULL ELSE decision_released_at END
-		WHERE id = $1
+		WHERE id = $1 AND hackathon_id = @hackathon_id
 		RETURNING ` + applicationSelectCols
+	query, args, err := bindHackathon(ctx, s.db, query, id, status)
+	if err != nil {
+		return nil, err
+	}
 
 	var app Application
-	err := scanApplication(s.db.QueryRowContext(ctx, query, id, status), &app)
+	err = scanApplication(s.db.QueryRowContext(ctx, query, args...), &app)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
@@ -978,11 +1024,15 @@ func (s *ApplicationsStore) SetRSVPStatus(ctx context.Context, id string, status
 		    rsvp_submitted_at = CASE WHEN $2::rsvp_status IN ('confirmed', 'declined')
 		        THEN COALESCE(rsvp_submitted_at, NOW()) ELSE rsvp_submitted_at END,
 		    updated_at = NOW()
-		WHERE id = $1
+		WHERE id = $1 AND hackathon_id = @hackathon_id
 		RETURNING ` + applicationSelectCols
+	query, args, err := bindHackathon(ctx, s.db, query, id, status)
+	if err != nil {
+		return nil, err
+	}
 
 	var app Application
-	if err := scanApplication(s.db.QueryRowContext(ctx, query, id, status), &app); err != nil {
+	if err := scanApplication(s.db.QueryRowContext(ctx, query, args...), &app); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
@@ -1011,14 +1061,20 @@ func (s *ApplicationsStore) ReleaseDecision(ctx context.Context, id string) (*Ap
 		    announcement_email_sent_at = CASE WHEN a.released_status IS DISTINCT FROM a.status
 		        THEN NULL ELSE a.announcement_email_sent_at END,
 		    updated_at = NOW()
-		WHERE a.id = $1 AND a.status IN ('accepted', 'waitlisted', 'rejected')
+		WHERE a.id = $1 AND a.hackathon_id = $2 AND a.status IN ('accepted', 'waitlisted', 'rejected')
 		RETURNING ` + applicationSelectCols
 
+	hid, err := hackathonID(ctx, s.db)
+	if err != nil {
+		return nil, err
+	}
+
 	var app Application
-	err := scanApplication(s.db.QueryRowContext(ctx, query, id), &app)
+	err = scanApplication(s.db.QueryRowContext(ctx, query, id, hid), &app)
 	if errors.Is(err, sql.ErrNoRows) {
 		var exists bool
-		if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM applications WHERE id = $1)`, id).Scan(&exists); err != nil {
+		if err := s.db.QueryRowContext(ctx,
+			`SELECT EXISTS (SELECT 1 FROM applications WHERE id = $1 AND hackathon_id = $2)`, id, hid).Scan(&exists); err != nil {
 			return nil, err
 		}
 		if !exists {
@@ -1055,17 +1111,22 @@ func (s *ApplicationsStore) SetTravelStatus(ctx context.Context, id string, stat
 		        ELSE NULL::bigint
 		    END,
 		    updated_at = NOW()
-		WHERE id = $1
+		WHERE id = $1 AND hackathon_id = $4
 		  AND travel_status != 'not_requested'
 		  AND status IN ('submitted', 'accepted', 'waitlisted')
 		  AND (travel_rsvp_status = 'pending' OR travel_status = $2::travel_status)
 		RETURNING ` + applicationSelectCols
 
+	hid, err := hackathonID(ctx, s.db)
+	if err != nil {
+		return nil, err
+	}
+
 	var app Application
-	err := scanApplication(s.db.QueryRowContext(ctx, query, id, status, approvedAmountCents), &app)
+	err = scanApplication(s.db.QueryRowContext(ctx, query, id, status, approvedAmountCents, hid), &app)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, s.travelStatusConflict(ctx, id)
+			return nil, s.travelStatusConflict(ctx, id, hid)
 		}
 		return nil, err
 	}
@@ -1075,7 +1136,7 @@ func (s *ApplicationsStore) SetTravelStatus(ctx context.Context, id string, stat
 
 // travelStatusConflict inspects the row a SetTravelStatus update did not match
 // so the caller can report which guard rejected the decision.
-func (s *ApplicationsStore) travelStatusConflict(ctx context.Context, id string) error {
+func (s *ApplicationsStore) travelStatusConflict(ctx context.Context, id, hid string) error {
 	var (
 		appStatus        ApplicationStatus
 		travelStatus     TravelStatus
@@ -1083,7 +1144,7 @@ func (s *ApplicationsStore) travelStatusConflict(ctx context.Context, id string)
 	)
 
 	err := s.db.QueryRowContext(ctx,
-		`SELECT status, travel_status, travel_rsvp_status FROM applications WHERE id = $1`, id,
+		`SELECT status, travel_status, travel_rsvp_status FROM applications WHERE id = $1 AND hackathon_id = $2`, id, hid,
 	).Scan(&appStatus, &travelStatus, &travelRSVPStatus)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -1122,7 +1183,7 @@ func (s *ApplicationsStore) ResetRSVP(ctx context.Context, id string) (*Applicat
 		    travel_rsvp_submitted_at = NULL,
 		    travel_receipt_paths = '{}',
 		    updated_at = NOW()
-		WHERE id = $1
+		WHERE id = $1 AND hackathon_id = $2
 		RETURNING ` + applicationSelectCols
 
 	return s.resetRSVPState(ctx, id, query)
@@ -1139,17 +1200,23 @@ func (s *ApplicationsStore) ResetTravelRSVP(ctx context.Context, id string) (*Ap
 		    travel_rsvp_submitted_at = NULL,
 		    travel_receipt_paths = '{}',
 		    updated_at = NOW()
-		WHERE id = $1
+		WHERE id = $1 AND hackathon_id = $2
 		RETURNING ` + applicationSelectCols
 
 	return s.resetRSVPState(ctx, id, query)
 }
 
-// resetRSVPState runs an RSVP reset, reading the receipt paths inside the same
-// transaction so the caller never deletes objects for an update that rolled back.
+// resetRSVPState runs an RSVP reset (query takes the id and the hackathon),
+// reading the receipt paths inside the same transaction so the caller never
+// deletes objects for an update that rolled back.
 func (s *ApplicationsStore) resetRSVPState(ctx context.Context, id string, query string) (*Application, []string, error) {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
+
+	hid, err := hackathonID(ctx, s.db)
+	if err != nil {
+		return nil, nil, err
+	}
 
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -1159,7 +1226,7 @@ func (s *ApplicationsStore) resetRSVPState(ctx context.Context, id string, query
 
 	var receiptPaths StringArray
 	err = tx.QueryRowContext(ctx,
-		`SELECT travel_receipt_paths FROM applications WHERE id = $1 FOR UPDATE`, id,
+		`SELECT travel_receipt_paths FROM applications WHERE id = $1 AND hackathon_id = $2 FOR UPDATE`, id, hid,
 	).Scan(&receiptPaths)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -1169,7 +1236,7 @@ func (s *ApplicationsStore) resetRSVPState(ctx context.Context, id string, query
 	}
 
 	var app Application
-	if err := scanApplication(tx.QueryRowContext(ctx, query, id), &app); err != nil {
+	if err := scanApplication(tx.QueryRowContext(ctx, query, id, hid), &app); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil, ErrNotFound
 		}
@@ -1208,10 +1275,15 @@ func (s *ApplicationsStore) GetStats(ctx context.Context) (*ApplicationStats, er
 			SELECT DISTINCT user_id FROM scans
 			WHERE scan_type IN (` + checkInScanTypesSQL + `)
 		) c ON c.user_id = a.user_id
+		WHERE a.hackathon_id = @hackathon_id
 	`
+	query, args, err := bindHackathon(ctx, s.db, query)
+	if err != nil {
+		return nil, err
+	}
 
 	var stats ApplicationStats
-	err := s.db.QueryRowContext(ctx, query).Scan(
+	err = s.db.QueryRowContext(ctx, query, args...).Scan(
 		&stats.TotalApplications,
 		&stats.Submitted,
 		&stats.Accepted,
@@ -1253,16 +1325,21 @@ func (s *ApplicationsStore) GetTimeline(ctx context.Context, tz string) ([]Appli
 		FROM (
 			SELECT (created_at AT TIME ZONE $1)::date AS day, 1 AS started, 0 AS submitted
 			FROM applications
+			WHERE hackathon_id = @hackathon_id
 			UNION ALL
 			SELECT (submitted_at AT TIME ZONE $1)::date, 0, 1
 			FROM applications
-			WHERE submitted_at IS NOT NULL
+			WHERE hackathon_id = @hackathon_id AND submitted_at IS NOT NULL
 		) events
 		GROUP BY day
 		ORDER BY day
 	`
+	query, args, err := bindHackathon(ctx, s.db, query, tz)
+	if err != nil {
+		return nil, err
+	}
 
-	rows, err := s.db.QueryContext(ctx, query, tz)
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, timezoneError(err)
 	}
@@ -1380,10 +1457,15 @@ func (s *ApplicationsStore) GetFormOperationsStats(ctx context.Context) (*FormOp
 			SELECT user_id, MIN(scanned_at) AS checked_in_at FROM scans
 			WHERE scan_type IN (` + checkInScanTypesSQL + `)
 			GROUP BY user_id
-		) c ON c.user_id = a.user_id`
+		) c ON c.user_id = a.user_id
+		WHERE a.hackathon_id = @hackathon_id`
+	query, args, err := bindHackathon(ctx, s.db, query)
+	if err != nil {
+		return nil, err
+	}
 
 	var stats FormOperationsStats
-	err := s.db.QueryRowContext(ctx, query).Scan(
+	err = s.db.QueryRowContext(ctx, query, args...).Scan(
 		&stats.Applications.Started,
 		&stats.Applications.Drafts,
 		&stats.Applications.Submitted,
@@ -1453,13 +1535,18 @@ func (s *ApplicationsStore) GetCheckInEligibility(ctx context.Context, userID st
 	query := `
 		SELECT a.status, a.rsvp_status,
 		       EXISTS (SELECT 1 FROM walk_ins w
-		               WHERE w.user_id = a.user_id AND w.promoted_at IS NOT NULL)
+		               WHERE w.user_id = a.user_id AND w.hackathon_id = a.hackathon_id
+		                 AND w.promoted_at IS NOT NULL)
 		FROM applications a
-		WHERE a.user_id = $1
+		WHERE a.user_id = $1 AND a.hackathon_id = @hackathon_id
 	`
+	query, args, err := bindHackathon(ctx, s.db, query, userID)
+	if err != nil {
+		return nil, err
+	}
 
 	var eligibility CheckInEligibility
-	err := s.db.QueryRowContext(ctx, query, userID).Scan(
+	err = s.db.QueryRowContext(ctx, query, args...).Scan(
 		&eligibility.Status, &eligibility.RSVPStatus, &eligibility.PromotedWalkIn,
 	)
 	if err != nil {
@@ -1480,12 +1567,16 @@ func (s *ApplicationsStore) SetMealGroup(ctx context.Context, id string, mealGro
 		UPDATE applications
 		SET meal_group = COALESCE(meal_group, $2),
 		    updated_at = CASE WHEN meal_group IS NULL THEN NOW() ELSE updated_at END
-		WHERE id = $1
+		WHERE id = $1 AND hackathon_id = @hackathon_id
 		RETURNING meal_group
 	`
+	query, args, err := bindHackathon(ctx, s.db, query, id, mealGroup)
+	if err != nil {
+		return nil, err
+	}
 
 	var assigned *string
-	err := s.db.QueryRowContext(ctx, query, id, mealGroup).Scan(&assigned)
+	err = s.db.QueryRowContext(ctx, query, args...).Scan(&assigned)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -1501,8 +1592,14 @@ func (s *ApplicationsStore) GetMealGroupByUserID(ctx context.Context, userID str
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
+	query, args, err := bindHackathon(ctx, s.db,
+		`SELECT meal_group FROM applications WHERE user_id = $1 AND hackathon_id = @hackathon_id`, userID)
+	if err != nil {
+		return nil, err
+	}
+
 	var mealGroup *string
-	err := s.db.QueryRowContext(ctx, "SELECT meal_group FROM applications WHERE user_id = $1", userID).Scan(&mealGroup)
+	err = s.db.QueryRowContext(ctx, query, args...).Scan(&mealGroup)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -1592,12 +1689,16 @@ func (s *ApplicationsStore) GetDecisionEmailRecipients(ctx context.Context, stat
 		       a.released_status
 		FROM applications a
 		INNER JOIN users u ON a.user_id = u.id
-		WHERE a.released_status = ANY($1::application_status[])`
-	args := []any{statusValues}
+		WHERE a.hackathon_id = $1 AND a.released_status = ANY($2::application_status[])`
+	hid, err := hackathonID(ctx, s.db)
+	if err != nil {
+		return nil, err
+	}
+	args := []any{hid, statusValues}
 
 	if releaseID != "" {
 		args = append(args, releaseID)
-		query += "\n\t\t  AND a.decision_release_id = $2"
+		query += "\n\t\t  AND a.decision_release_id = $3"
 	}
 
 	if onlyUnsent {
@@ -1655,9 +1756,13 @@ func (s *ApplicationsStore) SetDecisionEmailSent(ctx context.Context, applicatio
 	query := `
 		UPDATE applications
 		SET ` + column + ` = ` + value + `
-		WHERE id = ANY($1::uuid[])`
+		WHERE id = ANY($1::uuid[]) AND hackathon_id = @hackathon_id`
+	query, args, err := bindHackathon(ctx, s.db, query, applicationIDs)
+	if err != nil {
+		return err
+	}
 
-	_, err = s.db.ExecContext(ctx, query, applicationIDs)
+	_, err = s.db.ExecContext(ctx, query, args...)
 	return err
 }
 
@@ -1671,11 +1776,15 @@ func (s *ApplicationsStore) CountSubmittedByStatus(ctx context.Context, before t
 	query := `
 		SELECT status, COUNT(*)
 		FROM applications
-		WHERE submitted_at <= $1
+		WHERE hackathon_id = @hackathon_id AND submitted_at <= $1
 		GROUP BY status
 	`
+	query, args, err := bindHackathon(ctx, s.db, query, before)
+	if err != nil {
+		return nil, err
+	}
 
-	rows, err := s.db.QueryContext(ctx, query, before)
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -1712,10 +1821,15 @@ func (s *ApplicationsStore) GetDecisionEmailStats(ctx context.Context) (*Decisio
 			COUNT(*) FILTER (WHERE released_status IN ('accepted', 'waitlisted', 'rejected')) AS announcement_total,
 			COUNT(*) FILTER (WHERE released_status IN ('accepted', 'waitlisted', 'rejected') AND announcement_email_sent_at IS NOT NULL) AS announcement_sent
 		FROM applications
+		WHERE hackathon_id = @hackathon_id
 	`
+	query, args, err := bindHackathon(ctx, s.db, query)
+	if err != nil {
+		return nil, err
+	}
 
 	var stats DecisionEmailStats
-	err := s.db.QueryRowContext(ctx, query).Scan(
+	err = s.db.QueryRowContext(ctx, query, args...).Scan(
 		&stats.Accepted.Total, &stats.Accepted.Sent,
 		&stats.Waitlisted.Total, &stats.Waitlisted.Sent,
 		&stats.Rejected.Total, &stats.Rejected.Sent,

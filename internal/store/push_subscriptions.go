@@ -117,11 +117,15 @@ func (s *PushSubscriptionsStore) ListByMealGroup(ctx context.Context, group stri
 		SELECT ps.id, ps.user_id, ps.endpoint, ps.p256dh, ps.auth, ps.user_agent, ps.created_at, ps.updated_at
 		FROM push_subscriptions ps
 		INNER JOIN users u ON u.id = ps.user_id
-		INNER JOIN applications a ON a.user_id = u.id
+		INNER JOIN applications a ON a.user_id = u.id AND a.hackathon_id = @hackathon_id
 		WHERE u.role = 'hacker' AND a.meal_group = $1
 	`
+	query, args, err := bindHackathon(ctx, s.db, query, group)
+	if err != nil {
+		return nil, err
+	}
 
-	rows, err := s.db.QueryContext(ctx, query, group)
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}

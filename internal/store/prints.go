@@ -242,17 +242,22 @@ func (s *PrintsStore) attachTeams(ctx context.Context, jobs []PrintJob) error {
 		byID[jobs[i].ID] = &jobs[i]
 	}
 
-	rows, err := s.db.QueryContext(ctx, `
+	query, args, err := bindHackathon(ctx, s.db, `
 		SELECT m.job_id, u.id, u.email, a.responses->>'first_name', a.responses->>'last_name',
 		       EXISTS (SELECT 1 FROM scans s WHERE s.user_id = u.id AND s.scan_type IN (`+checkInScanTypesSQL+`)),
 		       u.photo_path, u.profile_picture_url
 		FROM print_job_members m
 		JOIN print_jobs j ON j.id = m.job_id
 		JOIN users u ON u.id = m.user_id
-		LEFT JOIN applications a ON a.user_id = u.id
+		LEFT JOIN applications a ON a.user_id = u.id AND a.hackathon_id = @hackathon_id
 		WHERE m.job_id = ANY($1::uuid[])
 		ORDER BY u.id = j.requester_id DESC, u.email
 	`, ids)
+	if err != nil {
+		return err
+	}
+
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return err
 	}
@@ -271,7 +276,11 @@ func (s *PrintsStore) attachTeams(ctx context.Context, jobs []PrintJob) error {
 
 // listJobs runs printJobSelect with a WHERE/ORDER tail and attaches teams.
 func (s *PrintsStore) listJobs(ctx context.Context, tail string, args ...any) ([]PrintJob, error) {
-	rows, err := s.db.QueryContext(ctx, printJobSelect+tail, args...)
+	query, args, err := bindHackathon(ctx, s.db, printJobSelect+tail, args...)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -507,7 +516,7 @@ func (s *PrintsStore) List(ctx context.Context, filter, q string) ([]PrintJob, e
 		  AND ($1 = '' OR j.file_name ILIKE '%' || $1 || '%' OR t.name ILIKE '%' || $1 || '%' OR EXISTS (
 		      SELECT 1 FROM print_job_members m
 		      JOIN users u ON u.id = m.user_id
-		      LEFT JOIN applications a ON a.user_id = m.user_id
+		      LEFT JOIN applications a ON a.user_id = m.user_id AND a.hackathon_id = @hackathon_id
 		      WHERE m.job_id = j.id
 		        AND (u.email ILIKE '%' || $1 || '%'
 		             OR concat_ws(' ', a.responses->>'first_name', a.responses->>'last_name') ILIKE '%' || $1 || '%')))

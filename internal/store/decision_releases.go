@@ -154,6 +154,10 @@ func (s *DecisionReleasesStore) Preview(ctx context.Context, filter DecisionRele
 	if err != nil {
 		return nil, err
 	}
+	hid, err := hackathonID(ctx, s.db)
+	if err != nil {
+		return nil, err
+	}
 
 	query := `
 		SELECT a.status,
@@ -163,7 +167,8 @@ func (s *DecisionReleasesStore) Preview(ctx context.Context, filter DecisionRele
 		       COUNT(*) FILTER (WHERE a.released_status = a.status AND NOT ` + travelChangedSQL + `),
 		       COUNT(*) FILTER (WHERE a.released_status <> a.status AND a.rsvp_status <> 'pending')
 		FROM applications a
-		WHERE a.status IN ('accepted', 'waitlisted', 'rejected', 'submitted')
+		WHERE a.hackathon_id = ` + param(hid) + `
+		  AND a.status IN ('accepted', 'waitlisted', 'rejected', 'submitted')
 		  AND ` + audience + `
 		GROUP BY a.status`
 
@@ -215,6 +220,11 @@ func (s *DecisionReleasesStore) Create(ctx context.Context, filter DecisionRelea
 		return nil, err
 	}
 
+	hid, err := hackathonID(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+
 	release := &DecisionRelease{
 		Audience:         filter.Audience,
 		Statuses:         filter.Statuses,
@@ -222,16 +232,16 @@ func (s *DecisionReleasesStore) Create(ctx context.Context, filter DecisionRelea
 		ReleasedBy:       &releasedBy,
 	}
 	err = tx.QueryRowContext(ctx, `
-		INSERT INTO decision_releases (released_by, audience, statuses, priority_deadline)
-		VALUES ($1, $2, $3::application_status[], $4)
+		INSERT INTO decision_releases (hackathon_id, released_by, audience, statuses, priority_deadline)
+		VALUES ($5, $1, $2, $3::application_status[], $4)
 		RETURNING id, created_at`,
-		releasedBy, filter.Audience, statusStrings(filter.Statuses), filter.PriorityDeadline,
+		releasedBy, filter.Audience, statusStrings(filter.Statuses), filter.PriorityDeadline, hid,
 	).Scan(&release.ID, &release.CreatedAt)
 	if err != nil {
 		return nil, err
 	}
 
-	args := []any{release.ID, statusStrings(filter.Statuses)}
+	args := []any{release.ID, statusStrings(filter.Statuses), hid}
 	param := func(v any) string {
 		args = append(args, v)
 		return fmt.Sprintf("$%d", len(args))
@@ -251,7 +261,7 @@ func (s *DecisionReleasesStore) Create(ctx context.Context, filter DecisionRelea
 			       a.decision_release_id, a.decision_released_at,
 			       a.decision_email_sent_at, a.announcement_email_sent_at
 			FROM applications a
-			WHERE a.status = ANY($2::application_status[])
+			WHERE a.hackathon_id = $3 AND a.status = ANY($2::application_status[])
 			  AND ` + audience + `
 			  AND ` + releasePendingSQL + `
 			FOR UPDATE
@@ -329,9 +339,14 @@ func (s *DecisionReleasesStore) List(ctx context.Context) ([]DecisionRelease, er
 		FROM decision_releases r
 		LEFT JOIN users rb ON rb.id = r.released_by
 		LEFT JOIN users ub ON ub.id = r.undone_by
+		WHERE r.hackathon_id = @hackathon_id
 		ORDER BY r.created_at DESC, r.id DESC`
+	query, args, err := bindHackathon(ctx, s.db, query)
+	if err != nil {
+		return nil, err
+	}
 
-	rows, err := s.db.QueryContext(ctx, query)
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -376,19 +391,24 @@ func (s *DecisionReleasesStore) Undo(ctx context.Context, id string, undoneBy st
 		return err
 	}
 
+	hid, err := hackathonID(ctx, tx)
+	if err != nil {
+		return err
+	}
+
 	var latest string
 	err = tx.QueryRowContext(ctx, `
 		SELECT id FROM decision_releases
-		WHERE undone_at IS NULL
+		WHERE hackathon_id = $1 AND undone_at IS NULL
 		ORDER BY created_at DESC, id DESC
-		LIMIT 1`).Scan(&latest)
+		LIMIT 1`, hid).Scan(&latest)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
 	if latest != id {
 		var exists bool
 		if err := tx.QueryRowContext(ctx,
-			`SELECT EXISTS (SELECT 1 FROM decision_releases WHERE id = $1)`, id,
+			`SELECT EXISTS (SELECT 1 FROM decision_releases WHERE id = $1 AND hackathon_id = $2)`, id, hid,
 		).Scan(&exists); err != nil {
 			return err
 		}

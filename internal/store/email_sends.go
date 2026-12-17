@@ -99,7 +99,7 @@ func (s *EmailSendsStore) Recipients(ctx context.Context, audience EmailAudience
 			       ` + fmt.Sprintf(alreadySent, "e.email::citext") + `
 			FROM unnest(` + param(normalizeEmails(audience.Emails)) + `::text[]) AS e(email)
 			LEFT JOIN users u ON u.email = e.email::citext
-			LEFT JOIN applications a ON a.user_id = u.id
+			LEFT JOIN applications a ON a.user_id = u.id AND a.hackathon_id = @hackathon_id
 			ORDER BY 1`
 	} else {
 		conds := []string{"TRUE"}
@@ -122,14 +122,18 @@ func (s *EmailSendsStore) Recipients(ctx context.Context, audience EmailAudience
 			conds = append(conds, "EXISTS (SELECT 1 FROM scans sc WHERE sc.user_id = u.id AND sc.scan_type = ANY("+param(audience.ScanTypes)+"::text[]))")
 		}
 		if audience.WalkIn != nil {
-			conds = append(conds, "EXISTS (SELECT 1 FROM walk_ins w WHERE w.user_id = u.id) = "+param(*audience.WalkIn))
+			conds = append(conds, "EXISTS (SELECT 1 FROM walk_ins w WHERE w.user_id = u.id AND w.hackathon_id = @hackathon_id) = "+param(*audience.WalkIn))
 		}
 		query = `
 			SELECT u.email, u.id, a.responses->>'first_name', ` + fmt.Sprintf(alreadySent, "u.email") + `
 			FROM users u
-			LEFT JOIN applications a ON a.user_id = u.id
+			LEFT JOIN applications a ON a.user_id = u.id AND a.hackathon_id = @hackathon_id
 			WHERE ` + strings.Join(conds, " AND ") + `
 			ORDER BY u.email`
+	}
+	query, args, err := bindHackathon(ctx, s.db, query, args...)
+	if err != nil {
+		return nil, err
 	}
 
 	rows, err := s.db.QueryContext(ctx, query, args...)

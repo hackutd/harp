@@ -104,6 +104,7 @@ Every store method:
 4. `RowsAffected() == 0` on UPDATE/DELETE → `ErrNotFound`.
 5. INSERT/UPDATE uses `RETURNING` clause to populate generated fields (`id`, `created_at`, `updated_at`) on the input pointer.
 6. Unique-constraint violations → `ErrConflict` (check via `pgconn.PgError` code `23505`, or `strings.Contains(err.Error(), "<constraint_name>")`).
+7. A table with `hackathon_id` (and every join onto one) is filtered by the call's hackathon: write `@hackathon_id` in the SQL and run it through `query, args, err := bindHackathon(ctx, s.db, query, args...)`, or use `hid, err := hackathonID(ctx, tx)` as a numbered parameter. Inserts set `hackathon_id` the same way.
 
 ### Mock Store Pattern
 

@@ -129,9 +129,10 @@ func sponsorApplicantFrom(sponsorID string, param func(any) string) string {
 }
 
 // sponsorConds builds the WHERE predicates for q. Every field key and value is
-// bound as a parameter, never spliced into the SQL.
+// bound as a parameter, never spliced into the SQL. The query goes through
+// bindHackathon.
 func sponsorConds(q SponsorApplicantQuery, param func(any) string) []string {
-	conds := []string{"a.status <> 'draft'"}
+	conds := []string{"a.hackathon_id = " + hackathonParam, "a.status <> 'draft'"}
 	// Sharing a profile at this sponsor's booth counts as consent to them alone.
 	booth := `EXISTS (SELECT 1 FROM sponsor_booth_shares b
 		WHERE b.user_id = a.user_id AND b.sponsor_id = NULLIF(` + param(q.SponsorID) + `::text, '')::uuid)`
@@ -281,6 +282,10 @@ func (s *ApplicationsStore) ListForSponsor(
 		WHERE %s
 		ORDER BY a.created_at %s, a.id %s
 		LIMIT %s`, from, strings.Join(conds, " AND "), orderDir, orderDir, param(limit+1))
+	query, args, err := bindHackathon(ctx, s.db, query, args...)
+	if err != nil {
+		return nil, err
+	}
 
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -333,10 +338,13 @@ func (s *ApplicationsStore) countForSponsor(ctx context.Context, q SponsorApplic
 	}
 	joins := sponsorApplicantJoins(q.SponsorID, param)
 	conds := sponsorConds(q, param)
-	err = s.db.QueryRowContext(ctx, `
+	query, args, err := bindHackathon(ctx, s.db, `
 		SELECT count(*), count(a.resume_path)`+joins+`
-		WHERE `+strings.Join(conds, " AND "), args...,
-	).Scan(&total, &withResume)
+		WHERE `+strings.Join(conds, " AND "), args...)
+	if err != nil {
+		return 0, 0, err
+	}
+	err = s.db.QueryRowContext(ctx, query, args...).Scan(&total, &withResume)
 	return total, withResume, err
 }
 
@@ -356,6 +364,10 @@ func (s *ApplicationsStore) ListAllForSponsor(ctx context.Context, q SponsorAppl
 		WHERE %s
 		ORDER BY a.responses->>'last_name', a.responses->>'first_name', a.id
 		LIMIT %s`, from, strings.Join(conds, " AND "), param(max))
+	query, args, err := bindHackathon(ctx, s.db, query, args...)
+	if err != nil {
+		return nil, err
+	}
 
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -384,6 +396,10 @@ func (s *ApplicationsStore) ListResumesForSponsor(ctx context.Context, q Sponsor
 		WHERE %s
 		ORDER BY a.created_at, a.id
 		LIMIT %s OFFSET %s`, from, strings.Join(conds, " AND "), param(limit), param(offset))
+	query, args, err := bindHackathon(ctx, s.db, query, args...)
+	if err != nil {
+		return nil, err
+	}
 
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -407,14 +423,18 @@ func (s *ApplicationsStore) StatsForSponsor(ctx context.Context, consentField st
 	joins := sponsorApplicantJoins(sponsorID, param)
 	conds := sponsorConds(SponsorApplicantQuery{ConsentField: consentField, SponsorID: sponsorID}, param)
 
-	var stats SponsorApplicantStats
-	err := s.db.QueryRowContext(ctx, `
+	query, args, err := bindHackathon(ctx, s.db, `
 		SELECT count(*),
 		       count(a.resume_path),
 		       count(st.application_id),
 		       count(vw.application_id)`+joins+`
-		WHERE `+strings.Join(conds, " AND "), args...,
-	).Scan(&stats.Total, &stats.WithResume, &stats.Starred, &stats.Viewed)
+		WHERE `+strings.Join(conds, " AND "), args...)
+	if err != nil {
+		return nil, err
+	}
+
+	var stats SponsorApplicantStats
+	err = s.db.QueryRowContext(ctx, query, args...).Scan(&stats.Total, &stats.WithResume, &stats.Starred, &stats.Viewed)
 	if err != nil {
 		return nil, err
 	}
@@ -436,7 +456,12 @@ func (s *ApplicationsStore) GetForSponsor(ctx context.Context, id string, consen
 	conds := sponsorConds(SponsorApplicantQuery{ConsentField: consentField, SponsorID: sponsorID}, param)
 	conds = append(conds, "a.id = "+param(id)+"::uuid")
 
-	rows, err := s.db.QueryContext(ctx, from+" WHERE "+strings.Join(conds, " AND "), args...)
+	query, args, err := bindHackathon(ctx, s.db, from+" WHERE "+strings.Join(conds, " AND "), args...)
+	if err != nil {
+		return nil, err
+	}
+
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}

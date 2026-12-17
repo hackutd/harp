@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strconv"
+	"strings"
 )
 
 type hackathonContextKey struct{}
@@ -35,6 +37,26 @@ func hackathonID(ctx context.Context, q queryRower) (string, error) {
 		return id, nil
 	}
 	return currentHackathonID(ctx, q)
+}
+
+// hackathonParam is how a query names ctx's hackathon; bindHackathon turns it
+// into a numbered parameter.
+const hackathonParam = "@hackathon_id"
+
+// bindHackathon binds ctx's hackathon as one more parameter after args and
+// points every @hackathon_id in query at it, so shared SQL fragments can filter
+// by hackathon wherever their own parameters are numbered. A query without one
+// (a fragment left out) comes back as is: Postgres refuses an unused parameter.
+func bindHackathon(ctx context.Context, q queryRower, query string, args ...any) (string, []any, error) {
+	if !strings.Contains(query, hackathonParam) {
+		return query, args, nil
+	}
+	hid, err := hackathonID(ctx, q)
+	if err != nil {
+		return "", nil, err
+	}
+	args = append(args, hid)
+	return strings.ReplaceAll(query, hackathonParam, "$"+strconv.Itoa(len(args))), args, nil
 }
 
 func currentHackathonID(ctx context.Context, q queryRower) (string, error) {
