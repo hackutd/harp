@@ -203,7 +203,7 @@ func TestIntegrationApplicationsArePerHackathon(t *testing.T) {
 		  VALUES ($1, $2, $3, 'accepted', 'accepted', 'confirmed', '{"first_name":"Dave"}', NOW())`,
 			[]any{daveApp, other, dave}},
 		{`INSERT INTO walk_ins (hackathon_id, user_id) VALUES ($1, $2)`, []any{other, dave}},
-		{`INSERT INTO application_reviews (application_id, admin_id, vote) VALUES ($1, $2, 'accept')`,
+		{`INSERT INTO application_reviews (application_id, admin_id, vote, reviewed_at) VALUES ($1, $2, 'accept', NOW())`,
 			[]any{daveApp, admin}},
 		{`INSERT INTO decision_releases (hackathon_id, audience, statuses) VALUES ($1, 'everyone', '{accepted}')`,
 			[]any{other}},
