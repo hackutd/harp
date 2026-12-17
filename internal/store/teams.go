@@ -65,12 +65,16 @@ const teamInviteSelect = `
 	FROM team_invites i
 	JOIN teams t ON t.id = i.team_id
 	JOIN users u ON u.id = i.invitee_id
-	LEFT JOIN applications a ON a.user_id = u.id
+	LEFT JOIN applications a ON a.user_id = u.id AND a.hackathon_id = @hackathon_id
 	LEFT JOIN users inv ON inv.id = i.inviter_id
-	LEFT JOIN applications ia ON ia.user_id = inv.id`
+	LEFT JOIN applications ia ON ia.user_id = inv.id AND ia.hackathon_id = @hackathon_id`
 
 func (s *TeamsStore) queryInvites(ctx context.Context, where string, args ...any) ([]TeamInvite, error) {
-	rows, err := s.db.QueryContext(ctx, teamInviteSelect+` WHERE `+where+` ORDER BY i.created_at`, args...)
+	query, args, err := bindHackathon(ctx, s.db, teamInviteSelect+` WHERE `+where+` ORDER BY i.created_at`, args...)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -102,16 +106,21 @@ func (s *TeamsStore) attachMembersAndInvites(ctx context.Context, teams []Team) 
 		byID[teams[i].ID] = &teams[i]
 	}
 
-	rows, err := s.db.QueryContext(ctx, `
+	query, args, err := bindHackathon(ctx, s.db, `
 		SELECT m.team_id, u.id, u.email, a.responses->>'first_name', a.responses->>'last_name',
 		       EXISTS (SELECT 1 FROM scans s WHERE s.user_id = u.id AND s.scan_type IN (`+checkInScanTypesSQL+`)),
 		       u.photo_path, u.profile_picture_url
 		FROM team_members m
 		JOIN users u ON u.id = m.user_id
-		LEFT JOIN applications a ON a.user_id = u.id
+		LEFT JOIN applications a ON a.user_id = u.id AND a.hackathon_id = @hackathon_id
 		WHERE m.team_id = ANY($1::uuid[])
 		ORDER BY m.joined_at, u.email
 	`, ids)
+	if err != nil {
+		return err
+	}
+
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return err
 	}
@@ -140,7 +149,11 @@ func (s *TeamsStore) attachMembersAndInvites(ctx context.Context, teams []Team) 
 }
 
 func (s *TeamsStore) queryTeams(ctx context.Context, tail string, args ...any) ([]Team, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT t.id, t.name, t.photo_path, t.created_at, t.updated_at FROM teams t `+tail, args...)
+	query, args, err := bindHackathon(ctx, s.db, `SELECT t.id, t.name, t.photo_path, t.created_at, t.updated_at FROM teams t `+tail, args...)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -501,7 +514,7 @@ func (s *TeamsStore) List(ctx context.Context, q string) ([]Team, error) {
 		   OR EXISTS (
 		       SELECT 1 FROM team_members m
 		       JOIN users u ON u.id = m.user_id
-		       LEFT JOIN applications a ON a.user_id = m.user_id
+		       LEFT JOIN applications a ON a.user_id = m.user_id AND a.hackathon_id = @hackathon_id
 		       WHERE m.team_id = t.id
 		         AND (u.email ILIKE '%' || $1 || '%'
 		              OR concat_ws(' ', a.responses->>'first_name', a.responses->>'last_name') ILIKE '%' || $1 || '%'))

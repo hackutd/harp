@@ -104,14 +104,18 @@ func (s *ApplicationReviewsStore) SubmitVote(ctx context.Context, reviewID strin
 		UPDATE application_reviews ar
 		SET vote = $3, travel_vote = $4, notes = $5, reviewed_at = NOW(), updated_at = NOW()
 		FROM applications a
-		WHERE ar.id = $1 AND ar.admin_id = $2 AND a.id = ar.application_id
+		WHERE ar.id = $1 AND ar.admin_id = $2 AND a.id = ar.application_id AND a.hackathon_id = @hackathon_id
 		  AND ((a.travel_status = 'not_requested') = ($4::boolean IS NULL))
 		RETURNING ar.id, ar.application_id, ar.admin_id, ar.vote, ar.travel_vote, ar.notes,
 		          ar.assigned_at, ar.reviewed_at, ar.created_at, ar.updated_at
 	`
+	query, args, err := bindHackathon(ctx, s.db, query, reviewID, adminID, vote, travelVote, notes)
+	if err != nil {
+		return nil, err
+	}
 
 	var review ApplicationReview
-	err := s.db.QueryRowContext(ctx, query, reviewID, adminID, vote, travelVote, notes).Scan(
+	err = s.db.QueryRowContext(ctx, query, args...).Scan(
 		&review.ID, &review.ApplicationID, &review.AdminID,
 		&review.Vote, &review.TravelVote, &review.Notes,
 		&review.AssignedAt, &review.ReviewedAt,
@@ -137,11 +141,15 @@ func (s *ApplicationReviewsStore) GetTravelStatusByReviewID(ctx context.Context,
 		SELECT a.travel_status
 		FROM application_reviews ar
 		JOIN applications a ON ar.application_id = a.id
-		WHERE ar.id = $1 AND ar.admin_id = $2
+		WHERE ar.id = $1 AND ar.admin_id = $2 AND a.hackathon_id = @hackathon_id
 	`
+	query, args, err := bindHackathon(ctx, s.db, query, reviewID, adminID)
+	if err != nil {
+		return "", err
+	}
 
 	var status TravelStatus
-	err := s.db.QueryRowContext(ctx, query, reviewID, adminID).Scan(&status)
+	err = s.db.QueryRowContext(ctx, query, args...).Scan(&status)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return "", ErrNotFound
@@ -178,11 +186,15 @@ func (s *ApplicationReviewsStore) GetPendingByAdminID(ctx context.Context, admin
 		FROM application_reviews ar
 		JOIN applications a ON ar.application_id = a.id
 		JOIN users u ON a.user_id = u.id
-		WHERE ar.admin_id = $1 AND ar.vote IS NULL AND a.status = 'submitted'
+		WHERE ar.admin_id = $1 AND ar.vote IS NULL AND a.status = 'submitted' AND a.hackathon_id = @hackathon_id
 		ORDER BY ar.assigned_at ASC, ar.id
 	`
+	query, args, err := bindHackathon(ctx, s.db, query, adminID)
+	if err != nil {
+		return nil, err
+	}
 
-	rows, err := s.db.QueryContext(ctx, query, adminID)
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -237,11 +249,15 @@ func (s *ApplicationReviewsStore) GetCompletedByAdminID(ctx context.Context, adm
 		FROM application_reviews ar
 		JOIN applications a ON ar.application_id = a.id
 		JOIN users u ON a.user_id = u.id
-		WHERE ar.admin_id = $1 AND ar.vote IS NOT NULL
+		WHERE ar.admin_id = $1 AND ar.vote IS NOT NULL AND a.hackathon_id = @hackathon_id
 		ORDER BY ar.reviewed_at DESC
 	`
+	query, args, err := bindHackathon(ctx, s.db, query, adminID)
+	if err != nil {
+		return nil, err
+	}
 
-	rows, err := s.db.QueryContext(ctx, query, adminID)
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -279,12 +295,17 @@ func (s *ApplicationReviewsStore) GetNotesByApplicationID(ctx context.Context, a
 	query := `
 		SELECT ar.admin_id, u.email, ar.notes, ar.created_at
 		FROM application_reviews ar
+		JOIN applications a ON a.id = ar.application_id AND a.hackathon_id = @hackathon_id
 		JOIN users u ON ar.admin_id = u.id
 		WHERE ar.application_id = $1 AND ar.notes IS NOT NULL AND ar.notes != ''
 		ORDER BY ar.created_at ASC
 	`
+	query, args, err := bindHackathon(ctx, s.db, query, applicationID)
+	if err != nil {
+		return nil, err
+	}
 
-	rows, err := s.db.QueryContext(ctx, query, applicationID)
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -330,15 +351,20 @@ func (s *ApplicationReviewsStore) GetLeaderboard(ctx context.Context) ([]Reviewe
 			COUNT(ar.id) FILTER (WHERE ar.travel_vote),
 			MAX(ar.reviewed_at)
 		FROM users u
-		LEFT JOIN applications a ON a.user_id = u.id
-		LEFT JOIN application_reviews ar ON ar.admin_id = u.id
-		LEFT JOIN applications ra ON ra.id = ar.application_id
+		LEFT JOIN applications a ON a.user_id = u.id AND a.hackathon_id = @hackathon_id
+		LEFT JOIN (application_reviews ar
+		           JOIN applications ra ON ra.id = ar.application_id AND ra.hackathon_id = @hackathon_id)
+		       ON ar.admin_id = u.id
 		WHERE u.role IN ('admin', 'super_admin')
 		GROUP BY u.id, a.id
 		ORDER BY completed DESC, u.email
 	`
+	query, args, err := bindHackathon(ctx, s.db, query)
+	if err != nil {
+		return nil, err
+	}
 
-	rows, err := s.db.QueryContext(ctx, query)
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -409,11 +435,16 @@ func (s *ApplicationReviewsStore) BatchAssign(ctx context.Context, reviewsPerApp
 		listed[entry.ID] = true
 	}
 
+	hid, err := hackathonID(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+
 	result := &BatchAssignmentResult{ReviewsPerApplication: reviewsPerApp}
 	removed, err := tx.ExecContext(ctx, `
 		DELETE FROM application_reviews ar
 		USING applications a
-		WHERE a.id = ar.application_id AND ar.vote IS NULL AND (
+		WHERE a.id = ar.application_id AND a.hackathon_id = $2 AND ar.vote IS NULL AND (
 			a.status <> 'submitted' OR NOT EXISTS (
 				SELECT 1 FROM users u
 				WHERE u.id = ar.admin_id AND (
@@ -422,7 +453,7 @@ func (s *ApplicationReviewsStore) BatchAssign(ctx context.Context, reviewsPerApp
 				)
 			)
 		)
-	`, disabledIDs)
+	`, disabledIDs, hid)
 	if err != nil {
 		return nil, err
 	}
@@ -438,9 +469,10 @@ func (s *ApplicationReviewsStore) BatchAssign(ctx context.Context, reviewsPerApp
 			NOT (u.role = 'super_admin' AND u.id::text = ANY($1::text[]))
 		FROM users u
 		LEFT JOIN application_reviews ar ON ar.admin_id = u.id AND ar.vote IS NULL
+			AND EXISTS (SELECT 1 FROM applications a WHERE a.id = ar.application_id AND a.hackathon_id = $2)
 		WHERE u.role IN ('admin', 'super_admin')
 		GROUP BY u.id
-	`, disabledIDs)
+	`, disabledIDs, hid)
 	if err != nil {
 		return nil, err
 	}
@@ -492,10 +524,10 @@ func (s *ApplicationReviewsStore) BatchAssign(ctx context.Context, reviewsPerApp
 
 	appRows, err := tx.QueryContext(ctx, `
 		SELECT id, user_id, reviews_assigned FROM applications
-		WHERE status = 'submitted' AND reviews_assigned < $1
+		WHERE hackathon_id = $2 AND status = 'submitted' AND reviews_assigned < $1
 		ORDER BY reviews_assigned, submitted_at, id
 		FOR UPDATE
-	`, reviewsPerApp)
+	`, reviewsPerApp, hid)
 	if err != nil {
 		return nil, err
 	}
@@ -653,14 +685,19 @@ func (s *ApplicationReviewsStore) ClaimForAdmin(ctx context.Context, adminID str
 		disabledIDs = disabledReviewerIDs(entries)
 	}
 
+	hid, err := hackathonID(ctx, tx)
+	if err != nil {
+		return 0, err
+	}
+
 	// Same visibility as GetPendingByAdminID: a pending review on an
 	// application that has since been decided is hidden, so it does not block.
 	var pending int
 	if err := tx.QueryRowContext(ctx, `
 		SELECT COUNT(*) FROM application_reviews ar
 		JOIN applications a ON a.id = ar.application_id
-		WHERE ar.admin_id = $1 AND ar.vote IS NULL AND a.status = 'submitted'
-	`, adminID).Scan(&pending); err != nil {
+		WHERE ar.admin_id = $1 AND ar.vote IS NULL AND a.status = 'submitted' AND a.hackathon_id = $2
+	`, adminID, hid).Scan(&pending); err != nil {
 		return 0, err
 	}
 	if pending > 0 {
@@ -674,7 +711,7 @@ func (s *ApplicationReviewsStore) ClaimForAdmin(ctx context.Context, adminID str
 		var applicationID string
 		err := tx.QueryRowContext(ctx, `
 			SELECT id FROM applications
-			WHERE status = 'submitted'
+			WHERE hackathon_id = $3 AND status = 'submitted'
 			  AND reviews_assigned < $1
 			  AND user_id != $2
 			  AND NOT EXISTS (
@@ -684,7 +721,7 @@ func (s *ApplicationReviewsStore) ClaimForAdmin(ctx context.Context, adminID str
 			ORDER BY reviews_assigned ASC, submitted_at ASC, id
 			LIMIT 1
 			FOR UPDATE SKIP LOCKED
-		`, reviewsPerApp, adminID).Scan(&applicationID)
+		`, reviewsPerApp, adminID, hid).Scan(&applicationID)
 		if err == nil {
 			inserted, err := tx.ExecContext(ctx, `
 				INSERT INTO application_reviews (application_id, admin_id)
@@ -717,14 +754,14 @@ func (s *ApplicationReviewsStore) ClaimForAdmin(ctx context.Context, adminID str
 				FROM application_reviews ar
 				JOIN applications a ON a.id = ar.application_id
 				JOIN users u ON u.id = ar.admin_id
-				WHERE ar.vote IS NULL AND a.status = 'submitted' AND ar.admin_id <> $1
+				WHERE ar.vote IS NULL AND a.status = 'submitted' AND a.hackathon_id = $4 AND ar.admin_id <> $1
 				GROUP BY u.id
 			)
 			SELECT ar.id
 			FROM application_reviews ar
 			JOIN applications a ON a.id = ar.application_id
 			JOIN holders h ON h.admin_id = ar.admin_id
-			WHERE ar.vote IS NULL AND a.status = 'submitted'
+			WHERE ar.vote IS NULL AND a.status = 'submitted' AND a.hackathon_id = $4
 			  AND a.user_id <> $1
 			  AND NOT EXISTS (
 			      SELECT 1 FROM application_reviews mine
@@ -734,7 +771,7 @@ func (s *ApplicationReviewsStore) ClaimForAdmin(ctx context.Context, adminID str
 			ORDER BY h.orphaned DESC, h.pending DESC, ar.assigned_at DESC, ar.id DESC
 			LIMIT 1
 			FOR UPDATE OF ar SKIP LOCKED
-		`, adminID, claimed, disabledIDs).Scan(&reviewID)
+		`, adminID, claimed, disabledIDs, hid).Scan(&reviewID)
 		if errors.Is(err, sql.ErrNoRows) {
 			break
 		}

@@ -144,17 +144,22 @@ func (s *DirectoryStore) GetStatus(ctx context.Context, userID string) (*Directo
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	var st DirectoryStatus
-	err := s.db.QueryRowContext(ctx, `
+	query, args, err := bindHackathon(ctx, s.db, `
 		SELECT
 			EXISTS (
 				SELECT 1 FROM applications a
-				LEFT JOIN walk_ins w ON w.user_id = a.user_id
-				WHERE a.user_id = $1 AND `+directoryMembership+`
+				LEFT JOIN walk_ins w ON w.user_id = a.user_id AND w.hackathon_id = a.hackathon_id
+				WHERE a.user_id = $1 AND a.hackathon_id = @hackathon_id AND `+directoryMembership+`
 			),
 			EXISTS (SELECT 1 FROM directory_profiles WHERE user_id = $1 AND welcomed_at IS NOT NULL),
 			(SELECT COUNT(*) FROM directory_connections WHERE addressee_id = $1 AND status = 'pending')
-	`, userID).Scan(&st.Member, &st.Welcomed, &st.PendingRequests)
+	`, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	var st DirectoryStatus
+	err = s.db.QueryRowContext(ctx, query, args...).Scan(&st.Member, &st.Welcomed, &st.PendingRequests)
 	if err != nil {
 		return nil, err
 	}
@@ -191,11 +196,12 @@ type DirectorySummary struct {
 	Companies []string
 }
 
-// directoryJoins pairs with directoryListed. It expects $1 to be the viewer.
+// directoryJoins pairs with directoryListed. It expects $1 to be the viewer,
+// and the query to go through bindHackathon.
 const directoryJoins = `
 		FROM users u
-		LEFT JOIN applications a ON a.user_id = u.id
-		LEFT JOIN walk_ins w ON w.user_id = u.id
+		LEFT JOIN applications a ON a.user_id = u.id AND a.hackathon_id = @hackathon_id
+		LEFT JOIN walk_ins w ON w.user_id = u.id AND w.hackathon_id = @hackathon_id
 		LEFT JOIN directory_profiles p ON p.user_id = u.id
 		LEFT JOIN sponsors s ON s.id = p.sponsor_id`
 
@@ -236,10 +242,15 @@ func (s *DirectoryStore) Summarize(ctx context.Context, viewerID string) (*Direc
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	rows, err := s.db.QueryContext(ctx, `
+	query, args, err := bindHackathon(ctx, s.db, `
 		SELECT COUNT(*) OVER (), s.name `+directoryJoins+`
 		WHERE `+directoryListed+` AND p.display_name <> '' AND NOT `+directoryHidden+`
 	`, viewerID)
+	if err != nil {
+		return nil, err
+	}
+
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -300,7 +311,7 @@ func (s *DirectoryStore) ListTeams(ctx context.Context, viewerID string, include
 				AND p.display_name <> ''` + hidden + ` AND p.display_name ILIKE ` + like + `)`
 	}
 
-	rows, err := s.db.QueryContext(ctx, `
+	query, args, err := bindHackathon(ctx, s.db, `
 		SELECT t.id, t.name, t.photo_path, n.members, n.members + n.invites >= `+param(TeamMaxSize)+` AS is_full,
 			COUNT(*) OVER ()
 		FROM teams t
@@ -311,6 +322,11 @@ func (s *DirectoryStore) ListTeams(ctx context.Context, viewerID string, include
 		ORDER BY EXISTS (SELECT 1 FROM team_members WHERE team_id = t.id AND user_id = $1::uuid) DESC,
 			is_full, lower(t.name), t.id
 		LIMIT `+param(limit)+` OFFSET `+param(offset), args...)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -400,7 +416,7 @@ func (s *DirectoryStore) queryMembers(ctx context.Context, viewerID string, incl
 		conds = append(conds, "false")
 	}
 
-	rows, err := s.db.QueryContext(ctx, `
+	query, args, err := bindHackathon(ctx, s.db, `
 		SELECT u.id, a.responses->>'first_name', dr.role, s.name,
 			p.display_name, p.pronouns, p.title, p.icebreaker_question, p.icebreaker_answer,
 			COALESCE(p.skills, '[]'), COALESCE(p.interests, '[]'), p.pace, p.teammates_wanted,
@@ -425,6 +441,11 @@ func (s *DirectoryStore) queryMembers(ctx context.Context, viewerID string, incl
 		ORDER BY `+order+`md5(`+param(f.Seed)+`::text || u.id::text), u.id
 		LIMIT `+param(f.Limit)+` OFFSET `+param(f.Offset)+`
 	`, args...)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -494,15 +515,20 @@ func (s *DirectoryStore) GetSelf(ctx context.Context, userID string) (*Directory
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	var self DirectorySelf
-	err := s.db.QueryRowContext(ctx, `
+	query, args, err := bindHackathon(ctx, s.db, `
 		SELECT COALESCE(a.rsvp_responses->>'discord_username', '') <> '',
 			COALESCE(p.hidden_by_admin, false)
 		FROM users u
-		LEFT JOIN applications a ON a.user_id = u.id
+		LEFT JOIN applications a ON a.user_id = u.id AND a.hackathon_id = @hackathon_id
 		LEFT JOIN directory_profiles p ON p.user_id = u.id
 		WHERE u.id = $1
-	`, userID).Scan(&self.DiscordLocked, &self.Hidden)
+	`, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	var self DirectorySelf
+	err = s.db.QueryRowContext(ctx, query, args...).Scan(&self.DiscordLocked, &self.Hidden)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound

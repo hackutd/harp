@@ -382,7 +382,11 @@ const codeRequestSelect = `
 	LEFT JOIN sponsor_codes c ON c.id = r.code_id`
 
 func (s *CodesStore) queryRequests(ctx context.Context, tail string, args ...any) ([]CodeRequest, error) {
-	rows, err := s.db.QueryContext(ctx, codeRequestSelect+tail, args...)
+	query, args, err := bindHackathon(ctx, s.db, codeRequestSelect+tail, args...)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -420,14 +424,18 @@ func (s *CodesStore) attachMembers(ctx context.Context, requests []CodeRequest, 
 	if len(all) == 0 {
 		return nil
 	}
-	rows, err := s.db.QueryContext(ctx, `
+	query, args, err := bindHackathon(ctx, s.db, `
 		SELECT u.id, u.email, a.responses->>'first_name', a.responses->>'last_name',
 		       EXISTS (SELECT 1 FROM scans s WHERE s.user_id = u.id AND s.scan_type IN (`+checkInScanTypesSQL+`)),
 		       u.photo_path, u.profile_picture_url
 		FROM users u
-		LEFT JOIN applications a ON a.user_id = u.id
+		LEFT JOIN applications a ON a.user_id = u.id AND a.hackathon_id = @hackathon_id
 		WHERE u.id = ANY($1::uuid[])
 	`, all)
+	if err != nil {
+		return err
+	}
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return err
 	}
@@ -538,7 +546,7 @@ func (s *CodesStore) ListRequests(ctx context.Context, filter, q string) ([]Code
 		  AND ($2 = '' OR s.name ILIKE '%' || $2 || '%' OR t.name ILIKE '%' || $2 || '%' OR EXISTS (
 		      SELECT 1 FROM unnest(r.member_ids) AS rm(id)
 		      JOIN users u ON u.id = rm.id
-		      LEFT JOIN applications a ON a.user_id = u.id
+		      LEFT JOIN applications a ON a.user_id = u.id AND a.hackathon_id = @hackathon_id
 		      WHERE u.email ILIKE '%' || $2 || '%'
 		         OR concat_ws(' ', a.responses->>'first_name', a.responses->>'last_name') ILIKE '%' || $2 || '%'))
 		ORDER BY `+order+`

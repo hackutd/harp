@@ -408,15 +408,19 @@ func (s *HardwareStore) Eligibility(ctx context.Context, userID string) (Hardwar
 	defer cancel()
 
 	var e HardwareEligibility
-	err := s.db.QueryRowContext(ctx, `
+	query, args, err := bindHackathon(ctx, s.db, `
 		SELECT
 			EXISTS (
 				SELECT 1 FROM applications a
-				LEFT JOIN walk_ins w ON w.user_id = a.user_id
-				WHERE a.user_id = $1 AND `+directoryMembership+`
+				LEFT JOIN walk_ins w ON w.user_id = a.user_id AND w.hackathon_id = a.hackathon_id
+				WHERE a.user_id = $1 AND a.hackathon_id = @hackathon_id AND `+directoryMembership+`
 			),
 			EXISTS (SELECT 1 FROM scans s WHERE s.user_id = $1 AND s.scan_type IN (`+checkInScanTypesSQL+`))
-	`, userID).Scan(&e.Member, &e.CheckedIn)
+	`, userID)
+	if err != nil {
+		return e, err
+	}
+	err = s.db.QueryRowContext(ctx, query, args...).Scan(&e.Member, &e.CheckedIn)
 	return e, err
 }
 
@@ -426,16 +430,21 @@ func (s *HardwareStore) ResolveTeam(ctx context.Context, emails []string) ([]Har
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	rows, err := s.db.QueryContext(ctx, `
+	query, args, err := bindHackathon(ctx, s.db, `
 		SELECT u.id, u.email, u.role,
 		       EXISTS (
 		           SELECT 1 FROM applications a
-		           LEFT JOIN walk_ins w ON w.user_id = a.user_id
-		           WHERE a.user_id = u.id AND `+directoryMembership+`
+		           LEFT JOIN walk_ins w ON w.user_id = a.user_id AND w.hackathon_id = a.hackathon_id
+		           WHERE a.user_id = u.id AND a.hackathon_id = @hackathon_id AND `+directoryMembership+`
 		       )
 		FROM users u
 		WHERE u.email = ANY($1::citext[])
 	`, emails)
+	if err != nil {
+		return nil, err
+	}
+
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -544,7 +553,7 @@ func (s *HardwareStore) attachTeamsAndLines(ctx context.Context, requests []Hard
 		byID[requests[i].ID] = &requests[i]
 	}
 
-	rows, err := s.db.QueryContext(ctx, `
+	query, args, err := bindHackathon(ctx, s.db, `
 		SELECT m.request_id, u.id, u.email, a.responses->>'first_name', a.responses->>'last_name',
 		       EXISTS (SELECT 1 FROM scans s WHERE s.user_id = u.id AND s.scan_type IN (`+checkInScanTypesSQL+`)),
 		       m.license_collected_at, m.license_slot, m.license_returned_at,
@@ -552,10 +561,15 @@ func (s *HardwareStore) attachTeamsAndLines(ctx context.Context, requests []Hard
 		FROM hardware_request_members m
 		JOIN hardware_requests r ON r.id = m.request_id
 		JOIN users u ON u.id = m.user_id
-		LEFT JOIN applications a ON a.user_id = u.id
+		LEFT JOIN applications a ON a.user_id = u.id AND a.hackathon_id = @hackathon_id
 		WHERE m.request_id = ANY($1::uuid[])
 		ORDER BY u.id = r.requester_id DESC, u.email
 	`, ids)
+	if err != nil {
+		return err
+	}
+
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return err
 	}
@@ -698,17 +712,22 @@ func (s *HardwareStore) List(ctx context.Context, filter, q string) ([]HardwareR
 		order = "r.updated_at DESC"
 	}
 
-	rows, err := s.db.QueryContext(ctx, hardwareRequestSelect+`
+	query, args, err := bindHackathon(ctx, s.db, hardwareRequestSelect+`
 		WHERE `+where+`
 		  AND ($1 = '' OR t.name ILIKE '%' || $1 || '%' OR EXISTS (
 		      SELECT 1 FROM hardware_request_members m
 		      JOIN users u ON u.id = m.user_id
-		      LEFT JOIN applications a ON a.user_id = m.user_id
+		      LEFT JOIN applications a ON a.user_id = m.user_id AND a.hackathon_id = @hackathon_id
 		      WHERE m.request_id = r.id
 		        AND (u.email ILIKE '%' || $1 || '%'
 		             OR concat_ws(' ', a.responses->>'first_name', a.responses->>'last_name') ILIKE '%' || $1 || '%')))
 		ORDER BY `+order+`
 		LIMIT $2`, strings.TrimSpace(q), hardwareListLimit)
+	if err != nil {
+		return nil, err
+	}
+
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}

@@ -1029,11 +1029,15 @@ func (s *SettingsStore) GetMealGroupStats(ctx context.Context) (map[string]int, 
 	query := `
 		SELECT meal_group, COUNT(*)
 		FROM applications
-		WHERE meal_group IS NOT NULL
+		WHERE hackathon_id = @hackathon_id AND meal_group IS NOT NULL
 		GROUP BY meal_group
 	`
+	query, args, err := bindHackathon(ctx, s.db, query)
+	if err != nil {
+		return nil, err
+	}
 
-	rows, err := s.db.QueryContext(ctx, query)
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}

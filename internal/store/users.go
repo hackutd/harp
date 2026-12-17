@@ -278,24 +278,29 @@ func (s *UsersStore) Search(ctx context.Context, query string, limit int, offset
 		offset = 0
 	}
 
+	hid, err := hackathonID(ctx, s.db)
+	if err != nil {
+		return nil, err
+	}
+
 	countQuery := `
 		SELECT COUNT(*)
 		FROM users u
-		LEFT JOIN applications a ON a.user_id = u.id
+		LEFT JOIN applications a ON a.user_id = u.id AND a.hackathon_id = $2
 		WHERE u.email ILIKE '%' || $1 || '%'
 		   OR a.responses->>'first_name' ILIKE '%' || $1 || '%'
 		   OR a.responses->>'last_name' ILIKE '%' || $1 || '%'
 	`
 
 	var totalCount int
-	if err := s.db.QueryRowContext(ctx, countQuery, query).Scan(&totalCount); err != nil {
+	if err := s.db.QueryRowContext(ctx, countQuery, query, hid).Scan(&totalCount); err != nil {
 		return nil, err
 	}
 
 	searchQuery := `
 		SELECT u.id, u.email, u.role, a.responses->>'first_name', a.responses->>'last_name', u.profile_picture_url, u.created_at
 		FROM users u
-		LEFT JOIN applications a ON a.user_id = u.id
+		LEFT JOIN applications a ON a.user_id = u.id AND a.hackathon_id = $4
 		WHERE u.email ILIKE '%' || $1 || '%'
 		   OR a.responses->>'first_name' ILIKE '%' || $1 || '%'
 		   OR a.responses->>'last_name' ILIKE '%' || $1 || '%'
@@ -303,7 +308,7 @@ func (s *UsersStore) Search(ctx context.Context, query string, limit int, offset
 		LIMIT $2 OFFSET $3
 	`
 
-	rows, err := s.db.QueryContext(ctx, searchQuery, query, limit, offset)
+	rows, err := s.db.QueryContext(ctx, searchQuery, query, limit, offset, hid)
 	if err != nil {
 		return nil, err
 	}
@@ -341,14 +346,18 @@ func (s *UsersStore) ListByEmailOrDomain(ctx context.Context, email, domain stri
 		SELECT u.id, u.email, u.role, a.responses->>'first_name', a.responses->>'last_name', u.profile_picture_url, u.created_at,
 		       COUNT(*) OVER()
 		FROM users u
-		LEFT JOIN applications a ON a.user_id = u.id
+		LEFT JOIN applications a ON a.user_id = u.id AND a.hackathon_id = @hackathon_id
 		WHERE ($1 <> '' AND u.email = $1::citext)
 		   OR ($2 <> '' AND split_part(u.email, '@', 2)::citext = $2::citext)
 		ORDER BY u.email
 		LIMIT $3
 	`
+	query, args, err := bindHackathon(ctx, s.db, query, email, domain, limit)
+	if err != nil {
+		return nil, err
+	}
 
-	rows, err := s.db.QueryContext(ctx, query, email, domain, limit)
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -528,24 +537,35 @@ func (s *UsersStore) Delete(ctx context.Context, userID string) (*DeletedUserPat
 	// Collect the object keys before the cascade takes the rows pointing at
 	// them. Stored paths are used verbatim so both the current
 	// hackathons/{slug}/resumes/... layout and the legacy resumes/... one work.
+	// The account takes its application from every hackathon with it.
 	paths := &DeletedUserPaths{}
-	var resumePath *string
-	var receiptPaths StringArray
-	err = tx.QueryRowContext(ctx,
+	appRows, err := tx.QueryContext(ctx,
 		`SELECT resume_path, travel_receipt_paths FROM applications WHERE user_id = $1`,
 		userID,
-	).Scan(&resumePath, &receiptPaths)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	)
+	if err != nil {
 		return nil, err
 	}
-	if resumePath != nil && *resumePath != "" {
-		paths.Resumes = append(paths.Resumes, *resumePath)
-	}
-	for _, path := range receiptPaths {
-		if path != "" {
-			paths.TravelReceipts = append(paths.TravelReceipts, path)
+	defer appRows.Close()
+	for appRows.Next() {
+		var resumePath *string
+		var receiptPaths StringArray
+		if err := appRows.Scan(&resumePath, &receiptPaths); err != nil {
+			return nil, err
+		}
+		if resumePath != nil && *resumePath != "" {
+			paths.Resumes = append(paths.Resumes, *resumePath)
+		}
+		for _, path := range receiptPaths {
+			if path != "" {
+				paths.TravelReceipts = append(paths.TravelReceipts, path)
+			}
 		}
 	}
+	if err := appRows.Err(); err != nil {
+		return nil, err
+	}
+	appRows.Close()
 
 	var photoPath *string
 	if err := tx.QueryRowContext(ctx,
@@ -728,13 +748,17 @@ func (s *UsersStore) ListUsers(ctx context.Context, filters UserListFilters, cur
 	query := fmt.Sprintf(`
 		SELECT u.id, u.email, u.role, a.responses->>'first_name', a.responses->>'last_name', u.profile_picture_url, u.created_at, u.auth_method
 		FROM users u
-		LEFT JOIN applications a ON a.user_id = u.id
+		LEFT JOIN applications a ON a.user_id = u.id AND a.hackathon_id = @hackathon_id
 		%s
 		ORDER BY u.created_at %s, u.id %s
 		LIMIT $%d
 	`, whereClause, orderDir, orderDir, paramIdx)
 
 	args = append(args, limit+1)
+	query, args, err := bindHackathon(ctx, s.db, query, args...)
+	if err != nil {
+		return nil, err
+	}
 
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {

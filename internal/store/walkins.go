@@ -35,12 +35,17 @@ func (s *WalkInsStore) State(ctx context.Context, userID string) (WalkInState, e
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	var promoted bool
-	err := s.db.QueryRowContext(ctx, `
+	query, args, err := bindHackathon(ctx, s.db, `
 		SELECT promoted_at IS NOT NULL
 		FROM walk_ins
-		WHERE user_id = $1
-	`, userID).Scan(&promoted)
+		WHERE user_id = $1 AND hackathon_id = @hackathon_id
+	`, userID)
+	if err != nil {
+		return WalkInNone, err
+	}
+
+	var promoted bool
+	err = s.db.QueryRowContext(ctx, query, args...).Scan(&promoted)
 	if errors.Is(err, sql.ErrNoRows) {
 		return WalkInNone, nil
 	}
@@ -58,15 +63,20 @@ func (s *WalkInsStore) Position(ctx context.Context, userID string) (position, l
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	err = s.db.QueryRowContext(ctx, `
+	query, args, err := bindHackathon(ctx, s.db, `
 		SELECT pos, len FROM (
 			SELECT user_id,
 			       ROW_NUMBER() OVER (ORDER BY queued_at ASC, id ASC)::int AS pos,
 			       COUNT(*) OVER ()::int AS len
 			FROM walk_ins
-			WHERE promoted_at IS NULL
+			WHERE hackathon_id = @hackathon_id AND promoted_at IS NULL
 		) ranked
-		WHERE user_id = $1`, userID).Scan(&position, &length)
+		WHERE user_id = $1`, userID)
+	if err != nil {
+		return 0, 0, err
+	}
+
+	err = s.db.QueryRowContext(ctx, query, args...).Scan(&position, &length)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, 0, nil
 	}
@@ -89,9 +99,15 @@ func (s *WalkInsStore) Enqueue(ctx context.Context, userID string) (bool, int, e
 	}
 	defer tx.Rollback()
 
+	hid, err := hackathonID(ctx, tx)
+	if err != nil {
+		return false, 0, err
+	}
+
 	// 1. Insert walk_ins row; no-op on conflict (re-scan).
-	res, err := tx.ExecContext(ctx,
-		`INSERT INTO walk_ins (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING`, userID)
+	res, err := tx.ExecContext(ctx, `
+		INSERT INTO walk_ins (hackathon_id, user_id) VALUES ($2, $1)
+		ON CONFLICT (hackathon_id, user_id) DO NOTHING`, userID, hid)
 	if err != nil {
 		return false, 0, err
 	}
@@ -102,12 +118,12 @@ func (s *WalkInsStore) Enqueue(ctx context.Context, userID string) (bool, int, e
 
 	// 2. Upsert application to waitlisted.
 	_, err = tx.ExecContext(ctx, `
-		INSERT INTO applications (user_id, status, submitted_at, responses)
-		VALUES ($1, 'waitlisted', NOW(), '{}')
-		ON CONFLICT (user_id) DO UPDATE
+		INSERT INTO applications (hackathon_id, user_id, status, submitted_at, responses)
+		VALUES ($2, $1, 'waitlisted', NOW(), '{}')
+		ON CONFLICT (hackathon_id, user_id) DO UPDATE
 		SET status = 'waitlisted',
 		    submitted_at = COALESCE(applications.submitted_at, EXCLUDED.submitted_at)
-	`, userID)
+	`, userID, hid)
 	if err != nil {
 		return false, 0, err
 	}
@@ -119,10 +135,10 @@ func (s *WalkInsStore) Enqueue(ctx context.Context, userID string) (bool, int, e
 			SELECT user_id,
 			       ROW_NUMBER() OVER (ORDER BY queued_at ASC, id ASC)::int AS pos
 			FROM walk_ins
-			WHERE promoted_at IS NULL
+			WHERE hackathon_id = $2 AND promoted_at IS NULL
 		) ranked
 		WHERE user_id = $1
-	`, userID).Scan(&position)
+	`, userID, hid).Scan(&position)
 	if err != nil {
 		return false, 0, err
 	}
@@ -142,16 +158,21 @@ func (s *WalkInsStore) PromoteNext(ctx context.Context, count int, promotedBy st
 	}
 	defer tx.Rollback()
 
+	hid, err := hackathonID(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+
 	// Select the next N un-promoted entries, SKIP LOCKED prevents double-promotion.
 	rows, err := tx.QueryContext(ctx, `
 		SELECT w.id, w.user_id, u.email
 		FROM walk_ins w
 		JOIN users u ON u.id = w.user_id
-		WHERE w.promoted_at IS NULL
+		WHERE w.hackathon_id = $2 AND w.promoted_at IS NULL
 		ORDER BY w.queued_at ASC, w.id ASC
 		LIMIT $1
 		FOR UPDATE OF w SKIP LOCKED
-	`, count)
+	`, count, hid)
 	if err != nil {
 		return nil, err
 	}
@@ -198,13 +219,13 @@ func (s *WalkInsStore) PromoteNext(ctx context.Context, count int, promotedBy st
 
 	// Flip application status to accepted, creating rows for any user without one.
 	_, err = tx.ExecContext(ctx, `
-		INSERT INTO applications (user_id, status, submitted_at, responses)
-		SELECT uid, 'accepted', NOW(), '{}'
+		INSERT INTO applications (hackathon_id, user_id, status, submitted_at, responses)
+		SELECT $2, uid, 'accepted', NOW(), '{}'
 		FROM unnest($1::uuid[]) AS uid
-		ON CONFLICT (user_id) DO UPDATE
+		ON CONFLICT (hackathon_id, user_id) DO UPDATE
 		SET status = 'accepted',
 		    submitted_at = COALESCE(applications.submitted_at, EXCLUDED.submitted_at)
-	`, userIDs)
+	`, userIDs, hid)
 	if err != nil {
 		return nil, err
 	}
@@ -225,13 +246,19 @@ func (s *WalkInsStore) QueueDepth(ctx context.Context) (int, int, error) {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	var pending, total int
-	err := s.db.QueryRowContext(ctx, `
+	query, args, err := bindHackathon(ctx, s.db, `
 		SELECT
 			COUNT(*) FILTER (WHERE promoted_at IS NULL),
 			COUNT(*)
 		FROM walk_ins
-	`).Scan(&pending, &total)
+		WHERE hackathon_id = @hackathon_id
+	`)
+	if err != nil {
+		return 0, 0, err
+	}
+
+	var pending, total int
+	err = s.db.QueryRowContext(ctx, query, args...).Scan(&pending, &total)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -243,16 +270,21 @@ func (s *WalkInsStore) List(ctx context.Context) ([]WalkIn, error) {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	rows, err := s.db.QueryContext(ctx, `
+	query, args, err := bindHackathon(ctx, s.db, `
 		SELECT
 			w.id, w.user_id, w.queued_at, w.promoted_at, w.promoted_by,
 			u.email,
 			ROW_NUMBER() OVER (ORDER BY w.queued_at ASC, w.id ASC)::int AS position
 		FROM walk_ins w
 		JOIN users u ON u.id = w.user_id
-		WHERE w.promoted_at IS NULL
+		WHERE w.hackathon_id = @hackathon_id AND w.promoted_at IS NULL
 		ORDER BY w.queued_at ASC, w.id ASC
 	`)
+	if err != nil {
+		return nil, err
+	}
+
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}

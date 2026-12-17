@@ -107,16 +107,20 @@ func (s *ApplicationReviewsStore) UpdateAIAssessment(ctx context.Context, applic
 		ai_class_ai = CASE WHEN $9 THEN $10::double precision ELSE ai_class_ai END,
 		ai_class_ai_edited = CASE WHEN $11 THEN $12::double precision ELSE ai_class_ai_edited END,
 		ai_class_humanized = CASE WHEN $13 THEN $14::double precision ELSE ai_class_humanized END
-		WHERE id = $1 AND EXISTS (
+		WHERE id = $1 AND hackathon_id = @hackathon_id AND EXISTS (
 			SELECT 1 FROM application_reviews WHERE application_id = $1 AND admin_id = $2
 		)
 		RETURNING ai_score, ai_verdict, ai_class_human, ai_class_ai, ai_class_ai_edited, ai_class_humanized`
-	var result AIAssessment
-	err := s.db.QueryRowContext(ctx, query, applicationID, adminID,
+	query, args, err := bindHackathon(ctx, s.db, query, applicationID, adminID,
 		patch.AIScore.Set, patch.AIScore.Value, patch.Verdict.Set, patch.Verdict.Value,
 		c.Human.Set, c.Human.Value, c.AI.Set, c.AI.Value,
 		c.AIEdited.Set, c.AIEdited.Value, c.Humanized.Set, c.Humanized.Value,
-	).Scan(&result.AIScore, &result.Verdict, &result.Classes.Human, &result.Classes.AI, &result.Classes.AIEdited, &result.Classes.Humanized)
+	)
+	if err != nil {
+		return nil, err
+	}
+	var result AIAssessment
+	err = s.db.QueryRowContext(ctx, query, args...).Scan(&result.AIScore, &result.Verdict, &result.Classes.Human, &result.Classes.AI, &result.Classes.AIEdited, &result.Classes.Humanized)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -130,10 +134,16 @@ func (s *ApplicationReviewsStore) UpdateAIAssessment(ctx context.Context, applic
 func (s *ApplicationReviewsStore) CheckAssignment(ctx context.Context, applicationID, adminID string) error {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
+	query, args, err := bindHackathon(ctx, s.db, `SELECT EXISTS (
+		SELECT 1 FROM application_reviews ar
+		JOIN applications a ON a.id = ar.application_id
+		WHERE ar.application_id = $1 AND ar.admin_id = $2 AND a.hackathon_id = @hackathon_id
+	)`, applicationID, adminID)
+	if err != nil {
+		return err
+	}
 	var assigned bool
-	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (
-		SELECT 1 FROM application_reviews WHERE application_id = $1 AND admin_id = $2
-	)`, applicationID, adminID).Scan(&assigned)
+	err = s.db.QueryRowContext(ctx, query, args...).Scan(&assigned)
 	if err != nil {
 		return err
 	}
