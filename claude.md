@@ -184,7 +184,7 @@ Runs on every push/PR to `main` (`.github/workflows/audit.yaml`):
 - **Path filter (`changes`):** on PRs, Go jobs run only when Go/backend files change and `frontend-audit` only when `client/web/` changes; skipped jobs count as passed. Pushes to `main` run everything. A new push to a PR cancels its previous run.
 - **Go tests (`backend-audit`):** `go test -race ./...`
 - **Go lint (`backend-lint`):** migration naming check, gofmt check, `go mod verify`, `go vet`, `staticcheck`, `govulncheck`, Swagger generation (`swag init` must succeed and `swag fmt` must leave no diff)
-- **DB (`db-integration`):** throwaway Postgres 16.3 service container; migrations `up` → `down -all` → `up`, then the store integration tests with `HARP_TEST_DSN` set
+- **DB (`db-integration`):** throwaway Postgres 16.3 service container; migrations `up` → `down -all` → `up`, then the store and `internal/db` integration tests with `HARP_TEST_DSN` set
 - **Image (`docker-build`):** builds the production `Dockerfile` without pushing
 - **Portal (`frontend-audit`):** `npm run format:check`, `npm run lint`, `npm run build`, `npm audit --audit-level=high`, `npm run test:reviews`, `npm run test:applications`, `npm run test:auth`, `npm test` (Vitest)
 
@@ -197,7 +197,7 @@ PRs that change `cmd/migrate/migrations/` also get a reminder comment (`.github/
   - **Staging:** every push to `main` deploys `harp-staging` (`https://harp-staging.hackutd.co`)
   - **Prod:** a release tag `vX.Y.Z` deploys `harp` (`https://harp.hackutd.co`). Merging the release-please PR creates the tag, so **a merge to `main` is not live in prod until the next release**
 - **Staging:** `ENV=staging`, real data on a Neon branch of prod (refresh with `neon branches reset staging --parent`), separate SuperTokens, Google OAuth client, GCS bucket and VAPID keys, its own SendGrid key (`STAGING_SENDGRID_API_KEY`, which **really delivers**), behind Cloudflare Access (`@acmutd.co`). **Never give staging any prod credential, and don't bulk-send from it** — it holds real hacker emails and push subscriptions. Details in the `deployment` skill
-- **Migrations:** never run by a deploy. Apply to staging before merging the PR, and to prod before merging the release PR
+- **Migrations:** never run by a deploy. Apply to staging before merging the PR, and to prod before merging the release PR. The server refuses to start on a database behind (or dirty on) the newest migration in its build (`db.SchemaBehind`), so a release that goes out first fails its deploy and the previous revision keeps serving
 - **Container:** Multi-stage `Dockerfile` — builds frontend (Node 22), builds Go binary, runs from `scratch` image on port 8080. Frontend is compiled at build time and served as static files
 - **Database:** Neon DB (managed PostgreSQL); branch `production` for prod, child branch `staging` for staging
 - **File Storage:** Google Cloud Storage (GCS)

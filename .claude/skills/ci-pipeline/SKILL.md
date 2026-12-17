@@ -142,8 +142,9 @@ CLI v4.18.1, it runs:
 2. **Roll back all migrations** — `migrate ... down -all`. Proves every down
    migration works, which is what a rollback relies on.
 3. **Re-apply all migrations** — `migrate ... up`. Proves the downs left a clean slate.
-4. **Store integration tests** — `go test -race -count=1 ./internal/store/`
-   with `HARP_TEST_DSN` set, so the hand-written SQL runs against real Postgres.
+4. **Store integration tests** — `go test -race -count=1 ./internal/store/ ./internal/db/`
+   with `HARP_TEST_DSN` set, so the hand-written SQL runs against real Postgres
+   (`internal/db` checks the startup migration check).
 
 A red step names the failing migration version or test. To reproduce locally,
 use a scratch database (the tests `TRUNCATE` tables). See the header comment in
