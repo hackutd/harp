@@ -175,7 +175,7 @@ func (app *application) runDemoReset(ctx context.Context, conn *sql.DB) {
 		maxAge := app.config.demo.resetEvery
 		// A release that added a migration rebuilds at once instead of running
 		// on the old schema until the next reset.
-		behind, err := db.DemoSchemaBehind(ctx, conn)
+		behind, err := db.SchemaBehind(ctx, conn)
 		if err != nil {
 			app.logger.Errorw("demo schema check failed", "error", err)
 		} else if behind {
