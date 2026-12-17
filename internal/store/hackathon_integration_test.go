@@ -311,7 +311,7 @@ func TestIntegrationEventAreasArePerHackathon(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now()
-	if err := (&ScheduleStore{db: db}).Create(inOther, &ScheduleItem{EventName: "Opening", StartTime: now, EndTime: now.Add(time.Hour)}); err != nil {
+	if err := (&ScheduleStore{db: db}).Create(inOther, &ScheduleItem{EventName: "Opening", StartTime: now, EndTime: now.Add(time.Hour), Tags: StringArray{}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := (&ChatFactsStore{db: db}).Create(inOther, &ChatFact{Text: "Doors open at 9."}); err != nil {
