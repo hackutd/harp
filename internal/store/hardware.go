@@ -222,10 +222,6 @@ type HardwareStore struct {
 	db *sql.DB
 }
 
-type hardwareQuerier interface {
-	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
-}
-
 // hardwareItemsSQL lists items with their derived counts. $1 is a request to
 // leave out of the counts (NULL for none), so re-approving or checking out a
 // request doesn't compete with its own hold; $2 includes hidden items; $3
@@ -248,14 +244,14 @@ const hardwareItemsSQL = `
 	       COALESCE(c.held, 0), COALESCE(c.out, 0), COALESCE(c.given, 0), COALESCE(c.missing, 0)
 	FROM hardware_items i
 	LEFT JOIN counts c ON c.item_id = i.id
-	WHERE ($2 OR NOT i.hidden) AND (cardinality($3::uuid[]) = 0 OR i.id = ANY($3::uuid[]))
+	WHERE i.hackathon_id = @hackathon_id AND ($2 OR NOT i.hidden) AND (cardinality($3::uuid[]) = 0 OR i.id = ANY($3::uuid[]))
 	ORDER BY lower(i.category), lower(i.name)`
 
-func listHardwareItems(ctx context.Context, q hardwareQuerier, excludeRequest *string, includeHidden bool, ids []string) ([]HardwareItem, error) {
+func listHardwareItems(ctx context.Context, q querier, excludeRequest *string, includeHidden bool, ids []string) ([]HardwareItem, error) {
 	if ids == nil {
 		ids = []string{}
 	}
-	rows, err := q.QueryContext(ctx, hardwareItemsSQL, excludeRequest, includeHidden, ids)
+	rows, err := scoped(q).QueryContext(ctx, hardwareItemsSQL, excludeRequest, includeHidden, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -288,10 +284,10 @@ func (s *HardwareStore) GetItem(ctx context.Context, id string) (*HardwareItem, 
 	defer cancel()
 
 	var i HardwareItem
-	err := s.db.QueryRowContext(ctx, `
+	err := scoped(s.db).QueryRowContext(ctx, `
 		SELECT id, name, category, description, part_number, quantity, consumable, hidden, requires_team_licenses,
 		       photo_data, photo_content_type, created_at, updated_at
-		FROM hardware_items WHERE id = $1
+		FROM hardware_items WHERE id = $1 AND hackathon_id = @hackathon_id
 	`, id).Scan(&i.ID, &i.Name, &i.Category, &i.Description, &i.PartNumber, &i.Quantity, &i.Consumable, &i.Hidden,
 		&i.RequiresTeamLicenses, &i.PhotoData, &i.PhotoContentType, &i.CreatedAt, &i.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -308,9 +304,9 @@ func (s *HardwareStore) CreateItem(ctx context.Context, i *HardwareItem) error {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	return s.db.QueryRowContext(ctx, `
-		INSERT INTO hardware_items (name, category, description, part_number, quantity, consumable, hidden, requires_team_licenses)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+	return scoped(s.db).QueryRowContext(ctx, `
+		INSERT INTO hardware_items (hackathon_id, name, category, description, part_number, quantity, consumable, hidden, requires_team_licenses)
+		VALUES (@hackathon_id, $1, $2, $3, $4, $5, $6, $7, $8)
 		RETURNING id, created_at, updated_at
 	`, i.Name, i.Category, i.Description, i.PartNumber, i.Quantity, i.Consumable, i.Hidden, i.RequiresTeamLicenses).
 		Scan(&i.ID, &i.CreatedAt, &i.UpdatedAt)
@@ -320,11 +316,11 @@ func (s *HardwareStore) UpdateItem(ctx context.Context, i *HardwareItem) error {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	err := s.db.QueryRowContext(ctx, `
+	err := scoped(s.db).QueryRowContext(ctx, `
 		UPDATE hardware_items
 		SET name = $1, category = $2, description = $3, part_number = $4, quantity = $5, consumable = $6, hidden = $7,
 		    requires_team_licenses = $8
-		WHERE id = $9
+		WHERE id = $9 AND hackathon_id = @hackathon_id
 		RETURNING photo_data <> '', created_at, updated_at
 	`, i.Name, i.Category, i.Description, i.PartNumber, i.Quantity, i.Consumable, i.Hidden, i.RequiresTeamLicenses, i.ID).
 		Scan(&i.HasPhoto, &i.CreatedAt, &i.UpdatedAt)
@@ -348,7 +344,7 @@ func (s *HardwareStore) DeleteItem(ctx context.Context, id string) error {
 	defer tx.Rollback()
 
 	// The lock makes a request naming the item wait for this, then fail its foreign key.
-	err = tx.QueryRowContext(ctx, `SELECT id FROM hardware_items WHERE id = $1 FOR UPDATE`, id).Scan(&id)
+	err = scoped(tx).QueryRowContext(ctx, `SELECT id FROM hardware_items WHERE id = $1 AND hackathon_id = @hackathon_id FOR UPDATE`, id).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
 	}
@@ -388,8 +384,9 @@ func (s *HardwareStore) UpdatePhoto(ctx context.Context, id, data, contentType s
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	result, err := s.db.ExecContext(ctx,
-		`UPDATE hardware_items SET photo_data = $1, photo_content_type = $2 WHERE id = $3`, data, contentType, id)
+	result, err := scoped(s.db).ExecContext(ctx,
+		`UPDATE hardware_items SET photo_data = $1, photo_content_type = $2 WHERE id = $3 AND hackathon_id = @hackathon_id`,
+		data, contentType, id)
 	if err != nil {
 		return err
 	}
@@ -415,7 +412,7 @@ func (s *HardwareStore) Eligibility(ctx context.Context, userID string) (Hardwar
 				LEFT JOIN walk_ins w ON w.user_id = a.user_id AND w.hackathon_id = a.hackathon_id
 				WHERE a.user_id = $1 AND a.hackathon_id = @hackathon_id AND `+directoryMembership+`
 			),
-			EXISTS (SELECT 1 FROM scans s WHERE s.user_id = $1 AND s.scan_type IN (`+checkInScanTypesSQL+`))
+			EXISTS (SELECT 1 FROM scans s WHERE s.user_id = $1 AND s.hackathon_id = @hackathon_id AND s.scan_type IN (`+checkInScanTypesSQL+`))
 	`, userID)
 	if err != nil {
 		return e, err
@@ -479,8 +476,9 @@ func (s *HardwareStore) CreateRequest(ctx context.Context, requesterID, teamID s
 	defer tx.Rollback()
 
 	var visible int
-	if err := tx.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM hardware_items WHERE id = ANY($1::uuid[]) AND NOT hidden`, ids).Scan(&visible); err != nil {
+	if err := scoped(tx).QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM hardware_items WHERE id = ANY($1::uuid[]) AND NOT hidden AND hackathon_id = @hackathon_id`,
+		ids).Scan(&visible); err != nil {
 		return nil, err
 	}
 	if visible != len(ids) {
@@ -488,8 +486,8 @@ func (s *HardwareStore) CreateRequest(ctx context.Context, requesterID, teamID s
 	}
 
 	var id string
-	if err := tx.QueryRowContext(ctx,
-		`INSERT INTO hardware_requests (requester_id, team_id, responses) VALUES ($1, $2, $3) RETURNING id`,
+	if err := scoped(tx).QueryRowContext(ctx,
+		`INSERT INTO hardware_requests (hackathon_id, requester_id, team_id, responses) VALUES (@hackathon_id, $1, $2, $3) RETURNING id`,
 		requesterID, teamID, responses).Scan(&id); err != nil {
 		return nil, err
 	}
@@ -555,7 +553,7 @@ func (s *HardwareStore) attachTeamsAndLines(ctx context.Context, requests []Hard
 
 	query, args, err := bindHackathon(ctx, s.db, `
 		SELECT m.request_id, u.id, u.email, a.responses->>'first_name', a.responses->>'last_name',
-		       EXISTS (SELECT 1 FROM scans s WHERE s.user_id = u.id AND s.scan_type IN (`+checkInScanTypesSQL+`)),
+		       EXISTS (SELECT 1 FROM scans s WHERE s.user_id = u.id AND s.hackathon_id = @hackathon_id AND s.scan_type IN (`+checkInScanTypesSQL+`)),
 		       m.license_collected_at, m.license_slot, m.license_returned_at,
 		       u.photo_path, u.profile_picture_url
 		FROM hardware_request_members m
@@ -616,7 +614,7 @@ func (s *HardwareStore) GetRequest(ctx context.Context, id string) (*HardwareReq
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	rows, err := s.db.QueryContext(ctx, hardwareRequestSelect+` WHERE r.id = $1`, id)
+	rows, err := scoped(s.db).QueryContext(ctx, hardwareRequestSelect+` WHERE r.id = $1 AND r.hackathon_id = @hackathon_id`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -639,9 +637,10 @@ func (s *HardwareStore) ListForUser(ctx context.Context, userID string) ([]Hardw
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	rows, err := s.db.QueryContext(ctx, hardwareRequestSelect+`
-		WHERE r.id IN (SELECT request_id FROM hardware_request_members WHERE user_id = $1)
-		   OR r.team_id = (SELECT team_id FROM team_members WHERE user_id = $1)
+	rows, err := scoped(s.db).QueryContext(ctx, hardwareRequestSelect+`
+		WHERE r.hackathon_id = @hackathon_id
+		  AND (r.id IN (SELECT request_id FROM hardware_request_members WHERE user_id = $1)
+		       OR r.team_id = (SELECT team_id FROM team_members WHERE user_id = $1 AND hackathon_id = @hackathon_id))
 		ORDER BY r.created_at DESC`, userID)
 	if err != nil {
 		return nil, err
@@ -675,10 +674,10 @@ func (s *HardwareStore) ClaimLapsedHolds(ctx context.Context) ([]HardwareRequest
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	rows, err := s.db.QueryContext(ctx, `
+	rows, err := scoped(s.db).QueryContext(ctx, `
 		WITH lapsed AS (
 			UPDATE hardware_requests SET lapse_notified_at = now()
-			WHERE status = 'approved' AND pickup_by <= now() AND lapse_notified_at IS NULL
+			WHERE hackathon_id = @hackathon_id AND status = 'approved' AND pickup_by <= now() AND lapse_notified_at IS NULL
 			RETURNING id
 		)`+hardwareRequestSelect+`
 		JOIN lapsed ON lapsed.id = r.id`)
@@ -713,7 +712,7 @@ func (s *HardwareStore) List(ctx context.Context, filter, q string) ([]HardwareR
 	}
 
 	query, args, err := bindHackathon(ctx, s.db, hardwareRequestSelect+`
-		WHERE `+where+`
+		WHERE r.hackathon_id = @hackathon_id AND `+where+`
 		  AND ($1 = '' OR t.name ILIKE '%' || $1 || '%' OR EXISTS (
 		      SELECT 1 FROM hardware_request_members m
 		      JOIN users u ON u.id = m.user_id
@@ -743,13 +742,14 @@ func (s *HardwareStore) Counts(ctx context.Context) (HardwareRequestCounts, erro
 	defer cancel()
 
 	var c HardwareRequestCounts
-	err := s.db.QueryRowContext(ctx, `
+	err := scoped(s.db).QueryRowContext(ctx, `
 		SELECT COUNT(*) FILTER (WHERE `+hardwareFilterSQL[HardwareFilterPending]+`),
 		       COUNT(*) FILTER (WHERE `+hardwareFilterSQL[HardwareFilterHeld]+`),
 		       COUNT(*) FILTER (WHERE `+hardwareFilterSQL[HardwareFilterExpired]+`),
 		       COUNT(*) FILTER (WHERE `+hardwareFilterSQL[HardwareFilterOut]+`),
 		       COUNT(*) FILTER (WHERE `+hardwareFilterSQL[HardwareFilterClosed]+`)
 		FROM hardware_requests r
+		WHERE r.hackathon_id = @hackathon_id
 	`).Scan(&c.Pending, &c.Held, &c.Expired, &c.Out, &c.Closed)
 	return c, err
 }
@@ -758,7 +758,8 @@ func (s *HardwareStore) Counts(ctx context.Context) (HardwareRequestCounts, erro
 // in one of the allowed statuses.
 func lockRequest(ctx context.Context, tx *sql.Tx, id string, allowed ...HardwareRequestStatus) error {
 	var status HardwareRequestStatus
-	err := tx.QueryRowContext(ctx, `SELECT status FROM hardware_requests WHERE id = $1 FOR UPDATE`, id).Scan(&status)
+	err := scoped(tx).QueryRowContext(ctx,
+		`SELECT status FROM hardware_requests WHERE id = $1 AND hackathon_id = @hackathon_id FOR UPDATE`, id).Scan(&status)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
 	}

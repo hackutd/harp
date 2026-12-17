@@ -151,7 +151,7 @@ func (s *HackathonStore) Reset(ctx context.Context, opts ResetOptions) (*ResetPa
 		if _, err := tx.ExecContext(ctx, "TRUNCATE TABLE directory_connections, user_notifications"); err != nil {
 			return nil, err
 		}
-		if _, err := tx.ExecContext(ctx, "UPDATE directory_profiles SET welcomed_at = NULL"); err != nil {
+		if _, err := tx.ExecContext(ctx, "UPDATE directory_memberships SET welcomed_at = NULL"); err != nil {
 			return nil, err
 		}
 		// Judging tables are this cycle's projects.
@@ -231,8 +231,8 @@ func (s *HackathonStore) Reset(ctx context.Context, opts ResetOptions) (*ResetPa
 	}
 
 	if opts.Referrals {
-		// DELETE, not TRUNCATE: users.referral_id references referrals, and only
-		// DELETE fires its ON DELETE SET NULL. TRUNCATE ... CASCADE would empty
+		// DELETE, not TRUNCATE: applications.referral_id and users.referral_id
+		// reference referrals, and only DELETE fires their ON DELETE SET NULL. TRUNCATE ... CASCADE would empty
 		// users. pending_referrals goes with it through its ON DELETE CASCADE.
 		if _, err := tx.ExecContext(ctx, "DELETE FROM referrals"); err != nil {
 			return nil, err

@@ -90,7 +90,7 @@ func (s *EmailSendsStore) Recipients(ctx context.Context, audience EmailAudience
 	alreadySent := `EXISTS (
 		SELECT 1 FROM email_send_recipients r
 		JOIN email_sends es ON es.id = r.send_id
-		WHERE es.template_key = $1 AND r.status = 'sent' AND r.email = %s)`
+		WHERE es.template_key = $1 AND es.hackathon_id = @hackathon_id AND r.status = 'sent' AND r.email = %s)`
 
 	var query string
 	if audience.Mode == AudienceModeList {
@@ -116,10 +116,10 @@ func (s *EmailSendsStore) Recipients(ctx context.Context, audience EmailAudience
 			conds = append(conds, "a.travel_rsvp_status::text = ANY("+param(stringsOf(audience.TravelRSVP))+"::text[])")
 		}
 		if audience.CheckedIn != nil {
-			conds = append(conds, "EXISTS (SELECT 1 FROM scans sc WHERE sc.user_id = u.id AND sc.scan_type IN ("+checkInScanTypesSQL+")) = "+param(*audience.CheckedIn))
+			conds = append(conds, "EXISTS (SELECT 1 FROM scans sc WHERE sc.user_id = u.id AND sc.hackathon_id = @hackathon_id AND sc.scan_type IN ("+checkInScanTypesSQL+")) = "+param(*audience.CheckedIn))
 		}
 		if len(audience.ScanTypes) > 0 {
-			conds = append(conds, "EXISTS (SELECT 1 FROM scans sc WHERE sc.user_id = u.id AND sc.scan_type = ANY("+param(audience.ScanTypes)+"::text[]))")
+			conds = append(conds, "EXISTS (SELECT 1 FROM scans sc WHERE sc.user_id = u.id AND sc.hackathon_id = @hackathon_id AND sc.scan_type = ANY("+param(audience.ScanTypes)+"::text[]))")
 		}
 		if audience.WalkIn != nil {
 			conds = append(conds, "EXISTS (SELECT 1 FROM walk_ins w WHERE w.user_id = u.id AND w.hackathon_id = @hackathon_id) = "+param(*audience.WalkIn))
@@ -187,9 +187,9 @@ func (s *EmailSendsStore) Create(ctx context.Context, send *EmailSend, sentBy st
 	}
 	defer tx.Rollback()
 
-	if err := tx.QueryRowContext(ctx, `
-		INSERT INTO email_sends (template_key, template_name, audience, sent_by)
-		VALUES ($1, $2, $3, $4)
+	if err := scoped(tx).QueryRowContext(ctx, `
+		INSERT INTO email_sends (hackathon_id, template_key, template_name, audience, sent_by)
+		VALUES (@hackathon_id, $1, $2, $3, $4)
 		RETURNING id, created_at
 	`, send.TemplateKey, send.TemplateName, []byte(send.Audience), sentBy).Scan(&send.ID, &send.CreatedAt); err != nil {
 		return err
@@ -242,7 +242,7 @@ func (s *EmailSendsStore) List(ctx context.Context, limit int) ([]EmailSend, err
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	rows, err := s.db.QueryContext(ctx, `
+	rows, err := scoped(s.db).QueryContext(ctx, `
 		SELECT es.id, es.template_key, es.template_name, es.audience, u.email,
 		       COUNT(r.email),
 		       COUNT(r.email) FILTER (WHERE r.status = 'sent'),
@@ -251,6 +251,7 @@ func (s *EmailSendsStore) List(ctx context.Context, limit int) ([]EmailSend, err
 		FROM email_sends es
 		LEFT JOIN users u ON u.id = es.sent_by
 		LEFT JOIN email_send_recipients r ON r.send_id = es.id
+		WHERE es.hackathon_id = @hackathon_id
 		GROUP BY es.id, u.email
 		ORDER BY es.created_at DESC
 		LIMIT $1
@@ -279,9 +280,10 @@ func (s *EmailSendsStore) ListFailures(ctx context.Context, sendID string) ([]Em
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	rows, err := s.db.QueryContext(ctx, `
+	rows, err := scoped(s.db).QueryContext(ctx, `
 		SELECT email, error FROM email_send_recipients
 		WHERE send_id = $1 AND status = 'failed'
+		  AND send_id IN (SELECT id FROM email_sends WHERE hackathon_id = @hackathon_id)
 		ORDER BY email
 	`, sendID)
 	if err != nil {

@@ -583,8 +583,7 @@ func rebalanceScanStats(ctx context.Context, tx *sql.Tx) (map[string]int, error)
 		return nil, err
 	}
 
-	// shortcut: counts every scan, not only this hackathon's; the scans table gets its hackathon_id in the scans PR.
-	rows, err := tx.QueryContext(ctx, `SELECT scan_type, COUNT(*) FROM scans GROUP BY scan_type`)
+	rows, err := scoped(tx).QueryContext(ctx, `SELECT scan_type, COUNT(*) FROM scans WHERE hackathon_id = @hackathon_id GROUP BY scan_type`)
 	if err != nil {
 		return nil, err
 	}

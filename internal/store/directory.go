@@ -151,8 +151,10 @@ func (s *DirectoryStore) GetStatus(ctx context.Context, userID string) (*Directo
 				LEFT JOIN walk_ins w ON w.user_id = a.user_id AND w.hackathon_id = a.hackathon_id
 				WHERE a.user_id = $1 AND a.hackathon_id = @hackathon_id AND `+directoryMembership+`
 			),
-			EXISTS (SELECT 1 FROM directory_profiles WHERE user_id = $1 AND welcomed_at IS NOT NULL),
-			(SELECT COUNT(*) FROM directory_connections WHERE addressee_id = $1 AND status = 'pending')
+			EXISTS (SELECT 1 FROM directory_memberships
+			        WHERE user_id = $1 AND hackathon_id = @hackathon_id AND welcomed_at IS NOT NULL),
+			(SELECT COUNT(*) FROM directory_connections
+			 WHERE addressee_id = $1 AND hackathon_id = @hackathon_id AND status = 'pending')
 	`, userID)
 	if err != nil {
 		return nil, err
@@ -197,13 +199,16 @@ type DirectorySummary struct {
 }
 
 // directoryJoins pairs with directoryListed. It expects $1 to be the viewer,
-// and the query to go through bindHackathon.
+// and the query to go through bindHackathon. p is the card, shared across
+// hackathons; dm is its hiding, welcome, team preferences, title and company
+// in this one.
 const directoryJoins = `
 		FROM users u
 		LEFT JOIN applications a ON a.user_id = u.id AND a.hackathon_id = @hackathon_id
 		LEFT JOIN walk_ins w ON w.user_id = u.id AND w.hackathon_id = @hackathon_id
 		LEFT JOIN directory_profiles p ON p.user_id = u.id
-		LEFT JOIN sponsors s ON s.id = p.sponsor_id`
+		LEFT JOIN directory_memberships dm ON dm.user_id = u.id AND dm.hackathon_id = @hackathon_id
+		LEFT JOIN sponsors s ON s.id = dm.sponsor_id`
 
 // directoryListed admits hackers by the RSVP rule, organizers, and sponsors
 // whose card records a company. Others only appear once they've saved a card
@@ -211,10 +216,10 @@ const directoryJoins = `
 const directoryListed = `((u.role = 'hacker' AND ` + directoryMembership + `)
 				OR u.role IN ('admin', 'super_admin')
 				-- A sponsor is listed once a save has recorded their company.
-				OR (u.role = 'sponsor' AND (p.sponsor_id IS NOT NULL OR u.id = $1)))
+				OR (u.role = 'sponsor' AND (dm.sponsor_id IS NOT NULL OR u.id = $1)))
 			AND (u.id = $1 OR COALESCE(p.display_name, '') <> '')`
 
-const directoryHidden = `(COALESCE(p.hidden_by_admin, false) OR COALESCE(p.hidden_by_self, false))`
+const directoryHidden = `(COALESCE(dm.hidden_by_admin, false) OR COALESCE(dm.hidden_by_self, false))`
 
 // ListMembers returns one page of the listed members other than the viewer,
 // as viewerID sees them, and how many match f in all. Hidden cards (by an
@@ -297,18 +302,18 @@ func (s *DirectoryStore) ListTeams(ctx context.Context, viewerID string, include
 		args = append(args, v)
 		return fmt.Sprintf("$%d", len(args))
 	}
-	where := ""
+	where := "WHERE t.hackathon_id = @hackathon_id"
 	if q = strings.TrimSpace(q); q != "" {
 		hidden := ""
 		if !includeHidden {
 			hidden = " AND NOT " + directoryHidden
 		}
 		like := param("%" + likeEscaper.Replace(q) + "%")
-		where = `WHERE t.name ILIKE ` + like + ` OR EXISTS (
+		where += ` AND (t.name ILIKE ` + like + ` OR EXISTS (
 			SELECT 1 ` + directoryJoins + `
 			JOIN team_members tm ON tm.user_id = u.id
 			WHERE tm.team_id = t.id AND ` + directoryListed + `
-				AND p.display_name <> ''` + hidden + ` AND p.display_name ILIKE ` + like + `)`
+				AND p.display_name <> ''` + hidden + ` AND p.display_name ILIKE ` + like + `))`
 	}
 
 	query, args, err := bindHackathon(ctx, s.db, `
@@ -378,14 +383,14 @@ func (s *DirectoryStore) queryMembers(ctx context.Context, viewerID string, incl
 		conds = append(conds, "s.name = ANY("+param(f.Companies)+"::text[])")
 	}
 	if len(f.Paces) > 0 {
-		conds = append(conds, "p.pace::text = ANY("+param(f.Paces)+"::text[])")
+		conds = append(conds, "dm.pace::text = ANY("+param(f.Paces)+"::text[])")
 	}
 	if len(f.Teammates) > 0 {
 		teammates := make([]int32, len(f.Teammates))
 		for i, n := range f.Teammates {
 			teammates[i] = int32(n)
 		}
-		conds = append(conds, "p.teammates_wanted = ANY("+param(teammates)+"::int[])")
+		conds = append(conds, "dm.teammates_wanted = ANY("+param(teammates)+"::int[])")
 	}
 	if len(f.Interests) > 0 {
 		conds = append(conds, "p.interests ?| "+param(f.Interests)+"::text[]")
@@ -396,7 +401,7 @@ func (s *DirectoryStore) queryMembers(ctx context.Context, viewerID string, incl
 	if q := strings.TrimSpace(f.Query); q != "" {
 		// skills and interests match as JSON text, so "rust" finds ["Go","Rust"].
 		conds = append(conds, `concat_ws(' ', COALESCE(NULLIF(p.display_name, ''), a.responses->>'first_name'),
-				p.pronouns, p.title, s.name, p.skills::text, p.interests::text) ILIKE `+param("%"+likeEscaper.Replace(q)+"%"))
+				p.pronouns, dm.title, s.name, p.skills::text, p.interests::text) ILIKE `+param("%"+likeEscaper.Replace(q)+"%"))
 	}
 	// A request declined by the viewer is gone; one they sent still reads as pending.
 	order := ""
@@ -418,10 +423,10 @@ func (s *DirectoryStore) queryMembers(ctx context.Context, viewerID string, incl
 
 	query, args, err := bindHackathon(ctx, s.db, `
 		SELECT u.id, a.responses->>'first_name', dr.role, s.name,
-			p.display_name, p.pronouns, p.title, p.icebreaker_question, p.icebreaker_answer,
-			COALESCE(p.skills, '[]'), COALESCE(p.interests, '[]'), p.pace, p.teammates_wanted,
-			u.photo_path, u.profile_picture_url, COALESCE(p.hidden_by_admin, false),
-			COALESCE(p.hidden_by_self, false),
+			p.display_name, p.pronouns, dm.title, p.icebreaker_question, p.icebreaker_answer,
+			COALESCE(p.skills, '[]'), COALESCE(p.interests, '[]'), dm.pace, dm.teammates_wanted,
+			u.photo_path, u.profile_picture_url, COALESCE(dm.hidden_by_admin, false),
+			COALESCE(dm.hidden_by_self, false),
 			c.id, c.status, c.requester_id = $1, c.note, c.created_at,
 			CASE WHEN u.id = $1 OR c.status = 'accepted'
 				THEN COALESCE(NULLIF(a.rsvp_responses->>'discord_username', ''), p.discord_username) END,
@@ -430,12 +435,13 @@ func (s *DirectoryStore) queryMembers(ctx context.Context, viewerID string, incl
 			tt.name::text, tm.team_id,
 			COUNT(*) OVER ()
 		`+directoryJoins+`
-		-- team_members is keyed on user_id, so these add no rows.
-		LEFT JOIN team_members tm ON tm.user_id = u.id
+		-- One team per person per hackathon, so these add no rows.
+		LEFT JOIN team_members tm ON tm.user_id = u.id AND tm.hackathon_id = @hackathon_id
 		LEFT JOIN teams tt ON tt.id = tm.team_id
 		CROSS JOIN LATERAL (SELECT CASE WHEN u.role IN ('admin', 'super_admin') THEN 'organizer' ELSE u.role::text END AS role) dr
 		LEFT JOIN directory_connections c
-			ON LEAST(c.requester_id, c.addressee_id) = LEAST(u.id, $1::uuid)
+			ON c.hackathon_id = @hackathon_id
+			AND LEAST(c.requester_id, c.addressee_id) = LEAST(u.id, $1::uuid)
 			AND GREATEST(c.requester_id, c.addressee_id) = GREATEST(u.id, $1::uuid)
 		WHERE `+strings.Join(conds, "\n\t\t\tAND ")+`
 		ORDER BY `+order+`md5(`+param(f.Seed)+`::text || u.id::text), u.id
@@ -517,10 +523,10 @@ func (s *DirectoryStore) GetSelf(ctx context.Context, userID string) (*Directory
 
 	query, args, err := bindHackathon(ctx, s.db, `
 		SELECT COALESCE(a.rsvp_responses->>'discord_username', '') <> '',
-			COALESCE(p.hidden_by_admin, false)
+			COALESCE(dm.hidden_by_admin, false)
 		FROM users u
 		LEFT JOIN applications a ON a.user_id = u.id AND a.hackathon_id = @hackathon_id
-		LEFT JOIN directory_profiles p ON p.user_id = u.id
+		LEFT JOIN directory_memberships dm ON dm.user_id = u.id AND dm.hackathon_id = @hackathon_id
 		WHERE u.id = $1
 	`, userID)
 	if err != nil {
@@ -538,8 +544,10 @@ func (s *DirectoryStore) GetSelf(ctx context.Context, userID string) (*Directory
 	return &self, nil
 }
 
-// UpsertProfile saves userID's profile. It leaves both hide flags alone. discordUsername is stored only for
-// members without an RSVP Discord, and sponsorID records a sponsor's company; pass nil to leave either alone.
+// UpsertProfile saves userID's profile: the card itself for every hackathon,
+// pace, teammates, title and company for this one. It leaves both hide flags
+// alone. discordUsername is stored only for members without an RSVP Discord,
+// and sponsorID records a sponsor's company; pass nil to leave either alone.
 func (s *DirectoryStore) UpsertProfile(ctx context.Context, userID string, p *DirectoryProfile, discordUsername, sponsorID *string) error {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
@@ -561,23 +569,28 @@ func (s *DirectoryStore) UpsertProfile(ctx context.Context, userID string, p *Di
 		return err
 	}
 
-	_, err = s.db.ExecContext(ctx, `
-		INSERT INTO directory_profiles (user_id, display_name, pronouns, icebreaker_question, icebreaker_answer,
-			skills, interests, pace, contacts, discord_username, teammates_wanted, title, sponsor_id)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-		ON CONFLICT (user_id) DO UPDATE SET
-			display_name = EXCLUDED.display_name,
-			pronouns = EXCLUDED.pronouns,
-			title = EXCLUDED.title,
-			icebreaker_question = EXCLUDED.icebreaker_question,
-			icebreaker_answer = EXCLUDED.icebreaker_answer,
-			skills = EXCLUDED.skills,
-			interests = EXCLUDED.interests,
+	_, err = scoped(s.db).ExecContext(ctx, `
+		WITH card AS (
+			INSERT INTO directory_profiles (user_id, display_name, pronouns, icebreaker_question, icebreaker_answer,
+				skills, interests, contacts, discord_username)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $9, $10)
+			ON CONFLICT (user_id) DO UPDATE SET
+				display_name = EXCLUDED.display_name,
+				pronouns = EXCLUDED.pronouns,
+				icebreaker_question = EXCLUDED.icebreaker_question,
+				icebreaker_answer = EXCLUDED.icebreaker_answer,
+				skills = EXCLUDED.skills,
+				interests = EXCLUDED.interests,
+				contacts = EXCLUDED.contacts,
+				discord_username = COALESCE(EXCLUDED.discord_username, directory_profiles.discord_username)
+		)
+		INSERT INTO directory_memberships (hackathon_id, user_id, pace, teammates_wanted, title, sponsor_id)
+		VALUES (@hackathon_id, $1, $8, $11, $12, $13)
+		ON CONFLICT (hackathon_id, user_id) DO UPDATE SET
 			pace = EXCLUDED.pace,
-			contacts = EXCLUDED.contacts,
 			teammates_wanted = EXCLUDED.teammates_wanted,
-			discord_username = COALESCE(EXCLUDED.discord_username, directory_profiles.discord_username),
-			sponsor_id = COALESCE(EXCLUDED.sponsor_id, directory_profiles.sponsor_id)
+			title = EXCLUDED.title,
+			sponsor_id = COALESCE(EXCLUDED.sponsor_id, directory_memberships.sponsor_id)
 	`, userID, p.DisplayName, p.Pronouns, p.IcebreakerQuestion, p.IcebreakerAnswer,
 		skills, interests, p.Pace, contactsJSON, discordUsername, p.TeammatesWanted, p.Title, sponsorID)
 	return err
@@ -595,9 +608,9 @@ func (s *DirectoryStore) MarkWelcomed(ctx context.Context, userID string) error 
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	_, err := s.db.ExecContext(ctx, `
-		INSERT INTO directory_profiles (user_id, welcomed_at) VALUES ($1, now())
-		ON CONFLICT (user_id) DO UPDATE SET welcomed_at = COALESCE(directory_profiles.welcomed_at, now())
+	_, err := scoped(s.db).ExecContext(ctx, `
+		INSERT INTO directory_memberships (hackathon_id, user_id, welcomed_at) VALUES (@hackathon_id, $1, now())
+		ON CONFLICT (hackathon_id, user_id) DO UPDATE SET welcomed_at = COALESCE(directory_memberships.welcomed_at, now())
 	`, userID)
 	return err
 }
@@ -607,9 +620,9 @@ func (s *DirectoryStore) SetHidden(ctx context.Context, userID string, hidden bo
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	_, err := s.db.ExecContext(ctx, `
-		INSERT INTO directory_profiles (user_id, hidden_by_admin) VALUES ($1, $2)
-		ON CONFLICT (user_id) DO UPDATE SET hidden_by_admin = EXCLUDED.hidden_by_admin
+	_, err := scoped(s.db).ExecContext(ctx, `
+		INSERT INTO directory_memberships (hackathon_id, user_id, hidden_by_admin) VALUES (@hackathon_id, $1, $2)
+		ON CONFLICT (hackathon_id, user_id) DO UPDATE SET hidden_by_admin = EXCLUDED.hidden_by_admin
 	`, userID, hidden)
 	return err
 }
@@ -619,9 +632,9 @@ func (s *DirectoryStore) SetHiddenBySelf(ctx context.Context, userID string, hid
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	_, err := s.db.ExecContext(ctx, `
-		INSERT INTO directory_profiles (user_id, hidden_by_self) VALUES ($1, $2)
-		ON CONFLICT (user_id) DO UPDATE SET hidden_by_self = EXCLUDED.hidden_by_self
+	_, err := scoped(s.db).ExecContext(ctx, `
+		INSERT INTO directory_memberships (hackathon_id, user_id, hidden_by_self) VALUES (@hackathon_id, $1, $2)
+		ON CONFLICT (hackathon_id, user_id) DO UPDATE SET hidden_by_self = EXCLUDED.hidden_by_self
 	`, userID, hidden)
 	return err
 }
@@ -646,9 +659,10 @@ func (s *DirectoryStore) Connect(ctx context.Context, requesterID, addresseeID s
 		existingRequester string
 		existingStatus    DirectoryConnectionStatus
 	)
-	err = tx.QueryRowContext(ctx, `
+	err = scoped(tx).QueryRowContext(ctx, `
 		SELECT id, requester_id, status FROM directory_connections
-		WHERE LEAST(requester_id, addressee_id) = LEAST($1::uuid, $2::uuid)
+		WHERE hackathon_id = @hackathon_id
+		  AND LEAST(requester_id, addressee_id) = LEAST($1::uuid, $2::uuid)
 		  AND GREATEST(requester_id, addressee_id) = GREATEST($1::uuid, $2::uuid)
 		FOR UPDATE
 	`, requesterID, addresseeID).Scan(&existingID, &existingRequester, &existingStatus)
@@ -669,9 +683,9 @@ func (s *DirectoryStore) Connect(ctx context.Context, requesterID, addresseeID s
 
 	// Declined requests still read as pending to the requester, so they count.
 	var pending int
-	if err := tx.QueryRowContext(ctx, `
+	if err := scoped(tx).QueryRowContext(ctx, `
 		SELECT COUNT(*) FROM directory_connections
-		WHERE requester_id = $1 AND status IN ('pending', 'declined')
+		WHERE requester_id = $1 AND hackathon_id = @hackathon_id AND status IN ('pending', 'declined')
 	`, requesterID).Scan(&pending); err != nil {
 		return ConnectUnchanged, err
 	}
@@ -679,8 +693,8 @@ func (s *DirectoryStore) Connect(ctx context.Context, requesterID, addresseeID s
 		return ConnectUnchanged, ErrDirectoryRequestLimit
 	}
 
-	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO directory_connections (requester_id, addressee_id, note) VALUES ($1, $2, $3)
+	if _, err := scoped(tx).ExecContext(ctx, `
+		INSERT INTO directory_connections (hackathon_id, requester_id, addressee_id, note) VALUES (@hackathon_id, $1, $2, $3)
 	`, requesterID, addresseeID, note); err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
@@ -703,9 +717,9 @@ func (s *DirectoryStore) RespondToConnection(ctx context.Context, connectionID, 
 		status = ConnectionAccepted
 	}
 	var requesterID string
-	err := s.db.QueryRowContext(ctx, `
+	err := scoped(s.db).QueryRowContext(ctx, `
 		UPDATE directory_connections SET status = $3, responded_at = now()
-		WHERE id = $1 AND addressee_id = $2 AND status = 'pending'
+		WHERE id = $1 AND addressee_id = $2 AND hackathon_id = @hackathon_id AND status = 'pending'
 		RETURNING requester_id
 	`, connectionID, addresseeID, status).Scan(&requesterID)
 	if err != nil {
@@ -725,9 +739,9 @@ func (s *DirectoryStore) DeleteConnection(ctx context.Context, connectionID, use
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	res, err := s.db.ExecContext(ctx, `
+	res, err := scoped(s.db).ExecContext(ctx, `
 		DELETE FROM directory_connections
-		WHERE id = $1 AND (requester_id = $2 OR addressee_id = $2)
+		WHERE id = $1 AND hackathon_id = @hackathon_id AND (requester_id = $2 OR addressee_id = $2)
 	`, connectionID, userID)
 	if err != nil {
 		return err

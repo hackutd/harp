@@ -121,7 +121,7 @@ func sponsorApplicantFrom(sponsorID string, param func(any) string) string {
 	SELECT a.id, a.responses->>'first_name', a.responses->>'last_name', u.email,
 	       a.resume_path,
 	       EXISTS (SELECT 1 FROM scans s
-	               WHERE s.user_id = a.user_id
+	               WHERE s.user_id = a.user_id AND s.hackathon_id = a.hackathon_id
 	                 AND s.scan_type IN (` + checkInScanTypesSQL + `)),
 	       st.application_id IS NOT NULL,
 	       vw.application_id IS NOT NULL,
@@ -186,7 +186,7 @@ func sponsorConds(q SponsorApplicantQuery, param func(any) string) []string {
 	}
 	if q.CheckedIn != nil {
 		checkedIn := `EXISTS (SELECT 1 FROM scans s
-			WHERE s.user_id = a.user_id
+			WHERE s.user_id = a.user_id AND s.hackathon_id = a.hackathon_id
 			  AND s.scan_type IN (` + checkInScanTypesSQL + `))`
 		if !*q.CheckedIn {
 			checkedIn = "NOT " + checkedIn

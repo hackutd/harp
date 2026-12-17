@@ -50,7 +50,7 @@ func seedReferrals(db *sql.DB, hackerIDs []string) {
 
 		for _, userID := range remaining[:signups] {
 			mustExec(tx, "credit referral",
-				`UPDATE users SET referral_id = $1 WHERE id = $2`, id, userID)
+				`UPDATE applications SET referral_id = $1 WHERE user_id = $2`, id, userID)
 		}
 		remaining = remaining[signups:]
 		credited += signups

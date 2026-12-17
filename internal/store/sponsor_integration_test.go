@@ -731,9 +731,12 @@ func TestIntegrationSponsorTeamListMembers(t *testing.T) {
 		  ('11111111-0000-0000-0000-000000000004','st-v','vip@acme.com','sponsor'),
 		  ('11111111-0000-0000-0000-000000000005','st-o','gone@old.com','sponsor'),
 		  ('11111111-0000-0000-0000-000000000006','st-h','hacker@acme.com','hacker')`,
-		`INSERT INTO directory_profiles (user_id, display_name, sponsor_id, hidden_by_self) VALUES
-		  ('11111111-0000-0000-0000-000000000001','Ada','` + acme.ID + `',false),
-		  ('11111111-0000-0000-0000-000000000002','Bob','` + acme.ID + `',true)`,
+		`INSERT INTO directory_profiles (user_id, display_name) VALUES
+		  ('11111111-0000-0000-0000-000000000001','Ada'),
+		  ('11111111-0000-0000-0000-000000000002','Bob')`,
+		`INSERT INTO directory_memberships (hackathon_id, user_id, sponsor_id, hidden_by_self) VALUES
+		  (current_hackathon_id(),'11111111-0000-0000-0000-000000000001','` + acme.ID + `',false),
+		  (current_hackathon_id(),'11111111-0000-0000-0000-000000000002','` + acme.ID + `',true)`,
 	}
 	for _, s := range stmts {
 		if _, err := db.ExecContext(ctx, s); err != nil {

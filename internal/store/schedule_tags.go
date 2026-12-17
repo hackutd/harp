@@ -26,9 +26,10 @@ func (s *ScheduleTagsStore) List(ctx context.Context) ([]ScheduleTag, error) {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	rows, err := s.db.QueryContext(ctx, `
+	rows, err := scoped(s.db).QueryContext(ctx, `
 		SELECT id, name, color, display_order, created_at, updated_at
 		FROM schedule_tags
+		WHERE hackathon_id = @hackathon_id
 		ORDER BY display_order ASC, created_at ASC
 	`)
 	if err != nil {
@@ -58,9 +59,9 @@ func (s *ScheduleTagsStore) Create(ctx context.Context, tag *ScheduleTag) error 
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	err := s.db.QueryRowContext(ctx, `
-		INSERT INTO schedule_tags (name, color, display_order)
-		VALUES ($1, $2, (SELECT COALESCE(MAX(display_order) + 1, 0) FROM schedule_tags))
+	err := scoped(s.db).QueryRowContext(ctx, `
+		INSERT INTO schedule_tags (hackathon_id, name, color, display_order)
+		VALUES (@hackathon_id, $1, $2, (SELECT COALESCE(MAX(display_order) + 1, 0) FROM schedule_tags WHERE hackathon_id = @hackathon_id))
 		RETURNING id, display_order, created_at, updated_at
 	`, tag.Name, tag.Color).Scan(&tag.ID, &tag.DisplayOrder, &tag.CreatedAt, &tag.UpdatedAt)
 	if isUniqueViolation(err) {
@@ -84,8 +85,8 @@ func (s *ScheduleTagsStore) Update(ctx context.Context, tag *ScheduleTag) error 
 	defer tx.Rollback()
 
 	var oldName string
-	err = tx.QueryRowContext(ctx,
-		`SELECT name FROM schedule_tags WHERE id = $1 FOR UPDATE`, tag.ID,
+	err = scoped(tx).QueryRowContext(ctx,
+		`SELECT name FROM schedule_tags WHERE id = $1 AND hackathon_id = @hackathon_id FOR UPDATE`, tag.ID,
 	).Scan(&oldName)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
@@ -107,12 +108,12 @@ func (s *ScheduleTagsStore) Update(ctx context.Context, tag *ScheduleTag) error 
 	}
 
 	if oldName != tag.Name {
-		if _, err := tx.ExecContext(ctx, `
+		if _, err := scoped(tx).ExecContext(ctx, `
 			UPDATE schedule SET tags = ARRAY(
 				SELECT CASE WHEN lower(t) = lower($1) THEN $2 ELSE t END
 				FROM unnest(tags) WITH ORDINALITY AS u(t, i) ORDER BY i
 			)
-			WHERE lower($1) = ANY(SELECT lower(t) FROM unnest(tags) t)
+			WHERE hackathon_id = @hackathon_id AND lower($1) = ANY(SELECT lower(t) FROM unnest(tags) t)
 		`, oldName, tag.Name); err != nil {
 			return err
 		}
@@ -134,8 +135,8 @@ func (s *ScheduleTagsStore) Delete(ctx context.Context, id string) error {
 	defer tx.Rollback()
 
 	var name string
-	err = tx.QueryRowContext(ctx,
-		`DELETE FROM schedule_tags WHERE id = $1 RETURNING name`, id,
+	err = scoped(tx).QueryRowContext(ctx,
+		`DELETE FROM schedule_tags WHERE id = $1 AND hackathon_id = @hackathon_id RETURNING name`, id,
 	).Scan(&name)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
@@ -144,12 +145,12 @@ func (s *ScheduleTagsStore) Delete(ctx context.Context, id string) error {
 		return err
 	}
 
-	if _, err := tx.ExecContext(ctx, `
+	if _, err := scoped(tx).ExecContext(ctx, `
 		UPDATE schedule SET tags = ARRAY(
 			SELECT t FROM unnest(tags) WITH ORDINALITY AS u(t, i)
 			WHERE lower(t) <> lower($1) ORDER BY i
 		)
-		WHERE lower($1) = ANY(SELECT lower(t) FROM unnest(tags) t)
+		WHERE hackathon_id = @hackathon_id AND lower($1) = ANY(SELECT lower(t) FROM unnest(tags) t)
 	`, name); err != nil {
 		return err
 	}

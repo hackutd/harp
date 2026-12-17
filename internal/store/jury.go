@@ -59,9 +59,9 @@ func (s *JuryStore) Import(ctx context.Context, rows []JuryTable, dryRun bool) (
 		emails[i], tables[i], names[i], projects[i], urls[i] = r.Email, r.Table, r.Name, r.Project, r.DevpostURL
 	}
 
-	res, err := tx.ExecContext(ctx, `
+	res, err := scoped(tx).ExecContext(ctx, `
 		DELETE FROM jury_tables j
-		WHERE NOT EXISTS (
+		WHERE j.hackathon_id = @hackathon_id AND NOT EXISTS (
 			SELECT 1 FROM unnest($1::text[], $2::text[]) AS n(email, table_number)
 			WHERE n.email::citext = j.email AND n.table_number = j.table_number)
 	`, emails, tables)
@@ -74,10 +74,10 @@ func (s *JuryStore) Import(ctx context.Context, rows []JuryTable, dryRun bool) (
 	}
 
 	// xmax = 0 marks a row this statement inserted rather than updated.
-	inserted, err := tx.QueryContext(ctx, `
-		INSERT INTO jury_tables (email, table_number, name, project, devpost_url)
-		SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[])
-		ON CONFLICT (email, table_number) DO UPDATE
+	inserted, err := scoped(tx).QueryContext(ctx, `
+		INSERT INTO jury_tables (hackathon_id, email, table_number, name, project, devpost_url)
+		SELECT @hackathon_id, * FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[])
+		ON CONFLICT (hackathon_id, email, table_number) DO UPDATE
 			SET name = EXCLUDED.name, project = EXCLUDED.project, devpost_url = EXCLUDED.devpost_url
 		RETURNING table_number, email, name, project, devpost_url, xmax = 0
 	`, emails, tables, names, projects, urls)
@@ -119,13 +119,11 @@ func (s *JuryStore) Report(ctx context.Context) (*JuryReport, error) {
 	return juryReport(ctx, s.db)
 }
 
-func juryReport(ctx context.Context, q interface {
-	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
-}) (*JuryReport, error) {
-	rows, err := q.QueryContext(ctx, `
+func juryReport(ctx context.Context, q querier) (*JuryReport, error) {
+	rows, err := scoped(q).QueryContext(ctx, `
 		SELECT j.table_number, j.email, j.name, j.project, j.devpost_url,
 		       EXISTS (SELECT 1 FROM users u WHERE u.email = j.email)
-		FROM jury_tables j `+juryOrder)
+		FROM jury_tables j WHERE j.hackathon_id = @hackathon_id `+juryOrder)
 	if err != nil {
 		return nil, err
 	}
@@ -155,10 +153,10 @@ func (s *JuryStore) ForUser(ctx context.Context, userID string) ([]JuryTable, er
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	rows, err := s.db.QueryContext(ctx, `
+	rows, err := scoped(s.db).QueryContext(ctx, `
 		SELECT j.table_number, j.email, j.name, j.project, j.devpost_url
 		FROM jury_tables j JOIN users u ON u.email = j.email
-		WHERE u.id = $1 `+juryOrder, userID)
+		WHERE u.id = $1 AND j.hackathon_id = @hackathon_id `+juryOrder, userID)
 	if err != nil {
 		return nil, err
 	}

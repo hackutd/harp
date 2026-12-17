@@ -26,7 +26,7 @@ func seedDirectoryIntegration(t *testing.T) *DirectoryStore {
 	seedIntegration(t, db)
 	ctx := context.Background()
 	for _, s := range []string{
-		`TRUNCATE directory_profiles, directory_connections`,
+		`TRUNCATE directory_profiles, directory_memberships, directory_connections`,
 		`DELETE FROM sponsors WHERE id = '` + dirAcme + `'`,
 		`INSERT INTO sponsors (id, name, tier) VALUES ('` + dirAcme + `', 'Acme', 'Gold')`,
 		`INSERT INTO users (id, supertokens_user_id, email, role) VALUES ('` + dirRae + `', 'st-r', 'rae@acme.com', 'sponsor')`,

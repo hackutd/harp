@@ -67,10 +67,11 @@ func (s *SponsorAccessStore) List(ctx context.Context) ([]SponsorAccess, error) 
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	rows, err := s.db.QueryContext(ctx, `
+	rows, err := scoped(s.db).QueryContext(ctx, `
 		SELECT`+sponsorAccessColumns+`
 		FROM sponsor_access sa
 		JOIN sponsors s ON s.id = sa.sponsor_id
+		WHERE sa.hackathon_id = @hackathon_id
 		ORDER BY s.name, sa.domain NULLS LAST, sa.email`)
 	if err != nil {
 		return nil, err
@@ -92,10 +93,12 @@ func (s *SponsorAccessStore) Create(ctx context.Context, access *SponsorAccess) 
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	err := scanSponsorAccess(s.db.QueryRowContext(ctx, `
+	// Selecting the sponsor keeps access to one of this hackathon's sponsors:
+	// any other comes back as no row, ErrNotFound.
+	err := scanSponsorAccess(scoped(s.db).QueryRowContext(ctx, `
 		WITH sa AS (
-			INSERT INTO sponsor_access (sponsor_id, email, domain, expires_at, onsite_interviews)
-			VALUES ($1, $2, $3, $4, $5)
+			INSERT INTO sponsor_access (hackathon_id, sponsor_id, email, domain, expires_at, onsite_interviews)
+			SELECT hackathon_id, id, $2, $3, $4, $5 FROM sponsors WHERE id = $1 AND hackathon_id = @hackathon_id
 			RETURNING *
 		)
 		SELECT`+sponsorAccessColumns+`
@@ -109,11 +112,12 @@ func (s *SponsorAccessStore) Update(ctx context.Context, access *SponsorAccess) 
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	err := scanSponsorAccess(s.db.QueryRowContext(ctx, `
+	err := scanSponsorAccess(scoped(s.db).QueryRowContext(ctx, `
 		WITH sa AS (
 			UPDATE sponsor_access
 			SET sponsor_id = $1, email = $2, domain = $3, expires_at = $4, onsite_interviews = $5
-			WHERE id = $6
+			WHERE id = $6 AND hackathon_id = @hackathon_id
+			  AND EXISTS (SELECT 1 FROM sponsors WHERE id = $1 AND hackathon_id = @hackathon_id)
 			RETURNING *
 		)
 		SELECT`+sponsorAccessColumns+`
@@ -127,7 +131,7 @@ func (s *SponsorAccessStore) Delete(ctx context.Context, id string) error {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	result, err := s.db.ExecContext(ctx, `DELETE FROM sponsor_access WHERE id = $1`, id)
+	result, err := scoped(s.db).ExecContext(ctx, `DELETE FROM sponsor_access WHERE id = $1 AND hackathon_id = @hackathon_id`, id)
 	if err != nil {
 		return err
 	}
@@ -149,11 +153,11 @@ func (s *SponsorAccessStore) FindActive(ctx context.Context, email string) (*Spo
 	defer cancel()
 
 	var access SponsorAccess
-	err := scanSponsorAccess(s.db.QueryRowContext(ctx, `
+	err := scanSponsorAccess(scoped(s.db).QueryRowContext(ctx, `
 		SELECT`+sponsorAccessColumns+`
 		FROM sponsor_access sa
 		JOIN sponsors s ON s.id = sa.sponsor_id
-		WHERE sa.expires_at > now()
+		WHERE sa.hackathon_id = @hackathon_id AND sa.expires_at > now()
 		  AND (sa.email = $1::citext OR sa.domain = split_part($1, '@', 2)::citext)
 		ORDER BY sa.email IS NULL
 		LIMIT 1`, email), &access)

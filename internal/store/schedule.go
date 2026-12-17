@@ -81,10 +81,11 @@ func (s *ScheduleStore) List(ctx context.Context) ([]ScheduleItem, error) {
 	query := `
 		SELECT id, event_name, description, start_time, end_time, location, tags, created_at, updated_at
 		FROM schedule
+		WHERE hackathon_id = @hackathon_id
 		ORDER BY start_time ASC
 	`
 
-	rows, err := s.db.QueryContext(ctx, query)
+	rows, err := scoped(s.db).QueryContext(ctx, query)
 	if err != nil {
 		return nil, err
 	}
@@ -115,12 +116,12 @@ func (s *ScheduleStore) Create(ctx context.Context, item *ScheduleItem) error {
 	defer cancel()
 
 	query := `
-		INSERT INTO schedule (event_name, description, start_time, end_time, location, tags)
-		VALUES ($1, $2, $3, $4, $5, $6)
+		INSERT INTO schedule (hackathon_id, event_name, description, start_time, end_time, location, tags)
+		VALUES (@hackathon_id, $1, $2, $3, $4, $5, $6)
 		RETURNING id, created_at, updated_at
 	`
 
-	return s.db.QueryRowContext(ctx, query,
+	return scoped(s.db).QueryRowContext(ctx, query,
 		item.EventName, item.Description, item.StartTime, item.EndTime, item.Location, item.Tags,
 	).Scan(&item.ID, &item.CreatedAt, &item.UpdatedAt)
 }
@@ -132,11 +133,11 @@ func (s *ScheduleStore) Update(ctx context.Context, item *ScheduleItem) error {
 	query := `
 		UPDATE schedule
 		SET event_name = $1, description = $2, start_time = $3, end_time = $4, location = $5, tags = $6
-		WHERE id = $7
+		WHERE id = $7 AND hackathon_id = @hackathon_id
 		RETURNING updated_at
 	`
 
-	err := s.db.QueryRowContext(ctx, query,
+	err := scoped(s.db).QueryRowContext(ctx, query,
 		item.EventName, item.Description, item.StartTime, item.EndTime, item.Location, item.Tags, item.ID,
 	).Scan(&item.UpdatedAt)
 	if err != nil {
@@ -153,9 +154,9 @@ func (s *ScheduleStore) Delete(ctx context.Context, id string) error {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	query := `DELETE FROM schedule WHERE id = $1`
+	query := `DELETE FROM schedule WHERE id = $1 AND hackathon_id = @hackathon_id`
 
-	result, err := s.db.ExecContext(ctx, query, id)
+	result, err := scoped(s.db).ExecContext(ctx, query, id)
 	if err != nil {
 		return err
 	}
