@@ -193,16 +193,23 @@ func TestIntegrationApplicationsArePerHackathon(t *testing.T) {
 		daveApp = "aaaaaaaa-0000-0000-0000-000000000005"
 		admin   = "44444444-4444-4444-4444-444444444444"
 	)
-	for _, stmt := range []string{
-		`INSERT INTO users (id, supertokens_user_id, email, role) VALUES ($2, 'st-5', 'dave@example.com', 'hacker')`,
-		`INSERT INTO applications (id, hackathon_id, user_id, status, released_status, rsvp_status, responses, submitted_at)
-		 VALUES ($3, $1, $2, 'accepted', 'accepted', 'confirmed', '{"first_name":"Dave"}', NOW())`,
-		`INSERT INTO walk_ins (hackathon_id, user_id) VALUES ($1, $2)`,
-		`INSERT INTO application_reviews (application_id, admin_id, vote) VALUES ($3, $4, 'accept')`,
-		`INSERT INTO decision_releases (hackathon_id, audience, statuses) VALUES ($1, 'everyone', '{accepted}')`,
+	for _, stmt := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO users (id, supertokens_user_id, email, role) VALUES ($1, 'st-5', 'dave@example.com', 'hacker')`,
+			[]any{dave}},
+		{`INSERT INTO applications (id, hackathon_id, user_id, status, released_status, rsvp_status, responses, submitted_at)
+		  VALUES ($1, $2, $3, 'accepted', 'accepted', 'confirmed', '{"first_name":"Dave"}', NOW())`,
+			[]any{daveApp, other, dave}},
+		{`INSERT INTO walk_ins (hackathon_id, user_id) VALUES ($1, $2)`, []any{other, dave}},
+		{`INSERT INTO application_reviews (application_id, admin_id, vote) VALUES ($1, $2, 'accept')`,
+			[]any{daveApp, admin}},
+		{`INSERT INTO decision_releases (hackathon_id, audience, statuses) VALUES ($1, 'everyone', '{accepted}')`,
+			[]any{other}},
 	} {
-		if _, err := db.ExecContext(ctx, stmt, other, dave, daveApp, admin); err != nil {
-			t.Fatalf("%v\n%s", err, stmt)
+		if _, err := db.ExecContext(ctx, stmt.sql, stmt.args...); err != nil {
+			t.Fatalf("%v\n%s", err, stmt.sql)
 		}
 	}
 
