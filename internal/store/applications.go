@@ -330,14 +330,13 @@ type ApplicationsStore struct {
 // category. Scan types are admin-configurable JSON in the scan_types setting,
 // so the set is resolved in SQL rather than hardcoding "check_in". Inactive
 // types still count: deactivating a type does not undo the scans it recorded,
-// and the scan handler's HasCheckIn gate counts them the same way.
-//
-// shortcut: reads scan_types from every hackathon, fine while only one exists;
-// the scans PR matches it to the scan row's own hackathon.
+// and the scan handler's HasCheckIn gate counts them the same way. It reads
+// the query's own hackathon, so the query must bind @hackathon_id, and so must
+// the scans it filters.
 const checkInScanTypesSQL = `
 	SELECT st->>'name'
 	FROM settings, jsonb_array_elements(settings.value) AS st
-	WHERE settings.key = 'scan_types' AND st->>'category' = 'check_in'`
+	WHERE settings.key = 'scan_types' AND settings.hackathon_id = @hackathon_id AND st->>'category' = 'check_in'`
 
 const applicationSelectCols = `
 	id, user_id, status, responses, resume_path, ai_score, ai_verdict, ai_class_human, ai_class_ai, ai_class_ai_edited, ai_class_humanized,
@@ -409,11 +408,27 @@ func (s *ApplicationsStore) Create(ctx context.Context, app *Application) error 
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
+	// A referral code recorded at sign-in (see RecordPending) is claimed here,
+	// in the same statement, so it is consumed exactly when the application is
+	// born. An existing application fails the whole statement and leaves it
+	// pending; an expired code, or another hackathon's, is deleted uncredited.
 	query, args, err := bindHackathon(ctx, s.db, `
-		INSERT INTO applications (hackathon_id, user_id)
-		VALUES (@hackathon_id, $1)
+		WITH claimed AS (
+			DELETE FROM pending_referrals p
+			USING users u
+			WHERE u.id = $1 AND p.email = u.email
+			RETURNING p.referral_id, p.created_at
+		)
+		INSERT INTO applications (hackathon_id, user_id, referral_id)
+		VALUES (@hackathon_id, $1, COALESCE(
+			(SELECT c.referral_id FROM claimed c JOIN referrals r ON r.id = c.referral_id
+			 WHERE c.created_at > $2 AND r.hackathon_id = @hackathon_id),
+			-- Until users.referral_id goes: an account the previous release
+			-- credited when it signed up.
+			(SELECT r.id FROM users u JOIN referrals r ON r.id = u.referral_id
+			 WHERE u.id = $1 AND r.hackathon_id = @hackathon_id)))
 		RETURNING id, status, responses, created_at, updated_at, rsvp_status, rsvp_responses, travel_status, travel_rsvp_status, travel_rsvp_responses
-	`, app.UserID)
+	`, app.UserID, time.Now().Add(-pendingReferralTTL))
 	if err != nil {
 		return err
 	}
@@ -546,7 +561,8 @@ func (s *ApplicationsStore) WithdrawRSVP(ctx context.Context, app *Application) 
 		WHERE id = $1 AND hackathon_id = @hackathon_id AND status = 'accepted' AND rsvp_status = 'confirmed'
 		  AND NOT EXISTS (
 			SELECT 1 FROM scans
-			WHERE user_id = applications.user_id AND scan_type IN (` + checkInScanTypesSQL + `)
+			WHERE user_id = applications.user_id AND hackathon_id = applications.hackathon_id
+			  AND scan_type IN (` + checkInScanTypesSQL + `)
 		  )
 		RETURNING rsvp_status, updated_at
 	`
@@ -767,14 +783,14 @@ func (s *ApplicationsStore) List(
 		       a.submitted_at, a.created_at, a.updated_at,
 		       a.accept_votes, a.reject_votes, a.waitlist_votes, a.reviews_assigned, a.reviews_completed, a.ai_score, a.ai_verdict, a.ai_class_human, a.ai_class_ai, a.ai_class_ai_edited, a.ai_class_humanized,
 		       a.resume_path IS NOT NULL AS has_resume, a.meal_group,
-		       (SELECT COALESCE(SUM(s.points), 0) FROM scans s WHERE s.user_id = a.user_id) AS points,
+		       (SELECT COALESCE(SUM(s.points), 0) FROM scans s WHERE s.user_id = a.user_id AND s.hackathon_id = a.hackathon_id) AS points,
 		       a.travel_status, a.travel_yes_votes, a.travel_no_votes, a.travel_approved_amount_cents,
 		       a.rsvp_status, a.travel_rsvp_status,
 		       a.rsvp_submitted_at, a.travel_rsvp_submitted_at,
 		       CARDINALITY(a.travel_receipt_paths) AS receipt_count,
 		       a.travel_estimated_cost_cents AS estimated_travel_cost_cents,
 		       (SELECT MIN(s.scanned_at) FROM scans s
-		        WHERE s.user_id = a.user_id
+		        WHERE s.user_id = a.user_id AND s.hackathon_id = a.hackathon_id
 		          AND s.scan_type IN (` + checkInScanTypesSQL + `)) AS checked_in_at,
 		       a.released_status
 		FROM applications a
@@ -863,7 +879,7 @@ func (s *ApplicationsStore) List(
 	}
 	if filters.CheckedIn != nil {
 		checkedIn := `EXISTS (SELECT 1 FROM scans s
-			WHERE s.user_id = a.user_id
+			WHERE s.user_id = a.user_id AND s.hackathon_id = a.hackathon_id
 			  AND s.scan_type IN (` + checkInScanTypesSQL + `))`
 		if *filters.CheckedIn {
 			conds = append(conds, checkedIn)
@@ -887,7 +903,7 @@ func (s *ApplicationsStore) List(
 			ORDER BY %s %s, a.id %s
 			LIMIT %s`, selectCols, where, col, orderDir, orderDir, param(queryLimit))
 
-	rows, err := s.db.QueryContext(ctx, query, args...)
+	rows, err := scoped(s.db).QueryContext(ctx, query, args...)
 
 	if err != nil {
 		return nil, err
@@ -1273,7 +1289,7 @@ func (s *ApplicationsStore) GetStats(ctx context.Context) (*ApplicationStats, er
 		FROM applications a
 		LEFT JOIN (
 			SELECT DISTINCT user_id FROM scans
-			WHERE scan_type IN (` + checkInScanTypesSQL + `)
+			WHERE hackathon_id = @hackathon_id AND scan_type IN (` + checkInScanTypesSQL + `)
 		) c ON c.user_id = a.user_id
 		WHERE a.hackathon_id = @hackathon_id
 	`
@@ -1373,12 +1389,13 @@ func (s *ApplicationsStore) GetEventTimeline(ctx context.Context, tz string) ([]
 			SELECT date_trunc('hour', scanned_at AT TIME ZONE $1) AS hour,
 				scan_type IN (` + checkInScanTypesSQL + `) AS check_in
 			FROM scans
+			WHERE hackathon_id = @hackathon_id
 		) events
 		GROUP BY hour
 		ORDER BY hour
 	`
 
-	rows, err := s.db.QueryContext(ctx, query, tz)
+	rows, err := scoped(s.db).QueryContext(ctx, query, tz)
 	if err != nil {
 		return nil, timezoneError(err)
 	}
@@ -1455,7 +1472,7 @@ func (s *ApplicationsStore) GetFormOperationsStats(ctx context.Context) (*FormOp
 		FROM applications a
 		LEFT JOIN (
 			SELECT user_id, MIN(scanned_at) AS checked_in_at FROM scans
-			WHERE scan_type IN (` + checkInScanTypesSQL + `)
+			WHERE hackathon_id = @hackathon_id AND scan_type IN (` + checkInScanTypesSQL + `)
 			GROUP BY user_id
 		) c ON c.user_id = a.user_id
 		WHERE a.hackathon_id = @hackathon_id`

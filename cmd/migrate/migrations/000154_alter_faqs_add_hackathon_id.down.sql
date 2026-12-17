@@ -1,0 +1,1 @@
+ALTER TABLE faqs DROP COLUMN IF EXISTS hackathon_id;

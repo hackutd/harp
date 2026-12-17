@@ -60,19 +60,16 @@ type ScansStore struct {
 // statement. Every scan shares that settings row, so taking its lock inside a
 // single statement, rather than across round trips in a transaction, keeps
 // scanners at a meal rush from queueing on each other.
-//
-// shortcut: bumps scan_stats in every hackathon, fine while only one exists;
-// the scans PR scopes it to the scan's hackathon.
 const insertCountedScan = `
 	WITH inserted AS (
-		INSERT INTO scans (user_id, scan_type, scanned_by, points, repeatable)
-		VALUES ($1, $2, $3, $4, $5)
+		INSERT INTO scans (hackathon_id, user_id, scan_type, scanned_by, points, repeatable)
+		VALUES (@hackathon_id, $1, $2, $3, $4, $5)
 		RETURNING id, scanned_at, created_at
 	), counted AS (
 		UPDATE settings
 		SET value = jsonb_set(value, ARRAY[$2::text], to_jsonb(COALESCE((value->>$2::text)::int, 0) + 1)),
 		    updated_at = NOW()
-		WHERE key = 'scan_stats'
+		WHERE key = 'scan_stats' AND hackathon_id = @hackathon_id
 	)
 	SELECT id, scanned_at, created_at FROM inserted
 `
@@ -81,7 +78,7 @@ func (s *ScansStore) Create(ctx context.Context, scan *Scan) error {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	err := s.db.QueryRowContext(ctx, insertCountedScan, scan.UserID, scan.ScanType, scan.ScannedBy, scan.Points, false).
+	err := scoped(s.db).QueryRowContext(ctx, insertCountedScan, scan.UserID, scan.ScanType, scan.ScannedBy, scan.Points, false).
 		Scan(&scan.ID, &scan.ScannedAt, &scan.CreatedAt)
 	if err != nil {
 		var pgErr *pgconn.PgError
@@ -118,7 +115,7 @@ func (s *ScansStore) CreatePurchase(ctx context.Context, scan *Scan) (int, error
 	}
 
 	var balance int
-	err = tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(points), 0) FROM scans WHERE user_id = $1`, scan.UserID).
+	err = scoped(tx).QueryRowContext(ctx, `SELECT COALESCE(SUM(points), 0) FROM scans WHERE user_id = $1 AND hackathon_id = @hackathon_id`, scan.UserID).
 		Scan(&balance)
 	if err != nil {
 		return 0, err
@@ -128,7 +125,7 @@ func (s *ScansStore) CreatePurchase(ctx context.Context, scan *Scan) (int, error
 		return balance, ErrInsufficientPoints
 	}
 
-	err = tx.QueryRowContext(ctx, insertCountedScan, scan.UserID, scan.ScanType, scan.ScannedBy, scan.Points, true).
+	err = scoped(tx).QueryRowContext(ctx, insertCountedScan, scan.UserID, scan.ScanType, scan.ScannedBy, scan.Points, true).
 		Scan(&scan.ID, &scan.ScannedAt, &scan.CreatedAt)
 	if err != nil {
 		var pgErr *pgconn.PgError
@@ -152,11 +149,11 @@ func (s *ScansStore) GetByUserID(ctx context.Context, userID string) ([]Scan, er
 	query := `
 		SELECT id, user_id, scan_type, scanned_by, points, scanned_at, created_at
 		FROM scans
-		WHERE user_id = $1
+		WHERE user_id = $1 AND hackathon_id = @hackathon_id
 		ORDER BY scanned_at DESC
 	`
 
-	rows, err := s.db.QueryContext(ctx, query, userID)
+	rows, err := scoped(s.db).QueryContext(ctx, query, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -218,12 +215,12 @@ func (s *ScansStore) HasCheckIn(ctx context.Context, userID string, checkInTypes
 	query := `
 		SELECT EXISTS(
 			SELECT 1 FROM scans
-			WHERE user_id = $1 AND scan_type = ANY($2)
+			WHERE user_id = $1 AND scan_type = ANY($2) AND hackathon_id = @hackathon_id
 		)
 	`
 
 	var exists bool
-	err := s.db.QueryRowContext(ctx, query, userID, checkInTypes).Scan(&exists)
+	err := scoped(s.db).QueryRowContext(ctx, query, userID, checkInTypes).Scan(&exists)
 	if err != nil {
 		return false, err
 	}
@@ -231,15 +228,16 @@ func (s *ScansStore) HasCheckIn(ctx context.Context, userID string, checkInTypes
 	return exists, nil
 }
 
-// GetTotalPointsByUserID returns the sum of points across all of a user's scans.
+// GetTotalPointsByUserID returns the sum of points across a user's scans in
+// this hackathon.
 func (s *ScansStore) GetTotalPointsByUserID(ctx context.Context, userID string) (int, error) {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	query := `SELECT COALESCE(SUM(points), 0) FROM scans WHERE user_id = $1`
+	query := `SELECT COALESCE(SUM(points), 0) FROM scans WHERE user_id = $1 AND hackathon_id = @hackathon_id`
 
 	var total int
-	if err := s.db.QueryRowContext(ctx, query, userID).Scan(&total); err != nil {
+	if err := scoped(s.db).QueryRowContext(ctx, query, userID).Scan(&total); err != nil {
 		return 0, err
 	}
 
@@ -259,8 +257,8 @@ func (s *ScansStore) DeleteCheckIns(ctx context.Context, userID string, checkInT
 	}
 	defer tx.Rollback()
 
-	result, err := tx.ExecContext(ctx,
-		`DELETE FROM scans WHERE user_id = $1 AND scan_type = ANY($2)`, userID, checkInTypes)
+	result, err := scoped(tx).ExecContext(ctx,
+		`DELETE FROM scans WHERE user_id = $1 AND scan_type = ANY($2) AND hackathon_id = @hackathon_id`, userID, checkInTypes)
 	if err != nil {
 		return 0, err
 	}

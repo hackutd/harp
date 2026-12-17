@@ -25,20 +25,20 @@ func (s *UserNotificationsStore) Create(ctx context.Context, n *UserNotification
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	return s.db.QueryRowContext(ctx, `
-		INSERT INTO user_notifications (user_id, title, body, url) VALUES ($1, $2, $3, $4)
+	return scoped(s.db).QueryRowContext(ctx, `
+		INSERT INTO user_notifications (hackathon_id, user_id, title, body, url) VALUES (@hackathon_id, $1, $2, $3, $4)
 		RETURNING id, created_at
 	`, n.UserID, n.Title, n.Body, n.URL).Scan(&n.ID, &n.CreatedAt)
 }
 
-// ListForUser returns userID's notifications, newest first.
+// ListForUser returns userID's notifications in this hackathon, newest first.
 func (s *UserNotificationsStore) ListForUser(ctx context.Context, userID string, limit int) ([]UserNotification, error) {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	rows, err := s.db.QueryContext(ctx, `
+	rows, err := scoped(s.db).QueryContext(ctx, `
 		SELECT id, user_id, title, body, url, created_at
-		FROM user_notifications WHERE user_id = $1
+		FROM user_notifications WHERE user_id = $1 AND hackathon_id = @hackathon_id
 		ORDER BY created_at DESC LIMIT $2
 	`, userID, limit)
 	if err != nil {

@@ -225,7 +225,7 @@ func (app *application) updateReferralHandler(w http.ResponseWriter, r *http.Req
 // deleteReferralHandler deletes a referral link
 //
 //	@Summary		Delete referral (Super Admin)
-//	@Description	Deletes a referral link. Users who signed up through it keep their accounts but lose the attribution.
+//	@Description	Deletes a referral link. Applications it brought in keep going but lose the attribution.
 //	@Tags			superadmin/referrals
 //	@Param			referralID	path	string	true	"Referral ID"
 //	@Success		204
@@ -255,10 +255,10 @@ func (app *application) deleteReferralHandler(w http.ResponseWriter, r *http.Req
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// listReferralSignupsHandler lists the users who signed up through a referral
+// listReferralSignupsHandler lists the applicants a referral brought in
 //
 //	@Summary		List referral signups (Super Admin)
-//	@Description	Returns the users whose account was created through this referral link, newest first
+//	@Description	Returns the applicants this hackathon's referral link brought in, newest first
 //	@Tags			superadmin/referrals
 //	@Produce		json
 //	@Param			referralID	path		string	true	"Referral ID"

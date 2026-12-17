@@ -26,3 +26,17 @@ func TestBindHackathon(t *testing.T) {
 		t.Errorf("untouched query = (%q, %v, %v)", query, args, err)
 	}
 }
+
+func TestScopedBind(t *testing.T) {
+	s := scoped(nil)
+
+	query, args := s.bind(WithHackathon(context.Background(), "h1"), `SELECT $1 WHERE h = @hackathon_id`, []any{"x"})
+	if want := `SELECT $1 WHERE h = $2`; query != want || !reflect.DeepEqual(args, []any{"x", "h1"}) {
+		t.Errorf("pinned = (%q, %v)", query, args)
+	}
+
+	query, args = s.bind(context.Background(), `SELECT $1 WHERE h = @hackathon_id`, []any{"x"})
+	if want := `SELECT $1 WHERE h = (SELECT id FROM hackathons WHERE is_current)`; query != want || !reflect.DeepEqual(args, []any{"x"}) {
+		t.Errorf("unpinned = (%q, %v)", query, args)
+	}
+}

@@ -28,10 +28,11 @@ func (s *ChatFactsStore) List(ctx context.Context) ([]ChatFact, error) {
 	query := `
 		SELECT id, text, display_order, created_at, updated_at
 		FROM chat_facts
+		WHERE hackathon_id = @hackathon_id
 		ORDER BY display_order ASC, created_at ASC
 	`
 
-	rows, err := s.db.QueryContext(ctx, query)
+	rows, err := scoped(s.db).QueryContext(ctx, query)
 	if err != nil {
 		return nil, err
 	}
@@ -56,12 +57,12 @@ func (s *ChatFactsStore) Create(ctx context.Context, fact *ChatFact) error {
 	defer cancel()
 
 	query := `
-		INSERT INTO chat_facts (text, display_order)
-		VALUES ($1, $2)
+		INSERT INTO chat_facts (hackathon_id, text, display_order)
+		VALUES (@hackathon_id, $1, $2)
 		RETURNING id, created_at, updated_at
 	`
 
-	return s.db.QueryRowContext(ctx, query, fact.Text, fact.DisplayOrder).
+	return scoped(s.db).QueryRowContext(ctx, query, fact.Text, fact.DisplayOrder).
 		Scan(&fact.ID, &fact.CreatedAt, &fact.UpdatedAt)
 }
 
@@ -72,11 +73,11 @@ func (s *ChatFactsStore) Update(ctx context.Context, fact *ChatFact) error {
 	query := `
 		UPDATE chat_facts
 		SET text = $1, display_order = $2
-		WHERE id = $3
+		WHERE id = $3 AND hackathon_id = @hackathon_id
 		RETURNING created_at, updated_at
 	`
 
-	err := s.db.QueryRowContext(ctx, query, fact.Text, fact.DisplayOrder, fact.ID).
+	err := scoped(s.db).QueryRowContext(ctx, query, fact.Text, fact.DisplayOrder, fact.ID).
 		Scan(&fact.CreatedAt, &fact.UpdatedAt)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -92,7 +93,7 @@ func (s *ChatFactsStore) Delete(ctx context.Context, id string) error {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	result, err := s.db.ExecContext(ctx, `DELETE FROM chat_facts WHERE id = $1`, id)
+	result, err := scoped(s.db).ExecContext(ctx, `DELETE FROM chat_facts WHERE id = $1 AND hackathon_id = @hackathon_id`, id)
 	if err != nil {
 		return err
 	}

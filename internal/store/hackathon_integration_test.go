@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"testing"
+	"time"
 )
 
 // otherHackathon adds a non-current hackathon for the test and removes it, with
@@ -284,5 +285,72 @@ func TestIntegrationApplicationsArePerHackathon(t *testing.T) {
 	}
 	if list, err := releases.List(inOther); err != nil || len(list) != 1 {
 		t.Errorf("other releases = (%d, %v), want 1", len(list), err)
+	}
+}
+
+func TestIntegrationEventAreasArePerHackathon(t *testing.T) {
+	db := integrationDB(t)
+	t.Cleanup(func() { db.Close() })
+	seedIntegration(t, db)
+	ctx := context.Background()
+	if _, err := db.ExecContext(ctx, `TRUNCATE sponsors, schedule, chat_facts, directory_memberships CASCADE`); err != nil {
+		t.Fatal(err)
+	}
+	other := otherHackathon(t, db)
+	inOther := WithHackathon(ctx, other)
+	const alice = "11111111-1111-1111-1111-111111111111"
+
+	// Everything below happens in the other hackathon only.
+	if err := (&ScansStore{db: db}).Create(inOther, &Scan{UserID: alice, ScanType: "check_in"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (&TeamsStore{db: db}).Create(inOther, alice, "Other Team"); err != nil {
+		t.Fatal(err)
+	}
+	if err := (&SponsorsStore{db: db}).Create(inOther, &Sponsor{Name: "Acme"}); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	if err := (&ScheduleStore{db: db}).Create(inOther, &ScheduleItem{EventName: "Opening", StartTime: now, EndTime: now.Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := (&ChatFactsStore{db: db}).Create(inOther, &ChatFact{Text: "Doors open at 9."}); err != nil {
+		t.Fatal(err)
+	}
+	dir := &DirectoryStore{db: db}
+	if err := dir.MarkWelcomed(inOther, alice); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, c := range []struct {
+		ctx  context.Context
+		name string
+		want bool
+	}{{ctx, "current", false}, {inOther, "other", true}} {
+		if in, err := (&ScansStore{db: db}).HasCheckIn(c.ctx, alice, []string{"check_in"}); err != nil || in != c.want {
+			t.Errorf("%s HasCheckIn = (%v, %v), want %v", c.name, in, err, c.want)
+		}
+		team, err := (&TeamsStore{db: db}).GetForUser(c.ctx, alice)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (team != nil) != c.want {
+			t.Errorf("%s GetForUser = %+v, want a team: %v", c.name, team, c.want)
+		}
+		sponsors, err := (&SponsorsStore{db: db}).List(c.ctx)
+		if err != nil || (len(sponsors) == 1) != c.want {
+			t.Errorf("%s sponsors = (%d, %v), want one: %v", c.name, len(sponsors), err, c.want)
+		}
+		items, err := (&ScheduleStore{db: db}).List(c.ctx)
+		if err != nil || (len(items) == 1) != c.want {
+			t.Errorf("%s schedule = (%d, %v), want one: %v", c.name, len(items), err, c.want)
+		}
+		facts, err := (&ChatFactsStore{db: db}).List(c.ctx)
+		if err != nil || (len(facts) == 1) != c.want {
+			t.Errorf("%s chat facts = (%d, %v), want one: %v", c.name, len(facts), err, c.want)
+		}
+		if st, err := dir.GetStatus(c.ctx, alice); err != nil || st.Welcomed != c.want {
+			t.Errorf("%s directory welcomed = (%+v, %v), want %v", c.name, st, err, c.want)
+		}
 	}
 }

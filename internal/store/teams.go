@@ -70,7 +70,8 @@ const teamInviteSelect = `
 	LEFT JOIN applications ia ON ia.user_id = inv.id AND ia.hackathon_id = @hackathon_id`
 
 func (s *TeamsStore) queryInvites(ctx context.Context, where string, args ...any) ([]TeamInvite, error) {
-	query, args, err := bindHackathon(ctx, s.db, teamInviteSelect+` WHERE `+where+` ORDER BY i.created_at`, args...)
+	query, args, err := bindHackathon(ctx, s.db,
+		teamInviteSelect+` WHERE (`+where+`) AND t.hackathon_id = @hackathon_id ORDER BY i.created_at`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -108,7 +109,7 @@ func (s *TeamsStore) attachMembersAndInvites(ctx context.Context, teams []Team) 
 
 	query, args, err := bindHackathon(ctx, s.db, `
 		SELECT m.team_id, u.id, u.email, a.responses->>'first_name', a.responses->>'last_name',
-		       EXISTS (SELECT 1 FROM scans s WHERE s.user_id = u.id AND s.scan_type IN (`+checkInScanTypesSQL+`)),
+		       EXISTS (SELECT 1 FROM scans s WHERE s.user_id = u.id AND s.hackathon_id = @hackathon_id AND s.scan_type IN (`+checkInScanTypesSQL+`)),
 		       u.photo_path, u.profile_picture_url
 		FROM team_members m
 		JOIN users u ON u.id = m.user_id
@@ -176,7 +177,7 @@ func (s *TeamsStore) Get(ctx context.Context, teamID string) (*Team, error) {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	teams, err := s.queryTeams(ctx, `WHERE t.id = $1`, teamID)
+	teams, err := s.queryTeams(ctx, `WHERE t.id = $1 AND t.hackathon_id = @hackathon_id`, teamID)
 	if err != nil {
 		return nil, err
 	}
@@ -191,7 +192,9 @@ func (s *TeamsStore) GetForUser(ctx context.Context, userID string) (*Team, erro
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	teams, err := s.queryTeams(ctx, `JOIN team_members m ON m.team_id = t.id WHERE m.user_id = $1`, userID)
+	teams, err := s.queryTeams(ctx, `
+		JOIN team_members m ON m.team_id = t.id
+		WHERE m.user_id = $1 AND m.hackathon_id = @hackathon_id`, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -213,20 +216,26 @@ func (s *TeamsStore) Create(ctx context.Context, userID, name string) (*Team, er
 	defer tx.Rollback()
 
 	var onTeam bool
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM team_members WHERE user_id = $1)`, userID).Scan(&onTeam); err != nil {
+	if err := scoped(tx).QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM team_members WHERE user_id = $1 AND hackathon_id = @hackathon_id)`, userID,
+	).Scan(&onTeam); err != nil {
 		return nil, err
 	}
 	if onTeam {
 		return nil, ErrAlreadyOnTeam
 	}
 	var id string
-	if err := tx.QueryRowContext(ctx, `INSERT INTO teams (name) VALUES ($1) RETURNING id`, name).Scan(&id); err != nil {
+	if err := scoped(tx).QueryRowContext(ctx,
+		`INSERT INTO teams (hackathon_id, name) VALUES (@hackathon_id, $1) RETURNING id`, name,
+	).Scan(&id); err != nil {
 		if isUniqueViolation(err) {
 			return nil, ErrTeamNameTaken
 		}
 		return nil, err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO team_members (team_id, user_id) VALUES ($1, $2)`, id, userID); err != nil {
+	if _, err := scoped(tx).ExecContext(ctx,
+		`INSERT INTO team_members (hackathon_id, team_id, user_id) VALUES (@hackathon_id, $1, $2)`, id, userID,
+	); err != nil {
 		// Two creates for the same hacker at once: the other one won.
 		if isUniqueViolation(err) {
 			return nil, ErrAlreadyOnTeam
@@ -264,7 +273,7 @@ func (s *TeamsStore) Rename(ctx context.Context, teamID, name string) error {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	res, err := s.db.ExecContext(ctx, `UPDATE teams SET name = $1 WHERE id = $2`, name, teamID)
+	res, err := scoped(s.db).ExecContext(ctx, `UPDATE teams SET name = $1 WHERE id = $2 AND hackathon_id = @hackathon_id`, name, teamID)
 	if err != nil {
 		if isUniqueViolation(err) {
 			return ErrTeamNameTaken
@@ -285,10 +294,10 @@ func (s *TeamsStore) SetPhoto(ctx context.Context, teamID string, photoPath *str
 	defer cancel()
 
 	var previous *string
-	err := s.db.QueryRowContext(ctx, `
+	err := scoped(s.db).QueryRowContext(ctx, `
 		WITH old AS (SELECT photo_path FROM teams WHERE id = $2 FOR UPDATE)
 		UPDATE teams SET photo_path = $1
-		WHERE id = $2
+		WHERE id = $2 AND hackathon_id = @hackathon_id
 		RETURNING (SELECT photo_path FROM old)
 	`, photoPath, teamID).Scan(&previous)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -299,7 +308,7 @@ func (s *TeamsStore) SetPhoto(ctx context.Context, teamID string, photoPath *str
 
 // lockTeam locks a team row so its size can't change under a check.
 func lockTeam(ctx context.Context, tx *sql.Tx, teamID string) error {
-	err := tx.QueryRowContext(ctx, `SELECT id FROM teams WHERE id = $1 FOR UPDATE`, teamID).Scan(&teamID)
+	err := scoped(tx).QueryRowContext(ctx, `SELECT id FROM teams WHERE id = $1 AND hackathon_id = @hackathon_id FOR UPDATE`, teamID).Scan(&teamID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
 	}
@@ -388,7 +397,9 @@ func (s *TeamsStore) ListInvitesFor(ctx context.Context, userID string) ([]TeamI
 // to remove from storage once the transaction commits.
 func leaveTeam(ctx context.Context, tx *sql.Tx, userID string) (*string, error) {
 	var teamID string
-	err := tx.QueryRowContext(ctx, `DELETE FROM team_members WHERE user_id = $1 RETURNING team_id`, userID).Scan(&teamID)
+	err := scoped(tx).QueryRowContext(ctx,
+		`DELETE FROM team_members WHERE user_id = $1 AND hackathon_id = @hackathon_id RETURNING team_id`, userID,
+	).Scan(&teamID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -420,7 +431,9 @@ func (s *TeamsStore) AcceptInvite(ctx context.Context, inviteID, userID string) 
 	defer tx.Rollback()
 
 	var teamID string
-	err = tx.QueryRowContext(ctx, `SELECT team_id FROM team_invites WHERE id = $1 AND invitee_id = $2`, inviteID, userID).Scan(&teamID)
+	err = scoped(tx).QueryRowContext(ctx, `
+		SELECT i.team_id FROM team_invites i JOIN teams t ON t.id = i.team_id
+		WHERE i.id = $1 AND i.invitee_id = $2 AND t.hackathon_id = @hackathon_id`, inviteID, userID).Scan(&teamID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil, ErrNotFound
 	}
@@ -440,10 +453,15 @@ func (s *TeamsStore) AcceptInvite(ctx context.Context, inviteID, userID string) 
 	if oldPhoto, err = leaveTeam(ctx, tx, userID); err != nil {
 		return nil, nil, err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO team_members (team_id, user_id) VALUES ($1, $2)`, teamID, userID); err != nil {
+	if _, err := scoped(tx).ExecContext(ctx,
+		`INSERT INTO team_members (hackathon_id, team_id, user_id) VALUES (@hackathon_id, $1, $2)`, teamID, userID,
+	); err != nil {
 		return nil, nil, err
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM team_invites WHERE invitee_id = $1`, userID); err != nil {
+	if _, err := scoped(tx).ExecContext(ctx, `
+		DELETE FROM team_invites
+		WHERE invitee_id = $1 AND team_id IN (SELECT id FROM teams WHERE hackathon_id = @hackathon_id)`, userID,
+	); err != nil {
 		return nil, nil, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -458,7 +476,10 @@ func (s *TeamsStore) DeclineInvite(ctx context.Context, inviteID, userID string)
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	res, err := s.db.ExecContext(ctx, `DELETE FROM team_invites WHERE id = $1 AND invitee_id = $2`, inviteID, userID)
+	res, err := scoped(s.db).ExecContext(ctx, `
+		DELETE FROM team_invites
+		WHERE id = $1 AND invitee_id = $2 AND team_id IN (SELECT id FROM teams WHERE hackathon_id = @hackathon_id)`,
+		inviteID, userID)
 	if err != nil {
 		return err
 	}
@@ -509,7 +530,7 @@ func (s *TeamsStore) List(ctx context.Context, q string) ([]Team, error) {
 	defer cancel()
 
 	return s.queryTeams(ctx, `
-		WHERE $1 = ''
+		WHERE t.hackathon_id = @hackathon_id AND ($1 = ''
 		   OR t.name ILIKE '%' || $1 || '%'
 		   OR EXISTS (
 		       SELECT 1 FROM team_members m
@@ -517,7 +538,7 @@ func (s *TeamsStore) List(ctx context.Context, q string) ([]Team, error) {
 		       LEFT JOIN applications a ON a.user_id = m.user_id AND a.hackathon_id = @hackathon_id
 		       WHERE m.team_id = t.id
 		         AND (u.email ILIKE '%' || $1 || '%'
-		              OR concat_ws(' ', a.responses->>'first_name', a.responses->>'last_name') ILIKE '%' || $1 || '%'))
+		              OR concat_ws(' ', a.responses->>'first_name', a.responses->>'last_name') ILIKE '%' || $1 || '%')))
 		ORDER BY (SELECT COUNT(*) FROM team_members m WHERE m.team_id = t.id) DESC, lower(t.name)
 		LIMIT $2`, strings.TrimSpace(q), teamListLimit)
 }
