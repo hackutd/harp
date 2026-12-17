@@ -202,7 +202,7 @@ func main() {
 	)
 
 	// Init Database
-	db, err := db.New(
+	conn, err := db.New(
 		cfg.db.addr,
 		cfg.db.maxOpenConns,
 		cfg.db.maxIdleConns,
@@ -212,11 +212,24 @@ func main() {
 		logger.Fatalw("failed to connect to database", "error", err)
 	}
 
-	defer db.Close()
+	defer conn.Close()
 
 	logger.Info("db connection established")
 
-	store := store.NewStorage(db)
+	// A release that went out before its migrations would fail every request
+	// that needs them. Refusing to start fails the deploy instead, and Cloud Run
+	// keeps the previous revision serving. The demo migrates itself.
+	if cfg.env != envDemo {
+		behind, err := db.SchemaBehind(context.Background(), conn)
+		if err != nil {
+			logger.Fatalw("failed to check database migrations", "error", err)
+		}
+		if behind {
+			logger.Fatal("database is behind this build's migrations: apply them (task migrate-up), then deploy again")
+		}
+	}
+
+	store := store.NewStorage(conn)
 
 	// The demo delivers nothing, so it needs no provider; the placeholder key
 	// only gives the email previews something to render through.
@@ -341,7 +354,7 @@ func main() {
 		inviteNotices:     ratelimiter.NewFixedWindowLimiter(1, time.Hour),
 		sessionUserID:     supertokensSessionUserID,
 		startDemoSession:  createDemoSession,
-		dbPinger:          db,
+		dbPinger:          conn,
 		chatClient:        &http.Client{Timeout: chatUpstreamTimeout},
 		notionClient:      &http.Client{Timeout: chatNotionRequestTimeout},
 		chatLimiter:       chatLimiter,
@@ -353,7 +366,7 @@ func main() {
 	// Metrics collected
 	expvar.NewString("version").Set(version)
 	expvar.Publish("database", expvar.Func(func() any {
-		return db.Stats()
+		return conn.Stats()
 	}))
 	expvar.Publish("goroutines", expvar.Func(func() any {
 		return runtime.NumGoroutine()
@@ -371,9 +384,9 @@ func main() {
 			logger.Fatal("DEMO_RESET_HOURS must be at least 1")
 		}
 		app.rebuildDemo = func(ctx context.Context) (bool, error) {
-			return app.rebuildDemoIfOlderThan(ctx, db, demoRepairCooldown)
+			return app.rebuildDemoIfOlderThan(ctx, conn, demoRepairCooldown)
 		}
-		go app.runDemoReset(dispatcherCtx, db)
+		go app.runDemoReset(dispatcherCtx, conn)
 	}
 
 	if err := app.run(mux); err != nil {

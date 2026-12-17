@@ -282,7 +282,7 @@ jobs:
         run: migrate -path "$MIGRATIONS_PATH" -database "$HARP_TEST_DSN" up
 
       - name: Run store integration tests
-        run: go test -race -count=1 ./internal/store/
+        run: go test -race -count=1 ./internal/store/ ./internal/db/
 
   # The Cloud Build deploy builds this Dockerfile from scratch on every merge,
   # and nothing else does. Building it here catches a broken COPY path or a

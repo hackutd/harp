@@ -6,8 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/golang-migrate/migrate/v4"
@@ -112,45 +110,6 @@ func ResetDemo(storage store.Storage, db *sql.DB, addr string) {
 	if _, err := db.ExecContext(ctx, `DELETE FROM harp_demo.state WHERE key = $1`, demoResetClaimKey); err != nil {
 		log.Fatalf("failed to release demo reset claim: %v", err)
 	}
-}
-
-// DemoSchemaBehind reports whether the database is on an older migration than
-// the newest one in this build, which is the case right after a release that
-// adds one, and on a database that was never migrated.
-func DemoSchemaBehind(ctx context.Context, db *sql.DB) (bool, error) {
-	latest, err := latestMigration()
-	if err != nil {
-		return false, err
-	}
-	var migrated bool
-	if err := db.QueryRowContext(ctx, `SELECT to_regclass('public.schema_migrations') IS NOT NULL`).Scan(&migrated); err != nil {
-		return false, fmt.Errorf("looking for demo schema: %w", err)
-	}
-	if !migrated {
-		return true, nil
-	}
-	var applied sql.NullInt64
-	if err := db.QueryRowContext(ctx, `SELECT max(version) FROM public.schema_migrations`).Scan(&applied); err != nil {
-		return false, fmt.Errorf("reading demo schema version: %w", err)
-	}
-	return !applied.Valid || applied.Int64 < latest, nil
-}
-
-func latestMigration() (int64, error) {
-	entries, err := migrations.FS.ReadDir(".")
-	if err != nil {
-		return 0, err
-	}
-	var latest int64
-	for _, entry := range entries {
-		prefix, _, _ := strings.Cut(entry.Name(), "_")
-		version, err := strconv.ParseInt(prefix, 10, 64)
-		if err != nil {
-			return 0, fmt.Errorf("migration %q has no version: %w", entry.Name(), err)
-		}
-		latest = max(latest, version)
-	}
-	return latest, nil
 }
 
 // migrateUp applies every migration over its own connection, which the

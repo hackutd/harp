@@ -462,6 +462,12 @@ before the PR merges and to prod before the release PR merges. Old code ignores
 the extra schema, and new code finds it on its first request. Running it on
 staging first is also the dry run against real data.
 
+If the order slips, the server refuses to start: outside the demo it exits when
+the database is behind (or dirty on) the newest migration in its build
+(`db.SchemaBehind` in `cmd/api/main.go`). The deploy fails, Cloud Run keeps the
+previous revision serving, and the log says to apply the migrations. Apply them,
+then redeploy the same tag. A database ahead of the build is fine.
+
 A destructive change (drop or rename a column, add NOT NULL without a default)
 takes two releases. First release code that no longer depends on the old shape,
 then migrate.
@@ -509,7 +515,7 @@ to a previous revision, from the Cloud Run console or with
 | "text/html is not a valid JavaScript MIME type" after a deploy          | a fallback to `index.html` came back for a `.js` URL, or Cloudflare cached one. Check `spa.go`; purge the URL at Cloudflare |
 | Lazy route errors once right after a deploy, then works                 | stale chunk. Expected; the reload handled it                                                   |
 | Sign-in redirects to the wrong host or loops                            | `APP_URL` / `FRONTEND_URL` don't match the public origin                                       |
-| Revision fails to start                                                 | a required env var is missing, there's no email provider, or the DB is unreachable. Read the `Fatalw` line |
+| Revision fails to start                                                 | a required env var is missing, there's no email provider, the DB is unreachable, or it is behind the build's migrations. Read the `Fatalw` line |
 | 500 on a new feature, logs show `column/relation does not exist`        | the code deployed before its migration. Run `task migrate-up` against that service's Neon branch |
 | Merged, but not in prod                                                 | expected: `main` deploys staging only. Merge the release-please PR to ship it                  |
 | Staging sign-in fails with `unexpected state: same email and auth method but different supertokens id` | `ENV` on `harp-staging` isn't exactly `staging`, so re-linking is off               |
