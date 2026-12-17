@@ -330,12 +330,9 @@ func TestIntegrationEventAreasArePerHackathon(t *testing.T) {
 		if in, err := (&ScansStore{db: db}).HasCheckIn(c.ctx, alice, []string{"check_in"}); err != nil || in != c.want {
 			t.Errorf("%s HasCheckIn = (%v, %v), want %v", c.name, in, err, c.want)
 		}
-		team, err := (&TeamsStore{db: db}).GetForUser(c.ctx, alice)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if (team != nil) != c.want {
-			t.Errorf("%s GetForUser = %+v, want a team: %v", c.name, team, c.want)
+		if _, err := (&TeamsStore{db: db}).GetForUser(c.ctx, alice); (err == nil) != c.want ||
+			(err != nil && !errors.Is(err, ErrNotFound)) {
+			t.Errorf("%s GetForUser err = %v, want a team: %v", c.name, err, c.want)
 		}
 		sponsors, err := (&SponsorsStore{db: db}).List(c.ctx)
 		if err != nil || (len(sponsors) == 1) != c.want {
