@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.32.0](https://github.com/hackutd/harp/compare/v0.31.0...v0.32.0) (2026-12-18)
+
+
+### Features
+
+* add issue templates ([46c1893](https://github.com/hackutd/harp/commit/46c1893201127b61a086006955dcd807ce47a296))
+* add issue templates ([fd0eff5](https://github.com/hackutd/harp/commit/fd0eff570d22b1c3b9af093795082a8d1b4952a8))
+* **hackathons:** scope applications and reviews per hackathon ([#381](https://github.com/hackutd/harp/issues/381)) ([03671ab](https://github.com/hackutd/harp/commit/03671ab6022c5714246fd44d6bebfb71eaf49d59))
+
+
+### Bug Fixes
+
+* **api:** refuse to start on a database behind its migrations ([#380](https://github.com/hackutd/harp/issues/380)) ([93e61ed](https://github.com/hackutd/harp/commit/93e61ed06a0959e48de32f3baa4cf05f031d9db4))
+* placeholder on reproduce textarea ([1362c77](https://github.com/hackutd/harp/commit/1362c77bfa997c63531093a357b7365eec965c94))
+
 ## [0.31.0](https://github.com/hackutd/harp/compare/v0.30.0...v0.31.0) (2026-12-15)
 
 
