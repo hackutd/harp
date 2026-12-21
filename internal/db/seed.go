@@ -170,7 +170,7 @@ func summarize(db *sql.DB, tl timeline) {
 		{"sponsors", "SELECT COUNT(*) FROM sponsors"},
 		{"faqs", "SELECT COUNT(*) FROM faqs"},
 		{"referrals", "SELECT COUNT(*) FROM referrals"},
-		{"referred users", "SELECT COUNT(*) FROM users WHERE referral_id IS NOT NULL"},
+		{"referred applications", "SELECT COUNT(*) FROM applications WHERE referral_id IS NOT NULL"},
 		{"scheduled_notifications", "SELECT COUNT(*) FROM scheduled_notifications"},
 		{"push_subscriptions", "SELECT COUNT(*) FROM push_subscriptions"},
 		{"settings", "SELECT COUNT(*) FROM settings"},

@@ -204,7 +204,8 @@ const printJobSelect = `
 	       j.team_message, d.email, j.decided_at, j.printer_id, p.name, j.est_minutes,
 	       j.started_at, j.finished_at, j.picked_up_at,
 	       CASE WHEN j.status = 'queued' THEN (
-	           SELECT COUNT(*) FROM print_jobs q WHERE q.status = 'queued' AND q.created_at < j.created_at
+	           SELECT COUNT(*) FROM print_jobs q
+	           WHERE q.hackathon_id = j.hackathon_id AND q.status = 'queued' AND q.created_at < j.created_at
 	       ) END,
 	       j.created_at, j.updated_at
 	FROM print_jobs j
@@ -244,7 +245,7 @@ func (s *PrintsStore) attachTeams(ctx context.Context, jobs []PrintJob) error {
 
 	query, args, err := bindHackathon(ctx, s.db, `
 		SELECT m.job_id, u.id, u.email, a.responses->>'first_name', a.responses->>'last_name',
-		       EXISTS (SELECT 1 FROM scans s WHERE s.user_id = u.id AND s.scan_type IN (`+checkInScanTypesSQL+`)),
+		       EXISTS (SELECT 1 FROM scans s WHERE s.user_id = u.id AND s.hackathon_id = @hackathon_id AND s.scan_type IN (`+checkInScanTypesSQL+`)),
 		       u.photo_path, u.profile_picture_url
 		FROM print_job_members m
 		JOIN print_jobs j ON j.id = m.job_id
@@ -295,7 +296,7 @@ func (s *PrintsStore) GetJob(ctx context.Context, id string) (*PrintJob, error) 
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	jobs, err := s.listJobs(ctx, ` WHERE j.id = $1`, id)
+	jobs, err := s.listJobs(ctx, ` WHERE j.id = $1 AND j.hackathon_id = @hackathon_id`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -317,9 +318,9 @@ func (s *PrintsStore) CreateJob(ctx context.Context, requesterID, teamID string,
 	defer tx.Rollback()
 
 	var id string
-	if err := tx.QueryRowContext(ctx, `
-		INSERT INTO print_jobs (requester_id, team_id, file_path, file_name, triangles, size_x_mm, size_y_mm, size_z_mm, copies, responses)
-		VALUES ($1, $10, $2, $3, $4, $5, $6, $7, $8, $9)
+	if err := scoped(tx).QueryRowContext(ctx, `
+		INSERT INTO print_jobs (hackathon_id, requester_id, team_id, file_path, file_name, triangles, size_x_mm, size_y_mm, size_z_mm, copies, responses)
+		VALUES (@hackathon_id, $1, $10, $2, $3, $4, $5, $6, $7, $8, $9)
 		RETURNING id
 	`, requesterID, file.Path, file.Name, file.Triangles, file.SizeMM[0], file.SizeMM[1], file.SizeMM[2],
 		copies, responses, teamID).Scan(&id); err != nil {
@@ -344,8 +345,9 @@ func (s *PrintsStore) ListForUser(ctx context.Context, userID string) ([]PrintJo
 	defer cancel()
 
 	return s.listJobs(ctx, `
-		WHERE j.id IN (SELECT job_id FROM print_job_members WHERE user_id = $1)
-		   OR j.team_id = (SELECT team_id FROM team_members WHERE user_id = $1)
+		WHERE j.hackathon_id = @hackathon_id
+		  AND (j.id IN (SELECT job_id FROM print_job_members WHERE user_id = $1)
+		       OR j.team_id = (SELECT team_id FROM team_members WHERE user_id = $1 AND hackathon_id = @hackathon_id))
 		ORDER BY j.created_at DESC`, userID)
 }
 
@@ -392,8 +394,8 @@ func (s *PrintsStore) transition(ctx context.Context, id, set string, from []Pri
 	for i, f := range from {
 		allowed[i] = string(f)
 	}
-	result, err := s.db.ExecContext(ctx,
-		`UPDATE print_jobs SET `+set+` WHERE id = $1 AND status::text = ANY($2::text[])`,
+	result, err := scoped(s.db).ExecContext(ctx,
+		`UPDATE print_jobs SET `+set+` WHERE id = $1 AND hackathon_id = @hackathon_id AND status::text = ANY($2::text[])`,
 		append([]any{id, allowed}, args...)...)
 	if err != nil {
 		var pgErr *pgconn.PgError
@@ -408,7 +410,7 @@ func (s *PrintsStore) transition(ctx context.Context, id, set string, from []Pri
 		return nil
 	}
 	var exists bool
-	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM print_jobs WHERE id = $1)`, id).Scan(&exists); err != nil {
+	if err := scoped(s.db).QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM print_jobs WHERE id = $1 AND hackathon_id = @hackathon_id)`, id).Scan(&exists); err != nil {
 		return err
 	}
 	if !exists {
@@ -466,7 +468,7 @@ func (s *PrintsStore) Act(ctx context.Context, id, adminID string, action PrintA
 		set, args = `status = 'rejected', decided_by = $3, decided_at = now(), staff_message = $4`, []any{adminID, in.Message}
 	case PrintStart:
 		var offline bool
-		err := s.db.QueryRowContext(ctx, `SELECT offline FROM printers WHERE id = $1`, in.PrinterID).Scan(&offline)
+		err := scoped(s.db).QueryRowContext(ctx, `SELECT offline FROM printers WHERE id = $1 AND hackathon_id = @hackathon_id`, in.PrinterID).Scan(&offline)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrPrinterNotFound
 		}
@@ -512,7 +514,7 @@ func (s *PrintsStore) List(ctx context.Context, filter, q string) ([]PrintJob, e
 	}
 
 	return s.listJobs(ctx, `
-		WHERE `+where+`
+		WHERE j.hackathon_id = @hackathon_id AND `+where+`
 		  AND ($1 = '' OR j.file_name ILIKE '%' || $1 || '%' OR t.name ILIKE '%' || $1 || '%' OR EXISTS (
 		      SELECT 1 FROM print_job_members m
 		      JOIN users u ON u.id = m.user_id
@@ -529,7 +531,7 @@ func (s *PrintsStore) Counts(ctx context.Context) (PrintJobCounts, error) {
 	defer cancel()
 
 	var c PrintJobCounts
-	err := s.db.QueryRowContext(ctx, `
+	err := scoped(s.db).QueryRowContext(ctx, `
 		SELECT COUNT(*) FILTER (WHERE `+printFilterSQL[PrintFilterReview]+`),
 		       COUNT(*) FILTER (WHERE `+printFilterSQL[PrintFilterChanges]+`),
 		       COUNT(*) FILTER (WHERE `+printFilterSQL[PrintFilterQueue]+`),
@@ -537,6 +539,7 @@ func (s *PrintsStore) Counts(ctx context.Context) (PrintJobCounts, error) {
 		       COUNT(*) FILTER (WHERE `+printFilterSQL[PrintFilterReady]+`),
 		       COUNT(*) FILTER (WHERE `+printFilterSQL[PrintFilterDone]+`)
 		FROM print_jobs j
+		WHERE j.hackathon_id = @hackathon_id
 	`).Scan(&c.Review, &c.Changes, &c.Queue, &c.Printing, &c.Ready, &c.Done)
 	return c, err
 }
@@ -545,12 +548,12 @@ func (s *PrintsStore) PrinterStates(ctx context.Context) ([]PrinterState, error)
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	rows, err := s.db.QueryContext(ctx, `
+	rows, err := scoped(s.db).QueryContext(ctx, `
 		SELECT p.id, p.name,
 		       CASE WHEN EXISTS (SELECT 1 FROM print_jobs j WHERE j.printer_id = p.id AND j.status = 'printing') THEN 'printing'
 		            WHEN p.offline THEN 'offline'
 		            ELSE 'idle' END
-		FROM printers p ORDER BY p.display_order, lower(p.name)`)
+		FROM printers p WHERE p.hackathon_id = @hackathon_id ORDER BY p.display_order, lower(p.name)`)
 	if err != nil {
 		return nil, err
 	}
@@ -574,20 +577,20 @@ func (s *PrintsStore) QueueClock(ctx context.Context) (PrintQueueClock, error) {
 
 	var c PrintQueueClock
 	var avg sql.NullFloat64
-	if err := s.db.QueryRowContext(ctx, `
+	if err := scoped(s.db).QueryRowContext(ctx, `
 		SELECT
-		  (SELECT COUNT(*) FROM printers p WHERE NOT p.offline AND NOT EXISTS (
+		  (SELECT COUNT(*) FROM printers p WHERE p.hackathon_id = @hackathon_id AND NOT p.offline AND NOT EXISTS (
 		      SELECT 1 FROM print_jobs j WHERE j.printer_id = p.id AND j.status = 'printing')),
-		  (SELECT AVG(est_minutes)::float8 FROM print_jobs WHERE est_minutes IS NOT NULL)
+		  (SELECT AVG(est_minutes)::float8 FROM print_jobs WHERE hackathon_id = @hackathon_id AND est_minutes IS NOT NULL)
 	`).Scan(&c.IdlePrinters, &avg); err != nil {
 		return c, err
 	}
 	c.AvgMinutes = avg.Float64
 
-	rows, err := s.db.QueryContext(ctx, `
+	rows, err := scoped(s.db).QueryContext(ctx, `
 		SELECT j.started_at, j.est_minutes FROM print_jobs j
 		JOIN printers p ON p.id = j.printer_id
-		WHERE j.status = 'printing' AND NOT p.offline AND j.started_at IS NOT NULL`)
+		WHERE p.hackathon_id = @hackathon_id AND j.status = 'printing' AND NOT p.offline AND j.started_at IS NOT NULL`)
 	if err != nil {
 		return c, err
 	}
@@ -606,9 +609,9 @@ func (s *PrintsStore) ListPrinters(ctx context.Context) ([]Printer, error) {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	rows, err := s.db.QueryContext(ctx, `
+	rows, err := scoped(s.db).QueryContext(ctx, `
 		SELECT id, name, offline, display_order, created_at, updated_at
-		FROM printers ORDER BY display_order, lower(name)`)
+		FROM printers WHERE hackathon_id = @hackathon_id ORDER BY display_order, lower(name)`)
 	if err != nil {
 		return nil, err
 	}
@@ -628,8 +631,8 @@ func (s *PrintsStore) CreatePrinter(ctx context.Context, p *Printer) error {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	return s.db.QueryRowContext(ctx, `
-		INSERT INTO printers (name, offline, display_order) VALUES ($1, $2, $3)
+	return scoped(s.db).QueryRowContext(ctx, `
+		INSERT INTO printers (hackathon_id, name, offline, display_order) VALUES (@hackathon_id, $1, $2, $3)
 		RETURNING id, created_at, updated_at
 	`, p.Name, p.Offline, p.DisplayOrder).Scan(&p.ID, &p.CreatedAt, &p.UpdatedAt)
 }
@@ -638,8 +641,8 @@ func (s *PrintsStore) UpdatePrinter(ctx context.Context, p *Printer) error {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	err := s.db.QueryRowContext(ctx, `
-		UPDATE printers SET name = $1, offline = $2, display_order = $3 WHERE id = $4
+	err := scoped(s.db).QueryRowContext(ctx, `
+		UPDATE printers SET name = $1, offline = $2, display_order = $3 WHERE id = $4 AND hackathon_id = @hackathon_id
 		RETURNING created_at, updated_at
 	`, p.Name, p.Offline, p.DisplayOrder, p.ID).Scan(&p.CreatedAt, &p.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -654,8 +657,8 @@ func (s *PrintsStore) DeletePrinter(ctx context.Context, id string) error {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	result, err := s.db.ExecContext(ctx, `
-		DELETE FROM printers p WHERE p.id = $1
+	result, err := scoped(s.db).ExecContext(ctx, `
+		DELETE FROM printers p WHERE p.id = $1 AND p.hackathon_id = @hackathon_id
 		  AND NOT EXISTS (SELECT 1 FROM print_jobs j WHERE j.printer_id = p.id AND j.status = 'printing')
 	`, id)
 	if err != nil {
@@ -667,7 +670,7 @@ func (s *PrintsStore) DeletePrinter(ctx context.Context, id string) error {
 		return nil
 	}
 	var exists bool
-	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM printers WHERE id = $1)`, id).Scan(&exists); err != nil {
+	if err := scoped(s.db).QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM printers WHERE id = $1 AND hackathon_id = @hackathon_id)`, id).Scan(&exists); err != nil {
 		return err
 	}
 	if !exists {

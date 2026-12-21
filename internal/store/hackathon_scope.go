@@ -30,6 +30,12 @@ type dbtx interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 }
 
+// querier is what *sql.DB and *sql.Tx share.
+type querier interface {
+	dbtx
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
 // hackathonID is the hackathon a query made with ctx belongs to: the one ctx is
 // pinned to, else the current one.
 func hackathonID(ctx context.Context, q queryRower) (string, error) {
@@ -55,8 +61,46 @@ func bindHackathon(ctx context.Context, q queryRower, query string, args ...any)
 	if err != nil {
 		return "", nil, err
 	}
+	query, args = bindHackathonID(query, args, hid)
+	return query, args, nil
+}
+
+func bindHackathonID(query string, args []any, hid string) (string, []any) {
 	args = append(args, hid)
-	return strings.ReplaceAll(query, hackathonParam, "$"+strconv.Itoa(len(args))), args, nil
+	return strings.ReplaceAll(query, hackathonParam, "$"+strconv.Itoa(len(args))), args
+}
+
+// scopedQuerier runs q's queries with ctx's hackathon in every @hackathon_id,
+// like bindHackathon. Unpinned (background jobs, auth hooks), the current one
+// is looked up inside the query itself, so binding never fails and
+// QueryRowContext keeps its one return value.
+type scopedQuerier struct{ q querier }
+
+func scoped(q querier) scopedQuerier { return scopedQuerier{q} }
+
+func (s scopedQuerier) bind(ctx context.Context, query string, args []any) (string, []any) {
+	if !strings.Contains(query, hackathonParam) {
+		return query, args
+	}
+	if hid, _ := ctx.Value(hackathonContextKey{}).(string); hid != "" {
+		return bindHackathonID(query, args, hid)
+	}
+	return strings.ReplaceAll(query, hackathonParam, "(SELECT id FROM hackathons WHERE is_current)"), args
+}
+
+func (s scopedQuerier) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
+	query, args = s.bind(ctx, query, args)
+	return s.q.QueryContext(ctx, query, args...)
+}
+
+func (s scopedQuerier) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
+	query, args = s.bind(ctx, query, args)
+	return s.q.QueryRowContext(ctx, query, args...)
+}
+
+func (s scopedQuerier) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	query, args = s.bind(ctx, query, args)
+	return s.q.ExecContext(ctx, query, args...)
 }
 
 func currentHackathonID(ctx context.Context, q queryRower) (string, error) {

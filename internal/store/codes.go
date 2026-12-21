@@ -130,10 +130,14 @@ const codePoolSelect = `
 	       (SELECT COUNT(*) FROM sponsor_codes c WHERE c.sponsor_id = p.sponsor_id AND c.claimed_at IS NOT NULL),
 	       p.created_at, p.updated_at
 	FROM code_pools p
-	JOIN sponsors s ON s.id = p.sponsor_id`
+	JOIN sponsors s ON s.id = p.sponsor_id AND s.hackathon_id = @hackathon_id`
+
+// hackathonSponsorIDs is this hackathon's sponsors, for matching a pool's or
+// request's sponsor_id. Pools and requests follow their sponsor's hackathon.
+const hackathonSponsorIDs = `(SELECT id FROM sponsors WHERE hackathon_id = @hackathon_id)`
 
 func (s *CodesStore) queryPools(ctx context.Context, tail string, args ...any) ([]CodePool, error) {
-	rows, err := s.db.QueryContext(ctx, codePoolSelect+tail, args...)
+	rows, err := scoped(s.db).QueryContext(ctx, codePoolSelect+tail, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -178,22 +182,19 @@ func (s *CodesStore) GetPool(ctx context.Context, sponsorID string) (*CodePool, 
 }
 
 // CreatePool gives a sponsor a pool. ErrConflict if it has one, ErrNotFound
-// if the sponsor doesn't exist.
+// if the sponsor isn't one of this hackathon's.
 func (s *CodesStore) CreatePool(ctx context.Context, p *CodePool) error {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	_, err := s.db.ExecContext(ctx, `
+	res, err := scoped(s.db).ExecContext(ctx, `
 		INSERT INTO code_pools (sponsor_id, per_team, needs_approval, title, description, link_url)
-		VALUES ($1, $2, $3, $4, $5, $6)
+		SELECT id, $2, $3, $4, $5, $6 FROM sponsors WHERE id = $1 AND hackathon_id = @hackathon_id
 	`, p.SponsorID, p.PerTeam, p.NeedsApproval, p.Title, p.Description, p.LinkURL)
-	switch {
-	case isUniqueViolation(err):
+	if isUniqueViolation(err) {
 		return ErrConflict
-	case isForeignKeyViolation(err):
-		return ErrNotFound
 	}
-	return err
+	return rowsAffectedOrNotFound(res, err)
 }
 
 // UpdatePool changes how a pool gives codes out, never its codes or form.
@@ -203,10 +204,10 @@ func (s *CodesStore) UpdatePool(ctx context.Context, p *CodePool) error {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	res, err := s.db.ExecContext(ctx, `
+	res, err := scoped(s.db).ExecContext(ctx, `
 		UPDATE code_pools p
 		SET per_team = $2, needs_approval = $3, title = $4, description = $5, link_url = $6
-		WHERE p.sponsor_id = $1
+		WHERE p.sponsor_id = $1 AND p.sponsor_id IN `+hackathonSponsorIDs+`
 		  AND (p.per_team = $2 OR NOT EXISTS (
 		      SELECT 1 FROM sponsor_codes c WHERE c.sponsor_id = p.sponsor_id AND c.claimed_at IS NOT NULL))
 	`, p.SponsorID, p.PerTeam, p.NeedsApproval, p.Title, p.Description, p.LinkURL)
@@ -227,7 +228,9 @@ func (s *CodesStore) UpdatePoolSchema(ctx context.Context, sponsorID string, fie
 	if err != nil {
 		return err
 	}
-	res, err := s.db.ExecContext(ctx, `UPDATE code_pools SET request_schema = $2 WHERE sponsor_id = $1`, sponsorID, string(raw))
+	res, err := scoped(s.db).ExecContext(ctx, `
+		UPDATE code_pools SET request_schema = $2
+		WHERE sponsor_id = $1 AND sponsor_id IN `+hackathonSponsorIDs, sponsorID, string(raw))
 	return rowsAffectedOrNotFound(res, err)
 }
 
@@ -237,9 +240,9 @@ func (s *CodesStore) DeletePool(ctx context.Context, sponsorID string) error {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	res, err := s.db.ExecContext(ctx, `
+	res, err := scoped(s.db).ExecContext(ctx, `
 		DELETE FROM code_pools p
-		WHERE p.sponsor_id = $1
+		WHERE p.sponsor_id = $1 AND p.sponsor_id IN `+hackathonSponsorIDs+`
 		  AND NOT EXISTS (SELECT 1 FROM sponsor_codes c WHERE c.sponsor_id = p.sponsor_id AND c.claimed_at IS NOT NULL)
 	`, sponsorID)
 	if err := rowsAffectedOrNotFound(res, err); !errors.Is(err, ErrNotFound) {
@@ -252,11 +255,15 @@ func (s *CodesStore) DeletePool(ctx context.Context, sponsorID string) error {
 }
 
 // ImportCodes adds codes to a pool, skipping ones it already has, and
-// reports how many were added.
+// reports how many were added. ErrNotFound unless the pool is one of this
+// hackathon's.
 func (s *CodesStore) ImportCodes(ctx context.Context, sponsorID string, codes []string) (int, error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*QueryTimeoutDuration)
 	defer cancel()
 
+	if _, err := s.GetPool(ctx, sponsorID); err != nil {
+		return 0, err
+	}
 	res, err := s.db.ExecContext(ctx, `
 		INSERT INTO sponsor_codes (sponsor_id, code)
 		SELECT $1::uuid, unnest($2::text[])
@@ -284,11 +291,11 @@ func (s *CodesStore) HeldCodes(ctx context.Context, userID string, teamID *strin
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	rows, err := s.db.QueryContext(ctx, `
+	rows, err := scoped(s.db).QueryContext(ctx, `
 		SELECT x.sponsor_id, x.code
 		FROM sponsor_codes x
 		JOIN code_pools p ON p.sponsor_id = x.sponsor_id
-		WHERE `+fmt.Sprintf(ownerSQL, "user_id"), userID, teamID)
+		WHERE x.sponsor_id IN `+hackathonSponsorIDs+` AND `+fmt.Sprintf(ownerSQL, "user_id"), userID, teamID)
 	if err != nil {
 		return nil, err
 	}
@@ -376,7 +383,7 @@ const codeRequestSelect = `
 	           ORDER BY 1),
 	       r.member_ids::text[]
 	FROM code_requests r
-	JOIN sponsors s ON s.id = r.sponsor_id
+	JOIN sponsors s ON s.id = r.sponsor_id AND s.hackathon_id = @hackathon_id
 	LEFT JOIN teams t ON t.id = r.team_id
 	LEFT JOIN users d ON d.id = r.decided_by
 	LEFT JOIN sponsor_codes c ON c.id = r.code_id`
@@ -426,7 +433,7 @@ func (s *CodesStore) attachMembers(ctx context.Context, requests []CodeRequest, 
 	}
 	query, args, err := bindHackathon(ctx, s.db, `
 		SELECT u.id, u.email, a.responses->>'first_name', a.responses->>'last_name',
-		       EXISTS (SELECT 1 FROM scans s WHERE s.user_id = u.id AND s.scan_type IN (`+checkInScanTypesSQL+`)),
+		       EXISTS (SELECT 1 FROM scans s WHERE s.user_id = u.id AND s.hackathon_id = @hackathon_id AND s.scan_type IN (`+checkInScanTypesSQL+`)),
 		       u.photo_path, u.profile_picture_url
 		FROM users u
 		LEFT JOIN applications a ON a.user_id = u.id AND a.hackathon_id = @hackathon_id
@@ -491,7 +498,9 @@ func (s *CodesStore) CreateRequest(ctx context.Context, sponsorID, requesterID s
 
 	// The pool lock keeps two teammates from both getting a request in.
 	var perTeam bool
-	err = tx.QueryRowContext(ctx, `SELECT per_team FROM code_pools WHERE sponsor_id = $1 FOR UPDATE`, sponsorID).Scan(&perTeam)
+	err = scoped(tx).QueryRowContext(ctx, `
+		SELECT per_team FROM code_pools WHERE sponsor_id = $1 AND sponsor_id IN `+hackathonSponsorIDs+` FOR UPDATE`,
+		sponsorID).Scan(&perTeam)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -558,11 +567,12 @@ func (s *CodesStore) CountRequests(ctx context.Context) (CodeRequestCounts, erro
 	defer cancel()
 
 	var c CodeRequestCounts
-	err := s.db.QueryRowContext(ctx, `
+	err := scoped(s.db).QueryRowContext(ctx, `
 		SELECT COUNT(*) FILTER (WHERE status = 'pending'),
 		       COUNT(*) FILTER (WHERE status = 'approved'),
 		       COUNT(*) FILTER (WHERE status = 'rejected')
 		FROM code_requests
+		WHERE sponsor_id IN `+hackathonSponsorIDs+`
 	`).Scan(&c.Pending, &c.Approved, &c.Rejected)
 	return c, err
 }
@@ -570,8 +580,9 @@ func (s *CodesStore) CountRequests(ctx context.Context) (CodeRequestCounts, erro
 // lockPendingRequest locks a request for a decision, refusing one already made.
 func lockPendingRequest(ctx context.Context, tx *sql.Tx, id string) (sponsorID string, teamID, requesterID *string, err error) {
 	var status CodeRequestStatus
-	err = tx.QueryRowContext(ctx, `
-		SELECT sponsor_id, team_id, requester_id, status FROM code_requests WHERE id = $1 FOR UPDATE
+	err = scoped(tx).QueryRowContext(ctx, `
+		SELECT sponsor_id, team_id, requester_id, status FROM code_requests
+		WHERE id = $1 AND sponsor_id IN `+hackathonSponsorIDs+` FOR UPDATE
 	`, id).Scan(&sponsorID, &teamID, &requesterID, &status)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil, nil, ErrNotFound

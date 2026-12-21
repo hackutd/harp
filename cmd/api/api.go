@@ -152,9 +152,8 @@ type supertokensConfig struct {
 }
 
 type authConfig struct {
-	basic           basicConfig
-	publicAPIKey    string
-	ctfSharedSecret string
+	basic        basicConfig
+	publicAPIKey string
 	// scanCodeKey signs person QR codes (SCAN_CODE_SECRET).
 	scanCodeKey []byte
 }
@@ -254,10 +253,6 @@ func (app *application) mount() http.Handler {
 				r.Get("/tracks", app.getPublicTracksHandler)
 			})
 		})
-
-		// CTF check-in lookup (ctf.go): server to server, with its own key and
-		// response contract. Hackathon specific; remove after Nov 15, 2026.
-		r.With(app.CTFAPIKeyMiddleware).Post("/ctf/check-in", app.ctfCheckInHandler)
 
 		// Legal document links. Unauthenticated on purpose: the login page
 		// tells hackers they agree to these before they have a session.

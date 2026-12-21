@@ -83,7 +83,8 @@ func (s *EmailTemplatesStore) List(ctx context.Context) ([]EmailTemplate, error)
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	rows, err := s.db.QueryContext(ctx, `SELECT `+emailTemplateColumns+` FROM email_templates ORDER BY created_at`)
+	rows, err := scoped(s.db).QueryContext(ctx, `
+		SELECT `+emailTemplateColumns+` FROM email_templates WHERE hackathon_id = @hackathon_id ORDER BY created_at`)
 	if err != nil {
 		return nil, err
 	}
@@ -105,7 +106,8 @@ func (s *EmailTemplatesStore) Get(ctx context.Context, key string) (*EmailTempla
 	defer cancel()
 
 	var t EmailTemplate
-	err := scanEmailTemplate(s.db.QueryRowContext(ctx, `SELECT `+emailTemplateColumns+` FROM email_templates WHERE key = $1`, key), &t)
+	err := scanEmailTemplate(scoped(s.db).QueryRowContext(ctx, `
+		SELECT `+emailTemplateColumns+` FROM email_templates WHERE key = $1 AND hackathon_id = @hackathon_id`, key), &t)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -131,26 +133,26 @@ func (s *EmailTemplatesStore) Save(ctx context.Context, t *EmailTemplate, upsert
 	var row *sql.Row
 	switch {
 	case t.Key == "":
-		row = tx.QueryRowContext(ctx, `
-			INSERT INTO email_templates (name, subject, html, from_name, reply_to, attach_qr, attachments)
-			VALUES ($1, $2, $3, $4, $5, $6, $7)
+		row = scoped(tx).QueryRowContext(ctx, `
+			INSERT INTO email_templates (hackathon_id, name, subject, html, from_name, reply_to, attach_qr, attachments)
+			VALUES (@hackathon_id, $1, $2, $3, $4, $5, $6, $7)
 			RETURNING `+emailTemplateColumns,
 			t.Name, t.Subject, t.HTML, t.FromName, t.ReplyTo, t.AttachQR, t.Attachments)
 	case upsert:
-		row = tx.QueryRowContext(ctx, `
-			INSERT INTO email_templates (key, name, subject, html, from_name, reply_to, attach_qr, attachments)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-			ON CONFLICT (key) DO UPDATE SET
+		row = scoped(tx).QueryRowContext(ctx, `
+			INSERT INTO email_templates (hackathon_id, key, name, subject, html, from_name, reply_to, attach_qr, attachments)
+			VALUES (@hackathon_id, $1, $2, $3, $4, $5, $6, $7, $8)
+			ON CONFLICT (hackathon_id, key) DO UPDATE SET
 				name = EXCLUDED.name, subject = EXCLUDED.subject, html = EXCLUDED.html,
 				from_name = EXCLUDED.from_name, reply_to = EXCLUDED.reply_to, attach_qr = EXCLUDED.attach_qr,
 				attachments = EXCLUDED.attachments
 			RETURNING `+emailTemplateColumns,
 			t.Key, t.Name, t.Subject, t.HTML, t.FromName, t.ReplyTo, t.AttachQR, t.Attachments)
 	default:
-		row = tx.QueryRowContext(ctx, `
+		row = scoped(tx).QueryRowContext(ctx, `
 			UPDATE email_templates
 			SET name = $2, subject = $3, html = $4, from_name = $5, reply_to = $6, attach_qr = $7, attachments = $8
-			WHERE key = $1
+			WHERE key = $1 AND hackathon_id = @hackathon_id
 			RETURNING `+emailTemplateColumns,
 			t.Key, t.Name, t.Subject, t.HTML, t.FromName, t.ReplyTo, t.AttachQR, t.Attachments)
 	}
@@ -161,9 +163,9 @@ func (s *EmailTemplatesStore) Save(ctx context.Context, t *EmailTemplate, upsert
 		return err
 	}
 
-	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO email_template_versions (template_key, subject, html, from_name, reply_to, attach_qr, attachments, created_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+	if _, err := scoped(tx).ExecContext(ctx, `
+		INSERT INTO email_template_versions (hackathon_id, template_key, subject, html, from_name, reply_to, attach_qr, attachments, created_by)
+		VALUES (@hackathon_id, $1, $2, $3, $4, $5, $6, $7, $8)
 	`, t.Key, t.Subject, t.HTML, t.FromName, t.ReplyTo, t.AttachQR, t.Attachments, savedBy); err != nil {
 		return err
 	}
@@ -175,7 +177,7 @@ func (s *EmailTemplatesStore) Delete(ctx context.Context, key string) error {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	result, err := s.db.ExecContext(ctx, `DELETE FROM email_templates WHERE key = $1`, key)
+	result, err := scoped(s.db).ExecContext(ctx, `DELETE FROM email_templates WHERE key = $1 AND hackathon_id = @hackathon_id`, key)
 	if err != nil {
 		return err
 	}
@@ -194,11 +196,11 @@ func (s *EmailTemplatesStore) ListVersions(ctx context.Context, key string, limi
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	rows, err := s.db.QueryContext(ctx, `
+	rows, err := scoped(s.db).QueryContext(ctx, `
 		SELECT v.id, v.subject, v.html, v.from_name, v.reply_to, v.attach_qr, v.attachments, u.email, v.created_at
 		FROM email_template_versions v
 		LEFT JOIN users u ON u.id = v.created_by
-		WHERE v.template_key = $1
+		WHERE v.template_key = $1 AND v.hackathon_id = @hackathon_id
 		ORDER BY v.created_at DESC
 		LIMIT $2
 	`, key, limit)

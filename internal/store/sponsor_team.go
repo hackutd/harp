@@ -128,20 +128,21 @@ func (s *SponsorTeamStore) ListMembers(ctx context.Context, sponsorID string) ([
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	rows, err := s.db.QueryContext(ctx, `
+	rows, err := scoped(s.db).QueryContext(ctx, `
 		SELECT u.id, u.email,
-			CASE WHEN p.display_name <> '' AND p.sponsor_id IS NOT NULL
-				AND NOT (p.hidden_by_admin OR p.hidden_by_self) THEN p.display_name END,
+			CASE WHEN p.display_name <> '' AND dm.sponsor_id IS NOT NULL
+				AND NOT (dm.hidden_by_admin OR dm.hidden_by_self) THEN p.display_name END,
 			u.photo_path, u.profile_picture_url
 		FROM users u
 		CROSS JOIN LATERAL (
 			SELECT sa.sponsor_id FROM sponsor_access sa
-			WHERE sa.expires_at > now()
+			WHERE sa.hackathon_id = @hackathon_id AND sa.expires_at > now()
 			  AND (sa.email = u.email OR sa.domain = split_part(u.email, '@', 2)::citext)
 			ORDER BY sa.email IS NULL
 			LIMIT 1
 		) a
 		LEFT JOIN directory_profiles p ON p.user_id = u.id
+		LEFT JOIN directory_memberships dm ON dm.user_id = u.id AND dm.hackathon_id = @hackathon_id
 		WHERE u.role = 'sponsor' AND a.sponsor_id = $1
 		ORDER BY u.email`, sponsorID)
 	if err != nil {

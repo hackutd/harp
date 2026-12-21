@@ -19,7 +19,7 @@ const ReferralCodeHeader = "X-Referral-Code"
 const maxReferralCodeLen = 64
 
 // recordPendingReferral holds the request's referral code against email until
-// the user row is created. It is best effort: a lost attribution must never
+// the hacker's application for the current hackathon is created. It is best effort: a lost attribution must never
 // cost someone their sign-in, so failures are logged rather than returned.
 func recordPendingReferral(appStore store.Storage, logger *zap.SugaredLogger, r *http.Request, email string) {
 	if r == nil || email == "" {

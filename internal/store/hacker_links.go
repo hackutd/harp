@@ -28,10 +28,11 @@ func (s *HackerLinksStore) List(ctx context.Context) ([]HackerLink, error) {
 	query := `
 		SELECT id, label, url, icon, display_order, created_at, updated_at
 		FROM hacker_links
+		WHERE hackathon_id = @hackathon_id
 		ORDER BY display_order ASC
 	`
 
-	rows, err := s.db.QueryContext(ctx, query)
+	rows, err := scoped(s.db).QueryContext(ctx, query)
 	if err != nil {
 		return nil, err
 	}
@@ -61,12 +62,12 @@ func (s *HackerLinksStore) Create(ctx context.Context, link *HackerLink) error {
 	defer cancel()
 
 	query := `
-		INSERT INTO hacker_links (label, url, icon, display_order)
-		VALUES ($1, $2, $3, $4)
+		INSERT INTO hacker_links (hackathon_id, label, url, icon, display_order)
+		VALUES (@hackathon_id, $1, $2, $3, $4)
 		RETURNING id, created_at, updated_at
 	`
 
-	return s.db.QueryRowContext(ctx, query,
+	return scoped(s.db).QueryRowContext(ctx, query,
 		link.Label, link.URL, link.Icon, link.DisplayOrder,
 	).Scan(&link.ID, &link.CreatedAt, &link.UpdatedAt)
 }
@@ -78,11 +79,11 @@ func (s *HackerLinksStore) Update(ctx context.Context, link *HackerLink) error {
 	query := `
 		UPDATE hacker_links
 		SET label = $1, url = $2, icon = $3, display_order = $4
-		WHERE id = $5
+		WHERE id = $5 AND hackathon_id = @hackathon_id
 		RETURNING created_at, updated_at
 	`
 
-	err := s.db.QueryRowContext(ctx, query,
+	err := scoped(s.db).QueryRowContext(ctx, query,
 		link.Label, link.URL, link.Icon, link.DisplayOrder, link.ID,
 	).Scan(&link.CreatedAt, &link.UpdatedAt)
 	if err != nil {
@@ -99,9 +100,9 @@ func (s *HackerLinksStore) Delete(ctx context.Context, id string) error {
 	ctx, cancel := context.WithTimeout(ctx, QueryTimeoutDuration)
 	defer cancel()
 
-	query := `DELETE FROM hacker_links WHERE id = $1`
+	query := `DELETE FROM hacker_links WHERE id = $1 AND hackathon_id = @hackathon_id`
 
-	result, err := s.db.ExecContext(ctx, query, id)
+	result, err := scoped(s.db).ExecContext(ctx, query, id)
 	if err != nil {
 		return err
 	}
