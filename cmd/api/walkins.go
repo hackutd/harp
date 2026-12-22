@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/hackutd/harp/internal/store"
 )
@@ -68,10 +69,10 @@ func (app *application) getWalkInsHandler(w http.ResponseWriter, r *http.Request
 	}
 }
 
-// promoteWalkInsHandler promotes the next N walk-ins and sends acceptance emails
+// promoteWalkInsHandler promotes the next N walk-ins and sends acceptance emails, in-app notifications, and push notifications when enabled
 //
 //	@Summary		Promote walk-ins (Super Admin)
-//	@Description	Promotes the next N un-promoted walk-ins in FIFO order and sends acceptance emails
+//	@Description	Promotes the next N un-promoted walk-ins in FIFO order and sends acceptance emails, in-app notifications, and push notifications when enabled
 //	@Tags			superadmin/walk-ins
 //	@Accept			json
 //	@Produce		json
@@ -108,11 +109,15 @@ func (app *application) promoteWalkInsHandler(w http.ResponseWriter, r *http.Req
 	}
 
 	for _, u := range promoted {
+		app.backgroundJobs.Add(1)
 		go func() {
+			defer app.backgroundJobs.Done()
 			if err := app.mailer.SendWalkInAcceptedEmail(u.Email); err != nil {
-				app.requestLogger(r).Errorw("failed to send walk-in accepted email", "error", err, "user_id", u.ID)
+				app.logger.Errorw("failed to send walk-in accepted email", "error", err, "user_id", u.ID)
 			}
 		}()
+		app.notifyUser(r.Context(), u.ID, "You're in! 🎉",
+			"You've been admitted from the walk-in line. Head to check-in and show your QR code.", "/scan", time.Hour)
 	}
 
 	if err := app.jsonResponse(w, http.StatusOK, PromoteWalkInsResponse{

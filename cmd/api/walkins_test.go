@@ -103,6 +103,7 @@ func TestPromoteWalkIns(t *testing.T) {
 			{ID: "user-3", Email: "c@test.com"},
 		}
 		mockWalkIns.On("PromoteNext", mock.Anything, 3, "superadmin-1").Return(promoted, nil).Once()
+		app.store.UserNotifications.(*storemock.MockUserNotificationsStore).On("Create", mock.Anything, mock.Anything).Return(nil).Times(len(promoted))
 		mockMailer.On("SendWalkInAcceptedEmail", mock.AnythingOfType("string")).Return(nil).Maybe()
 
 		body := `{"count":3}`
@@ -147,6 +148,7 @@ func TestPromoteWalkIns(t *testing.T) {
 			{ID: "user-1", Email: "a@test.com"},
 		}
 		mockWalkIns.On("PromoteNext", mock.Anything, 5, "superadmin-1").Return(promoted, nil).Once()
+		app.store.UserNotifications.(*storemock.MockUserNotificationsStore).On("Create", mock.Anything, mock.Anything).Return(nil).Times(len(promoted))
 		mockMailer.On("SendWalkInAcceptedEmail", mock.AnythingOfType("string")).Return(nil).Maybe()
 
 		body := `{"count":5}`
